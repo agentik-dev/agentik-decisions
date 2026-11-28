@@ -19,7 +19,72 @@ from tests.test_rw2_rows import Rows
 FLAGS = " --push --install"
 PUSH_HELP = "usage: agentik-session gate train REPO BRANCH SHA MERGE... [--push] [--install]\n"
 BARE_HELP = "usage: agentik-session gate train REPO BRANCH SHA MERGE...\n"
+# bs1b fix G1: sq2a-train's `gate train --help`, as its own parser prints it; it declares
+# `--push` and `--install` only to refuse them
+SQ2A_HELP = """\
+usage: agentik session gate train [-h] [--session SID] [--wall SECONDS]
+                                  [--push] [--install]
+                                  [repo branch sha merge-file ...]
 
+positional arguments:
+  repo branch sha merge-file
+                        the repo, then a branch, its head's sha and its merge
+                        message's file for each car, in order; one car is
+                        `gate land` of it
+
+options:
+  -h, --help            show this help message and exit
+  --session SID         the session told of the result (default:
+                        $CLAUDE_CODE_SESSION_ID)
+  --wall SECONDS        cut the train after SECONDS (default: gate.wall, 5400)
+  --push                refused: not a train's, yet
+  --install             refused: not a train's, yet
+"""
+# a verb that takes both: the same usage, wrapped, and help that pushes and installs
+TAKES_HELP = SQ2A_HELP.replace("refused: not a train's, yet", "push main past the train", 1) \
+    .replace("refused: not a train's, yet", "install the plugin at main's head", 1)
+# prose below the usage names the flag; the usage does not
+PROSE_HELP = ("usage: agentik session gate train [-h] [repo branch sha merge-file ...]\n\n"
+              "A later version takes [--push] and [--install].\n\noptions:\n"
+              "  --push                pushes, one day\n")
+
+
+def bold_record():
+    """The first record's shape: twelve `**F<n> (...)**` findings, most with a fence of
+    `## ` lines, one fence holding a bold label line, then `## Held`."""
+    parts, titles = ["# a made-up row, review 1 (refuter)\n\n| item | value |\n|---|---|\n"
+                     "| verdict | fix |\n\n## Findings\n\n"], []
+    for n in range(1, 13):
+        title = "F%d (%s): a made-up finding %d." % (n, "block" if n < 6 else "note", n)
+        titles.append(title + " In words.")
+        parts.append("**%s** In words.\n" % title)
+        if n == 11:
+            parts.append("```\n**Versions:** a made-up label line\n```\n\n")
+        elif n not in (7, 9, 12):
+            parts.append("```\n## old  made-up: exit=0\n## new  made-up: exit=1\n```\n\n")
+    parts.append("## Held\n\n**F99 not a finding**\n")
+    return "".join(parts), titles
+
+
+def heading_record(prefix, count, comment, after):
+    """The other three records' shape: `### <id>` findings, each with a fence whose lines
+    open `# `, then a level-2 heading and, in one, an indented fence."""
+    parts, titles = ["# Review 1 of a made-up row\n\n## What I ran\n\n## Findings\n\n"], []
+    for n in range(1, count + 1):
+        title = "%sF%d (S3): a made-up finding %d" % (prefix, n, n)
+        titles.append(title)
+        parts.append("### %s\n\nWhy.\n\n```\n%s\nmade-up probe\n#   1 made-up: key\n```\n\n"
+                     % (title, comment))
+    parts.append("## %s\n\n- a lead\n  ```\n  # inside a lead\n  ```\n\n### F9 not a finding\n"
+                 % after)
+    return "".join(parts), titles
+
+
+RECORDS = [bold_record(),
+           heading_record("R1-", 4, "# then made_up(env), then bound(...)",
+                          "Notes (block nothing)"),
+           heading_record("", 3, "# a stub tool `madeup` whose describe exits 1", "NICE leads"),
+           heading_record("", 2, "# stub tool wv: key path.turns (28 columns)", "NICE leads")]
 
 class Burst(Rows):
     """Rows of `pear` and of a second repo, `plum`, beside the home."""
@@ -149,6 +214,56 @@ class H1(Burst):
                                        % os.path.realpath(self.root)), err)
 
 
+    def walk(self, text):
+        return rows_module.findings_of(text.splitlines())
+
+    def test_g2_fenced_heading(self):
+        """Review 1's P3: a `# ` line inside a fence of F1 ends nothing."""
+        tip = self.on_branch("e1-code", "e1.txt")
+        self.row("e1-code", branch="e1-code")
+        self.build("e1-code", 1, tip)
+        self.put(os.path.join(self.root, "e1-code", "review-1.md"),
+                 "# Review 1\n\n| item | value |\n|---|---|\n| slice | `%s..%s` |\n"
+                 "| ruling | |\n\n## Findings\n\n### F1 first\n\n```\n# a shell comment\n"
+                 "make probe\n```\n\n### F2 second\n\n**F3 (lead, third)**\n"
+                 % (self.base("e1-code")[:7], tip[:7]))
+        code, out, err = self.rows("--handbacks")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.splitlines()[-3:], ["  F1 first", "  F2 second",
+                                                 "  F3 (lead, third)"])
+
+    def test_g2_unclosed_fence(self):
+        """A fence left open swallows nothing: the walk reads on past it, unfenced."""
+        self.assertEqual(self.walk("## Findings\n### F1 a\n```\nx\n### F2 b\n**F3 c**\n"),
+                         ["F1 a", "F2 b", "F3 c"])
+        self.assertEqual(self.walk("## Findings\n### F1 a\n~~~~\n```\n~~~\n### F2 b\n~~~~\n"
+                                   "### F3 c\n## After\n### F9 not\n"), ["F1 a", "F3 c"])
+        self.assertEqual(self.walk("## Findings\n### F1 a\n```"), ["F1 a"])
+
+    def test_g2_real_records(self):
+        """The shapes of the four real reviews review 1 names, with made-up words."""
+        for text, titles in RECORDS:
+            self.assertEqual(self.walk(text), titles)
+
+    def test_g2_bound_says_how_many(self):
+        """A record whose fenced findings pass the bound: each title shown or counted."""
+        tip = self.on_branch("e1-long", "e1.txt")
+        self.row("e1-long", branch="e1-long")
+        self.build("e1-long", 1, tip)
+        text, titles = RECORDS[0]
+        self.put(os.path.join(self.root, "e1-long", "review-1.md"),
+                 "# Review 1\n\n| item | value |\n|---|---|\n| slice | `%s..%s` |\n| ruling | |"
+                 "\n\n%s" % (self.base("e1-long")[:7], tip[:7], text.replace(
+                     "made-up", "made-up " + "w" * 90)))
+        code, out, err = self.rows("--handbacks")
+        self.assertEqual(code, 0, err)
+        self.assertLessEqual(len(out.encode("utf-8")), 1536)
+        lines = out.splitlines()
+        shown = [l for l in lines if l.startswith("  F")]
+        self.assertTrue(0 < len(shown) < len(titles), out)
+        self.assertEqual(lines[-1], "  and %d more" % (len(titles) - len(shown)))
+
+
 class H2(Burst):
     """`--lines`: the ready rows' landing lines, one a line, repo by repo, the oldest first."""
 
@@ -240,6 +355,29 @@ class H3(Burst):
                          err)
         self.assertEqual(json.loads(self.rows("--json")[1])["trains"], [])
         self.assertEqual(self.probed(), [])
+
+
+    def test_g1_sq2a_help(self):
+        """Review 1's F1: sq2a's usage holds `[--push]`, its option refuses it: landing lines."""
+        self.two()
+        self.fake(0, SQ2A_HELP)
+        self.no_train()
+        self.assertEqual(len(self.probed()), 3)
+
+    def test_g1_usage_takes_push(self):
+        """A usage wrapped over three lines holds `[--push]` on its second: the train line."""
+        self.two()
+        self.fake(0, TAKES_HELP)
+        code, out, err = self.rows("--lines")
+        self.assertEqual((code, out), (0, self.train() + FLAGS + "\n"), err)
+        self.assertTrue(rows_module.push_in_usage(TAKES_HELP))
+        self.assertFalse(rows_module.push_in_usage(TAKES_HELP.replace(" [--push]", "")))
+
+    def test_g1_prose_never_counts(self):
+        """`[--push]` and a `--push` option below a usage without it: landing lines."""
+        self.two()
+        self.fake(0, PROSE_HELP)
+        self.no_train()
 
 
 class H4(Burst):

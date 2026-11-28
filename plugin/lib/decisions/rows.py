@@ -84,10 +84,15 @@ CLOSED_CAP = 80
 BLOCK_BYTES = 1536
 LINE_CHARS = 160
 FINDINGS = re.compile(r"^##\s+findings", re.IGNORECASE)
+# bs1b fix G2: a code fence's opening run
+FENCE = re.compile(r"^(`{3,}|~{3,})")
 # bs1b H3: the one probe a call, for a train's `--push`
 TRAIN_TOOL = "agentik-session"
 PROBE_TIMEOUT = 10
 PUSH_INSTALL = " --push --install"
+# bs1b fix G1: the usage's own `[--push]`, and the option line that may say it is refused
+TAKES_PUSH = re.compile(r"\[--push\]")
+PUSH_OPTION = re.compile(r"^--push(?![A-Za-z0-9-])")
 # Review 1 F1: the re-read and the write hold this lock in DIR, CLOSE_WAIT seconds at most.
 CLOSE_LOCK, CLOSE_WAIT = ".rows-close.lock", 5.0
 # Review 1 F2: what a WHY may not hold: the C0 and C1 controls and DEL (every
@@ -932,15 +937,31 @@ def cut(line):
 
 def findings_of(lines):
     """bs1b H1: each finding's title under the first level-2 heading that opens `Findings`:
-    a `###` heading's text, or a line opening `**` less its marks."""
-    titles, inside = [], False
-    for line in lines:
-        s = line.strip()
+    a `###` heading's text, or a line opening `**` less its marks. A line inside a code
+    fence is never read; past a fence left open, the walk goes back to the line after it and
+    reads on with no fences."""
+    titles, inside, fence, opened, fenced = [], False, None, 0, True
+    index = 0
+    while index < len(lines):
+        s = lines[index].strip()
+        index += 1
         if not inside:
             inside = bool(FINDINGS.match(s))
-        elif s == "#" or s == "##" or s.startswith(("# ", "## ")):
+            continue
+        run = FENCE.match(s) if fenced else None
+        if fence is not None:
+            if run and run.group(1)[0] == fence[0] and len(run.group(1)) >= len(fence) \
+                    and not s[len(run.group(1)):].strip():
+                fence = None
+            elif index == len(lines):
+                index, fence, fenced = opened, None, False
+            continue
+        if run:
+            fence, opened = run.group(1), index
+            continue
+        if s == "#" or s == "##" or s.startswith(("# ", "## ")):
             break
-        elif s.startswith("### "):
+        if s.startswith("### "):
             titles.append(s[4:].strip())
         elif s.startswith("**"):
             titles.append(s.replace("**", "").strip())
@@ -1003,7 +1024,7 @@ def ready_groups(opened):
 
 def takes_push():
     """bs1b H3: True where `agentik-session gate train --help`, as found on PATH, exits 0
-    inside PROBE_TIMEOUT and its text holds `--push`; stderr goes to null."""
+    inside PROBE_TIMEOUT and its text says the verb takes `--push`; stderr goes to null."""
     tool = shutil.which(TRAIN_TOOL, path=os.environ.get("PATH", os.defpath))
     if tool is None:
         return False
@@ -1022,7 +1043,31 @@ def takes_push():
             pass
         child.communicate()
         return False
-    return child.returncode == 0 and "--push" in (text or "")
+    return child.returncode == 0 and push_in_usage(text or "")
+
+
+def push_in_usage(text):
+    """bs1b fix G1: True where the parser's own `usage:` block, read whole across its wrapped
+    lines, holds `[--push]`, and the `--push` option's help, with its wrapped lines, does not
+    say it is refused (sq2a-train declares the flag only to refuse it). Other prose never
+    counts."""
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.lstrip().startswith("usage:")), None)
+    if start is None:
+        return False
+    end = next((i for i in range(start, len(lines)) if not lines[i].strip()), len(lines))
+    if not TAKES_PUSH.search(" ".join(lines[start:end])):
+        return False
+    for index in range(end, len(lines)):
+        if PUSH_OPTION.match(lines[index].lstrip()):
+            entry = [lines[index]]
+            for more in lines[index + 1:]:
+                if not more.strip() or more.lstrip().startswith("-"):
+                    break
+                entry.append(more)
+            if "refused" in " ".join(entry).lower():
+                return False
+    return True
 
 
 def trains_of(groups):
