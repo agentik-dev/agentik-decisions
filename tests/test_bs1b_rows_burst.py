@@ -9,6 +9,7 @@ import json
 import os
 import shlex
 import subprocess
+import time
 
 import decisions
 import decisions.rows as rows_module
@@ -100,13 +101,15 @@ class Burst(Rows):
         self.fake(0, PUSH_HELP)
         os.environ["PATH"] = self.bin + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin")
 
-    def fake(self, code, text, sleep=0):
-        """The fake `agentik-session`: it writes a marker line, then prints `text`."""
+    def fake(self, code, text, sleep=0, noise=""):
+        """The fake `agentik-session`: it writes a marker line and `noise` to stderr, then
+        prints `text`."""
         help_file = os.path.join(self.tmp, "fake-help.txt")
         self.put(help_file, text)
         tool = os.path.join(self.bin, "agentik-session")
-        self.put(tool, "#!/bin/sh\necho \"$@\" >> %s\n%scat %s\nexit %d\n" % (
-            shlex.quote(self.marker), "sleep %d\n" % sleep if sleep else "",
+        self.put(tool, "#!/bin/sh\necho \"$@\" >> %s\n%s%scat %s\nexit %d\n" % (
+            shlex.quote(self.marker), "echo %s >&2\n" % shlex.quote(noise) if noise else "",
+            "sleep %d\n" % sleep if sleep else "",
             shlex.quote(help_file), code))
         os.chmod(tool, 0o755)
 
@@ -264,6 +267,25 @@ class H1(Burst):
         self.assertEqual(lines[-1], "  and %d more" % (len(titles) - len(shown)))
 
 
+    def test_g3_body_bold_label(self):
+        """Review 1's F6 (P4): a finding body's `**Where:**` lines are not titles."""
+        tip = self.on_branch("e1-bold", "e1.txt")
+        self.row("e1-bold", branch="e1-bold")
+        self.build("e1-bold", 1, tip)
+        self.put(os.path.join(self.root, "e1-bold", "review-1.md"),
+                 "# Review 1\n\n| item | value |\n|---|---|\n| slice | `%s..%s` |\n"
+                 "| ruling | |\n\n## Findings\n\n### F1 first\n\n**Where:** made/up.py:12, "
+                 "the body of a finding\n\n**Reproduction:** run the made-up probe\n\n"
+                 "**R2-F4, S3.** a later round's\n\n**N1, note** a note\n"
+                 % (self.base("e1-bold")[:7], tip[:7]))
+        code, out, err = self.rows("--handbacks")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("Where:", out)
+        self.assertNotIn("Reproduction:", out)
+        self.assertEqual(out.splitlines()[-3:], ["  F1 first", "  R2-F4, S3. a later round's",
+                                                 "  N1, note a note"])
+
+
 class H2(Burst):
     """`--lines`: the ready rows' landing lines, one a line, repo by repo, the oldest first."""
 
@@ -378,6 +400,63 @@ class H3(Burst):
         self.two()
         self.fake(0, PROSE_HELP)
         self.no_train()
+
+
+    def test_g3_check_never_probes(self):
+        """Review 1's F3: `rows check` and `rows --json check` with two ready rows probe none."""
+        self.two()
+        self.assertEqual(self.rows("check")[0], 0)
+        self.assertEqual(self.rows("--json", "check")[0], 0)
+        self.assertEqual(self.probed(), [])
+
+    def test_g3_stderr_to_null(self):
+        """Review 1's F4: the probe's stderr reaches neither `rows`' err nor the caller's fd 2."""
+        self.two()
+        self.fake(0, PUSH_HELP, noise="made-up probe noise")
+        caught = os.path.join(self.tmp, "fd2.txt")
+        saved = os.dup(2)
+        try:
+            with open(caught, "w", encoding="utf-8") as handle:
+                os.dup2(handle.fileno(), 2)
+                code, out, err = self.rows("--lines")
+        finally:
+            os.dup2(saved, 2)
+            os.close(saved)
+        self.assertEqual((code, out, err), (0, self.train() + FLAGS + "\n", ""))
+        with open(caught, encoding="utf-8") as handle:
+            self.assertNotIn("made-up probe noise", handle.read())
+
+    def test_g3_grandchild_bound(self):
+        """Review 1's F5 (P2): a grandchild that leaves the group, stdout held, does not hold
+        `rows` past the bound."""
+        self.two()
+        tool = os.path.join(self.bin, "agentik-session")
+        self.put(tool, "#!/usr/bin/python3\nimport os, sys, time\n"
+                       "if os.fork() == 0:\n    os.setsid()\n    time.sleep(8)\n"
+                       "    os._exit(0)\ntime.sleep(30)\n")
+        os.chmod(tool, 0o755)
+        self.patch_bound(0.5)
+        start = time.time()
+        code, out, err = self.rows("--lines")
+        self.assertLess(time.time() - start, 3, "the probe outlived its bound")
+        self.assertEqual((code, out), (0, "".join(l + FLAGS + "\n" for l in self.landings())),
+                         err)
+
+    def test_g3_branch_twice(self):
+        """Review 1's F7 (P8): two ready rows naming one branch keep their landing lines."""
+        self.two()
+        tip = self.b[0]
+        self.row("c1-twin", branch="b1-old")
+        self.build("c1-twin", 1, tip)
+        self.review("c1-twin", 1, "%s..%s" % (self.base("b1-old")[:7], tip[:7]),
+                    ruling="closed")
+        twin = os.path.join(self.folder("c1-twin"), "merge.txt")
+        self.put(twin, "Merge b1-old: twin\n")
+        code, out, err = self.rows("--lines")
+        self.assertEqual((code, out), (0, "".join(l + FLAGS + "\n" for l in (
+            self.land(self.pear, "b1-old", *self.b), self.land(self.pear, "b1-old", tip, twin),
+            self.land(self.pear, "a1-new", *self.a)))), err)
+        self.assertEqual(self.probed(), [])
 
 
 class H4(Burst):

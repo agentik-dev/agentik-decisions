@@ -86,6 +86,8 @@ LINE_CHARS = 160
 FINDINGS = re.compile(r"^##\s+findings", re.IGNORECASE)
 # bs1b fix G2: a code fence's opening run
 FENCE = re.compile(r"^(`{3,}|~{3,})")
+# bs1b fix G3 (F6): a bold title's span opens with a finding's id, as F2, N1 or R2-F4
+FINDING_ID = re.compile(r"^\*\*(?:[A-Z]+[0-9]*-)*[A-Z]+[0-9]+(?![A-Za-z0-9])")
 # bs1b H3: the one probe a call, for a train's `--push`
 TRAIN_TOOL = "agentik-session"
 PROBE_TIMEOUT = 10
@@ -937,9 +939,9 @@ def cut(line):
 
 def findings_of(lines):
     """bs1b H1: each finding's title under the first level-2 heading that opens `Findings`:
-    a `###` heading's text, or a line opening `**` less its marks. A line inside a code
-    fence is never read; past a fence left open, the walk goes back to the line after it and
-    reads on with no fences."""
+    a `###` heading's text, or a line whose `**` span opens with a finding's id, less its
+    marks. A line inside a code fence is never read; past a fence left open, the walk goes
+    back to the line after it and reads on with no fences."""
     titles, inside, fence, opened, fenced = [], False, None, 0, True
     index = 0
     while index < len(lines):
@@ -963,7 +965,7 @@ def findings_of(lines):
             break
         if s.startswith("### "):
             titles.append(s[4:].strip())
-        elif s.startswith("**"):
+        elif FINDING_ID.match(s):
             titles.append(s.replace("**", "").strip())
     return titles
 
@@ -1041,7 +1043,8 @@ def takes_push():
             os.killpg(child.pid, signal.SIGKILL)
         except OSError:
             pass
-        child.communicate()
+        child.stdout.close()
+        child.wait()
         return False
     return child.returncode == 0 and push_in_usage(text or "")
 
@@ -1072,8 +1075,10 @@ def push_in_usage(text):
 
 def trains_of(groups):
     """bs1b H3: [(checkout, {repo, rows, command})] for each checkout with two or more ready
-    rows, where the one probe says `gate train` takes `--push`; none probes for no such one."""
-    many = [(path, rows) for path, rows in groups if len(rows) > 1]
+    rows, no branch named twice, where the one probe says `gate train` takes `--push`; none
+    probes for no such one."""
+    many = [(path, rows) for path, rows in groups
+            if len(rows) > 1 and len(set(r["branch"] for r in rows)) == len(rows)]
     if not many or not takes_push():
         return []
     trains = []
