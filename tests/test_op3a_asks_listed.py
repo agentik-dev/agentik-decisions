@@ -77,6 +77,8 @@ class Listed(Asks):
                                                        "| kind | rule |\n| level | S2 |\n")),
                  ("ASK-2026-11-28-other.md", {}),
                  (os.path.join("old", "DESK-2026-11-28-deep.md"), {}),
+                 (os.path.join("DESK-2026-11-28-dir.md", "DESK-2026-11-28-in.md"), {}),
+                 ("DESK-2026-11-28-old.md.bak", {}),
                  ("DESK-2026-11-28-second.md", dict(text=second))]
         for name, cells in cases:
             with self.subTest(name=name):
@@ -85,22 +87,30 @@ class Listed(Asks):
                 got = self.got()
                 self.assertEqual(got["asks"], [])
                 self.assertEqual(got["rows"][0]["asks"], [])
+                # review 1 Q4: a directory is no ask, and none of these is skipped
+                self.assertEqual(got["skipped"], [])
                 self.assertNotIn("asks", self.text())
 
     def test_a3_order_by_level_then_name(self):
         self.row("p3-basket")
         s3 = self.ask("DESK-2026-11-20-crate.md", level="S3")
-        s1 = self.ask("DESK-2026-11-25-apple.md", level="S1", kind="design")
+        s1 = self.ask("DESK-2026-11-25-apple.md", level="S1", kind="design", row="p3-basket")
         bare = self.ask("DESK-2026-11-01-zest.md", level="", kind="owner")
+        s5 = self.ask("DESK-2026-11-02-yolk.md", level="S5", kind="owner")
         late = self.ask("DESK-2026-11-27-berry.md", level="S2")
-        early = self.ask("DESK-2026-11-21-date.md", level="S2", kind="refute")
-        got = self.got()["asks"]
-        self.assertEqual([a["file"] for a in got], [s1, early, late, s3, bare])
-        self.assertEqual([a["level"] for a in got], ["S1", "S2", "S2", "S3", None])
+        early = self.ask("DESK-2026-11-21-date.md", level="S2", kind="refute", row="p3-basket")
+        whole = self.got()
+        got = whole["asks"]
+        self.assertEqual([a["file"] for a in got], [s1, early, late, s3, bare, s5])
+        # review 1 Q4: a level cell outside S1 to S4 is no level
+        self.assertEqual([a["level"] for a in got], ["S1", "S2", "S2", "S3", None, None])
+        # review 1 Q4: two asks on one row, in A3's order
+        self.assertEqual(whole["rows"][0]["asks"], [s1, early])
         lines = [l for l in self.text().splitlines() if l.startswith("ask")]
-        self.assertEqual(lines, ["asks: 5 open", "ask  S1  design  %s" % s1,
-                                 "ask  S2  refute  %s" % early, "ask  S2  rule  %s" % late,
-                                 "ask  S3  rule  %s" % s3, "ask  owner  %s" % bare])
+        self.assertEqual(lines, ["asks: 6 open", "ask  S1  design  p3-basket  %s" % s1,
+                                 "ask  S2  refute  p3-basket  %s" % early,
+                                 "ask  S2  rule  %s" % late, "ask  S3  rule  %s" % s3,
+                                 "ask  owner  %s" % bare, "ask  owner  %s" % s5])
 
     def test_a4_no_row_shows_an_ask_without_an_open_row(self):
         self.row("p3-basket")
@@ -108,9 +118,13 @@ class Listed(Asks):
         empty = self.ask("DESK-2026-11-26-empty.md", row="")
         none = self.ask("DESK-2026-11-27-none.md", row="none")
         shut = self.ask("DESK-2026-11-28-shut.md", row="p9-shut")
+        upper = self.ask("DESK-2026-11-28-upper.md", row="None")
+        bad = self.ask("DESK-2026-11-28-zbad.md", row="-bad")
         got = self.got()
+        # review 1 Q4: `None` in another case, and a cell NAME refuses, are no row
         self.assertEqual([(a["row"], a["file"]) for a in got["asks"]],
-                         [(None, empty), (None, none), ("p9-shut", shut)])
+                         [(None, empty), (None, none), ("p9-shut", shut), (None, upper),
+                          (None, bad)])
         self.assertEqual([r["asks"] for r in got["rows"]], [[]])
 
     def test_a5_none_open_prints_as_before(self):
@@ -167,6 +181,58 @@ class Listed(Asks):
         self.assertNotIn("\x1b", line)
         self.assertNotIn("\x07", line)
         self.assertTrue(line.startswith("ask  S2  rule  "), line)
+
+
+class Fixed(Asks):
+    """Review 1's rulings Q1 to Q4."""
+
+    def test_q1_an_unreadable_ask_is_no_row_name(self):
+        self.row("p3-basket", depends="DESK-2026-11-27-bad.md")
+        brief = os.path.join(os.path.realpath(self.root), "p3-basket", "brief.md")
+        before = self.got()["rows"][0]
+        os.makedirs(self.sessions)
+        with open(os.path.join(self.sessions, "DESK-2026-11-27-bad.md"), "wb") as f:
+            f.write(b"| item | value |\n|---|---|\n| answer | \xff |\n")
+        row = self.got()["rows"][0]
+        self.assertEqual((row["state"], row["waits"], row["next"]),
+                         ("briefed", [], {"text": brief, "command": None}))
+        self.assertEqual((row["state"], row["waits"], row["next"]),
+                         (before["state"], before["waits"], before["next"]))
+        self.assertEqual(self.text().splitlines(), [
+            "p3-basket  S3 pear  briefed  next: %s" % brief,
+            "skipped (unreadable ask): DESK-2026-11-27-bad.md"])
+
+    def test_q2_a_desk_link_is_not_read_through(self):
+        outside = os.path.join(self.tmp, "elsewhere", "loose.md")
+        self.put(outside, ASK.format(title="loose", kind="rule", level="S2", row="",
+                                     answer=""))
+        os.makedirs(self.sessions)
+        os.symlink(outside, os.path.join(self.sessions, "DESK-2026-11-27-link.md"))
+        os.symlink(os.path.join(self.tmp, "gone.md"),
+                   os.path.join(self.sessions, "DESK-2026-11-28-dangling.md"))
+        got = self.got()
+        self.assertEqual(got["asks"], [])
+        self.assertEqual(got["skipped"], [{"repo": None, "why": "unreadable ask", "rows": [
+            "DESK-2026-11-27-link.md", "DESK-2026-11-28-dangling.md"]}])
+
+    def test_q3_a_byte_order_mark_hides_no_ask(self):
+        bom = self.ask("DESK-2026-11-27-bom.md", text="\ufeff" + ASK.format(
+            title="bom", kind="rule", level="S2", row="", answer="").split("\n\n", 1)[1])
+        self.ask("DESK-2026-11-28-bare.md", text="# Ask: no table at all\n\nProse.\n")
+        got = self.got()
+        self.assertEqual([a["file"] for a in got["asks"]], [bom])
+        self.assertEqual(got["skipped"], [{"repo": None, "why": "unreadable ask",
+                                           "rows": ["DESK-2026-11-28-bare.md"]}])
+
+    def test_q4_the_file_is_the_real_path(self):
+        real = os.path.join(self.tmp, "kept-sessions")
+        os.makedirs(real)
+        os.makedirs(os.path.dirname(self.sessions), exist_ok=True)
+        os.symlink(real, self.sessions)
+        self.ask("DESK-2026-11-28-far.md")
+        got = self.got()["asks"]
+        self.assertEqual([a["file"] for a in got],
+                         [os.path.join(os.path.realpath(real), "DESK-2026-11-28-far.md")])
 
 
 class Keys(Asks):

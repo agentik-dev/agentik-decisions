@@ -803,7 +803,9 @@ def gathered_rows(root, repos, closed):
 
 def asks_of(root):
     """op3a A1 to A3: (open asks, skipped) of the `sessions` folder beside `root`, each ask
-    {kind, level, row, file}, S1 to S4 then no level, each level by file name."""
+    {kind, level, row, file}, S1 to S4 then no level, each level by file name. Review 1 Q2,
+    Q3: a `DESK-` link is not read through; it, and a file with no table once read as
+    `utf-8-sig`, is skipped as an unreadable ask under its own name."""
     folder = os.path.join(os.path.dirname(root), SESSIONS)
     try:
         names = sorted(os.listdir(folder))
@@ -812,11 +814,17 @@ def asks_of(root):
     asks, skipped = [], []
     for name in names:
         path = os.path.join(folder, name)
-        if not ASK_NAME.match(name) or not os.path.isfile(path):
+        if not ASK_NAME.match(name):
+            continue
+        if not os.path.islink(path) and not os.path.isfile(path):
             continue
         try:
-            cells = table(read_text(path))
+            text = "" if os.path.islink(path) else read_text(path)
         except (Refusal, OSError):
+            text = ""
+        # review 1 Q3: `utf-8-sig`, one leading byte-order mark dropped
+        cells = table(text[1:] if text.startswith("\ufeff") else text)
+        if not cells:
             skipped.append((None, UNREADABLE_ASK, name))
             continue
         if cells.get("answer") != "":
@@ -936,7 +944,6 @@ def read_rows(args):
     opened, shut, skipped = gathered_rows(root, repos, check)
     # op3a A1: the asks are read once a call, and not under `check`
     asks, unread = ([], []) if check else asks_of(root)
-    skipped.extend(unread)
     for row in opened:
         facts(row, repos.git(row["path"]))
     landed = set(r["row"] for r in opened if r["landing"])
@@ -972,7 +979,8 @@ def read_rows(args):
             red = done_red(repos.git(row["path"]), sha, row["path"] == home)
             if red:
                 row["stale"].append("done " + red[len("stale: "):])
-    return check, root, home, opened, shut, skipped_of(skipped), None if check else asks
+    # review 1 Q1: an unreadable ask's name joins the skipped groups only past `known`
+    return check, root, home, opened, shut, skipped_of(skipped + unread), None if check else asks
 
 
 def cut(line):
