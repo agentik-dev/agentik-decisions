@@ -1,6 +1,7 @@
 """`rows` (agentik-hq design/16 section 4 items 5 to 7, packets rw2 and rw2b): each build
-row's stage, read from its record folder and from git; `rows check` holds every row's records
-against git; `rows close` writes a pushed row's `done` cell and its done line.
+row's stage, read from its record folder and from git, and each open ask in the `sessions`
+folder beside DIR (op3a); `rows check` holds every row's records against git; `rows close`
+writes a pushed row's `done` cell and its done line.
 
     decisions rows [check] [--json] [--root DIR] [REPO...]
     decisions rows --handbacks | --lines [--root DIR] [REPO...]
@@ -66,10 +67,15 @@ GATE_LAND = re.compile(r"^Gate-Land: [0-9a-f]{7,64}$")
 # review 1 C1: a commit whose paths all lie here is a record's, and keeps the word
 HISTORY = "history/"
 UNREADABLE = "unreadable"
-# R6: a row's keys, in this order; rw2b R8 adds `cut`.
+# R6: a row's keys, in this order; rw2b R8 adds `cut`, op3a A4 `asks`.
 KEYS = ("row", "repo", "level", "from", "depends_on", "waits", "state", "stale", "branch",
         "worktree", "tip", "dirty", "past", "record", "head", "gate", "ruling", "owed", "next",
-        "cut")
+        "cut", "asks")
+# op3a A1, A2: the asks' folder beside DIR, an ask's file name, and the skipped group of an
+# ask that is not text.
+SESSIONS = "sessions"
+ASK_NAME = re.compile(r"^DESK-.*\.md\Z", re.DOTALL)
+UNREADABLE_ASK = "unreadable ask"
 # rw2b R8: a charter's name, `<date>-<n>.md` or `<date>-<n>-<chain>.md`, under SITTINGS.
 CHARTER = re.compile(r"^([0-9]{4}-[0-9]{2}-[0-9]{2})-([0-9]+)(?:-[A-Za-z0-9][A-Za-z0-9._-]*)?"
                      r"\.md$")
@@ -795,6 +801,36 @@ def gathered_rows(root, repos, closed):
     return opened, shut, skipped
 
 
+def asks_of(root):
+    """op3a A1 to A3: (open asks, skipped) of the `sessions` folder beside `root`, each ask
+    {kind, level, row, file}, S1 to S4 then no level, each level by file name."""
+    folder = os.path.join(os.path.dirname(root), SESSIONS)
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return [], []
+    asks, skipped = [], []
+    for name in names:
+        path = os.path.join(folder, name)
+        if not ASK_NAME.match(name) or not os.path.isfile(path):
+            continue
+        try:
+            cells = table(read_text(path))
+        except (Refusal, OSError):
+            skipped.append((None, UNREADABLE_ASK, name))
+            continue
+        if cells.get("answer") != "":
+            continue
+        level, row = first(cells.get("level", "")), first(cells.get("row", ""))
+        asks.append({"kind": first(cells.get("kind", "")) or None,
+                     "level": level if CELL_LEVEL.match(level) else None,
+                     "row": row if NAME.match(row) and row.lower() != "none" else None,
+                     "file": os.path.realpath(path)})
+    # a stable sort: within a level the names' order, which is the dates'
+    asks.sort(key=lambda ask: ask["level"] or "S5")
+    return asks, skipped
+
+
 def shown(row):
     """R6's object of an open row."""
     command = row["next"][1]
@@ -805,7 +841,7 @@ def shown(row):
             "dirty": row["dirty"], "past": row["past"], "record": row["record"],
             "head": row["head"], "gate": row["gate"], "ruling": row["ruling"],
             "owed": row["rec"]["owed"], "next": {"text": row["next"][0], "command": command},
-            "cut": row["cut"]}
+            "cut": row["cut"], "asks": row["asks"]}
 
 
 def line_of(row):
@@ -820,6 +856,8 @@ def line_of(row):
     if gate:
         parts.append("gate %s %s" % (gate["id"], "running" if gate["exit"] is None
                                      else "exit %d" % gate["exit"]))
+    if row["asks"]:
+        parts.append("asks %d" % len(row["asks"]))
     text, command = row["next"]
     if command or text:
         parts.append("next: %s" % (command or text))
@@ -880,8 +918,9 @@ def root_of(args, write=False):
 
 
 def read(args):
-    """The verb's whole read: (root, home, open rows, closed rows, skipped groups). bk1 R3:
-    under one memo of read-only git calls, opened and closed here."""
+    """The verb's whole read: (check, root, home, open rows, closed rows, skipped groups,
+    open asks, None under `check`). bk1 R3: under one memo of read-only git calls, opened and
+    closed here."""
     with git_memo():
         return read_rows(args)
 
@@ -895,6 +934,9 @@ def read_rows(args):
     root, home, kept = root_of(args)
     repos = Repos(home, words[1:] if check else words, kept)
     opened, shut, skipped = gathered_rows(root, repos, check)
+    # op3a A1: the asks are read once a call, and not under `check`
+    asks, unread = ([], []) if check else asks_of(root)
+    skipped.extend(unread)
     for row in opened:
         facts(row, repos.git(row["path"]))
     landed = set(r["row"] for r in opened if r["landing"])
@@ -922,6 +964,7 @@ def read_rows(args):
             if since and row["tip"] else None
         row["past"] = int(count) if count and count.isdigit() else None
         row["cut"] = cut_of(row, git, since) if is_cut(row) else None
+        row["asks"] = [ask["file"] for ask in asks if ask["row"] == row["row"]]
     for row in shut:
         row["stale"] = []
         sha = row["rec"]["done"]["sha"]
@@ -929,7 +972,7 @@ def read_rows(args):
             red = done_red(repos.git(row["path"]), sha, row["path"] == home)
             if red:
                 row["stale"].append("done " + red[len("stale: "):])
-    return check, root, home, opened, shut, skipped_of(skipped)
+    return check, root, home, opened, shut, skipped_of(skipped), None if check else asks
 
 
 def cut(line):
@@ -1125,7 +1168,7 @@ def cmd_rows(args, out, err):
     as_json = bool(getattr(args, "json", False))
     try:
         flags_refused(words, as_json, handbacks, lines_only)
-        check, root, home, opened, shut, skipped = read(args)
+        check, root, home, opened, shut, skipped, asks = read(args)
     except RowsRefusal as exc:
         if not as_json:
             raise
@@ -1167,6 +1210,7 @@ def cmd_rows(args, out, err):
             got.update(checked=len(walked), stale=stale)
         else:
             got["trains"] = [train for _path, train in trains]
+            got["asks"] = asks
         out.write(json.dumps(got, indent=2) + "\n")
         return 1 if check and reds else 0
     lines = []
@@ -1179,6 +1223,10 @@ def cmd_rows(args, out, err):
             if row["cut"]:
                 lines.extend(cut_lines(row))
         lines.extend("train %s: %s" % (train["repo"], train["command"]) for _path, train in trains)
+        if asks:
+            lines.append("asks: %d open" % len(asks))
+            lines.extend("  ".join(part for part in ("ask", ask["level"], ask["kind"], ask["row"],
+                                                     ask["file"]) if part) for ask in asks)
     lines.extend(skipped_lines(skipped))
     if check:
         lines.append("checked %d rows under %s: %d stale" % (len(walked), root, reds))

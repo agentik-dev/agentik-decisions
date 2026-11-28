@@ -45,9 +45,10 @@ Verbs
                                   each build row's stage, read from its folder
                                   under DIR (history/rows at the git top) and
                                   from git, with its next act and what a cut
-                                  builder's charter left; `check` walks open
-                                  and closed rows for contradictions; both
-                                  write nothing
+                                  builder's charter left, and each open ask in
+                                  the sessions folder beside DIR, S1 first;
+                                  `check` walks open and closed rows for
+                                  contradictions; both write nothing
     rows --handbacks | --lines [--root DIR] [REPO...]
                                   --handbacks: each built or to-rule row's
                                   record, its table and its findings' titles,
