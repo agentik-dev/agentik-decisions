@@ -3,6 +3,7 @@ row's stage, read from its record folder and from git; `rows check` holds every 
 against git; `rows close` writes a pushed row's `done` cell and its done line.
 
     decisions rows [check] [--json] [--root DIR] [REPO...]
+    decisions rows --handbacks | --lines [--root DIR] [REPO...]
     decisions rows close ROW [--withdrawn WHY] [--root DIR] [--repo DIR] [--dry-run] [-y]
 
 DIR holds one folder a row, a folder holding `row.md`; the default is `history/rows` under
@@ -21,6 +22,9 @@ import os
 import posixpath
 import re
 import shlex
+import shutil
+import signal
+import subprocess
 import sys
 
 from . import ask as ask_module
@@ -76,6 +80,21 @@ CLOSE_FLAGS = ("withdrawn", "repo", "dry_run", "yes")
 QUESTION = "Write this? y for yes, n or Enter for no. "
 YES = ("y", "yes")
 CLOSED_CAP = 80
+# bs1b H1: a hand-back's block, its line and the heading its findings sit under
+BLOCK_BYTES = 1536
+LINE_CHARS = 160
+FINDINGS = re.compile(r"^##\s+findings", re.IGNORECASE)
+# bs1b fix G2: a code fence's opening run
+FENCE = re.compile(r"^(`{3,}|~{3,})")
+# bs1b fix G3 (F6): a bold title's span opens with a finding's id, as F2, N1 or R2-F4
+FINDING_ID = re.compile(r"^\*\*(?:[A-Z]+[0-9]*-)*[A-Z]+[0-9]+(?![A-Za-z0-9])")
+# bs1b H3: the one probe a call, for a train's `--push`
+TRAIN_TOOL = "agentik-session"
+PROBE_TIMEOUT = 10
+PUSH_INSTALL = " --push --install"
+# bs1b fix G1: the usage's own `[--push]`, and the option line that may say it is refused
+TAKES_PUSH = re.compile(r"\[--push\]")
+PUSH_OPTION = re.compile(r"^--push(?![A-Za-z0-9-])")
 # Review 1 F1: the re-read and the write hold this lock in DIR, CLOSE_WAIT seconds at most.
 CLOSE_LOCK, CLOSE_WAIT = ".rows-close.lock", 5.0
 # Review 1 F2: what a WHY may not hold: the C0 and C1 controls and DEL (every
@@ -913,13 +932,199 @@ def read_rows(args):
     return check, root, home, opened, shut, skipped_of(skipped)
 
 
+def cut(line):
+    """bs1b H1: `line`, cut at LINE_CHARS characters to end `...`."""
+    return line if len(line) <= LINE_CHARS else line[:LINE_CHARS - 3] + "..."
+
+
+def findings_of(lines):
+    """bs1b H1: each finding's title under the first level-2 heading that opens `Findings`:
+    a `###` heading's text, or a line whose `**` span opens with a finding's id, less its
+    marks. A line inside a code fence is never read; past a fence left open, the walk goes
+    back to the line after it and reads on, every later fence that closes still honoured,
+    and from there no `# ` or `## ` line ends the walk, since it stood inside the open one."""
+    titles, inside, fence, opened, loose = [], False, None, 0, False
+    index = 0
+    while index < len(lines):
+        s = lines[index].strip()
+        index += 1
+        if not inside:
+            inside = bool(FINDINGS.match(s))
+            continue
+        run = FENCE.match(s)
+        if fence is not None:
+            if run and run.group(1)[0] == fence[0] and len(run.group(1)) >= len(fence) \
+                    and not s[len(run.group(1)):].strip():
+                fence = None
+            elif index == len(lines):
+                index, fence, loose = opened, None, True
+            continue
+        if run:
+            fence, opened = run.group(1), index
+            continue
+        if not loose and (s == "#" or s == "##" or s.startswith(("# ", "## "))):
+            break
+        if s.startswith("### "):
+            titles.append(s[4:].strip())
+        elif FINDING_ID.match(s):
+            titles.append(s.replace("**", "").strip())
+    return titles
+
+
+def lines_bytes(lines):
+    return sum(len(line.encode("utf-8")) + 1 for line in lines)
+
+
+def handback(row):
+    """bs1b H1: a `built` or `to rule` row's block of at most BLOCK_BYTES bytes: its first
+    line, its record's table lines and its findings' titles, then `and <k> more`."""
+    path = os.path.join(row["folder"], row["record"])
+    try:
+        text = read_text(path).splitlines()
+    except (Refusal, OSError):
+        text = []
+    lines = ["%s  %s  %s" % (row["row"], row["state"], path)]
+    lines.extend(("  %s: %s" % (cells[0], cells[1] if len(cells) > 1 else "")).rstrip()
+                 for _index, cells in table_rows(text))
+    lines.extend("  " + title for title in findings_of(text))
+    lines = [cut(clean(line)) for line in lines]
+    if lines_bytes(lines) <= BLOCK_BYTES:
+        return lines
+    kept = 1
+    while kept < len(lines) and lines_bytes(
+            lines[:kept + 1] + ["  and %d more" % (len(lines) - kept - 1)]) <= BLOCK_BYTES:
+        kept += 1
+    return lines[:kept] + ["  and %d more" % (len(lines) - kept)]
+
+
+def age_of(row, git):
+    """bs1b H2: the committer time of the branch's first commit past its merge base; 0 for
+    none."""
+    if not (row["base"] and row["tip"]):
+        return 0
+    got = git.run("log", "--reverse", "--format=%ct", "%s..%s" % (row["base"], row["tip"]))
+    first_line = (got or "").strip().split("\n", 1)[0].strip()
+    return int(first_line) if first_line.isdigit() else 0
+
+
+def ready_groups(opened):
+    """bs1b H2: [(checkout, ready rows)], repo by repo in the read's order, the oldest row
+    first, ties by name."""
+    groups = []
+    for row in opened:
+        if row["state"] != "ready":
+            continue
+        group = next((g for g in groups if g[0] == row["path"]), None)
+        if group is None:
+            group = (row["path"], [])
+            groups.append(group)
+        group[1].append(row)
+    for path, rows in groups:
+        git = Git(path)
+        rows.sort(key=lambda r: (age_of(r, git), r["row"]))
+    return groups
+
+
+def takes_push():
+    """bs1b H3: True where `agentik-session gate train --help`, as found on PATH, exits 0
+    inside PROBE_TIMEOUT and its text says the verb takes `--push`; stderr goes to null."""
+    tool = shutil.which(TRAIN_TOOL, path=os.environ.get("PATH", os.defpath))
+    if tool is None:
+        return False
+    try:
+        child = subprocess.Popen([tool, "gate", "train", "--help"], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                                 encoding="utf-8", errors="replace", start_new_session=True)
+    except OSError:
+        return False
+    try:
+        text, _ = child.communicate(timeout=PROBE_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        child.stdout.close()
+        child.wait()
+        return False
+    return child.returncode == 0 and push_in_usage(text or "")
+
+
+def push_in_usage(text):
+    """bs1b fix G1: True where the parser's own `usage:` block, read whole across its wrapped
+    lines, holds `[--push]`, and the `--push` option's help, with its wrapped lines, does not
+    say it is refused (sq2a-train declares the flag only to refuse it). Other prose never
+    counts."""
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.lstrip().startswith("usage:")), None)
+    if start is None:
+        return False
+    end = next((i for i in range(start, len(lines)) if not lines[i].strip()), len(lines))
+    if not TAKES_PUSH.search(" ".join(lines[start:end])):
+        return False
+    for index in range(end, len(lines)):
+        if PUSH_OPTION.match(lines[index].lstrip()):
+            entry = [lines[index]]
+            for more in lines[index + 1:]:
+                if not more.strip() or more.lstrip().startswith("-"):
+                    break
+                entry.append(more)
+            if "refused" in " ".join(entry).lower():
+                return False
+    return True
+
+
+def trains_of(groups):
+    """bs1b H3: [(checkout, {repo, rows, command})] for each checkout with two or more ready
+    rows, no branch named twice, where the one probe says `gate train` takes `--push`; none
+    probes for no such one."""
+    many = [(path, rows) for path, rows in groups
+            if len(rows) > 1 and len(set(r["branch"] for r in rows)) == len(rows)]
+    if not many or not takes_push():
+        return []
+    trains = []
+    for path, rows in many:
+        parts = [path]
+        for row in rows:
+            parts.extend((row["branch"], row["tip"], os.path.join(row["folder"], MERGE)))
+        trains.append((path, {"repo": short_name(path), "rows": [r["row"] for r in rows],
+                              "command": "agentik session gate train " + " ".join(
+                                  shlex.quote(part) for part in parts)}))
+    return trains
+
+
+def flags_refused(words, as_json, handbacks, lines_only):
+    """bs1b H4: `--handbacks` and `--lines`, one a call, with no `--json` and no `check`."""
+    if handbacks and lines_only:
+        raise RowsRefusal("usage", "rows: --handbacks or --lines, one a call",
+                          "run rows once with each")
+    if (handbacks or lines_only) and as_json:
+        raise RowsRefusal("usage", "rows: --handbacks and --lines print text; leave out --json",
+                          "leave out --json")
+    if (handbacks or lines_only) and words and words[0] == "check":
+        raise RowsRefusal("usage", "rows check takes no --handbacks or --lines",
+                          "run rows check and rows --handbacks or --lines apart")
+
+
+def skipped_lines(skipped):
+    return ["skipped (%s): %s%s" % (group["why"], "" if group["repo"] is None
+                                    else group["repo"] + ": ", ", ".join(group["rows"]))
+            for group in skipped]
+
+
 def cmd_rows(args, out, err):
-    """`rows [check] [--json] [--root DIR] [REPO...]`: 0, or 1 when `check` finds a stale row."""
+    """`rows [check] [--json] [--root DIR] [REPO...]`: 0, or 1 when `check` finds a stale row;
+    bs1b: `rows --handbacks | --lines [--root DIR] [REPO...]`, 0."""
     words = list(getattr(args, "words", None) or [])
+    handbacks = bool(getattr(args, "handbacks", False))
+    lines_only = bool(getattr(args, "lines", False))
     if words and words[0] == "close":
+        if handbacks or lines_only:
+            raise Refusal("rows close takes no --handbacks or --lines")
         return cmd_close(args, words[1:], out, err)
     as_json = bool(getattr(args, "json", False))
     try:
+        flags_refused(words, as_json, handbacks, lines_only)
         check, root, home, opened, shut, skipped = read(args)
     except RowsRefusal as exc:
         if not as_json:
@@ -934,6 +1139,23 @@ def cmd_rows(args, out, err):
             "code": "refused", "message": str(exc), "remedy": "read the message"}},
             indent=2) + "\n")
         return 2
+    if handbacks:
+        lines = [line for row in opened if row["state"] in ("built", "to rule")
+                 for line in handback(row)]
+        if not lines:
+            lines.append("no hand-back to rule under %s" % root)
+        lines.extend(skipped_lines(skipped))
+        out.write("\n".join(clean(line) for line in lines) + "\n")
+        return 0
+    groups = [] if check else ready_groups(opened)
+    trains = trains_of(groups)
+    if lines_only:
+        lines = []
+        for path, rows in groups:
+            train = next((t for p, t in trains if p == path), None)
+            lines.extend([train["command"]] if train else [r["next"][1] for r in rows])
+        out.write("".join(clean(line) + PUSH_INSTALL + "\n" for line in lines))
+        return 0
     walked = [r for r in opened + shut if r["path"] is not None] if check else opened
     stale = [{"row": r["row"], "what": what} for r in sorted(walked, key=lambda r: r["row"])
              for what in r["stale"]]
@@ -943,6 +1165,8 @@ def cmd_rows(args, out, err):
                "rows": [shown(r) for r in opened], "skipped": skipped}
         if check:
             got.update(checked=len(walked), stale=stale)
+        else:
+            got["trains"] = [train for _path, train in trains]
         out.write(json.dumps(got, indent=2) + "\n")
         return 1 if check and reds else 0
     lines = []
@@ -954,9 +1178,8 @@ def cmd_rows(args, out, err):
             lines.extend("  stale: %s" % what for what in row["stale"])
             if row["cut"]:
                 lines.extend(cut_lines(row))
-    for group in skipped:
-        lines.append("skipped (%s): %s%s" % (group["why"], "" if group["repo"] is None
-                                             else group["repo"] + ": ", ", ".join(group["rows"])))
+        lines.extend("train %s: %s" % (train["repo"], train["command"]) for _path, train in trains)
+    lines.extend(skipped_lines(skipped))
     if check:
         lines.append("checked %d rows under %s: %d stale" % (len(walked), root, reds))
     elif not opened:

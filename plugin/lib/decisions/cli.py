@@ -48,6 +48,13 @@ Verbs
                                   builder's charter left; `check` walks open
                                   and closed rows for contradictions; both
                                   write nothing
+    rows --handbacks | --lines [--root DIR] [REPO...]
+                                  --handbacks: each built or to-rule row's
+                                  record, its table and its findings' titles,
+                                  1,536 bytes a row; --lines: each ready row's
+                                  landing line and --push --install, one train
+                                  line for a repo's ready rows where the
+                                  session tool's `gate train` takes --push
     rows close ROW [--withdrawn WHY] [--root DIR] [--repo DIR] [--dry-run] [-y]
                                   a pushed row that owes nothing: its `done`
                                   cell and its line in history/handoff-done.md,
@@ -377,6 +384,13 @@ def build_parser():
                            "working directory's git top, whose git top is the home, or under "
                            "the folder its clone's agentik.records names")
     rows.add_argument("--json", action="store_true")
+    rows.add_argument("--handbacks", action="store_true",
+                      help="each built or to-rule row's record: its first table's lines and its "
+                           "findings' titles, at most 1,536 bytes a row; no --json")
+    rows.add_argument("--lines", action="store_true",
+                      help="each ready row's landing line and --push --install, alone, the "
+                           "oldest first; a repo's ready rows as one train line where the "
+                           "session tool's `gate train` takes --push; no --json")
     rows.add_argument("--withdrawn", default=None, metavar="WHY",
                       help="close: give the open row up, `withdrawn <today>: WHY`, one line "
                            "with no |; no done line")
