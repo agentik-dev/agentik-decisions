@@ -527,4 +527,4 @@ class H5(Burst):
         self.assertIn("rows --handbacks | --lines", top)
         for text in (out.getvalue(), decisions.cli.__doc__, rows_module.__doc__):
             self.assertTrue(all(len(l) <= 100 for l in text.splitlines()), text)
-        self.assertEqual(len(KEYS), 20)
+        self.assertEqual(len(KEYS), 21)
