@@ -293,3 +293,66 @@ class G4(Green):
         self.built("review 2: %s..%s" % (head[:7], tip[:7]))
         self.build(ROW, 1, tip)
         self.built("review 2: %s..%s" % (head[:7], tip[:7]))
+
+
+class H1(Green):
+    """Review 2 H1: only the newest review reaches past its end through stamp's commits, and
+    only where it is ruled `closed`; an older review covers a build only as at the pin."""
+
+    def start(self, ruling, blocks="none"):
+        """Main takes the stamp's line; the row is built and review 1 given `ruling` at its
+        head, with its merge file. (head, merge file)."""
+        self.seed()
+        self.put(os.path.join(self.pear, "Makefile"), STAMP)
+        git(self.pear, "add", "Makefile")
+        git(self.pear, "commit", "-q", "-m", "the stamp's line")
+        head = self.on_branch(ROW, "ready-5.txt")
+        self.row(ROW)
+        self.build(ROW, 1, head)
+        self.review(ROW, 1, "%s..%s" % (self.base(ROW)[:7], head[:7]), blocks=blocks,
+                    ruling=ruling)
+        merge = os.path.join(os.path.realpath(self.root), ROW, "merge.txt")
+        self.put(merge, "Merge p5-ready: the made-up row\n")
+        return head, merge
+
+    def past(self, ruling):
+        """Review 1 `closed`, build 2 a stamp's commit past it, review 2 given `ruling` over
+        it, then build 3 a stamp's commit past that. (end of review 2, build 3's head)."""
+        head, _ = self.start("closed")
+        one = self.stamp(head, {"README.md": "# pear\n\nStatus: 0.0.2.\n"})
+        self.build(ROW, 2, one, stage="build 2")
+        self.review(ROW, 2, "%s..%s" % (head[:7], one[:7]), ruling=ruling,
+                    blocks="F1 the README line" if ruling == "fix" else "none")
+        two = self.stamp(one, {"README.md": "# pear\n\nStatus: 0.0.3.\n"})
+        self.build(ROW, 3, two, stage="fix of review 2")
+        return one, two
+
+    def test_h1_closed_then_fix(self):
+        """q02: an older `closed` review reaches no build past a newer `fix` one."""
+        end, tip = self.past("fix")
+        self.built("review 3: %s..%s" % (end[:7], tip[:7]))
+
+    def test_h1_closed_then_unruled(self):
+        """q03: nor past a newer review not yet ruled."""
+        end, tip = self.past("")
+        self.built("review 3: %s..%s" % (end[:7], tip[:7]))
+
+    def test_h1_rereview_same_end(self):
+        """q06: review 1 `closed` and review 2 `fix` at one end, a stamp's commit past it."""
+        head, _ = self.start("closed")
+        self.review(ROW, 2, "%s..%s" % (self.base(ROW)[:7], head[:7]), blocks="F1 z",
+                    ruling="fix")
+        tip = self.stamp(head, {"README.md": "# pear\n\nStatus: 0.0.2.\n"})
+        self.build(ROW, 2, tip, stage="fix of review 2")
+        self.built("review 3: %s..%s" % (head[:7], tip[:7]))
+
+    def test_h1_fix_then_closed(self):
+        """q04: review 1 `fix`, review 2 `closed` at the fix's head, a stamp's commit past it,
+        reads `ready`, as G4 rules."""
+        head, merge = self.start("fix", blocks="F1 x")
+        one = self.stamp(head, {"README.md": "# pear\n\nStatus: 0.0.2.\n"})
+        self.build(ROW, 2, one, stage="fix of review 1")
+        self.review(ROW, 2, "%s..%s" % (head[:7], one[:7]), ruling="closed")
+        two = self.stamp(one, {"README.md": "# pear\n\nStatus: 0.0.3.\n"})
+        self.build(ROW, 3, two, stage="b3")
+        self.ready(two, merge)

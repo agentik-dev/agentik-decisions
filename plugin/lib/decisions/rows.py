@@ -532,8 +532,9 @@ def readied(git, start, tip, stamp=False):
 def counted_from(row, git, build, last):
     """Review 1 C1: where R2 counts from, the slice end of the review that covers `build`
     when it is past the last build record's head (the review read up to it), else that head."""
-    review = next((r for r in reversed(row["rec"]["reviews"])
-                   if covers(git, r, build, row["stamp"])), None)
+    reviews = row["rec"]["reviews"]
+    review = next((r for r in reversed(reviews)
+                   if covers(git, r, build, row["stamp"] and r is reviews[-1])), None)
     end = git.commit(review["end"]) if review and review["end"] else None
     if end and ancestor(git, last["head"], end):
         return end
@@ -560,7 +561,9 @@ def facts(row, git):
 def covers(git, review, build, stamp=False):
     """R5: a review covers a build whose head is its slice's end or an ancestor of it; bs1a
     G4: with `stamp`, also one past that end by stamp's commits alone; review 1 R1: only past
-    a review ruled `closed`, so a fix build after a `fix` review asks for its own review."""
+    a review ruled `closed`, so a fix build after a `fix` review asks for its own review;
+    review 2 H1: its callers pass `stamp` for the row's newest review alone, so an older
+    review covers a build only as at the pin."""
     end = git.commit(review["end"]) if review["end"] else None
     if not (build["head"] and end):
         return False
@@ -611,7 +614,9 @@ def judged(row, git, build):
     `ready` also asks the newest build record's gate at exit 0, else `reviewed` names it;
     bs1a G3: then its job's dirt and head, and the worktree's dirt (`holds`)."""
     reviews = row["rec"]["reviews"]
-    review = next((r for r in reversed(reviews) if covers(git, r, build, row["stamp"])), None)
+    # review 2 H1: only the newest review reaches past its end through stamp's commits
+    review = next((r for r in reversed(reviews)
+                   if covers(git, r, build, row["stamp"] and r is reviews[-1])), None)
     if review is None:
         last = reviews[-1]["end"] if reviews and reviews[-1]["end"] else row["base"]
         span = "%s..%s" % ((last or "?")[:7], (build["head"] or "?")[:7])
