@@ -941,8 +941,9 @@ def findings_of(lines):
     """bs1b H1: each finding's title under the first level-2 heading that opens `Findings`:
     a `###` heading's text, or a line whose `**` span opens with a finding's id, less its
     marks. A line inside a code fence is never read; past a fence left open, the walk goes
-    back to the line after it and reads on with no fences."""
-    titles, inside, fence, opened, fenced = [], False, None, 0, True
+    back to the line after it and reads on, every later fence that closes still honoured,
+    and from there no `# ` or `## ` line ends the walk, since it stood inside the open one."""
+    titles, inside, fence, opened, loose = [], False, None, 0, False
     index = 0
     while index < len(lines):
         s = lines[index].strip()
@@ -950,18 +951,18 @@ def findings_of(lines):
         if not inside:
             inside = bool(FINDINGS.match(s))
             continue
-        run = FENCE.match(s) if fenced else None
+        run = FENCE.match(s)
         if fence is not None:
             if run and run.group(1)[0] == fence[0] and len(run.group(1)) >= len(fence) \
                     and not s[len(run.group(1)):].strip():
                 fence = None
             elif index == len(lines):
-                index, fence, fenced = opened, None, False
+                index, fence, loose = opened, None, True
             continue
         if run:
             fence, opened = run.group(1), index
             continue
-        if s == "#" or s == "##" or s.startswith(("# ", "## ")):
+        if not loose and (s == "#" or s == "##" or s.startswith(("# ", "## "))):
             break
         if s.startswith("### "):
             titles.append(s[4:].strip())

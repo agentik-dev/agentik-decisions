@@ -243,6 +243,32 @@ class H1(Burst):
                                    "### F3 c\n## After\n### F9 not\n"), ["F1 a", "F3 c"])
         self.assertEqual(self.walk("## Findings\n### F1 a\n```"), ["F1 a"])
 
+    def test_r1_unclosed_fence_with_comment(self):
+        """Review 2's F1, the reviewer's probe: F2's own shape with the fence left open, its
+        `# ` line ends nothing and no later title goes unsaid."""
+        tip = self.on_branch("e1-open", "e1.txt")
+        self.row("e1-open", branch="e1-open")
+        self.build("e1-open", 1, tip)
+        self.put(os.path.join(self.root, "e1-open", "review-1.md"),
+                 "# Review 1\n\n| item | value |\n|---|---|\n| slice | `%s..%s` |\n"
+                 "| ruling | |\n\n## Findings\n\n### F1 first\n\n```\n# a shell comment\n"
+                 "make probe\n\n### F2 second\n\n**F3 (lead, third)**\n"
+                 % (self.base("e1-open")[:7], tip[:7]))
+        code, out, err = self.rows("--handbacks")
+        self.assertEqual(code, 0, err)
+        self.assertIn("  F2 second", out)
+        self.assertEqual(out.splitlines()[-3:], ["  F1 first", "  F2 second",
+                                                 "  F3 (lead, third)"])
+
+    def test_g2_unclosed_then_closed_fence(self):
+        """Review 2's F1: past a fence left open, a later fence that closes is still a fence,
+        so no line inside it is a title, and no `# ` line inside the open one ends the walk."""
+        for opener in ("````", "~~~"):
+            self.assertEqual(self.walk(
+                "## Findings\n### F1 a\n%s\n# left open\n### F2 b\n```\n# c\n### F9 not\n```\n"
+                "### F3 c\n## Next\n**F4 d**\n" % opener), ["F1 a", "F2 b", "F3 c", "F4 d"],
+                opener)
+
     def test_g2_real_records(self):
         """The shapes of the four real reviews review 1 names, with made-up words."""
         for text, titles in RECORDS:
