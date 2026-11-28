@@ -48,6 +48,15 @@ PHASE_2 = "phase 2"
 # Review 1 F4: R3's four stages, read by a cell's opening words.
 STAGE = re.compile(r"^(first build|fix of review [0-9]+|phase 2|cut)(?![\w-])")
 GATE_STATUS = "agentik session gate status"
+# bs1a G2: the gate's job id (agentik-session gate.py `ID`) and a load flake's word
+JOB_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[1-9][0-9]{0,11}\Z")
+FLAKE = "load"
+# bs1a G4: a stamp's paths and each one's bound, (lines added, lines removed); review 1 R2:
+# a pair is exact, as many added as removed, at least 1 and at most the bound; NICE's is at
+# most 0 added, None no bound on removed; any path under HISTORY passes too
+STAMP_BOUND = {"plugin/.claude-plugin/plugin.json": (1, 1), "README.md": (1, 1),
+               "design/readme/source.md": (1, 1), "design/readme/rendered.sha256": (2, 2),
+               NICE: (0, None)}
 # dc5 R2: the landing's commits close with this trailer (design/19 item 9).
 GATE_LAND = re.compile(r"^Gate-Land: [0-9a-f]{7,64}$")
 # review 1 C1: a commit whose paths all lie here is a record's, and keeps the word
@@ -154,17 +163,37 @@ def gate_of(value):
     return None
 
 
-def gate_read(gate, env):
-    """rg1: a running cell's exit from its job's own result.json, an int `exit` else running."""
-    if not gate or gate["exit"] is not None:
-        return gate
-    path = os.path.join(session_state(env), "gate", gate["id"], "result.json")
+def job_of(job, env):
+    """bs1a G1: the gate job's `result.json` as an object; None where it is absent, does not
+    parse or is not an object."""
+    path = os.path.join(session_state(env), "gate", job, "result.json")
     try:
         with open(path, encoding="utf-8") as handle:
-            code = json.load(handle).get("exit")
-    except (OSError, ValueError, AttributeError):
-        return gate
-    return dict(gate, exit=code) if type(code) is int else gate
+            got = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    return got if isinstance(got, dict) else None
+
+
+def gate_read(gate, env):
+    """rg1, bs1a G1 and G2: (gate, result) of the newest build's cell, its job's result read
+    once whatever the cell says. A running cell takes the result's int `exit`; an exit cell
+    keeps its own. A running cell's load flake is decided by its rerun, one link only: the
+    gate becomes the rerun's, its exit the rerun's int `exit` else null, unless the rerun's
+    result is itself a load flake, which keeps the first's."""
+    if not gate:
+        return gate, None
+    got = job_of(gate["id"], env)
+    if gate["exit"] is not None or got is None:
+        return gate, got
+    rerun = got.get("rerun")
+    if got.get("flake") == FLAKE and isinstance(rerun, str) and JOB_ID.match(rerun):
+        again = job_of(rerun, env)
+        if again is None or again.get("flake") != FLAKE:
+            code = again.get("exit") if again else None
+            return {"id": rerun, "exit": code if type(code) is int else None}, again
+    code = got.get("exit")
+    return (dict(gate, exit=code) if type(code) is int else gate), got
 
 
 def ruling_of(value):
@@ -451,11 +480,37 @@ def stamps(git):
     return bool(text) and any(line.startswith("stamp:") for line in text.splitlines())
 
 
-def readied(git, start, tip):
+def stamp_commit(git, sha):
+    """bs1a G4: every path `sha` changes against its first parent (`--numstat`) lies under
+    `history/` or is a stamp path within its bound; a binary path fails, and so does a
+    commit git cannot read."""
+    out = git.run("diff-tree", "-r", "--numstat", "--no-commit-id", "-z", sha + "^", sha)
+    if not out:
+        return False
+    for entry in out.split("\0"):
+        if not entry:
+            continue
+        parts = entry.split("\t", 2)
+        if len(parts) != 3:
+            return False
+        added, removed, path = parts
+        if path.startswith(HISTORY):
+            continue
+        bound = STAMP_BOUND.get(path)
+        if bound is None or not (added.isdigit() and removed.isdigit()):
+            return False
+        added, removed = int(added), int(removed)
+        if added > bound[0] or (bound[1] is not None and not (
+                added == removed and 1 <= removed <= bound[1])):
+            return False
+    return True
+
+
+def readied(git, start, tip, stamp=False):
     """dc5 R2, review 1 C1: every commit past `start` on the branch's first-parent line
     closes with the landing's `Gate-Land: <sha>` trailer or touches only paths under
-    `history/` (a sitting record, a NICE overflow move); True with none past it or when git
-    cannot say."""
+    `history/` (a sitting record, a NICE overflow move); bs1a G4: with `stamp`, or is a
+    stamp's commit. True with none past it or when git cannot say."""
     full = git.commit(start) if start else None
     if not full or not tip or full == tip:
         return True
@@ -469,7 +524,7 @@ def readied(git, start, tip):
         paths = git.run("diff-tree", "-r", "--name-only", "--no-commit-id", "-z",
                         sha + "^", sha)
         if paths is not None and not all(p.startswith(HISTORY) for p in paths.split("\0")
-                                         if p):
+                                         if p) and not (stamp and stamp_commit(git, sha)):
             return False
     return True
 
@@ -477,7 +532,9 @@ def readied(git, start, tip):
 def counted_from(row, git, build, last):
     """Review 1 C1: where R2 counts from, the slice end of the review that covers `build`
     when it is past the last build record's head (the review read up to it), else that head."""
-    review = next((r for r in reversed(row["rec"]["reviews"]) if covers(git, r, build)), None)
+    reviews = row["rec"]["reviews"]
+    review = next((r for r in reversed(reviews)
+                   if covers(git, r, build, row["stamp"] and r is reviews[-1])), None)
     end = git.commit(review["end"]) if review and review["end"] else None
     if end and ancestor(git, last["head"], end):
         return end
@@ -501,10 +558,26 @@ def facts(row, git):
                second=second, pushed=pushed, stamp=stamps(git))
 
 
-def covers(git, review, build):
-    """R5: a review covers a build whose head is its slice's end or an ancestor of it."""
+def covers(git, review, build, stamp=False):
+    """R5: a review covers a build whose head is its slice's end or an ancestor of it; bs1a
+    G4: with `stamp`, also one past that end by stamp's commits alone; review 1 R1: only past
+    a review ruled `closed`, so a fix build after a `fix` review asks for its own review;
+    review 2 H1: its callers pass `stamp` for the row's newest review alone, so an older
+    review covers a build only as at the pin."""
     end = git.commit(review["end"]) if review["end"] else None
-    return bool(build["head"] and end and ancestor(git, build["head"], end))
+    if not (build["head"] and end):
+        return False
+    return ancestor(git, build["head"], end) or bool(
+        stamp and review.get("ruling") == "closed" and stamped_past(git, end, build["head"]))
+
+
+def stamped_past(git, end, head):
+    """bs1a G4: `head` is past `end` on its first-parent line by stamp's commits alone."""
+    full = git.commit(head)
+    if not full or not ancestor(git, end, full):
+        return False
+    shas = (git.run("rev-list", "--first-parent", "%s..%s" % (end, full)) or "").split()
+    return bool(shas) and all(stamp_commit(git, sha) for sha in shas)
 
 
 def unchecked(build):
@@ -517,11 +590,33 @@ def unchecked(build):
     return "check %s exit %d, not green" % (gate["id"], gate["exit"]) if gate["exit"] else None
 
 
+def holds(row, git, build):
+    """bs1a G3: past a green `build`, the first hold on `ready`: its job's start dirt, the
+    job's head where the tip neither is it nor passes it by `Gate-Land` or `history/`-only
+    commits, the worktree's dirt; None for none. A result with no `head` or no `dirty`
+    leaves that hold unasked; the job's command is not compared."""
+    job, job_id, tip = build.get("job") or {}, build["gate"]["id"], row["tip"]
+    dirt = job.get("dirty")
+    start = dirt.get("start") if isinstance(dirt, dict) else None
+    if type(start) is int and start > 0:
+        return "check %s started dirty %d" % (job_id, start)
+    head = job.get("head")
+    if isinstance(head, str) and SHA_WORD.match(head) and tip and not (
+            ancestor(git, head, tip) and readied(git, head, tip)):
+        return "check %s ran on %s, the tip is %s" % (job_id, head[:7], tip[:7])
+    if row.get("dirty"):
+        return "worktree %s dirty %d" % (row["worktree"], row["dirty"])
+    return None
+
+
 def judged(row, git, build):
     """R5's table from `ruling` down, on `build`: (word, text, command, record file). nw1b R1:
-    `ready` also asks the newest build record's gate at exit 0, else `reviewed` names it."""
+    `ready` also asks the newest build record's gate at exit 0, else `reviewed` names it;
+    bs1a G3: then its job's dirt and head, and the worktree's dirt (`holds`)."""
     reviews = row["rec"]["reviews"]
-    review = next((r for r in reversed(reviews) if covers(git, r, build)), None)
+    # review 2 H1: only the newest review reaches past its end through stamp's commits
+    review = next((r for r in reversed(reviews)
+                   if covers(git, r, build, row["stamp"] and r is reviews[-1])), None)
     if review is None:
         last = reviews[-1]["end"] if reviews and reviews[-1]["end"] else row["base"]
         span = "%s..%s" % ((last or "?")[:7], (build["head"] or "?")[:7])
@@ -538,7 +633,7 @@ def judged(row, git, build):
     # the merge base no longer holds `ready` back (design/16 section 4 item 3)
     if (current or row["stamp"]) and row["rec"]["merge"]:
         newest = row["rec"]["builds"][-1]
-        held_back = unchecked(newest)
+        held_back = unchecked(newest) or holds(row, git, newest)
         if held_back:
             return "reviewed", held_back, None, newest["file"]
         # review 1 F2: each part quoted for a POSIX shell, so a pasted line is four words
@@ -580,7 +675,7 @@ def word(row, git):
     # other commit is a builder's and asks a review
     if got[0] in ("reviewed", "ready"):
         start = counted_from(row, git, build, last)
-        if not readied(git, start, row["tip"]):
+        if not readied(git, start, row["tip"], row["stamp"]):
             start = start or last["head"]
             return "built", "review %d: %s..%s" % (len(rec["reviews"]) + 1, start[:7],
                                                     row["tip"][:7]), None, last["file"]
@@ -790,8 +885,12 @@ def read_rows(args):
         git = repos.git(row["path"])
         rec = row["rec"]
         if rec["builds"]:
-            rec["builds"][-1]["gate"] = gate_read(rec["builds"][-1]["gate"], os.environ)
+            newest = rec["builds"][-1]
+            newest["gate"], newest["job"] = gate_read(newest["gate"], os.environ)
         row["waits"] = [d for d in rec["depends_on"] if d in known and d not in landed]
+        # bs1a G3: the worktree's dirt is read before the word, which holds `ready` on it
+        row["worktree"] = worktree_of(git, row["branch"]) if row["tip"] else None
+        row["dirty"] = dirty_of(row["worktree"]) if row["worktree"] else None
         row["state"], text, command, row["record"] = word(row, git)
         row["next"] = (text, command)
         row["stale"] = stale_of(row, git, repos)
@@ -799,8 +898,6 @@ def read_rows(args):
         row["head"] = builds[-1]["head"] if builds else None
         row["gate"] = builds[-1]["gate"] if builds else None
         row["ruling"] = rec["reviews"][-1]["ruling"] if rec["reviews"] else None
-        row["worktree"] = worktree_of(git, row["branch"]) if row["tip"] else None
-        row["dirty"] = dirty_of(row["worktree"]) if row["worktree"] else None
         since = git.commit(row["head"]) if row["head"] else row["base"]
         count = git.run("rev-list", "--count", "%s..%s" % (since, row["tip"])) \
             if since and row["tip"] else None
