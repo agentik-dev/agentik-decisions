@@ -51,8 +51,9 @@ GATE_STATUS = "agentik session gate status"
 # bs1a G2: the gate's job id (agentik-session gate.py `ID`) and a load flake's word
 JOB_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[1-9][0-9]{0,11}\Z")
 FLAKE = "load"
-# bs1a G4: a stamp's paths and each one's bound, (lines added, lines removed) at most, None
-# no bound; any path under HISTORY passes too
+# bs1a G4: a stamp's paths and each one's bound, (lines added, lines removed); review 1 R2:
+# a pair is exact, as many added as removed, at least 1 and at most the bound; NICE's is at
+# most 0 added, None no bound on removed; any path under HISTORY passes too
 STAMP_BOUND = {"plugin/.claude-plugin/plugin.json": (1, 1), "README.md": (1, 1),
                "design/readme/source.md": (1, 1), "design/readme/rendered.sha256": (2, 2),
                NICE: (0, None)}
@@ -498,7 +499,9 @@ def stamp_commit(git, sha):
         bound = STAMP_BOUND.get(path)
         if bound is None or not (added.isdigit() and removed.isdigit()):
             return False
-        if int(added) > bound[0] or (bound[1] is not None and int(removed) > bound[1]):
+        added, removed = int(added), int(removed)
+        if added > bound[0] or (bound[1] is not None and not (
+                added == removed and 1 <= removed <= bound[1])):
             return False
     return True
 

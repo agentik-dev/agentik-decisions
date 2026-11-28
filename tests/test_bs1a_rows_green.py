@@ -274,6 +274,18 @@ class G4(Green):
                       {"README.md": b"# pear\n\0\1 0.0.2\n"}):
             tip = self.stamp(head, dict(STAMPED, **extra))
             self.built("review 2: %s..%s" % (head[:7], tip[:7]))
+        # review 1 R2: a bound is exact, so a deleted version line (0/1) is no stamp's commit
+        tip = self.stamp(head, dict(STAMPED, **{"plugin/.claude-plugin/plugin.json": "{\n}\n"}))
+        self.built("review 2: %s..%s" % (head[:7], tip[:7]))
+        # and neither is a mode change alone (0/0)
+        git(self.pear, "branch", "-f", ROW, head)
+        git(self.pear, "checkout", "-q", ROW)
+        os.chmod(os.path.join(self.pear, "README.md"), 0o755)
+        git(self.pear, "add", "README.md")
+        git(self.pear, "commit", "-q", "-m", ROW + ": a mode")
+        git(self.pear, "checkout", "-q", "main")
+        tip = git(self.pear, "rev-parse", ROW)
+        self.built("review 2: %s..%s" % (head[:7], tip[:7]))
 
     def test_g4_near_no_stamp_line(self):
         head = self.near(NO_STAMP)
