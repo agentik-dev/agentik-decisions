@@ -540,9 +540,29 @@ def unchecked(build):
     return "check %s exit %d, not green" % (gate["id"], gate["exit"]) if gate["exit"] else None
 
 
+def holds(row, git, build):
+    """bs1a G3: past a green `build`, the first hold on `ready`: its job's start dirt, the
+    job's head where the tip neither is it nor passes it by `Gate-Land` or `history/`-only
+    commits, the worktree's dirt; None for none. A result with no `head` or no `dirty`
+    leaves that hold unasked; the job's command is not compared."""
+    job, job_id, tip = build.get("job") or {}, build["gate"]["id"], row["tip"]
+    dirt = job.get("dirty")
+    start = dirt.get("start") if isinstance(dirt, dict) else None
+    if type(start) is int and start > 0:
+        return "check %s started dirty %d" % (job_id, start)
+    head = job.get("head")
+    if isinstance(head, str) and SHA_WORD.match(head) and tip and not (
+            ancestor(git, head, tip) and readied(git, head, tip)):
+        return "check %s ran on %s, the tip is %s" % (job_id, head[:7], tip[:7])
+    if row.get("dirty"):
+        return "worktree %s dirty %d" % (row["worktree"], row["dirty"])
+    return None
+
+
 def judged(row, git, build):
     """R5's table from `ruling` down, on `build`: (word, text, command, record file). nw1b R1:
-    `ready` also asks the newest build record's gate at exit 0, else `reviewed` names it."""
+    `ready` also asks the newest build record's gate at exit 0, else `reviewed` names it;
+    bs1a G3: then its job's dirt and head, and the worktree's dirt (`holds`)."""
     reviews = row["rec"]["reviews"]
     review = next((r for r in reversed(reviews) if covers(git, r, build)), None)
     if review is None:
@@ -561,7 +581,7 @@ def judged(row, git, build):
     # the merge base no longer holds `ready` back (design/16 section 4 item 3)
     if (current or row["stamp"]) and row["rec"]["merge"]:
         newest = row["rec"]["builds"][-1]
-        held_back = unchecked(newest)
+        held_back = unchecked(newest) or holds(row, git, newest)
         if held_back:
             return "reviewed", held_back, None, newest["file"]
         # review 1 F2: each part quoted for a POSIX shell, so a pasted line is four words
@@ -816,6 +836,9 @@ def read_rows(args):
             newest = rec["builds"][-1]
             newest["gate"], newest["job"] = gate_read(newest["gate"], os.environ)
         row["waits"] = [d for d in rec["depends_on"] if d in known and d not in landed]
+        # bs1a G3: the worktree's dirt is read before the word, which holds `ready` on it
+        row["worktree"] = worktree_of(git, row["branch"]) if row["tip"] else None
+        row["dirty"] = dirty_of(row["worktree"]) if row["worktree"] else None
         row["state"], text, command, row["record"] = word(row, git)
         row["next"] = (text, command)
         row["stale"] = stale_of(row, git, repos)
@@ -823,8 +846,6 @@ def read_rows(args):
         row["head"] = builds[-1]["head"] if builds else None
         row["gate"] = builds[-1]["gate"] if builds else None
         row["ruling"] = rec["reviews"][-1]["ruling"] if rec["reviews"] else None
-        row["worktree"] = worktree_of(git, row["branch"]) if row["tip"] else None
-        row["dirty"] = dirty_of(row["worktree"]) if row["worktree"] else None
         since = git.commit(row["head"]) if row["head"] else row["base"]
         count = git.run("rev-list", "--count", "%s..%s" % (since, row["tip"])) \
             if since and row["tip"] else None
