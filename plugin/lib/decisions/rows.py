@@ -556,12 +556,13 @@ def facts(row, git):
 
 def covers(git, review, build, stamp=False):
     """R5: a review covers a build whose head is its slice's end or an ancestor of it; bs1a
-    G4: with `stamp`, also one past that end by stamp's commits alone."""
+    G4: with `stamp`, also one past that end by stamp's commits alone; review 1 R1: only past
+    a review ruled `closed`, so a fix build after a `fix` review asks for its own review."""
     end = git.commit(review["end"]) if review["end"] else None
     if not (build["head"] and end):
         return False
-    return ancestor(git, build["head"], end) or bool(stamp and stamped_past(git, end,
-                                                                            build["head"]))
+    return ancestor(git, build["head"], end) or bool(
+        stamp and review.get("ruling") == "closed" and stamped_past(git, end, build["head"]))
 
 
 def stamped_past(git, end, head):

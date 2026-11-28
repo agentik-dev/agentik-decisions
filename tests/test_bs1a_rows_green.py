@@ -241,6 +241,25 @@ class G4(Green):
         self.build(ROW, 1, tip, gate=G1 + " running")
         self.ready(tip, merge)
 
+    def test_r1_fix_stall(self):
+        """Review 1 R1: a stamp-shaped fix build after a review ruled `fix` is past that
+        review's end, so it reads `built` and asks for review 2, as at the pin."""
+        self.seed()
+        self.put(os.path.join(self.pear, "Makefile"), STAMP)
+        git(self.pear, "add", "Makefile")
+        git(self.pear, "commit", "-q", "-m", "the stamp's line")
+        head = self.on_branch(ROW, "ready-5.txt")
+        self.row(ROW)
+        self.build(ROW, 1, head)
+        self.review(ROW, 1, "%s..%s" % (self.base(ROW)[:7], head[:7]), blocks="F1 README line",
+                    ruling="fix")
+        got, _ = self.seen()
+        self.assertEqual((got["state"], got["next"]["text"]),
+                         ("to fix", ROW + ": F1 README line"), got)
+        tip = self.stamp(head, {"README.md": "# pear\n\nStatus: fixed.\n"})
+        self.build(ROW, 2, tip, stage="fix of review 1")
+        self.built("review 2: %s..%s" % (head[:7], tip[:7]))
+
     def near(self, makefile):
         self.seed()
         head, _ = self.reviewed(makefile)
