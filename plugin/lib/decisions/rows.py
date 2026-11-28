@@ -48,6 +48,9 @@ PHASE_2 = "phase 2"
 # Review 1 F4: R3's four stages, read by a cell's opening words.
 STAGE = re.compile(r"^(first build|fix of review [0-9]+|phase 2|cut)(?![\w-])")
 GATE_STATUS = "agentik session gate status"
+# bs1a G2: the gate's job id (agentik-session gate.py `ID`) and a load flake's word
+JOB_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[1-9][0-9]{0,11}\Z")
+FLAKE = "load"
 # dc5 R2: the landing's commits close with this trailer (design/19 item 9).
 GATE_LAND = re.compile(r"^Gate-Land: [0-9a-f]{7,64}$")
 # review 1 C1: a commit whose paths all lie here is a record's, and keeps the word
@@ -154,17 +157,37 @@ def gate_of(value):
     return None
 
 
-def gate_read(gate, env):
-    """rg1: a running cell's exit from its job's own result.json, an int `exit` else running."""
-    if not gate or gate["exit"] is not None:
-        return gate
-    path = os.path.join(session_state(env), "gate", gate["id"], "result.json")
+def job_of(job, env):
+    """bs1a G1: the gate job's `result.json` as an object; None where it is absent, does not
+    parse or is not an object."""
+    path = os.path.join(session_state(env), "gate", job, "result.json")
     try:
         with open(path, encoding="utf-8") as handle:
-            code = json.load(handle).get("exit")
-    except (OSError, ValueError, AttributeError):
-        return gate
-    return dict(gate, exit=code) if type(code) is int else gate
+            got = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    return got if isinstance(got, dict) else None
+
+
+def gate_read(gate, env):
+    """rg1, bs1a G1 and G2: (gate, result) of the newest build's cell, its job's result read
+    once whatever the cell says. A running cell takes the result's int `exit`; an exit cell
+    keeps its own. A running cell's load flake is decided by its rerun, one link only: the
+    gate becomes the rerun's, its exit the rerun's int `exit` else null, unless the rerun's
+    result is itself a load flake, which keeps the first's."""
+    if not gate:
+        return gate, None
+    got = job_of(gate["id"], env)
+    if gate["exit"] is not None or got is None:
+        return gate, got
+    rerun = got.get("rerun")
+    if got.get("flake") == FLAKE and isinstance(rerun, str) and JOB_ID.match(rerun):
+        again = job_of(rerun, env)
+        if again is None or again.get("flake") != FLAKE:
+            code = again.get("exit") if again else None
+            return {"id": rerun, "exit": code if type(code) is int else None}, again
+    code = got.get("exit")
+    return (dict(gate, exit=code) if type(code) is int else gate), got
 
 
 def ruling_of(value):
@@ -790,7 +813,8 @@ def read_rows(args):
         git = repos.git(row["path"])
         rec = row["rec"]
         if rec["builds"]:
-            rec["builds"][-1]["gate"] = gate_read(rec["builds"][-1]["gate"], os.environ)
+            newest = rec["builds"][-1]
+            newest["gate"], newest["job"] = gate_read(newest["gate"], os.environ)
         row["waits"] = [d for d in rec["depends_on"] if d in known and d not in landed]
         row["state"], text, command, row["record"] = word(row, git)
         row["next"] = (text, command)
