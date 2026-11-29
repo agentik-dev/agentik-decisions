@@ -20,10 +20,12 @@ SCRIPT = ROOT / "scripts" / "bounded"
 
 
 def clean_env(**extra):
-    """The caller's environment at depth 0: the gate's own bounded sets BOUNDED_DEPTH."""
+    """The caller's environment at depth 0 and outside a gate job: the gate's own bounded sets
+    BOUNDED_DEPTH, and under CLAUDE_SESSION_GATE_JOB bounded skips its load rule."""
     e = dict(os.environ, BOUNDED_GRACE="0.5")
     e.update(extra)
     e.pop("BOUNDED_DEPTH", None)
+    e.pop("CLAUDE_SESSION_GATE_JOB", None)
     return e
 
 
