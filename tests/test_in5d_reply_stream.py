@@ -14,9 +14,9 @@ DRY_PICK = ("question 10, %s line 36:\n- **Your answer:**\n+ **Your answer:** So
             "reply: dry run, nothing written\n")
 DRY_SAY = ("question 10, %s line 36:\n- **Your answer:**\n+ **Your answer:** north\n"
            "reply: dry run, nothing written\n")
-# ux8 R2 moved the done line: no sitting was told, and the verb that tells it
-YES_OUT = ("question 10: your answer is on its line; no sitting was told (agentik inbox answer "
-           "tells it); the sitting enters it with agentik decisions answer 10\n")
+# ux8 R2 and review 1 F1 moved the done line: reply sends no sitting a line, and the verb that does
+YES_OUT = ("question 10: your answer is on its line; reply sends no sitting a line (agentik inbox "
+           "answer sends one); the sitting enters it with agentik decisions answer 10\n")
 # the child runs in the ledger's folder, so `display` gives the file's name alone
 SHOWN = ("question 10, OPEN-QUESTIONS.md line 36:\n- **Your answer:**\n"
          "+ **Your answer:** north\n")

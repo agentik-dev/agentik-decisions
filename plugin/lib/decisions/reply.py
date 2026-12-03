@@ -37,9 +37,10 @@ __all__ = ["cmd_reply", "plan", "said", "SAY_MAX", "DONE"]
 
 SAY_MAX = 2000
 YES = ("y", "yes")
-# ux8 R2: reply tells no sitting; `agentik inbox answer`, which runs this verb, sends it a line
-DONE = ("question %d: your answer is on its line; no sitting was told (agentik inbox answer "
-        "tells it); the sitting enters it with agentik decisions answer %d\n")
+# ux8 R2, review 1 F1: the line says what reply did, never what no one did, since
+# `agentik inbox answer` runs this verb with its stdout on the screen and sends the line after
+DONE = ("question %d: your answer is on its line; reply sends no sitting a line (agentik inbox "
+        "answer sends one); the sitting enters it with agentik decisions answer %d\n")
 
 
 def breaks(char):

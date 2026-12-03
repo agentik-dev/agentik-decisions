@@ -1,5 +1,5 @@
 """ux8: `questions` reads a typed answer as `typed, not entered`; `reply`'s done line says
-no sitting was told and names `agentik inbox answer`; `answer` takes `--dry-run` beside
+what reply did, that it sends no sitting a line, and names `agentik inbox answer`, which does; `answer` takes `--dry-run` beside
 `--preview`, and `reply` `-y` beside `--yes`."""
 
 import hashlib
@@ -8,11 +8,14 @@ import os
 
 import decisions
 from decisions.plug import _subparsers
+from decisions.reply import DONE as REPLY_DONE
 from tests.test_in5a_reply import ANSWER, Reply
 
 HEAD = "== pear  3 open, 0 answered, 0 decided without asking"
-DONE = ("question %d: your answer is on its line; no sitting was told (agentik inbox answer "
-        "tells it); the sitting enters it with agentik decisions answer %d\n")
+# review 1 F1: `agentik inbox answer` runs reply with its stdout on the screen and tells the
+# sitting after, so the line says what reply did, never that no sitting was told
+DONE = ("question %d: your answer is on its line; reply sends no sitting a line (agentik inbox "
+        "answer sends one); the sitting enters it with agentik decisions answer %d\n")
 
 
 def tree(folder):
@@ -66,8 +69,16 @@ class Words(Reply):
         code, out, err = self.reply(self.n, "--pick", "north gate", "--yes")
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(out, DONE % (self.n, self.n))
-        self.assertIn("no sitting was told", out)
         self.assertIn("agentik inbox answer", out)
+
+    def test_f1_done_true_under_inbox_answer(self):
+        code, out, err = self.reply(self.n, "--pick", "north gate", "--yes")
+        self.assertEqual((code, err), (0, ""))
+        self.assertNotIn("was told", out)
+        self.assertNotIn("tells it", out)
+        self.assertIn("reply sends no sitting a line", out)
+        self.assertIn("agentik inbox answer", out)
+        self.assertEqual(out, REPLY_DONE % (self.n, self.n))
 
     def test_r3_reply_y(self):
         q = self.read(self.file)
