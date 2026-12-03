@@ -149,12 +149,11 @@ class Words(Rows):
         self.step("ready", None, "agentik session gate land %s %s %s %s"
                   % (os.path.realpath(self.pear), "p3-basket", tip3, merge), "merge.txt")
         git(self.pear, "merge", "-q", "--no-ff", "-m", "Merge p3-basket: the basket", "p3-basket")
-        landing = git(self.pear, "rev-parse", "main")
         self.step("landed", "push pear's main")
         git(self.pear, "update-ref", "refs/remotes/origin/main", "main")
-        self.step("pushed", "1 owed")
+        self.step("pushed", "owed: the install once it lands")  # ux7 R2
         self.row("p3-basket", owed=("- [x] the install once it lands",))
-        self.step("pushed", "type done: %s %s" % (DATE, landing[:7]))
+        self.step("pushed", "agentik decisions rows close p3-basket")  # ux7 R1
 
 
 class Cells(Rows):
