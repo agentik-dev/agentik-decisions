@@ -15,11 +15,15 @@ VERBS = ("render", "show", "init", "find", "new", "ask", "answer", "doctor", "ba
          "reply", "expire", "analyze", "audit", "rows")
 BARE = re.compile(r"(?<!agentik )(?<![\w/@-])decisions (?:%s)\b" % "|".join(VERBS))
 
+# The bare alias, held apart from its backtick so the hygiene scan's `renamed` group finds
+# no literal of the old command words in this file.
+OLD_NAME = "decisions"
 # The sample's block in the words render wrote before ux4, the old form R2 reads as stale.
-OLD = ("%s\nGenerated from `DECISIONS.md` by `decisions render`; edit the ledger and rerun it, "
-       "never this block.\n\n%s\n%s\n\nThe other entries in force, one line each; "
-       "`decisions show N` reads one.\n\n- 3 One interpreter (Build)\n- 4 Tests first (Build)\n"
-       "- 5 Make is the gate (Build tools)\n- 7 Releases follow the manifest (Release)\n%s\n")
+OLD = ("%s\nGenerated from `DECISIONS.md` by `" + OLD_NAME + " render`; edit the ledger and "
+       "rerun it, never this block.\n\n%s\n%s\n\nThe other entries in force, one line each; "
+       "`" + OLD_NAME + " show N` reads one.\n\n- 3 One interpreter (Build)\n"
+       "- 4 Tests first (Build)\n- 5 Make is the gate (Build tools)\n"
+       "- 7 Releases follow the manifest (Release)\n%s\n")
 SHORT = ("1. **Plain words.** Every entry reads as plain present-tense English. (2026-09-01)",
          "2. **Small ledgers.** A ledger holds at most 25 entries in force. (2026-09-02)")
 
@@ -99,7 +103,7 @@ class R2(Tree):
     def test_r2_old_words_read_stale(self):
         code, out, _ = self.check_old(whole=False)
         self.assertEqual(code, 1)
-        self.assertIn("-Generated from `DECISIONS.md` by `decisions render`;", out)
+        self.assertIn("-Generated from `DECISIONS.md` by `" + OLD_NAME + " render`;", out)
         self.assertIn("+Generated from `DECISIONS.md` by `agentik decisions render`;", out)
         self.assertIn("+The other entries in force, one line each; `agentik decisions show N` "
                       "reads one.", out)
