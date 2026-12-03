@@ -1,6 +1,6 @@
 """`reply`: the owner's answer typed onto question N's own answer line (packet in5a).
 
-    reply N (--pick L | --say T) [--dry-run] [--yes]
+    reply N (--pick L | --say T) [--dry-run] [-y | --yes]
 
 Writes the text after **Your answer:** on block N's answer line in the OPEN-QUESTIONS.md
 beside the ledger, one space between, and nothing else in either file: no entry, no

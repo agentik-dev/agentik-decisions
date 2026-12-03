@@ -15,7 +15,7 @@ Verbs
                                   and written back, as AskUserQuestion calls (JSON)
     answer N (--pick L | --other T) --source S [--text P | --add S]
         (--area A | --amends M [--shorter] [--move-to A] | --no-entry)
-        [--into PATH] [--every-turn] [--preview]
+        [--into PATH] [--every-turn] [--preview | --dry-run]
                                   the owner's answer: entry N, an amendment or
                                   none; the question leaves, an Answered line stays;
                                   A resolves as `show --area` does, or is new;
@@ -90,7 +90,7 @@ Verbs
                                   date and its block as written, the Answered and
                                   Decided counts; a REPO with no file is skipped;
                                   no lock, no render; writes nothing
-    reply N (--pick L | --say T) [--dry-run] [--yes]
+    reply N (--pick L | --say T) [--dry-run] [-y | --yes]
                                   the owner's answer, at a terminal, typed onto
                                   question N's own answer line under .new.lock:
                                   an option's label or one line of text, and
@@ -267,7 +267,8 @@ def build_parser():
                         "turn, larger under Every session, or the tree's file larger")
     answer.add_argument("--into", default=None,
                         help="the CLAUDE.md block's target; the default is beside the ledger")
-    answer.add_argument("--preview", action="store_true",
+    # ux8 R3: --dry-run, every other verb's spelling, beside --preview
+    answer.add_argument("--preview", "--dry-run", dest="preview", action="store_true",
                         help="make every check, then print the entry, the diff of each file "
                         "render would change and its bytes beside the ceiling; write nothing")
 
@@ -333,7 +334,7 @@ def build_parser():
                        help="the owner's own answer, one line")
     reply.add_argument("--dry-run", action="store_true",
                        help="every check, then the line before and after; writes nothing")
-    reply.add_argument("--yes", action="store_true", help="write without asking")
+    reply.add_argument("-y", "--yes", action="store_true", help="write without asking")
 
     expire = subs.add_parser("expire", parents=[ledger],
                              help="move closed and old S4 NICE items to history/NICE-overflow.md")
