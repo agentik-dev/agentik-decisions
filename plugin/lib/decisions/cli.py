@@ -1,173 +1,17 @@
-"""agentik decisions - six verbs over one sectioned DECISIONS.md per repo, plus init, doctor,
-backlog, questions, reply, expire, analyze and audit.
+"""agentik decisions: the command line over one sectioned DECISIONS.md per repo, its open
+questions and its records. Six verbs serve the ledger: show, find, new, ask, answer and
+render, plus init, doctor and the reads and writes of a repo's records.
 
-Verbs
-    show <n>... | --area NAME     entries verbatim under their heading, or a whole
-                                  `###` subsection (a case-insensitive prefix;
-                                  a leading "The " may be left out)
-    find WORD                     `N Title (area or section)` of each entry holding
-                                  WORD: the area for an entry in force
-    new --title T --stands S --choice C --option "L: E" ... --recommend R
-        [--report P]              the four-part question in OPEN-QUESTIONS.md, 2 to
-                                  4 options the first recommended, and its Proposed
-                                  line in the ledger
-    ask [N...]                    the open questions, rendered once through respeak
-                                  and written back, as AskUserQuestion calls (JSON)
-    answer N (--pick L | --other T) --source S [--text P | --add S]
-        (--area A | --amends M [--shorter] [--move-to A] | --no-entry)
-        [--into PATH] [--every-turn] [--preview | --dry-run]
-                                  the owner's answer: entry N, an amendment or
-                                  none; the question leaves, an Answered line stays;
-                                  A resolves as `show --area` does, or is new;
-                                  --move-to moves the amended entry under A;
-                                  --every-turn lets it grow the block under
-                                  Every session, or the tree's file; --preview
-                                  prints the entry, each diff and the bytes
-                                  and writes nothing
-    render [--scope tree] [--into PATH] [--check | --lint | --fold-tails]
-        [--ceiling]               the lint, then the generated block in the
-                                  CLAUDE.md beside the ledger, or in PATH;
-                                  --scope tree writes the ledger's `Every
-                                  session of the tree` alone, the whole file,
-                                  into the CLAUDE.md of the folder that holds
-                                  the repo; --check and --lint print the
-                                  file's loaded bytes beside its ceiling, and
-                                  --ceiling fails a file over it; --fold-tails
-                                  first writes each tail in force in form T2,
-                                  once HEAD holds the ledger
-    init                          an empty ledger at the git top, or at --ledger,
-                                  and its block in the CLAUDE.md beside it; both
-                                  go on the edit-gates list; refused where a
-                                  ledger is
-    doctor [--json]               the interpreter, the tool, the plugin, the
-                                  provider, the ledger and respeak
-    rows [check] [--json] [--root DIR] [REPO...]
-                                  each build row's stage, read from its folder
-                                  under DIR (history/rows at the git top) and
-                                  from git, with its next act and what a cut
-                                  builder's charter left, and each open ask in
-                                  the sessions folder beside DIR, S1 first;
-                                  `check` walks open and closed rows for
-                                  contradictions; both write nothing
-    rows --handbacks | --lines [--root DIR] [REPO...]
-                                  --handbacks: each built or to-rule row's
-                                  record, its table and its findings' titles,
-                                  1,536 bytes a row; --lines: each ready row's
-                                  landing line and --push --install, one train
-                                  line for a repo's ready rows where the
-                                  session tool's `gate train` takes --push
-    rows close ROW [--withdrawn WHY] [--root DIR] [--repo DIR] [--dry-run] [-y]
-                                  a pushed row that owes nothing: its `done`
-                                  cell and its line in history/handoff-done.md,
-                                  both or neither; --withdrawn gives any open
-                                  row up, its cell alone; it asks first at a
-                                  terminal, and -y writes without asking
-    describe --json | describe config --json [KEY]
-                                  this tool as one JSON object for the suite: its
-                                  verbs, needs and reads; `config` each setting it
-                                  reads here (no settings file): its value, where
-                                  it comes from and what changes it; writes nothing
-    install-cli [--prefix P] [--force]
-                                  freeze this plugin's lib/ and write the launcher,
-                                  its `decisions` link and the `agentik` door
-                                  under P (default ~/.local): 0, or 1 it could not;
-                                  a newer command install-cli placed is left, one
-                                  line says so and exits 0; --force places this
-                                  one over it
-    backlog [REPO...] [--order FILE] [--json]
-                                  each repo's NICE_TO_HAVE.md placed against its
-                                  HANDOFF.md build order, or FILE's steps for that
-                                  repo or `suite`; writes nothing
-    backlog --check --order FILE [REPO...] [--write] [--json]
-                                  each row's state cell held against git in its
-                                  repo (`hq` and `suite` rows in FILE's checkout;
-                                  a row of a REPO absent or not named is skipped);
-                                  --write moves a landed `building` row out to
-                                  history/handoff-done.md
-    questions [REPO...] [--json]  each repo's OPEN-QUESTIONS.md as one read: each
-                                  question's state (open, answered or unreadable,
-                                  as `ask` judges it), its options, its Proposed
-                                  date and its block as written, the Answered and
-                                  Decided counts; a REPO with no file is skipped;
-                                  no lock, no render; writes nothing
-    reply N (--pick L | --say T) [--dry-run] [-y | --yes]
-                                  the owner's answer, at a terminal, typed onto
-                                  question N's own answer line under .new.lock:
-                                  an option's label or one line of text, and
-                                  nothing else in either file; asks once unless
-                                  --yes; `answer N` then enters it
-    expire [REPO...] [--order FILE] [--days N] [--write] [--json]
-                                  the closed NICE items and the S4 ones older
-                                  than N days (14) on no open step; --write
-                                  appends them to history/NICE-overflow.md
-                                  and takes them out, once HEAD holds the file;
-                                  dry without it
-    analyze [churn] [REPO...] [--since Nd|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]
-                                  churn from each repo's git history over the
-                                  window (14 days to now by default): the share
-                                  of lines in records, record commits a landing,
-                                  commits a charter, NICE_TO_HAVE.md's rows;
-                                  writes nothing
-    audit [REPO...] [--tree FILE] [--json]
-                                  the ledger's retire and rewrite candidates,
-                                  marks P1 to P6 and P8 a lead, Every session
-                                  first with each line's bytes in the block;
-                                  P5 reads the tree, each REPO, FILE's repos or
-                                  the ledger's git top; writes nothing
-    audit --edits C [REPO] [--json]
-                                  each commit after C that touches instruction
-                                  text (CLAUDE.md, DECISIONS.md, AGENTS.md,
-                                  .claude/rules, .claude/settings*.json at the
-                                  top) without an `instruct:` subject; needs
-                                  no ledger; writes nothing
-
-The ledger is `--ledger PATH`, else DECISIONS.md at the git top level of the
-working directory; `backlog`, `expire`, `analyze`, `rows` and `describe` read no ledger and
-ignore it, and `questions` ignores it, reading the DECISIONS.md beside each REPO's file.
-A repo's records (OPEN-QUESTIONS.md and its .new.lock, NICE_TO_HAVE.md, HANDOFF.md, the
-done and overflow files under history/, and history/rows) are at its git top, or under the
-folder its clone's git config key `agentik.records` names; a clone whose tree says its
-records are out and that sets no key reads none and writes none, and a key that does not
-resolve refuses. --ledger, --into, --root and --order still name their own paths.
-`--version` prints the version, which `doctor` compares with the tool on PATH.
-
-The tool is `agentik-decisions`, run as `agentik decisions`; the old name
-`decisions` is a second entry point until 2026-12-31 and, with stderr a
-terminal, says so in one stderr line before anything else (agentik-r1 4.3).
-
-Exit codes
-    0  the answer; `find` with no match too; `backlog` whenever its files could be
-       read; `questions` whenever its read ran, a lint problem or a skipped REPO
-       too; `describe` whenever its read ran; `expire` whenever its view printed or
-       its move was made; `analyze` and `audit` whenever its view printed; `answer`
-       whose block write failed
-       after both files were written (a warning on stderr names `agentik decisions
-       render`)
-    1  `render`: a lint problem, with --check a stale block or an absent tree's
-       file, or under --ceiling a file over its ceiling; `backlog --check`: a
-       stale state cell left; `rows check`: a stale row; `reply`: any refusal (no
-       block N, a filled answer line, no base line or two, a lint problem of block
-       N, an unknown or ambiguous label, a --say refused, a held lock, no terminal
-       without --yes, a declined question)
-    2  usage, an unknown verb, entry or area, an unreadable ledger, a `new` or
-       `answer` refusal, an `ask` for an unknown N or under a held lock, a `render`
-       target that is the ledger itself, a failed `doctor` check (a `warn` never
-       changes the exit; a `--ledger` naming an absent file fails), or a `backlog`
-       REPO that is not a directory or a file it cannot read as UTF-8, or an
-       `analyze` window it cannot read or argument that is neither an analysis
-       nor a directory, or an `expire` REPO not a directory, `--order` FILE it
-       cannot read, --days under 1, or a --write whose NICE_TO_HAVE.md HEAD does
-       not hold, whose files changed under it, or that failed, or an `audit`
-       REPO that is not a directory or `--tree` FILE it cannot read, or an
-       `--edits` commit name git cannot resolve, or a `describe` without --json or
-       with a word other than `config`, or a `rows close` refused, declined, or
-       with neither -y nor --dry-run where it cannot ask
+`agentik decisions --help` is one line a verb, the verbs `describe --json` lists, and the
+paragraphs of LEDGER and EXIT_SUMMARY; each verb's own `--help` gives its forms and
+paragraph from DETAIL, its flags, and its exit codes from EXITS (packet ux13-decisions-help).
 """
 
 import argparse
 import contextlib
 import os
 import sys
+import textwrap
 
 from .analyze import cmd_analyze
 from .answer import cmd_answer
@@ -185,15 +29,228 @@ from .ledger import locate
 from .lookup import cmd_find, cmd_show
 from .plug import answer_failure, cmd_describe
 from .plug import schema_of as plug_schema
+from .plug import verbs as described_verbs
 from .render import cmd_render
 from .rows import cmd_rows
 
-__all__ = ["build_parser", "main", "alias_note", "VERBS", "ALIAS", "NOTE"]
+__all__ = ["build_parser", "main", "alias_note", "VERBS", "ALIAS", "NOTE", "DETAIL", "EXITS"]
 
 # agentik-r1 4.3: the old name runs the same code until 2026-12-31; a person at a
 # terminal is told once, and pipes, hooks and gates see nothing.
 ALIAS = "decisions"
-NOTE = "decisions: renamed; use 'agentik decisions \u2026' (ends 2026-12-31)\n"
+NOTE = "decisions: renamed; use 'agentik decisions …' (ends 2026-12-31)\n"
+
+# ux13 R1: the top help's paragraphs below its verb lines
+LEDGER = """\
+the ledger and the records:
+  The ledger is --ledger PATH, else DECISIONS.md at the git top level of the working
+  directory; backlog, expire, analyze, rows and describe read no ledger and ignore it, and
+  questions ignores it, reading the DECISIONS.md beside each REPO's file. A repo's records
+  (OPEN-QUESTIONS.md and its .new.lock, NICE_TO_HAVE.md, HANDOFF.md, the done and overflow
+  files under history/, and history/rows) are at its git top, or under the folder its
+  clone's git config key `agentik.records` names; a clone whose tree says its records are
+  out and that sets no key reads none and writes none, and a key that does not resolve
+  refuses. --ledger, --into, --root and --order still name their own paths.
+  The tool is `agentik-decisions`, run as `agentik decisions`; the old name `decisions`
+  runs it until 2026-12-31 and, with stderr a terminal, says so in one line (agentik-r1 4.3).
+"""
+
+EXIT_SUMMARY = """\
+exit codes:
+  0  done
+  1  a check said no
+  2  usage, an unknown verb, a refusal or a failed precondition
+  each verb's --help gives its own cases
+"""
+
+# ux13 R2: each verb's forms and paragraph, the top help's at 7ca7b76, for its own --help
+DETAIL = {
+    "show": """\
+show <n>... | --area NAME
+    entries verbatim under their heading, or a whole `###` subsection (a case-insensitive
+    prefix; a leading "The " may be left out)""",
+    "find": """\
+find WORD
+    `N Title (area or section)` for each entry whose title or body holds WORD, ignoring
+    case: the area for an entry in force, else its section; `L<line> <heading> (legacy)`
+    for a block below the legacy marker that holds it""",
+    "new": """\
+new --title T --stands S --choice C --option "L: E" ... --recommend R [--report P]
+    the four-part question in OPEN-QUESTIONS.md, 2 to 4 options the first recommended, and
+    its Proposed line in the ledger""",
+    "ask": """\
+ask [N...]
+    the open questions, rendered once through respeak and written back, as
+    AskUserQuestion calls (JSON)""",
+    "answer": """\
+answer N (--pick L | --other T) --source S [--text P | --add S]
+    (--area A | --amends M [--shorter] [--move-to A] | --no-entry)
+    [--into PATH] [--every-turn] [--preview | --dry-run]
+    the owner's answer: entry N, an amendment or none; the question leaves, an Answered
+    line stays; A resolves as `show --area` does, or is new; --move-to moves the amended
+    entry under A; --every-turn lets it grow the block under Every session, or the tree's
+    file; --preview prints the entry, each diff and the bytes and writes nothing""",
+    "render": """\
+render [--scope tree] [--into PATH] [--check | --lint | --fold-tails] [--ceiling]
+    the lint, then the generated block in the CLAUDE.md beside the ledger, or in PATH;
+    --scope tree writes the ledger's `Every session of the tree` alone, the whole file,
+    into the CLAUDE.md of the folder that holds the repo; --check and --lint print the
+    file's loaded bytes beside its ceiling, and --ceiling fails a file over it;
+    --fold-tails first writes each tail in force in form T2, once HEAD holds the ledger""",
+    "init": """\
+init
+    an empty ledger at the git top, or at --ledger, and its block in the CLAUDE.md beside
+    it; both go on the edit-gates list; refused where a ledger is""",
+    "doctor": """\
+doctor [--json]
+    the interpreter, the tool, the plugin, the provider, the ledger and respeak""",
+    "backlog": """\
+backlog [REPO...] [--order FILE] [--json]
+    each repo's NICE_TO_HAVE.md placed against its HANDOFF.md build order, or FILE's steps
+    for that repo or `suite`; writes nothing
+backlog --check --order FILE [REPO...] [--write] [--json]
+    each row's state cell held against git in its repo (`hq` and `suite` rows in FILE's
+    checkout; a row of a REPO absent or not named is skipped); --write moves a landed
+    `building` row out to history/handoff-done.md""",
+    "questions": """\
+questions [REPO...] [--json]
+    each repo's OPEN-QUESTIONS.md as one read: each question's state (open, answered or
+    unreadable, as `ask` judges it), its options, its Proposed date and its block as
+    written, the Answered and Decided counts; a REPO with no file is skipped; no lock, no
+    render; writes nothing""",
+    "reply": """\
+reply N (--pick L | --say T) [--dry-run] [-y | --yes]
+    the owner's answer, at a terminal, typed onto question N's own answer line under
+    .new.lock: an option's label or one line of text, and nothing else in either file;
+    asks once unless --yes; `answer N` then enters it""",
+    "expire": """\
+expire [REPO...] [--order FILE] [--days N] [--write] [--json]
+    the closed NICE items and the S4 ones older than N days (14) on no open step; --write
+    appends them to history/NICE-overflow.md and takes them out, once HEAD holds the file;
+    dry without it""",
+    "analyze": """\
+analyze [churn] [REPO...] [--since Nd|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]
+    churn from each repo's git history over the window (14 days to now by default): the
+    share of lines in records, record commits a landing, commits a charter,
+    NICE_TO_HAVE.md's rows; writes nothing""",
+    "audit": """\
+audit [REPO...] [--tree FILE] [--json]
+    the ledger's retire and rewrite candidates, marks P1 to P6 and P8 a lead, Every session
+    first with each line's bytes in the block; P5 reads the tree, each REPO, FILE's repos
+    or the ledger's git top; writes nothing
+audit --edits C [REPO] [--json]
+    each commit after C that touches instruction text (CLAUDE.md, DECISIONS.md, AGENTS.md,
+    .claude/rules, .claude/settings*.json at the top) without an `instruct:` subject;
+    needs no ledger; writes nothing""",
+    "rows": """\
+rows [check] [--json] [--root DIR] [REPO...]
+    each build row's stage, read from its folder under DIR (history/rows at the git top)
+    and from git, with its next act and what a cut builder's charter left, and each open
+    ask in the sessions folder beside DIR, S1 first; `check` walks open and closed rows for
+    contradictions; both write nothing
+rows --handbacks | --lines [--root DIR] [REPO...]
+    --handbacks: each built or to-rule row's record, its table and its findings' titles,
+    1,536 bytes a row; --lines: each ready row's landing line and --push --install, one
+    train line for a repo's ready rows where the session tool's `gate train` takes --push
+rows close ROW [--withdrawn WHY] [--root DIR] [--repo DIR] [--dry-run] [-y]
+    a pushed row that owes nothing: its `done` cell and its line in
+    history/handoff-done.md, both or neither; --withdrawn gives any open row up, its cell
+    alone; it asks first at a terminal, and -y writes without asking""",
+    "describe": """\
+describe --json | describe config --json [KEY]
+    this tool as one JSON object for the suite: its verbs, needs and reads; `config` each
+    setting it reads here (no settings file): its value, where it comes from and what
+    changes it; writes nothing""",
+    "install-cli": """\
+install-cli [--prefix P] [--force]
+    freeze this plugin's lib/ and write the launcher, its `decisions` link and the
+    `agentik` door under P (default ~/.local); a newer command install-cli placed is left,
+    one line says so and exits 0; --force places this one over it""",
+}
+
+# ux13 R2: each verb's exit codes, the top help's at 7ca7b76, each code under a verb it
+# applies to; every verb also exits 2 on usage, as argparse refuses it
+EXITS = {
+    "show": (("0", "the answer"),
+             ("2", "usage, an unknown entry or area, an unreadable ledger")),
+    "find": (("0", "the answer; no match too"), ("2", "usage, an unreadable ledger")),
+    "new": (("0", "the answer"), ("2", "usage, an unreadable ledger, a refusal")),
+    "ask": (("0", "the answer"),
+            ("2", "usage, an unreadable ledger, an unknown N or under a held lock")),
+    "answer": (("0", "the answer; also when the block write failed after both files were "
+                     "written (a warning on stderr names `agentik decisions render`)"),
+               ("2", "usage, an unknown entry, an unreadable ledger, a refusal")),
+    "render": (("0", "the answer"),
+               ("1", "a lint problem, with --check a stale block or an absent tree's file, "
+                     "or under --ceiling a file over its ceiling"),
+               ("2", "usage, an unreadable ledger, a target that is the ledger itself")),
+    "init": (("0", "the answer"), ("2", "usage, a refusal")),
+    "doctor": (("0", "the answer; a `warn` never changes the exit"),
+               ("2", "usage, a failed check (a `--ledger` naming an absent file fails)")),
+    "backlog": (("0", "whenever its files could be read"),
+                ("1", "`backlog --check`: a stale state cell left"),
+                ("2", "usage, a REPO that is not a directory or a file it cannot read as "
+                      "UTF-8")),
+    "questions": (("0", "whenever its read ran, a lint problem or a skipped REPO too"),
+                  ("2", "usage")),
+    "reply": (("0", "the answer"),
+              ("1", "any refusal: no block N, a filled answer line, no base line or two, a "
+                    "lint problem of block N, an unknown or ambiguous label, a --say refused, "
+                    "a held lock, no terminal without --yes, a declined question"),
+              ("2", "usage")),
+    "expire": (("0", "whenever its view printed or its move was made"),
+               ("2", "usage, a REPO not a directory, `--order` FILE it cannot read, --days "
+                     "under 1, or a --write whose NICE_TO_HAVE.md HEAD does not hold, whose "
+                     "files changed under it, or that failed")),
+    "analyze": (("0", "whenever its view printed"),
+                ("2", "usage, a window it cannot read or an argument that is neither an "
+                      "analysis nor a directory")),
+    "audit": (("0", "whenever its view printed"),
+              ("2", "usage, an unreadable ledger, a REPO that is not a directory or `--tree` "
+                    "FILE it cannot read, or an `--edits` commit name git cannot resolve")),
+    "rows": (("0", "the answer"), ("1", "`rows check`: a stale row"),
+             ("2", "usage, a `rows close` refused, declined, or with neither -y nor "
+                   "--dry-run where it cannot ask")),
+    "describe": (("0", "whenever its read ran"),
+                 ("2", "usage, a `describe` without --json or with a word other than "
+                       "`config`")),
+    "install-cli": (("0", "done, or a newer command install-cli placed left, one line says so"),
+                    ("1", "it could not, one line on stderr"), ("2", "usage")),
+}
+
+def exits_text(name):
+    """A verb's epilog: `exit codes:`, then each code's case, wrapped within 100."""
+    lines = ["exit codes:"]
+    for code, case in EXITS[name]:
+        lines += textwrap.wrap(case, 96, initial_indent="  %s  " % code,
+                               subsequent_indent="     ")
+    return "\n".join(lines)
+
+
+def top_help(parser):
+    """ux13 R1: the usage, one line a verb as `describe --json` lists it, the options, the
+    ledger's paragraph, the exit codes in brief, and the pointer to each verb's help."""
+    rows = described_verbs(parser, list(VERBS))
+    width = max(len(row["name"]) for row in rows) + 2
+    lines = [parser.format_usage().rstrip(), "",
+             "%d verbs over one sectioned DECISIONS.md per repo, its open questions and its "
+             "records." % len(rows), "", "verbs:"]
+    lines += ["  %s%s" % (row["name"].ljust(width), row["summary"]) for row in rows]
+    lines += ["", "options:",
+              "  -h, --help       this list",
+              "  --ledger LEDGER  the ledger's file, never a folder (below)",
+              "  --version        the version, which `doctor` compares with the tool on PATH",
+              "", LEDGER.rstrip(), "", EXIT_SUMMARY.rstrip(), "",
+              "agentik decisions <verb> --help gives the detail: its forms, flags and "
+              "exit codes."]
+    return "\n".join(lines) + "\n"
+
+
+class _Top(argparse.ArgumentParser):
+    """The top parser: its --help is `top_help`, never argparse's list (ux13 R1)."""
+
+    def format_help(self):
+        return top_help(self)
 
 
 def build_parser():
@@ -201,25 +258,26 @@ def build_parser():
     ledger.add_argument("--ledger", default=argparse.SUPPRESS,
                         help="the ledger's file, never a folder; the default is DECISIONS.md "
                              "at the git top level")
-    parser = argparse.ArgumentParser(prog="agentik decisions", description=__doc__, parents=[ledger],
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = _Top(prog="agentik decisions", parents=[ledger])
     parser.add_argument("--version", action="version", version="agentik-decisions %s" % VERSION)
-    subs = parser.add_subparsers(dest="verb", metavar="{%s}" % ",".join(VERBS))
+    # ux13 R2: each verb's help holds its forms and paragraph, then its exit codes
+    subs = parser.add_subparsers(dest="verb", metavar="<verb>",
+                                 parser_class=argparse.ArgumentParser)
 
-    show = subs.add_parser("show", parents=[ledger],
+    def add_verb(name, **kwargs):
+        return subs.add_parser(name, description=DETAIL[name], epilog=exits_text(name),
+                               formatter_class=argparse.RawDescriptionHelpFormatter, **kwargs)
+
+    show = add_verb("show", parents=[ledger],
                            help="entries verbatim under their heading, or one area")
     show.add_argument("numbers", nargs="*", type=int, metavar="n")
     show.add_argument("--area", default=None)
 
-    find = subs.add_parser("find", parents=[ledger],
-                           help="the title line of each entry holding a word",
-                           description="`N Title (area or section)` for each entry whose "
-                           "title or body holds WORD, ignoring case: the area for an entry "
-                           "in force, else its section; `L<line> <heading> (legacy)` for a "
-                           "block below the legacy marker that holds it")
+    find = add_verb("find", parents=[ledger],
+                           help="the title line of each entry holding a word")
     find.add_argument("word")
 
-    new = subs.add_parser("new", parents=[ledger],
+    new = add_verb("new", parents=[ledger],
                           help="the four-part question and its Proposed line")
     new.add_argument("--title", required=True)
     new.add_argument("--stands", required=True, help="where things stand")
@@ -230,11 +288,11 @@ def build_parser():
     new.add_argument("--recommend", required=True, help="the recommendation")
     new.add_argument("--report", default=None, help="the report the question rests on")
 
-    asks = subs.add_parser("ask", parents=[ledger],
+    asks = add_verb("ask", parents=[ledger],
                            help="the open questions as AskUserQuestion calls, in JSON")
     asks.add_argument("numbers", nargs="*", type=int, metavar="N")
 
-    answer = subs.add_parser("answer", parents=[ledger],
+    answer = add_verb("answer", parents=[ledger],
                              help="the owner's answer to question N, into the ledger")
     answer.add_argument("number", type=int, metavar="N")
     chosen = answer.add_mutually_exclusive_group(required=True)
@@ -272,7 +330,7 @@ def build_parser():
                         help="make every check, then print the entry, the diff of each file "
                         "render would change and its bytes beside the ceiling; write nothing")
 
-    render = subs.add_parser("render", parents=[ledger],
+    render = add_verb("render", parents=[ledger],
                              help="the lint, then the generated block rewritten in a CLAUDE.md "
                              "that holds one; `init` adds it")
     render.add_argument("--into", default=None,
@@ -295,15 +353,15 @@ def build_parser():
     mode.add_argument("--fold-tails", action="store_true",
                       help="rewrite each tail in force in form T2, then the block")
 
-    subs.add_parser("init", parents=[ledger],
+    add_verb("init", parents=[ledger],
                     help="an empty ledger and its block in the CLAUDE.md beside it; "
                     "where a ledger is, its block alone")
 
-    doctor = subs.add_parser("doctor", parents=[ledger],
+    doctor = add_verb("doctor", parents=[ledger],
                              help="check this machine and this repo")
     doctor.add_argument("--json", action="store_true")
 
-    backlog = subs.add_parser("backlog", parents=[ledger],
+    backlog = add_verb("backlog", parents=[ledger],
                               help="each repo's NICE_TO_HAVE.md against its build order")
     backlog.add_argument("repos", nargs="*", metavar="REPO",
                          help="a repo's directory; the default is the git top level")
@@ -318,13 +376,13 @@ def build_parser():
                          help="with --check: move each landed `building` row out to "
                               "history/handoff-done.md")
 
-    questions = subs.add_parser("questions", parents=[ledger],
+    questions = add_verb("questions", parents=[ledger],
                                 help="each repo's open questions as one read; writes nothing")
     questions.add_argument("repos", nargs="*", metavar="REPO",
                            help="a repo's directory; the default is the git top level")
     questions.add_argument("--json", action="store_true")
 
-    reply = subs.add_parser("reply", parents=[ledger],
+    reply = add_verb("reply", parents=[ledger],
                             help="the owner's answer typed onto question N's own answer line, "
                             "at a terminal; enters nothing")
     reply.add_argument("number", type=int, metavar="N")
@@ -336,7 +394,7 @@ def build_parser():
                        help="every check, then the line before and after; writes nothing")
     reply.add_argument("-y", "--yes", action="store_true", help="write without asking")
 
-    expire = subs.add_parser("expire", parents=[ledger],
+    expire = add_verb("expire", parents=[ledger],
                              help="move closed and old S4 NICE items to history/NICE-overflow.md")
     expire.add_argument("repos", nargs="*", metavar="REPO",
                         help="a repo's directory; the default is the git top level")
@@ -348,7 +406,7 @@ def build_parser():
                         help="make the move; without it nothing is written")
     expire.add_argument("--json", action="store_true")
 
-    analyze = subs.add_parser("analyze", parents=[ledger],
+    analyze = add_verb("analyze", parents=[ledger],
                               help="what a repo's history says: churn, from git; writes nothing")
     analyze.add_argument("repos", nargs="*", metavar="[churn] REPO",
                          help="the analysis, `churn`, then each repo's directory; the "
@@ -360,7 +418,7 @@ def build_parser():
                          help="the window's end, 00:00:00 UTC; the default is now")
     analyze.add_argument("--json", action="store_true")
 
-    audit = subs.add_parser("audit", parents=[ledger],
+    audit = add_verb("audit", parents=[ledger],
                             help="the ledger's retire and rewrite candidates; writes nothing")
     audit.add_argument("repos", nargs="*", metavar="REPO",
                        help="a repo of the tree P5 and P6 read; the default is the ledger's "
@@ -372,7 +430,7 @@ def build_parser():
                             "an `instruct:` subject, in REPO or the working directory's repo")
     audit.add_argument("--json", action="store_true")
 
-    rows = subs.add_parser("rows", parents=[ledger],
+    rows = add_verb("rows", parents=[ledger],
                            help="each build row's stage from its records and git; the read "
                                 "and `check` write nothing, `close` writes a row's done cell "
                                 "and its done line")
@@ -403,7 +461,7 @@ def build_parser():
     rows.add_argument("-y", "--yes", action="store_true",
                       help="close: write without asking")
 
-    describe = subs.add_parser("describe", parents=[ledger],
+    describe = add_verb("describe", parents=[ledger],
                                help="this tool and its settings here, as JSON for the suite; "
                                     "writes nothing")
     describe.add_argument("words", nargs="*", metavar="[config [KEY]]",
@@ -411,7 +469,7 @@ def build_parser():
     describe.add_argument("--json", action="store_true",
                           help="required: the one form, a JSON object on stdout")
 
-    install = subs.add_parser("install-cli",
+    install = add_verb("install-cli",
                               help="put this plugin's launcher on the terminal's PATH (GUIDE section 10)")
     install.add_argument("--prefix", default=None,
                          help="where bin/ and share/ go; the default is ~/.local")

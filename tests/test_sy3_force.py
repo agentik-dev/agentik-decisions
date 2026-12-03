@@ -61,11 +61,10 @@ class Force(Hermetic):
         self.assertIn("\nVERSION=%s\n" % agentik_install.version(), self.read())
 
     def test_the_help_names_force(self):
-        code, out, _ = self.run_cli("--help")
-        self.assertEqual(code, 0)
-        self.assertIn("install-cli [--prefix P] [--force]", out)
+        # ux13 R2: the form moved from the top help to the verb's
         code, out, _ = self.run_cli("install-cli", "--help")
         self.assertEqual(code, 0)
+        self.assertIn("install-cli [--prefix P] [--force]", out)
         self.assertIn("--force", out)
 
 

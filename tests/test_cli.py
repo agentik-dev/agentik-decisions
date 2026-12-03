@@ -26,9 +26,12 @@ class Verbs(Hermetic):
         return decisions.main(list(argv), out=out, err=err), out.getvalue(), err.getvalue()
 
     def test_help_lists_the_eight_verbs(self):
+        # ux13 R1: the top help is one line a verb
         code, out, _ = self.run_cli("--help")
         self.assertEqual(code, 0)
-        self.assertIn("{%s}" % ",".join(VERBS), out)
+        listed = [line.split()[0] for line in out.split("verbs:\n", 1)[1].split("\n\n")[0]
+                  .splitlines()]
+        self.assertEqual(listed, list(VERBS))
         self.assertEqual(list(decisions.VERBS), list(VERBS))
 
     def test_each_dropped_verb_exits_2_as_unknown(self):
@@ -53,8 +56,8 @@ class Verbs(Hermetic):
         code, out, _ = self.run_cli("find", "--help")
         self.assertEqual(code, 0)
         self.assertIn("N Title (area or section)", " ".join(out.split()))
-        self.assertIn("N Title (area or section)", decisions.cli.__doc__)
-        self.assertNotIn("N Title (section)", decisions.cli.__doc__)
+        # ux13 R2: the detail moved from the module's docstring to the verb's help
+        self.assertNotIn("N Title (section)", " ".join(out.split()))
 
     def test_answer_needs_area_amends_or_no_entry(self):
         # d-n3 item 6 (1b F5): the lands group is required, so argparse refuses with exit 2.
@@ -70,7 +73,7 @@ class Verbs(Hermetic):
         run = subprocess.run([sys.executable, os.path.join(REPO, "src", "decisions.py"), "--help"],
                              capture_output=True, text=True, timeout=60)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn("{%s}" % ",".join(VERBS), run.stdout)
+        self.assertIn("\n  install-cli  ", run.stdout)
 
 
 class Locate(Hermetic):

@@ -244,7 +244,8 @@ class Keys(Asks):
         self.assertEqual(tuple(self.got()["rows"][0]), KEYS)
 
     def test_words_name_the_asks_within_100_characters(self):
-        for text in (decisions.cli.__doc__, rows_module.__doc__):
+        # ux13 R2: rows' detail moved from the module's docstring to its help
+        for text in (decisions.cli.DETAIL["rows"], rows_module.__doc__):
             self.assertIn("open ask", " ".join(text.split()))
             self.assertTrue(all(len(l) <= 100 for l in text.splitlines()), text)
 
