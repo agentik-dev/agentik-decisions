@@ -530,7 +530,7 @@ k1-crate  S2 crate  built  tip a82ee67  gate 20261114-0001 running  next: review
 l1-crate  S3 crate  landed  tip ed36685  gate 20261113-0001 exit 0  next: push crate's main
 r1-crate  S3 crate  to rule  tip 9c60c08  gate 20261113-0001 exit 0  next: <root>/r1-crate/review-1.md
 s1-crate  S3 crate  pushed  tip 5d44350  gate 20261113-0001 exit 0  next: 1 owed
-t1-crate  S3 crate  pushed  tip 2e65c27  gate 20261113-0001 exit 0  next: type done: 2026-11-10 88ce55b
+t1-crate  S3 crate  pushed  tip 2e65c27  gate 20261113-0001 exit 0  next: agentik decisions rows close t1-crate
 v1-crate  S3 crate  reviewed  tip 6d5f127  gate 20261113-0001 exit 0  next: phase 2: merge main into v1-crate
 w1-crate  S3 crate  waits  next: b1-crate
 skipped (absent): plum: m1-plum

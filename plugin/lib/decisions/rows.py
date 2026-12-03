@@ -86,6 +86,8 @@ CLOSE_FLAGS = ("withdrawn", "repo", "dry_run", "yes")
 QUESTION = "Write this? y for yes, n or Enter for no. "
 YES = ("y", "yes")
 CLOSED_CAP = 80
+# ux7 R1: a pushed row with no box open names the close in place of the cell to type
+CLOSE_NEXT = "agentik decisions rows close %s"
 # bs1b H1: a hand-back's block, its line and the heading its findings sit under
 BLOCK_BYTES = 1536
 LINE_CHARS = 160
@@ -678,8 +680,8 @@ def word(row, git):
         record = builds[-1]["file"] if builds else ROW
         if row["pushed"]:
             owed = rec["owed"]
-            text = ("%d owed" % owed if owed else
-                    "type done: %s %s" % (row["landed_on"], row["landing"][:7]))
+            # ux7 R1: every box ticked, the verb that writes the done cell
+            text = "%d owed" % owed if owed else CLOSE_NEXT % row["row"]
             return "pushed", text, None, record
         return "landed", "push %s's main" % short_name(row["path"]), None, record
     if row["tip"] is None and not builds:
