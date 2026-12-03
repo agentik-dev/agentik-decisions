@@ -516,15 +516,14 @@ class H5(Burst):
     def test_h5_help(self):
         out = io.StringIO()
         self.assertEqual(decisions.main(["--help"], out=out, err=io.StringIO()), 0)
-        self.assertIn("rows [check] [--json] [--root DIR] [REPO...]", out.getvalue())
-        self.assertIn("rows --handbacks | --lines [--root DIR] [REPO...]", out.getvalue())
         top = out.getvalue()
         out = io.StringIO()
         self.assertEqual(decisions.main(["rows", "--help"], out=out, err=io.StringIO()), 0)
+        # ux13 R2: both forms moved from the top help to the verb's
+        self.assertIn("rows [check] [--json] [--root DIR] [REPO...]", out.getvalue())
+        self.assertIn("rows --handbacks | --lines [--root DIR] [REPO...]", out.getvalue())
         for flag in ("--handbacks", "--lines", "--root DIR"):
             self.assertIn(flag, out.getvalue())
-        # the top help's own usage line, argparse's list of verbs, is over 100 at the pin
-        self.assertIn("rows --handbacks | --lines", top)
-        for text in (out.getvalue(), decisions.cli.__doc__, rows_module.__doc__):
+        for text in (top, out.getvalue(), decisions.cli.__doc__, rows_module.__doc__):
             self.assertTrue(all(len(l) <= 100 for l in text.splitlines()), text)
         self.assertEqual(len(KEYS), 21)

@@ -106,5 +106,6 @@ class Words(Reply):
         verbs = _subparsers(decisions.cli.build_parser()).choices
         self.assertIn("--preview, --dry-run", verbs["answer"].format_help())
         self.assertIn("-y, --yes", verbs["reply"].format_help())
-        self.assertIn("[--preview | --dry-run]", decisions.cli.__doc__)
-        self.assertIn("[--dry-run] [-y | --yes]", decisions.cli.__doc__)
+        # ux13 R2: the usage lines moved from the module's docstring to each verb's help
+        self.assertIn("[--preview | --dry-run]", decisions.cli.DETAIL["answer"])
+        self.assertIn("[--dry-run] [-y | --yes]", decisions.cli.DETAIL["reply"])

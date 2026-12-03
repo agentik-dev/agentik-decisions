@@ -262,10 +262,12 @@ class Text(Rows):
     def test_help_lists_rows_within_100_characters(self):
         out = io.StringIO()
         self.assertEqual(decisions.main(["--help"], out=out, err=io.StringIO()), 0)
-        self.assertIn("rows [check] [--json] [--root DIR] [REPO...]", out.getvalue())
+        self.assertIn("\n  rows ", out.getvalue())
         out = io.StringIO()
         self.assertEqual(decisions.main(["rows", "--help"], out=out, err=io.StringIO()), 0)
         self.assertIn("--root DIR", out.getvalue())
+        # ux13 R2: the form moved from the top help to the verb's
+        self.assertIn("rows [check] [--json] [--root DIR] [REPO...]", out.getvalue())
         for text in (out.getvalue(), decisions.cli.__doc__):
             self.assertTrue(all(len(l) <= 100 for l in text.splitlines()))
 

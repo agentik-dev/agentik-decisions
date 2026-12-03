@@ -218,8 +218,8 @@ class Command(Base):
         self.assertEqual(self.listed(), ["DECISIONS.md", "CLAUDE.md"])
         self.assertIn("init: wrote CLAUDE.md: 0 B to 179 B", run.stdout)
         code, out, _ = self.run_cli("--help")
-        self.assertIn("init", out.split("Verbs", 1)[1])
-        self.assertIn(",init,", out)
+        # ux13 R1: the top help's verb lines name it
+        self.assertIn("\n  init ", out.split("verbs:", 1)[1])
 
 
 class ReviewOne(Base):

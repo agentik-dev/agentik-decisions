@@ -301,8 +301,10 @@ class Help(Read):
     def test_9_help(self):
         code, out, _err = self.run_tool("--help")
         self.assertEqual(code, 0)
-        self.assertIn("questions [REPO...] [--json]", out)
+        self.assertIn("\n  questions ", out)
         self.assertEqual(list(decisions.VERBS)[8:10], ["backlog", "questions"])
         code, out, _err = self.run_tool("questions", "--help")
         self.assertEqual(code, 0)
+        # ux13 R2: the form moved from the top help to the verb's
+        self.assertIn("questions [REPO...] [--json]", out)
         self.assertIn("REPO", out)
