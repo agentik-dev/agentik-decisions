@@ -5,9 +5,11 @@ plugin.json's description is the marketplace's, held by commons' check alone."""
 import io
 import json
 import os
+import shutil
+import tempfile
 
 import decisions
-from tests.hermetic import REPO, Hermetic
+from tests.hermetic import REPO, SAMPLE, Hermetic
 
 # The pin's top help (7ca7b76): each flag it names, by a verb it applies to; None is the
 # top help's own.
@@ -169,6 +171,26 @@ class Help(Hermetic):
         self.assertEqual((code, out), (2, ""))
         self.assertNotIn("\x1b", err)
         self.assertIn("agentik decisions: no verb by that name", err)
+
+    def test_f1_top_options_before_the_verb_as_at_main(self):
+        # review 1 F1: argparse's unique abbreviation of --ledger, and --ledger=, before the
+        # verb; the verb's place is read after the top parser has consumed its options.
+        tmp = tempfile.mkdtemp(prefix="decisions-ux13-f1-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        shutil.copy(SAMPLE, os.path.join(tmp, "L.md"))
+        cwd = os.getcwd()
+        self.addCleanup(os.chdir, cwd)
+        os.chdir(tmp)
+        for argv in (["--led", "L.md", "find", "plain"], ["--ledger=L.md", "find", "plain"],
+                     ["--ledger", "L.md", "find", "plain"], ["--l=L.md", "find", "plain"]):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.run_cli(*argv),
+                                 (0, "1 Plain words (Every session)\n", ""))
+        for argv in (["--led", "L.md", "rwos"], ["--led=L.md", "rwos", "--json"]):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.run_cli(*argv),
+                                 (2, "", "agentik decisions: no verb 'rwos'\n"
+                                         "next: agentik decisions rows --help\n"))
 
     def test_r4_description_is_the_ruled_text(self):
         with open(os.path.join(REPO, "plugin", ".claude-plugin", "plugin.json"),

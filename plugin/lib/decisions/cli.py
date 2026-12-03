@@ -261,20 +261,42 @@ class _Top(argparse.ArgumentParser):
         return top_help(self)
 
 
+class _Stop(Exception):
+    """The probe met a usage error; the real parser reports it."""
+
+
+class _Probe(argparse.ArgumentParser):
+    """The top parser's own options alone, with the rest of argv kept as it stands."""
+
+    def error(self, message):
+        raise _Stop(message)
+
+
+def ledger_options():
+    """The --ledger option, shared by the top parser, each verb and the probe."""
+    ledger = argparse.ArgumentParser(add_help=False)
+    ledger.add_argument("--ledger", default=argparse.SUPPRESS,
+                        help="the ledger's file, never a folder; the default is DECISIONS.md "
+                             "at the git top level")
+    return ledger
+
+
 def first_word(argv):
-    """The verb's place in argv: the first word that is no flag, or None where a flag that
-    argparse answers alone (--help, --version) comes first or there is none."""
-    skip = False
-    for word in argv:
-        if skip:
-            skip = False
-        elif word == "--ledger":
-            skip = True
-        elif word in ("-h", "--help", "--version") or word == "--":
-            return None
-        elif not word.startswith("-"):
-            return word
-    return None
+    """The verb's place in argv, read once the top parser's own options are consumed, so
+    argparse's abbreviations (`--led L.md`) and `--ledger=L.md` stand as at main (ux13
+    review 1 F1). None where --help or --version comes first, where none is left, or where
+    the options do not parse: argparse then answers as it always has."""
+    probe = _Probe(prog="agentik decisions", add_help=False, parents=[ledger_options()])
+    probe.add_argument("-h", "--help", action="store_true")
+    probe.add_argument("--version", action="store_true")
+    probe.add_argument("rest", nargs=argparse.REMAINDER)
+    try:
+        args, _ = probe.parse_known_args(argv)
+    except _Stop:
+        return None
+    if args.help or args.version or not args.rest or args.rest[0] == "--":
+        return None
+    return args.rest[0]
 
 
 def unknown_verb(word, err):
@@ -290,10 +312,7 @@ def unknown_verb(word, err):
 
 
 def build_parser():
-    ledger = argparse.ArgumentParser(add_help=False)
-    ledger.add_argument("--ledger", default=argparse.SUPPRESS,
-                        help="the ledger's file, never a folder; the default is DECISIONS.md "
-                             "at the git top level")
+    ledger = ledger_options()
     parser = _Top(prog="agentik decisions", parents=[ledger])
     parser.add_argument("--version", action="version", version="agentik-decisions %s" % VERSION)
     # ux13 R2: each verb's help holds its forms and paragraph, then its exit codes
