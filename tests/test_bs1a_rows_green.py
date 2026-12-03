@@ -112,6 +112,12 @@ class G3(Green):
             self.build(ROW, 1, tip, gate=cell)
             got = self.held("check %s ran on %s, the tip is %s" % (G1, parent[:7], tip[:7]))
             self.assertEqual(got["gate"], {"id": G1, "exit": 0})
+        # dc1 R4 (n174): p09, a head that descends from the tip, and a head git does not know
+        tree = git(self.pear, "rev-parse", tip + "^{tree}")
+        child = git(self.pear, "commit-tree", tree, "-p", tip, "-m", "past the tip")
+        for head in (child, "d" * 40, "abcdef1"):
+            self.green(head)
+            self.held("check %s ran on %s, the tip is %s" % (G1, head[:7], tip[:7]))
 
     def test_g3_passes(self):
         tip, merge = self.reviewed(NO_STAMP)
@@ -179,6 +185,17 @@ class G1None(Green):
             self.assertEqual(got["gate"], {"id": G1, "exit": 0}, body)
 
 
+class G1Exit(Green):
+    """dc1 R4 (n173): an exit cell keeps its own code whatever its job's result says."""
+
+    def test_g1_exit_cell(self):
+        tip, _ = self.reviewed(NO_STAMP)
+        self.build(ROW, 1, tip, gate=G1 + " exit 2")
+        self.green(tip)
+        got = self.held("check %s exit 2, not green" % G1)
+        self.assertEqual(got["gate"], {"id": G1, "exit": 2})
+
+
 class G2(Green):
     """G2: a running cell's load flake is decided by its rerun, one link only."""
 
@@ -229,6 +246,9 @@ class G4(Green):
         self.seed()
         head, merge = self.reviewed(STAMP)
         tip = self.stamp(head)
+        self.ready(tip, merge)
+        # dc1 R4 (n175): a stamp's commit that also writes a record under history/
+        tip = self.stamp(head, dict(STAMPED, **{"history/sittings/2026-01-01-1.md": "# s\n"}))
         self.ready(tip, merge)
 
     def test_g4_b(self):
