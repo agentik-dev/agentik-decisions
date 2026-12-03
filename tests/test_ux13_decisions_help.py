@@ -142,6 +142,28 @@ class Help(Hermetic):
                 long = [line for line in self.verb_help(verb).splitlines() if len(line) > 100]
                 self.assertEqual(long, [])
 
+    def test_r3_unknown_verb_names_the_nearest(self):
+        code, out, err = self.run_cli("rwos")
+        self.assertEqual((code, out), (2, ""))
+        self.assertEqual(err, "agentik decisions: no verb 'rwos'\n"
+                              "next: agentik decisions rows --help\n")
+        code, out, err = self.run_cli("--ledger", "x.md", "rwos", "--json")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("no verb 'rwos'", err)
+
+    def test_r3_unknown_verb_with_none_near(self):
+        code, out, err = self.run_cli("zzzz")
+        self.assertEqual((code, out), (2, ""))
+        self.assertEqual(err, "agentik decisions: no verb 'zzzz'\nnext: agentik decisions --help\n")
+        for verb in decisions.VERBS:
+            self.assertNotIn(" %s " % verb, err)
+
+    def test_r3_a_word_not_plain_is_not_echoed(self):
+        code, out, err = self.run_cli("rows\x1b[2J")
+        self.assertEqual((code, out), (2, ""))
+        self.assertNotIn("\x1b", err)
+        self.assertIn("agentik decisions: no verb by that name", err)
+
 
 if __name__ == "__main__":
     import unittest

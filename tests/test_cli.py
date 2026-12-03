@@ -39,7 +39,8 @@ class Verbs(Hermetic):
             with self.subTest(verb=verb):
                 code, out, err = self.run_cli(verb)
                 self.assertEqual((code, out), (2, ""))
-                self.assertIn("invalid choice: '%s'" % verb, err)
+                # ux13 R3: the tool's own line, never argparse's `invalid choice`
+                self.assertIn("agentik decisions: no verb '%s'" % verb, err)
 
     def test_no_verb_exits_2(self):
         code, _, err = self.run_cli()
@@ -157,7 +158,8 @@ class Names(Hermetic):
         self.assertEqual(err.splitlines()[0],
                          "decisions: renamed; use 'agentik decisions \u2026' (ends 2026-12-31)")
         self.assertEqual(err.count("renamed"), 1)
-        self.assertIn("usage: agentik decisions", err)
+        # ux13 R3: an unknown verb is the tool's line, not argparse's usage
+        self.assertIn("agentik decisions: no verb 'nosuch'", err)
 
     def test_no_note_in_a_pipe_or_under_the_new_name(self):
         for argv0, err in (("/x/bin/decisions", io.StringIO()),

@@ -5,11 +5,14 @@ render, plus init, doctor and the reads and writes of a repo's records.
 `agentik decisions --help` is one line a verb, the verbs `describe --json` lists, and the
 paragraphs of LEDGER and EXIT_SUMMARY; each verb's own `--help` gives its forms and
 paragraph from DETAIL, its flags, and its exit codes from EXITS (packet ux13-decisions-help).
+An unknown verb names the nearest one, as the door does (GUIDE section 10).
 """
 
 import argparse
 import contextlib
+import difflib
 import os
+import re
 import sys
 import textwrap
 
@@ -218,6 +221,11 @@ EXITS = {
                     ("1", "it could not, one line on stderr"), ("2", "usage")),
 }
 
+# GUIDE section 10's door: a word is echoed only when it is plain
+PLAIN = re.compile(r"[A-Za-z0-9._-]+\Z")
+NEAR = 0.6  # difflib's cutoff, as the suite's (row sc4 R4)
+
+
 def exits_text(name):
     """A verb's epilog: `exit codes:`, then each code's case, wrapped within 100."""
     lines = ["exit codes:"]
@@ -251,6 +259,34 @@ class _Top(argparse.ArgumentParser):
 
     def format_help(self):
         return top_help(self)
+
+
+def first_word(argv):
+    """The verb's place in argv: the first word that is no flag, or None where a flag that
+    argparse answers alone (--help, --version) comes first or there is none."""
+    skip = False
+    for word in argv:
+        if skip:
+            skip = False
+        elif word == "--ledger":
+            skip = True
+        elif word in ("-h", "--help", "--version") or word == "--":
+            return None
+        elif not word.startswith("-"):
+            return word
+    return None
+
+
+def unknown_verb(word, err):
+    """ux13 R3: `no verb '<word>'`, then the nearest verb's help, or the top help; exit 2."""
+    if PLAIN.match(word):
+        err.write("agentik decisions: no verb '%s'\n" % word)
+        near = difflib.get_close_matches(word, list(VERBS), n=1, cutoff=NEAR)
+    else:
+        err.write("agentik decisions: no verb by that name\n")
+        near = []
+    err.write("next: agentik decisions %s--help\n" % ("%s " % near[0] if near else ""))
+    return 2
 
 
 def build_parser():
@@ -497,6 +533,9 @@ def main(argv=None, out=None, err=None):
         argv = sys.argv[1:]
     argv = list(argv)
     records_reset()  # rr4: each call resolves a repo's records afresh
+    word = first_word(argv)
+    if word is not None and word not in VERBS:
+        return unknown_verb(word, err)
     try:
         # argparse prints --help and its usage errors itself: into `out` and `err`.
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
