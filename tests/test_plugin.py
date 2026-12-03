@@ -13,8 +13,8 @@ ASK = os.path.join(PLUGIN, "skills", "ask", "SKILL.md")
 COMMANDS = ("analyze.md", "answer.md", "audit.md", "backlog.md", "expire.md", "find.md",
             "new.md", "render.md", "show.md")
 VERSION = "0.23.32"
-DESCRIBED = ("plugin/.claude-plugin/plugin.json",
-             "pyproject.toml", "CLAUDE.md", "design/readme/source.md", "README.md",
+# ux13 R4: plugin.json's description is the marketplace's text, which names no count
+DESCRIBED = ("pyproject.toml", "CLAUDE.md", "design/readme/source.md", "README.md",
              "plugin/lib/decisions/__init__.py", "plugin/lib/decisions/cli.py")
 
 

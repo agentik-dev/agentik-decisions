@@ -7,7 +7,7 @@ import json
 import os
 
 import decisions
-from tests.hermetic import Hermetic
+from tests.hermetic import REPO, Hermetic
 
 # The pin's top help (7ca7b76): each flag it names, by a verb it applies to; None is the
 # top help's own.
@@ -70,6 +70,12 @@ EXITS = (
     ("install-cli", "0", "done"), ("install-cli", "1", "it could not"),
     (None, "2", "an unknown verb"),
 )
+
+# R4, the coordinator's ruling: commons' marketplace entry holds the same text (ux15)
+DESCRIPTION = ("Keeps a repo's decisions in one DECISIONS.md: show, find and add entries, ask "
+               "the owner and record the answers, and render them into each CLAUDE.md; the "
+               "file stays in the repo, the plugin holds no data.")
+
 
 def flat(text):
     return " ".join(text.split())
@@ -163,6 +169,11 @@ class Help(Hermetic):
         self.assertEqual((code, out), (2, ""))
         self.assertNotIn("\x1b", err)
         self.assertIn("agentik decisions: no verb by that name", err)
+
+    def test_r4_description_is_the_ruled_text(self):
+        with open(os.path.join(REPO, "plugin", ".claude-plugin", "plugin.json"),
+                  encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle)["description"], DESCRIPTION)
 
 
 if __name__ == "__main__":
