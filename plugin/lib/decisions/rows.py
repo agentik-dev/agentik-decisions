@@ -58,10 +58,21 @@ JOB_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[1-9][0-9]{0,11}\Z")
 FLAKE = "load"
 # bs1a G4: a stamp's paths and each one's bound, (lines added, lines removed); review 1 R2:
 # a pair is exact, as many added as removed, at least 1 and at most the bound; NICE's is at
-# most 0 added, None no bound on removed; any path under HISTORY passes too
+# most 0 added, None no bound on removed; a record under HISTORY passes too (dc1 R1)
 STAMP_BOUND = {"plugin/.claude-plugin/plugin.json": (1, 1), "README.md": (1, 1),
                "design/readme/source.md": (1, 1), "design/readme/rendered.sha256": (2, 2),
                NICE: (0, None)}
+# dc1 R1: each changed line pair on a stamp path differs in a version token alone, the line
+# with every VERSION (and, in RENDERED, its leading digest) masked equal on both sides
+VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?")
+RENDERED = "design/readme/rendered.sha256"
+DIGEST = re.compile(r"^[0-9a-f]+(?=\s)")
+MASK = "\0version"
+# dc1 R1: a stamp path is modified in place with its mode kept; a `history/` path passes as
+# a record alone, a regular `.md` file
+KEPT = "M"
+RECORD_MODES = ("100644", "000000")
+RECORD_SUFFIX = ".md"
 # dc5 R2: the landing's commits close with this trailer (design/19 item 9).
 GATE_LAND = re.compile(r"^Gate-Land: [0-9a-f]{7,64}$")
 # review 1 C1: a commit whose paths all lie here is a record's, and keeps the word
@@ -511,12 +522,67 @@ def stamps(git):
     return bool(text) and any(line.startswith("stamp:") for line in text.splitlines())
 
 
+def kinds_of(raw):
+    """dc1 R1: {path: (old mode, new mode, status)} of `diff-tree --raw -z`; None where the
+    output does not parse."""
+    items = raw.split("\0")
+    if items and items[-1] == "":
+        items.pop()
+    if len(items) % 2:
+        return None
+    kinds = {}
+    for meta, path in zip(items[::2], items[1::2]):
+        fields = meta.lstrip(":").split(" ")
+        if len(fields) != 5:
+            return None
+        kinds[path] = (fields[0], fields[1], fields[4])
+    return kinds
+
+
+def masked(path, line):
+    """dc1 R1: `line` with every version token, and in RENDERED its leading digest, masked."""
+    if path == RENDERED:
+        line = DIGEST.sub(MASK, line)
+    return VERSION.sub(MASK, line)
+
+
+def version_pairs(git, sha, path):
+    """dc1 R1: each hunk of `path` in `sha` against its first parent holds as many removed
+    lines as added, and each pair, in order, is equal once its version tokens are masked; a
+    line with no newline at its end keeps that mark. False where git cannot say."""
+    out = git.run("diff-tree", "-p", "-U0", "--no-color", "--no-renames", "--no-commit-id",
+                  sha + "^", sha, "--", path)
+    if not out:
+        return False
+    hunks, last = [], None
+    for line in out.split("\n"):
+        if line.startswith("@@"):
+            hunks.append(([], []))
+        elif not hunks:
+            continue
+        elif line[:1] in ("-", "+"):
+            last = hunks[-1][line[:1] == "+"]
+            last.append(line[1:])
+        elif line.startswith("\\") and last:
+            last[-1] += "\0no newline"
+    return bool(hunks) and all(
+        len(old) == len(new) and all(masked(path, a) == masked(path, b)
+                                     for a, b in zip(old, new))
+        for old, new in hunks)
+
+
 def stamp_commit(git, sha):
     """bs1a G4: every path `sha` changes against its first parent (`--numstat`) lies under
     `history/` or is a stamp path within its bound; a binary path fails, and so does a
-    commit git cannot read."""
-    out = git.run("diff-tree", "-r", "--numstat", "--no-commit-id", "-z", sha + "^", sha)
-    if not out:
+    commit git cannot read. dc1 R1: a stamp path is modified in place with its mode kept,
+    each of its line pairs differing in a version token alone (NICE's removals excepted),
+    and a `history/` path is a record, a regular `.md` file."""
+    out = git.run("diff-tree", "-r", "--numstat", "--no-renames", "--no-commit-id", "-z",
+                  sha + "^", sha)
+    raw = git.run("diff-tree", "-r", "--raw", "--no-renames", "--no-commit-id", "-z",
+                  sha + "^", sha)
+    kinds = kinds_of(raw) if raw else None
+    if not out or not kinds:
         return False
     for entry in out.split("\0"):
         if not entry:
@@ -525,14 +591,23 @@ def stamp_commit(git, sha):
         if len(parts) != 3:
             return False
         added, removed, path = parts
+        kind = kinds.get(path)
+        if kind is None:
+            return False
         if path.startswith(HISTORY):
+            if not (path.endswith(RECORD_SUFFIX) and kind[1] in RECORD_MODES):
+                return False
             continue
         bound = STAMP_BOUND.get(path)
         if bound is None or not (added.isdigit() and removed.isdigit()):
             return False
+        if kind[2] != KEPT or kind[0] != kind[1]:
+            return False
         added, removed = int(added), int(removed)
         if added > bound[0] or (bound[1] is not None and not (
                 added == removed and 1 <= removed <= bound[1])):
+            return False
+        if bound[1] is not None and not version_pairs(git, sha, path):
             return False
     return True
 
