@@ -716,6 +716,10 @@ def holds(row, git, build):
     if isinstance(head, str) and SHA_WORD.match(head) and tip and not (
             ancestor(git, head, tip) and readied(git, head, tip)):
         return "check %s ran on %s, the tip is %s" % (job_id, head[:7], tip[:7])
+    # dc1 R3: a worktree git still lists whose folder is gone gives no dirt to read
+    tree = row.get("worktree")
+    if tree and not os.path.isdir(tree):
+        return "worktree %s is missing" % tree
     if row.get("dirty"):
         return "worktree %s dirty %d" % (row["worktree"], row["dirty"])
     return None
