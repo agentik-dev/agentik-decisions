@@ -15,6 +15,14 @@ VERBS = ("render", "show", "init", "find", "new", "ask", "answer", "doctor", "ba
          "reply", "expire", "analyze", "audit", "rows")
 BARE = re.compile(r"(?<!agentik )(?<![\w/@-])decisions (?:%s)\b" % "|".join(VERBS))
 
+# The sample's block in the words render wrote before ux4, the old form R2 reads as stale.
+OLD = ("%s\nGenerated from `DECISIONS.md` by `decisions render`; edit the ledger and rerun it, "
+       "never this block.\n\n%s\n%s\n\nThe other entries in force, one line each; "
+       "`decisions show N` reads one.\n\n- 3 One interpreter (Build)\n- 4 Tests first (Build)\n"
+       "- 5 Make is the gate (Build tools)\n- 7 Releases follow the manifest (Release)\n%s\n")
+SHORT = ("1. **Plain words.** Every entry reads as plain present-tense English. (2026-09-01)",
+         "2. **Small ledgers.** A ledger holds at most 25 entries in force. (2026-09-02)")
+
 
 def block_of(text):
     """The lines from BEGIN to END in `text`, or the whole text where it holds no BEGIN."""
@@ -65,3 +73,45 @@ class R1(Tree):
         self.assertIn("`agentik decisions show N --ledger ~/work/orchard/orchard-hq/"
                       "DECISIONS.md` reads one", blocks["away"])
 
+
+class R2(Tree):
+    """`--check` on a block an older version wrote: stale, exit 1, with the diff."""
+
+    def setUp(self):
+        super().setUp()
+        self.write(self.ledger, self.read(SAMPLE))
+        self.claude = os.path.join(self.repo, "CLAUDE.md")
+
+    def old(self, whole):
+        if not whole:
+            return OLD % (BEGIN, SHORT[0], SHORT[1], END)
+        lines = self.read(self.ledger).splitlines()
+        entries = [next(line for line in lines if line.startswith(n)) for n in ("1. ", "2. ")]
+        return OLD % (BEGIN, entries[0], entries[1], END)
+
+    def check_old(self, whole):
+        self.write(self.claude, "# Pear\n\n" + self.old(whole))
+        before = self.read(self.claude)
+        code, out, err = self.run_cli("render", "--check")
+        self.assertEqual(self.read(self.claude), before)
+        return code, out, err
+
+    def test_r2_old_words_read_stale(self):
+        code, out, _ = self.check_old(whole=False)
+        self.assertEqual(code, 1)
+        self.assertIn("-Generated from `DECISIONS.md` by `decisions render`;", out)
+        self.assertIn("+Generated from `DECISIONS.md` by `agentik decisions render`;", out)
+        self.assertIn("+The other entries in force, one line each; `agentik decisions show N` "
+                      "reads one.", out)
+
+    def test_r2_old_words_with_whole_tails_read_stale(self):
+        code, out, err = self.check_old(whole=True)
+        self.assertEqual(code, 1, err)
+        self.assertNotIn("whole tails", err)
+        self.assertIn("+Generated from `DECISIONS.md` by `agentik decisions render`;", out)
+
+    def test_r2_a_fresh_render_then_check_is_fresh(self):
+        self.write(self.claude, "# Pear\n\n%s\n%s\n" % (BEGIN, END))
+        self.assertEqual(self.run_cli("render")[0], 0)
+        code, out, err = self.run_cli("render", "--check")
+        self.assertEqual(code, 0, out + err)
