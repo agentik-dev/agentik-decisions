@@ -38,14 +38,15 @@ DRAFTED = re.compile(r"(?m)^render: as drafted in (\S+), (\S+) would load ([\d,]
                      r"aside and imports included; the ceiling for a repo's file is 3,072 B$")
 PIN_DESCRIPTIONS = 483  # the bytes test_instruct's sum counts at ab7b4f5
 
-# measured at ab7b4f5 (0.22.5) by the same fixtures: acceptance line 4
-LOADS = ("render: CLAUDE.md loads 246 B, comments aside and imports included; the ceiling for "
+# measured at ab7b4f5 (0.22.5) by the same fixtures: acceptance line 4; ux4 moved each
+# by the 8 B of `agentik ` in the block's first line
+LOADS = ("render: CLAUDE.md loads 254 B, comments aside and imports included; the ceiling for "
          "a repo's file is 3,072 B\n")
 PIN = {
     ("render", "--check"): (1, "render: CLAUDE.md holds no generated block; `agentik decisions "
                                "init` adds it\n" + LOADS, ""),
     ("render", "--lint"): (
-        0, "render: the block for CLAUDE.md is 236 B; it is loaded on every turn\n" + LOADS,
+        0, "render: the block for CLAUDE.md is 244 B; it is loaded on every turn\n" + LOADS,
         "render: warning: entry 1 under `Every session` is titled `Indent`, none of the ten "
         "titles; it keeps its place after them\n"
         "render: warning: the ten titles, in their order: Writes, Never run, Devices, Commits, "
@@ -53,11 +54,11 @@ PIN = {
         "render: warning: CLAUDE.md:4: a hand-written line holds `never`; a rule lives in the "
         "ledger, and render puts it in the block\n"),
 }
-PIN_STALE = (0, "render: wrote CLAUDE.md: 79 B to 236 B, +157 B; the block is loaded on every "
+PIN_STALE = (0, "render: wrote CLAUDE.md: 79 B to 244 B, +165 B; the block is loaded on every "
                 "turn\nrender: CLAUDE.md is " + GATED % ("it", "its"), "")
 PIN_FRESH = (0, "render: CLAUDE.md is fresh\n", "")
 PIN_ANSWER = (0, "answer: 2, Short; entry 2 under `### Every session` in DECISIONS.md\n"
-                 "answer: rewrote the block in CLAUDE.md: 236 B to 285 B, +49 B; the block is "
+                 "answer: rewrote the block in CLAUDE.md: 244 B to 293 B, +49 B; the block is "
                  "loaded on every turn\nanswer: DECISIONS.md is " + GATED % ("it", "its"), "")
 
 

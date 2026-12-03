@@ -49,10 +49,11 @@ the `Every session` entries, each number, title and paragraph word for word and
 its tail cut to the first date and a count of its amendments, `(2026-09-21;
 amended 2 times, see the ledger)` (d29 act 4; a tail that opens with no date is
 written whole); then `- N Title (area)` for each other entry in force, under a
-sentence saying `decisions show N` reads one. Proposed and Superseded entries
-stay out. `--check` also passes a block that carries the whole tails, with one
-stderr line saying how many bytes more, so a CLAUDE.md rendered before 0.14.0
-stays fresh until `render` shortens it.
+sentence saying `agentik decisions show N` reads one (ux4: the full forms, so a block
+in the bare `decisions <verb>` words reads stale to `--check`). Proposed and Superseded
+entries stay out. `--check` also passes a block that carries the whole tails in these
+words, with one stderr line saying how many bytes more; a block from before 0.14.0 holds
+the bare words too, so it reads stale.
 """
 
 import difflib
@@ -438,7 +439,8 @@ def block(ledger, path, target, tails=False):
     here = os.path.dirname(os.path.abspath(target))
     beside = os.path.realpath(os.path.dirname(os.path.abspath(path))) == os.path.realpath(here)
     source = os.path.basename(path) if beside else tilde(path)
-    command, show = "decisions render", "decisions show N"
+    # ux4: the full forms, since the bare `decisions <verb>` alias ends (commons GUIDE §10)
+    command, show = "agentik decisions render", "agentik decisions show N"
     if not beside:
         command += " --ledger %s --into %s" % (source, tilde(target))
         show += " --ledger %s" % source
