@@ -73,6 +73,8 @@ MASK = "\0version"
 KEPT = "M"
 RECORD_MODES = ("100644", "000000")
 RECORD_SUFFIX = ".md"
+# dc1 R2: a malformed `dirty.start` is shown as JSON, cut at this many characters
+MALFORMED_CHARS = 24
 # dc5 R2: the landing's commits close with this trailer (design/19 item 9).
 GATE_LAND = re.compile(r"^Gate-Land: [0-9a-f]{7,64}$")
 # review 1 C1: a commit whose paths all lie here is a record's, and keeps the word
@@ -700,10 +702,14 @@ def holds(row, git, build):
     """bs1a G3: past a green `build`, the first hold on `ready`: its job's start dirt, the
     job's head where the tip neither is it nor passes it by `Gate-Land` or `history/`-only
     commits, the worktree's dirt; None for none. A result with no `head` or no `dirty`
-    leaves that hold unasked; the job's command is not compared."""
+    leaves that hold unasked; the job's command is not compared. dc1 R2: a present `start`
+    that is not an int holds, the result malformed."""
     job, job_id, tip = build.get("job") or {}, build["gate"]["id"], row["tip"]
     dirt = job.get("dirty")
     start = dirt.get("start") if isinstance(dirt, dict) else None
+    if start is not None and type(start) is not int:
+        return "check %s result malformed: dirty.start %s" % (
+            job_id, json.dumps(start)[:MALFORMED_CHARS])
     if type(start) is int and start > 0:
         return "check %s started dirty %d" % (job_id, start)
     head = job.get("head")
