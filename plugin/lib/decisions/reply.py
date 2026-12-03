@@ -21,7 +21,8 @@ character or is over the bound, a held lock. A line the owner typed above the an
 line does not stop it: `answer` reads it as it does today. `--dry-run` makes every check
 and prints the line before and after; without `--yes` the verb shows them and asks once
 on a terminal (`y` or `yes` writes), and refuses where stdin is no terminal. It is the
-owner's verb at a terminal: a sitting enters the answer with `answer`.
+owner's verb at a terminal and tells no sitting, which its done line says: a sitting
+enters the answer with `answer`.
 """
 
 import os
@@ -36,8 +37,9 @@ __all__ = ["cmd_reply", "plan", "said", "SAY_MAX", "DONE"]
 
 SAY_MAX = 2000
 YES = ("y", "yes")
-DONE = ("question %d: your answer is on its line; the sitting enters it with agentik "
-        "decisions answer %d\n")
+# ux8 R2: reply tells no sitting; `agentik inbox answer`, which runs this verb, sends it a line
+DONE = ("question %d: your answer is on its line; no sitting was told (agentik inbox answer "
+        "tells it); the sitting enters it with agentik decisions answer %d\n")
 
 
 def breaks(char):

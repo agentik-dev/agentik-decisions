@@ -122,8 +122,9 @@ class Line1Pick(Reply):
         base = self.block(q, self.n).base
         code, out, err = self.reply(self.n, "--pick", "north gate.", "--yes")
         self.assertEqual((code, err), (0, ""))
-        self.assertEqual(out, "question %d: your answer is on its line; the sitting enters it "
-                         "with agentik decisions answer %d\n" % (self.n, self.n))
+        self.assertEqual(out, "question %d: your answer is on its line; no sitting was told "
+                         "(agentik inbox answer tells it); the sitting enters it with agentik "
+                         "decisions answer %d\n" % (self.n, self.n))
         now = self.read(self.file)
         self.assertEqual(self.changed(q, now), [(ANSWER, ANSWER + " North gate")])
         self.assertEqual(self.read(self.ledger), l)
