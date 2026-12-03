@@ -30,3 +30,27 @@ class Next(Depot):
         self.pushed("p2-crate", owed=())
         self.assertEqual(self.view()["p2-crate"]["next"]["text"],
                          "agentik decisions rows close p2-crate")
+
+    def test_r2_one_open_box(self):
+        self.pushed("p3-crate", owed=("- [x] the push", "- [ ] the install once it lands"))
+        got = self.view()["p3-crate"]
+        self.assertEqual((got["owed"], got["next"]["text"]),
+                         (1, "owed: the install once it lands"))
+        self.assertTrue(self.line("p3-crate").endswith(
+            "  next: owed: the install once it lands"), self.line("p3-crate"))
+
+    def test_r2_three_open_boxes(self):
+        self.pushed("p4-crate", owed=("- [x] the push", "- [ ] the install",
+                                      "- [ ] the line in the done file", "- [ ] the note"))
+        got = self.view()["p4-crate"]
+        self.assertEqual((got["owed"], got["next"]["text"]), (3, "owed: the install (+2)"))
+        self.assertTrue(self.line("p4-crate").endswith("  next: owed: the install (+2)"),
+                        self.line("p4-crate"))
+
+    def test_r2_a_long_box_is_cut(self):
+        box = "the install of " + "a very long thing " * 10
+        self.pushed("p5-crate", owed=("- [ ] " + box, "- [ ] the line"))
+        text = self.view()["p5-crate"]["next"]["text"]
+        self.assertTrue(text.startswith("owed: the install of a very long thing"), text)
+        self.assertTrue(text.endswith("... (+1)"), text)
+        self.assertEqual(len(text), len("owed: ") + 60 + len(" (+1)"))

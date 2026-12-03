@@ -151,7 +151,7 @@ class Words(Rows):
         git(self.pear, "merge", "-q", "--no-ff", "-m", "Merge p3-basket: the basket", "p3-basket")
         self.step("landed", "push pear's main")
         git(self.pear, "update-ref", "refs/remotes/origin/main", "main")
-        self.step("pushed", "1 owed")
+        self.step("pushed", "owed: the install once it lands")  # ux7 R2
         self.row("p3-basket", owed=("- [x] the install once it lands",))
         self.step("pushed", "agentik decisions rows close p3-basket")  # ux7 R1
 

@@ -88,6 +88,8 @@ YES = ("y", "yes")
 CLOSED_CAP = 80
 # ux7 R1: a pushed row with no box open names the close in place of the cell to type
 CLOSE_NEXT = "agentik decisions rows close %s"
+# ux7 R2: an owed box's text in `next:`, cut to end `...` past this many characters
+BOX_CAP = 60
 # bs1b H1: a hand-back's block, its line and the heading its findings sit under
 BLOCK_BYTES = 1536
 LINE_CHARS = 160
@@ -248,16 +250,16 @@ def names_of(value):
 
 
 def owed_of(text):
-    """R3: each `- [ ]` under `## Owed` is one owed."""
-    count, inside = 0, False
+    """R3: each `- [ ]` under `## Owed` is one owed; ux7 R2: each one's text, in order."""
+    boxes, inside = [], False
     for line in text.splitlines():
         m = HEADING.match(line)
         if m:
             inside = len(m.group(1)) == 2 and m.group(2).strip() == "Owed"
             continue
         if inside and line.startswith("- [ ]"):
-            count += 1
-    return count
+            boxes.append(line[len("- [ ]"):].strip())
+    return boxes
 
 
 def records(folder):
@@ -281,7 +283,9 @@ def records(folder):
                             "ruling": ruling_of(t.get("ruling", ""))})
     builds.sort(key=lambda b: b["n"])
     reviews.sort(key=lambda r: r["n"])
-    return {"cells": cells, "builds": builds, "reviews": reviews, "owed": owed_of(text),
+    boxes = owed_of(text)
+    return {"cells": cells, "builds": builds, "reviews": reviews, "owed": len(boxes),
+            "owed_first": boxes[0] if boxes else None,
             "merge": os.path.isfile(os.path.join(folder, MERGE)),
             "done": done_of(cells.get("done", "")), "depends_on": names_of(cells.get("depends_on", ""))}
 
@@ -672,6 +676,12 @@ def judged(row, git, build):
     return "reviewed", merge, None, review["file"]
 
 
+def owed_next(box, left):
+    """ux7 R2: `owed: <box> (+<left>)`, the box cut at BOX_CAP characters, no `(+0)`."""
+    box = box if len(box) <= BOX_CAP else box[:BOX_CAP - 3] + "..."
+    return "owed: %s%s" % (box, " (+%d)" % left if left else "")
+
+
 def word(row, git):
     """R5: (word, text, command, record) for an open row, its `waits` already read."""
     rec = row["rec"]
@@ -681,7 +691,9 @@ def word(row, git):
         if row["pushed"]:
             owed = rec["owed"]
             # ux7 R1: every box ticked, the verb that writes the done cell
-            text = "%d owed" % owed if owed else CLOSE_NEXT % row["row"]
+            # ux7 R2: the first open box by its text, cut, and the count left
+            text = (owed_next(rec["owed_first"], owed - 1) if owed else
+                    CLOSE_NEXT % row["row"])
             return "pushed", text, None, record
         return "landed", "push %s's main" % short_name(row["path"]), None, record
     if row["tip"] is None and not builds:
