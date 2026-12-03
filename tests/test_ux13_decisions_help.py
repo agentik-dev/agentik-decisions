@@ -5,6 +5,7 @@ plugin.json's description is the marketplace's, held by commons' check alone."""
 import io
 import json
 import os
+import re
 import shutil
 import tempfile
 
@@ -197,6 +198,13 @@ class Help(Hermetic):
                   encoding="utf-8") as handle:
             self.assertEqual(json.load(handle)["description"], DESCRIPTION)
         self.assertLess(len(DESCRIPTION), 200)  # a plugin's description stays under 200
+
+    def test_n_pyproject_description_is_the_ruled_text(self):
+        # review 1's note: pyproject.toml's description is plugin.json's, the same 198 chars.
+        with open(os.path.join(REPO, "pyproject.toml"), encoding="utf-8") as handle:
+            found = re.search(r'(?m)^description = "(.*)"$', handle.read())
+        self.assertIsNotNone(found)
+        self.assertEqual(found.group(1), DESCRIPTION)
 
 
 if __name__ == "__main__":

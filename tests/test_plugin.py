@@ -14,7 +14,7 @@ COMMANDS = ("analyze.md", "answer.md", "audit.md", "backlog.md", "expire.md", "f
             "new.md", "render.md", "show.md")
 VERSION = "0.23.34"
 # ux13 R4: plugin.json's description is the marketplace's text, which names no count
-DESCRIBED = ("pyproject.toml", "CLAUDE.md", "design/readme/source.md", "README.md",
+DESCRIBED = ("CLAUDE.md", "design/readme/source.md", "README.md",
              "plugin/lib/decisions/__init__.py", "plugin/lib/decisions/cli.py")
 
 
