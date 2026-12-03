@@ -54,3 +54,11 @@ class Next(Depot):
         self.assertTrue(text.startswith("owed: the install of a very long thing"), text)
         self.assertTrue(text.endswith("... (+1)"), text)
         self.assertEqual(len(text), len("owed: ") + 60 + len(" (+1)"))
+
+    def test_r3_a_row_keeps_mains_keys(self):
+        self.pushed("p6-crate", owed=("- [ ] the install",))
+        self.crate("p7-crate")
+        for got in self.view().values():
+            self.assertEqual(tuple(got), MAIN_KEYS)
+            self.assertEqual(tuple(got["next"]), ("text", "command"))
+            self.assertIsInstance(got["owed"], int)
