@@ -17,7 +17,7 @@ H = "# Orchard\n\nPears are picked by hand in the cool hours.\nThe ladder rests 
 BEGIN = "<!-- BEGIN GENERATED: decisions -->"
 END = "<!-- END GENERATED: decisions -->"
 BLOCK = (BEGIN + "\n"
-         "Generated from `DECISIONS.md` by `decisions"
+         "Generated from `DECISIONS.md` by `agentik decisions"
          " render`; edit the ledger and rerun it, "
          "never this block.\n\n"
          "1. **Indent.** This repo indents with four spaces. (2026-11-13)\n" + END + "\n")
@@ -28,18 +28,19 @@ MARKS = ("a file takes the block once it holds the two marker lines, `%s` then `
 GATE_LINE = ("%s: %s is now on the edit-gates list .claude/edit-gates: a session changes it "
              "through /decisions:instruct, never by its own edit; deleting its line there "
              "lifts the gate\n")
-# measured at c4ff3f2 (0.22.3) by the same fixtures: the lint, and the loaded-bytes lines
-PIN_LINT_OUT = ("render: the block for CLAUDE.md is 236 B; it is loaded on every turn\n"
-                "render: CLAUDE.md loads 252 B, comments aside and imports included; the "
+# measured at c4ff3f2 (0.22.3) by the same fixtures: the lint, and the loaded-bytes lines;
+# ux4 moved each by the 8 B of `agentik ` in the block's first line
+PIN_LINT_OUT = ("render: the block for CLAUDE.md is 244 B; it is loaded on every turn\n"
+                "render: CLAUDE.md loads 260 B, comments aside and imports included; the "
                 "ceiling for a repo's file is 3,072 B\n")
 PIN_LINT_ERR = (
     "render: warning: entry 1 under `Every session` is titled `Indent`, none of the ten "
     "titles; it keeps its place after them\n"
     "render: warning: the ten titles, in their order: Writes, Never run, Devices, Commits, "
     "Pushes, Never commit, Helpers, Budget, Deciding and asking, Changing these rules\n")
-PIN_LOADS_H = ("render: CLAUDE.md loads 252 B, comments aside and imports included; the "
+PIN_LOADS_H = ("render: CLAUDE.md loads 260 B, comments aside and imports included; the "
                "ceiling for a repo's file is 3,072 B")
-PIN_LOADS_ALONE = ("render: CLAUDE.md loads 166 B, comments aside and imports included; the "
+PIN_LOADS_ALONE = ("render: CLAUDE.md loads 174 B, comments aside and imports included; the "
                    "ceiling for a repo's file is 3,072 B")
 
 
@@ -91,7 +92,7 @@ class Invited(Base):
         self.write(self.claude, H + "\n" + stale + "\nA last hand line.\n")
         code, out, err = self.run_cli("render")
         self.assertEqual(code, 0, err)
-        self.assertEqual(out, "render: wrote CLAUDE.md: 79 B to 236 B, +157 B; the block is "
+        self.assertEqual(out, "render: wrote CLAUDE.md: 79 B to 244 B, +165 B; the block is "
                               "loaded on every turn\n" + GATE_LINE % ("render", "CLAUDE.md"))
         self.assertEqual(self.read(self.claude), H + "\n" + BLOCK + "\nA last hand line.\n")
         self.assertEqual(self.run_cli("render")[1], "render: CLAUDE.md is fresh\n")
@@ -141,7 +142,7 @@ class Invited(Base):
         self.assertEqual(code, 0, err)
         text = self.read(notes)
         self.assertTrue(text.startswith(H + BEGIN + "\nGenerated from `DECISIONS.md` by "
-                                        "`decisions"
+                                        "`agentik decisions"
                                         " render --into NOTES.md`"), text)
         self.assertTrue(text.endswith("(2026-11-13)\n" + END + "\nAfter.\n"), text)
 
@@ -185,11 +186,11 @@ class Invited(Base):
         self.write(self.claude, H)
         code, out, err = self.run_cli("init")
         self.assertEqual(code, 0, err)
-        self.assertEqual(len(BLOCK.encode()), 236)
+        self.assertEqual(len(BLOCK.encode()), 244)
         self.assertEqual(self.read(self.ledger), L)
         self.assertEqual(self.read(self.claude), H + "\n" + BLOCK)
         self.assertEqual(out, "init: DECISIONS.md is already there; it stays as it is\n"
-                              "init: wrote CLAUDE.md: 0 B to 236 B, +236 B; the block is "
+                              "init: wrote CLAUDE.md: 0 B to 244 B, +244 B; the block is "
                               "loaded on every turn\n" + GATE_LINE % ("init", "CLAUDE.md") +
                               SAID % ("init", "CLAUDE.md", len(H.encode())) +
                               "init: next, `agentik decisions new` records a question; its "

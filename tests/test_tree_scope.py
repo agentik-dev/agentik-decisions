@@ -62,11 +62,11 @@ Each is an entry of `~/work/orchard/orchard-hq/DECISIONS.md`; `agentik decisions
 # The sample's block as `render` wrote it at the pin, 497abb7, byte for byte.
 SAMPLE_BLOCK = (
     "<!-- BEGIN GENERATED: decisions -->\n"
-    "Generated from `DECISIONS.md` by `decisions render`; edit the ledger and rerun it, never "
-    "this block.\n\n"
+    "Generated from `DECISIONS.md` by `agentik decisions render`; edit the ledger and rerun it, "
+    "never this block.\n\n"
     "1. **Plain words.** Every entry reads as plain present-tense English. (2026-09-01)\n"
     "2. **Small ledgers.** A ledger holds at most 25 entries in force. (2026-09-02)\n\n"
-    "The other entries in force, one line each; `decisions show N` reads one.\n\n"
+    "The other entries in force, one line each; `agentik decisions show N` reads one.\n\n"
     "- 3 One interpreter (Build)\n- 4 Tests first (Build)\n- 5 Make is the gate (Build tools)\n"
     "- 7 Releases follow the manifest (Release)\n"
     "<!-- END GENERATED: decisions -->\n")

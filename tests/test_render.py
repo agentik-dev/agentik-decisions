@@ -101,9 +101,10 @@ class Base(Hermetic):
         return next(line for line in self.lines if line.startswith(prefix))
 
     def block(self):
-        return ("%s\nGenerated from `DECISIONS.md` by `decisions render`; edit the ledger and "
-                "rerun it, never this block.\n\n%s\n%s\n\nThe other entries in force, one line "
-                "each; `decisions show N` reads one.\n\n- 3 One interpreter (Build)\n"
+        return ("%s\nGenerated from `DECISIONS.md` by `agentik decisions render`; edit the "
+                "ledger and rerun it, never this block.\n\n%s\n%s\n\nThe other entries in force, "
+                "one line each; `agentik decisions show N` reads one.\n\n"
+                "- 3 One interpreter (Build)\n"
                 "- 4 Tests first (Build)\n- 5 Make is the gate (Build tools)\n"
                 "- 7 Releases follow the manifest (Release)\n%s\n"
                 % (BEGIN, self.short("1. "), self.short("2. "), END))
@@ -163,17 +164,19 @@ class Render(Base):
         self.assertEqual(code, 0, err)
         text = self.read(elsewhere)
         self.assertEqual(text.splitlines()[1],
-                         "Generated from `~/code/portfolio/DECISIONS.md` by `decisions render "
-                         "--ledger ~/code/portfolio/DECISIONS.md --into ~/.claude/CLAUDE.md`; "
+                         "Generated from `~/code/portfolio/DECISIONS.md` by `agentik decisions "
+                         "render --ledger ~/code/portfolio/DECISIONS.md --into "
+                         "~/.claude/CLAUDE.md`; "
                          "edit the ledger and rerun it, never this block.")
-        self.assertIn("`decisions show N --ledger ~/code/portfolio/DECISIONS.md` reads one", text)
+        self.assertIn("`agentik decisions show N --ledger ~/code/portfolio/DECISIONS.md` "
+                      "reads one", text)
         self.assertFalse(os.path.exists(os.path.join(repo, "CLAUDE.md")))
 
     def test_into_a_sibling_file_names_it(self):
         sibling = os.path.join(self.tmp, "AGENTS.md")
         self.write(MARKED, sibling)
         self.assertEqual(self.run_cli("--into", sibling)[0], 0)
-        self.assertIn("by `decisions render --into AGENTS.md`;", self.read(sibling))
+        self.assertIn("by `agentik decisions render --into AGENTS.md`;", self.read(sibling))
 
     def test_malformed_markers_exit_2(self):
         self.write("%s\nno end\n" % BEGIN)

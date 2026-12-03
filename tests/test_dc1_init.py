@@ -13,7 +13,8 @@ from tests.hermetic import REPO, Hermetic
 
 EMPTY = "# Decisions\n\n## In force\n\n## Proposed\n\n## Superseded\n"
 BLOCK = ("<!-- BEGIN GENERATED: decisions -->\n"
-         "Generated from `DECISIONS.md` by `decisions render`; edit the ledger and rerun it, "
+         "Generated from `DECISIONS.md` by `agentik decisions render`; edit the ledger and "
+         "rerun it, "
          "never this block.\n"
          "<!-- END GENERATED: decisions -->\n")
 NEW = ["new", "--title", "Indent", "--stands", "Files mix both.", "--choice", "Which indent here?",
@@ -84,12 +85,12 @@ class Init(Base):
         self.assertEqual(self.run_cli("render", "--lint")[0], 0)
         self.assertEqual(self.run_cli("render", "--lint")[2], "")
         self.assertEqual(self.read(self.claude), BLOCK)
-        self.assertEqual(len(BLOCK.encode()), 171)
+        self.assertEqual(len(BLOCK.encode()), 179)
         self.assertEqual(self.listed(), ["DECISIONS.md", "CLAUDE.md"])
         lines = out.splitlines()
         self.assertEqual(len(lines), 4, out)
         self.assertIn("DECISIONS.md", lines[0])
-        self.assertEqual(lines[1], "init: wrote CLAUDE.md: 0 B to 171 B, +171 B; the block is "
+        self.assertEqual(lines[1], "init: wrote CLAUDE.md: 0 B to 179 B, +179 B; the block is "
                                    "loaded on every turn")
         for word in ("DECISIONS.md", "CLAUDE.md", os.path.join(".claude", GATES), INSTRUCT):
             self.assertIn(word, lines[2])
@@ -101,7 +102,7 @@ class Init(Base):
         self.assertEqual(code, 0, err)
         code, out, err = self.run_cli(*ANSWER)
         self.assertEqual(code, 0, err)
-        self.assertIn("answer: rewrote the block in CLAUDE.md: 171 B to 236 B, +65 B; the block "
+        self.assertIn("answer: rewrote the block in CLAUDE.md: 179 B to 244 B, +65 B; the block "
                       "is loaded on every turn\n", out)
         self.assertIn("1. **Indent.** This repo indents with four spaces.", self.read(self.claude))
         self.assertEqual(self.run_cli("render", "--check")[0], 0)
@@ -215,7 +216,7 @@ class Command(Base):
         self.assertEqual(self.read(self.ledger), EMPTY)
         self.assertEqual(self.read(self.claude), BLOCK)
         self.assertEqual(self.listed(), ["DECISIONS.md", "CLAUDE.md"])
-        self.assertIn("init: wrote CLAUDE.md: 0 B to 171 B", run.stdout)
+        self.assertIn("init: wrote CLAUDE.md: 0 B to 179 B", run.stdout)
         code, out, _ = self.run_cli("--help")
         self.assertIn("init", out.split("Verbs", 1)[1])
         self.assertIn(",init,", out)
@@ -363,7 +364,7 @@ class ReviewTwo(Base):
         code, out, err = self.run_cli("init")
         self.assertEqual(code, 0, err)
         self.assertEqual(self.read(self.claude), self.FENCED + "\n" + BLOCK)
-        self.assertIn("init: wrote CLAUDE.md: 0 B to 171 B, +171 B;", out)
+        self.assertIn("init: wrote CLAUDE.md: 0 B to 179 B, +179 B;", out)
 
     def test_r2_f4_render_reads_fenced_markers_as_no_block(self):
         with open(self.claude, "w", encoding="utf-8") as handle:
@@ -376,7 +377,7 @@ class ReviewTwo(Base):
         code, out, err = self.run_cli("init")  # dc2 R7: the append is init's
         self.assertEqual(code, 0, err)
         self.assertEqual(self.read(self.claude), self.FENCED + "\n" + BLOCK)
-        self.assertIn("init: wrote CLAUDE.md: 0 B to 171 B, +171 B;", out)
+        self.assertIn("init: wrote CLAUDE.md: 0 B to 179 B, +179 B;", out)
 
     def test_r2_f4_a_real_block_beside_fenced_examples(self):
         with open(self.claude, "w", encoding="utf-8") as handle:
@@ -394,7 +395,7 @@ class ReviewTwo(Base):
         self.assertEqual(self.run_cli("render", "--check")[0], 0)
         code, out, err = self.run_cli("render", "--lint")
         self.assertEqual(code, 0, err)
-        self.assertIn("render: the block for CLAUDE.md is 236 B", out)
+        self.assertIn("render: the block for CLAUDE.md is 244 B", out)
 
     def test_r2_f4_answer_makes_no_block_from_a_fenced_example(self):
         with open(self.claude, "w", encoding="utf-8") as handle:
