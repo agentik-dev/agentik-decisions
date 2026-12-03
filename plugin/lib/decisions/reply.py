@@ -1,6 +1,6 @@
 """`reply`: the owner's answer typed onto question N's own answer line (packet in5a).
 
-    reply N (--pick L | --say T) [--dry-run] [--yes]
+    reply N (--pick L | --say T) [--dry-run] [-y | --yes]
 
 Writes the text after **Your answer:** on block N's answer line in the OPEN-QUESTIONS.md
 beside the ledger, one space between, and nothing else in either file: no entry, no
@@ -21,7 +21,8 @@ character or is over the bound, a held lock. A line the owner typed above the an
 line does not stop it: `answer` reads it as it does today. `--dry-run` makes every check
 and prints the line before and after; without `--yes` the verb shows them and asks once
 on a terminal (`y` or `yes` writes), and refuses where stdin is no terminal. It is the
-owner's verb at a terminal: a sitting enters the answer with `answer`.
+owner's verb at a terminal and tells no sitting, which its done line says: a sitting
+enters the answer with `answer`.
 """
 
 import os
@@ -36,8 +37,10 @@ __all__ = ["cmd_reply", "plan", "said", "SAY_MAX", "DONE"]
 
 SAY_MAX = 2000
 YES = ("y", "yes")
-DONE = ("question %d: your answer is on its line; the sitting enters it with agentik "
-        "decisions answer %d\n")
+# ux8 R2, review 1 F1: the line says what reply did, never what no one did, since
+# `agentik inbox answer` runs this verb with its stdout on the screen and sends the line after
+DONE = ("question %d: your answer is on its line; reply sends no sitting a line (agentik inbox "
+        "answer sends one); the sitting enters it with agentik decisions answer %d\n")
 
 
 def breaks(char):
