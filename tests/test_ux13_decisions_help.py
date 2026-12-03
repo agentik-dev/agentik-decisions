@@ -73,8 +73,8 @@ EXITS = (
 
 # R4, the coordinator's ruling: commons' marketplace entry holds the same text (ux15)
 DESCRIPTION = ("Keeps a repo's decisions in one DECISIONS.md: show, find and add entries, ask "
-               "the owner and record the answers, and render them into each CLAUDE.md; the "
-               "file stays in the repo, the plugin holds no data.")
+               "the owner and record answers, and render them into each CLAUDE.md; the file "
+               "stays in the repo, the plugin holds no data.")
 
 
 def flat(text):
@@ -174,6 +174,7 @@ class Help(Hermetic):
         with open(os.path.join(REPO, "plugin", ".claude-plugin", "plugin.json"),
                   encoding="utf-8") as handle:
             self.assertEqual(json.load(handle)["description"], DESCRIPTION)
+        self.assertLess(len(DESCRIPTION), 200)  # a plugin's description stays under 200
 
 
 if __name__ == "__main__":
