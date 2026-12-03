@@ -29,6 +29,9 @@ SCHEMA = "agentik.questions/1"
 NO_DIR, NO_FILE, UNREADABLE = "not a directory", "no OPEN-QUESTIONS.md", "unreadable"
 TYPED_ON = "typed on the answer line"
 TYPED_ABOVE = "typed above the answer line"
+# ux8 R1: the text view's word for a state; `answered` here is typed and not entered, while
+# the header's count is of entered ones, so the row says which. `--json` keeps the state.
+WORDS = {"answered": "typed, not entered"}
 NO_BASE = "no base line, or more than one"
 STAMP = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
 
@@ -146,7 +149,8 @@ def as_text(view):
         head += ", newest %s" % decided["newest"]
     lines = [head]
     for q in view["questions"]:  # n90: the file's words escaped, as `--json` escapes them
-        line = "%d  %s  %s" % (q["n"], q["state"], shown(q["title"]))
+        word = WORDS.get(q["state"], q["state"])
+        line = "%d  %s  %s" % (q["n"], word, shown(q["title"]))
         if q["recommended"] is not None:
             line += "  recommended: %s" % shown(q["recommended"])
         for extra in (("proposed %s" % q["proposed"]) if q["proposed"] else None, q["why"]):

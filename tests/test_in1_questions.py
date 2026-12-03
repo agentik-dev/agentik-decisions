@@ -248,12 +248,14 @@ class Text(Read):
 
     def test_8_typed(self):
         self.swap(ANSWER, ANSWER + " The barn")
-        self.assertIn("9  answered  %s  recommended: Barn; proposed %s; typed on the answer "
-                      "line\n" % (TITLE, DAY), self.questions(self.pear))
+        self.assertIn("9  typed, not entered  %s  recommended: Barn; proposed %s; "
+                      "typed on the answer line\n" % (TITLE, DAY),
+                      self.questions(self.pear))
         self.write(self.file, self.clean)
         self.swap(ANSWER, "Ask the neighbour first.\n\n" + ANSWER)
-        self.assertIn("9  answered  %s  recommended: Barn; proposed %s; typed above the answer "
-                      "line\n" % (TITLE, DAY), self.questions(self.pear))
+        self.assertIn("9  typed, not entered  %s  recommended: Barn; proposed %s; "
+                      "typed above the answer line\n" % (TITLE, DAY),
+                      self.questions(self.pear))
 
     def test_8_unreadable_and_counts(self):
         self.swap("- **Loft.** Frees the floor.\n", "")
