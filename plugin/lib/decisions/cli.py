@@ -372,6 +372,8 @@ def build_parser():
     answer.add_argument("--shorter", action="store_true",
                         help="with --amends: let through a --text that drops a sentence of "
                         "the old paragraph")
+    answer.add_argument("--title", default=None, metavar="T",
+                        help="with --amends: entry M's new bold title, in place of its own")
     answer.add_argument("--move-to", default=None, metavar="A",
                         help="with --amends: move the amended entry last under ### A, "
                         "resolved as --area is")
