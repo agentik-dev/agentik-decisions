@@ -58,10 +58,28 @@ JOB_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[1-9][0-9]{0,11}\Z")
 FLAKE = "load"
 # bs1a G4: a stamp's paths and each one's bound, (lines added, lines removed); review 1 R2:
 # a pair is exact, as many added as removed, at least 1 and at most the bound; NICE's is at
-# most 0 added, None no bound on removed; any path under HISTORY passes too
+# most 0 added, None no bound on removed; a record under HISTORY passes too (dc1 R1)
 STAMP_BOUND = {"plugin/.claude-plugin/plugin.json": (1, 1), "README.md": (1, 1),
                "design/readme/source.md": (1, 1), "design/readme/rendered.sha256": (2, 2),
                NICE: (0, None)}
+# dc1 R1: each changed line pair on a stamp path differs in a version token alone, the line
+# with every VERSION masked equal on both sides; fix of review 1, F1: on the Status line the
+# stamp rewrites in the README and its source (STATUS opening both sides), ISO dates and
+# integers are masked too, and RENDERED, a hash file, may change whole
+VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?")
+RENDERED = "design/readme/rendered.sha256"
+STATUS_PATHS = ("README.md", "design/readme/source.md")
+STATUS = "Status: "
+ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+INTEGER = re.compile(r"[0-9]+")
+MASK = "\0version"
+# dc1 R1: a stamp path is modified in place with its mode kept; a `history/` path passes as
+# a record alone, a regular `.md` file
+KEPT = "M"
+RECORD_MODES = ("100644", "000000")
+RECORD_SUFFIX = ".md"
+# dc1 R2: a malformed `dirty.start` is shown as JSON, cut at this many characters
+MALFORMED_CHARS = 24
 # dc5 R2: the landing's commits close with this trailer (design/19 item 9).
 GATE_LAND = re.compile(r"^Gate-Land: [0-9a-f]{7,64}$")
 # review 1 C1: a commit whose paths all lie here is a record's, and keeps the word
@@ -511,12 +529,82 @@ def stamps(git):
     return bool(text) and any(line.startswith("stamp:") for line in text.splitlines())
 
 
+def kinds_of(raw):
+    """dc1 R1: {path: (old mode, new mode, status)} of `diff-tree --raw -z`; None where the
+    output does not parse."""
+    items = raw.split("\0")
+    if items and items[-1] == "":
+        items.pop()
+    if len(items) % 2:
+        return None
+    kinds = {}
+    for meta, path in zip(items[::2], items[1::2]):
+        fields = meta.lstrip(":").split(" ")
+        if len(fields) != 5:
+            return None
+        kinds[path] = (fields[0], fields[1], fields[4])
+    return kinds
+
+
+def masked(path, line, status=False):
+    """dc1 R1: `line` with every version token masked; F1: with `status` (the pair is the
+    Status line of the README or its source), its ISO dates and integers too; in RENDERED
+    the whole line."""
+    if path == RENDERED:
+        return MASK
+    line = VERSION.sub(MASK, line)
+    if status:
+        line = INTEGER.sub(MASK, ISO_DATE.sub(MASK, line))
+    return line
+
+
+def status_pair(path, old, new):
+    """F1: the pair is the Status line a stamp rewrites, opening STATUS on both sides."""
+    return path in STATUS_PATHS and old.startswith(STATUS) and new.startswith(STATUS)
+
+
+def pair_kept(path, old, new):
+    """dc1 R1, F1: the line pair differs in what a stamp rewrites alone."""
+    status = status_pair(path, old, new)
+    return masked(path, old, status) == masked(path, new, status)
+
+
+def version_pairs(git, sha, path):
+    """dc1 R1: each hunk of `path` in `sha` against its first parent holds as many removed
+    lines as added, and each pair, in order, is equal once its version tokens are masked; a
+    line with no newline at its end keeps that mark. False where git cannot say."""
+    out = git.run("diff-tree", "-p", "-U0", "--no-color", "--no-renames", "--no-commit-id",
+                  sha + "^", sha, "--", path)
+    if not out:
+        return False
+    hunks, last = [], None
+    for line in out.split("\n"):
+        if line.startswith("@@"):
+            hunks.append(([], []))
+        elif not hunks:
+            continue
+        elif line[:1] in ("-", "+"):
+            last = hunks[-1][line[:1] == "+"]
+            last.append(line[1:])
+        elif line.startswith("\\") and last:
+            last[-1] += "\0no newline"
+    return bool(hunks) and all(
+        len(old) == len(new) and all(pair_kept(path, a, b) for a, b in zip(old, new))
+        for old, new in hunks)
+
+
 def stamp_commit(git, sha):
     """bs1a G4: every path `sha` changes against its first parent (`--numstat`) lies under
     `history/` or is a stamp path within its bound; a binary path fails, and so does a
-    commit git cannot read."""
-    out = git.run("diff-tree", "-r", "--numstat", "--no-commit-id", "-z", sha + "^", sha)
-    if not out:
+    commit git cannot read. dc1 R1: a stamp path is modified in place with its mode kept,
+    each of its line pairs differing in a version token alone (NICE's removals excepted),
+    and a `history/` path is a record, a regular `.md` file."""
+    out = git.run("diff-tree", "-r", "--numstat", "--no-renames", "--no-commit-id", "-z",
+                  sha + "^", sha)
+    raw = git.run("diff-tree", "-r", "--raw", "--no-renames", "--no-commit-id", "-z",
+                  sha + "^", sha)
+    kinds = kinds_of(raw) if raw else None
+    if not out or not kinds:
         return False
     for entry in out.split("\0"):
         if not entry:
@@ -525,14 +613,23 @@ def stamp_commit(git, sha):
         if len(parts) != 3:
             return False
         added, removed, path = parts
+        kind = kinds.get(path)
+        if kind is None:
+            return False
         if path.startswith(HISTORY):
+            if not (path.endswith(RECORD_SUFFIX) and kind[1] in RECORD_MODES):
+                return False
             continue
         bound = STAMP_BOUND.get(path)
         if bound is None or not (added.isdigit() and removed.isdigit()):
             return False
+        if kind[2] != KEPT or kind[0] != kind[1]:
+            return False
         added, removed = int(added), int(removed)
         if added > bound[0] or (bound[1] is not None and not (
                 added == removed and 1 <= removed <= bound[1])):
+            return False
+        if bound[1] is not None and not version_pairs(git, sha, path):
             return False
     return True
 
@@ -625,16 +722,24 @@ def holds(row, git, build):
     """bs1a G3: past a green `build`, the first hold on `ready`: its job's start dirt, the
     job's head where the tip neither is it nor passes it by `Gate-Land` or `history/`-only
     commits, the worktree's dirt; None for none. A result with no `head` or no `dirty`
-    leaves that hold unasked; the job's command is not compared."""
+    leaves that hold unasked; the job's command is not compared. dc1 R2: a present `start`
+    that is not an int holds, the result malformed; fix of review 1, F2: null too."""
     job, job_id, tip = build.get("job") or {}, build["gate"]["id"], row["tip"]
     dirt = job.get("dirty")
     start = dirt.get("start") if isinstance(dirt, dict) else None
+    if isinstance(dirt, dict) and "start" in dirt and type(start) is not int:
+        return "check %s result malformed: dirty.start %s" % (
+            job_id, json.dumps(start)[:MALFORMED_CHARS])
     if type(start) is int and start > 0:
         return "check %s started dirty %d" % (job_id, start)
     head = job.get("head")
     if isinstance(head, str) and SHA_WORD.match(head) and tip and not (
             ancestor(git, head, tip) and readied(git, head, tip)):
         return "check %s ran on %s, the tip is %s" % (job_id, head[:7], tip[:7])
+    # dc1 R3: a worktree git still lists whose folder is gone gives no dirt to read
+    tree = row.get("worktree")
+    if tree and not os.path.isdir(tree):
+        return "worktree %s is missing" % tree
     if row.get("dirty"):
         return "worktree %s dirty %d" % (row["worktree"], row["dirty"])
     return None
