@@ -723,11 +723,11 @@ def holds(row, git, build):
     job's head where the tip neither is it nor passes it by `Gate-Land` or `history/`-only
     commits, the worktree's dirt; None for none. A result with no `head` or no `dirty`
     leaves that hold unasked; the job's command is not compared. dc1 R2: a present `start`
-    that is not an int holds, the result malformed."""
+    that is not an int holds, the result malformed; fix of review 1, F2: null too."""
     job, job_id, tip = build.get("job") or {}, build["gate"]["id"], row["tip"]
     dirt = job.get("dirty")
     start = dirt.get("start") if isinstance(dirt, dict) else None
-    if start is not None and type(start) is not int:
+    if isinstance(dirt, dict) and "start" in dirt and type(start) is not int:
         return "check %s result malformed: dirty.start %s" % (
             job_id, json.dumps(start)[:MALFORMED_CHARS])
     if type(start) is int and start > 0:

@@ -224,12 +224,14 @@ class F1(Green):
 
 
 class R2(Green):
-    """R2 (n176): a present `dirty.start` that is not an int holds the row, malformed."""
+    """R2 (n176): a present `dirty.start` that is not an int holds the row, malformed; fix of
+    review 1, F2: null too."""
 
     def test_r2_p11_start_not_int(self):
         tip, merge = self.reviewed(NO_STAMP)
         self.build(ROW, 1, tip, gate=G1 + " exit 0")
-        for start, shown in (("3", '"3"'), (3.0, "3.0"), (True, "true"), ("0", '"0"')):
+        for start, shown in (("3", '"3"'), (3.0, "3.0"), (True, "true"), ("0", '"0"'),
+                             (None, "null")):
             self.green(tip, dirty={"start": start, "end": 0})
             self.held("check %s result malformed: dirty.start %s" % (G1, shown))
         self.green(tip, dirty={"start": 0, "end": 0})
