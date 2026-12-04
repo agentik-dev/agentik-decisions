@@ -1,8 +1,8 @@
 """`answer`: the owner's answer to question N, recorded (design d18 section 1.2).
 
     answer N (--pick L | --other T) --source S [--text P | --add S]
-           (--area A | --amends M [--shorter] [--move-to A] | --no-entry) [--into PATH]
-           [--every-turn] [--preview]
+           (--area A | --amends M [--shorter] [--title T] [--move-to A] | --no-entry)
+           [--into PATH] [--every-turn] [--preview]
 
 `--pick` matches an option's label, ignoring case and ` (Recommended)`;
 `--other` carries the owner's free text, restated. The owner's typed text T, the
@@ -41,7 +41,10 @@ entry whose tail is missing or does not open with a date is refused, and a
 `--text` that drops a sentence of it, one not held whole, is refused and listed
 unless `--shorter`, which is valid only with `--amends`. `--add S` in place of
 `--text`, under `--amends M` alone, appends S to the paragraph as it stands and
-prints no `replaced:`. `--no-entry` writes no entry. One of the three is required: argparse refuses with exit 2.
+prints no `replaced:`. `--title T`, valid only with `--amends M`, replaces M's bold
+title with T, stripped, with a period unless it ends in `.`, `?` or `!`, and
+prints `retitled:` with the old title after any `replaced:`; an empty T, or one that
+holds a newline or `**`, is refused. `--no-entry` writes no entry. One of the three is required: argparse refuses with exit 2.
 `--text` is the body only, in both modes (D22): `answer` writes the bold title
 and the `(DATE; source)` tail, and `--amends` keeps M's own, so a `--text` that
 opens with a bold title or ends in a dated tail is refused, as is a `--text` or

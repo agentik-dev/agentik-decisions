@@ -1,6 +1,6 @@
 ---
 description: Enter the owner's answer to open question N in the ledger
-argument-hint: "N (--pick L | --other T) --source S [--text P | --add S] (--area A | --amends M [--shorter] [--move-to A] | --no-entry) [--into PATH] [--every-turn] [--preview]"
+argument-hint: "N (--pick L | --other T) --source S [--text P | --add S] (--area A | --amends M [--shorter] [--title T] [--move-to A] | --no-entry) [--into PATH] [--every-turn] [--preview]"
 allowed-tools: Bash(agentik-decisions *)
 disable-model-invocation: true
 ---
@@ -14,7 +14,7 @@ or its `(date; source)` tail, which `answer` writes; a `--text` holding either
 is refused. It is needed except with `--no-entry`; with `--amends M` it is the
 whole paragraph in force after the answer, every sentence that stays with the
 change made: one that drops a sentence is refused unless `--shorter`, and
-`--add S` in its place appends S to the paragraph as it stands. `--amends M`
+`--add S` in its place appends S to the paragraph as it stands. `--title T`, with `--amends M` alone, replaces M's bold title with T, on the owner's word to retitle, and prints the old one as `retitled:`. `--amends M`
 writes M's tail in form T2, its first date, a count of the older amendments and
 this one whole, and prints the tail it cut as `tail was:`. A line no part of its
 block takes, and a line whose digest the block's base line lacks (the `<!-- decisions: base ... -->` line `new` and `ask` write under its heading), refuse `--pick`; `--other` keeps them in the Answered line, and a commit moves nothing. A block with no base line, or more than one, is the owner's line by line: `--pick` exits 2, naming no line, and `--other` keeps every line of it in the Answered line; then `new` puts the question again when it stays open. `answer` runs no git.

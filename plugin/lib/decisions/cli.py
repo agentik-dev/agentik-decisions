@@ -87,11 +87,11 @@ ask [N...]
     AskUserQuestion calls (JSON)""",
     "answer": """\
 answer N (--pick L | --other T) --source S [--text P | --add S]
-    (--area A | --amends M [--shorter] [--move-to A] | --no-entry)
+    (--area A | --amends M [--shorter] [--title T] [--move-to A] | --no-entry)
     [--into PATH] [--every-turn] [--preview | --dry-run]
     the owner's answer: entry N, an amendment or none; the question leaves, an Answered
-    line stays; A resolves as `show --area` does, or is new; --move-to moves the amended
-    entry under A; --every-turn lets it grow the block under Every session, or the tree's
+    line stays; A resolves as `show --area` does, or is new; --title replaces M's bold
+    title; --move-to moves the amended entry under A; --every-turn lets it grow the block under Every session, or the tree's
     file; --preview prints the entry, each diff and the bytes and writes nothing""",
     "render": """\
 render [--scope tree] [--into PATH] [--check | --lint | --fold-tails] [--ceiling]
