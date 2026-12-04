@@ -269,10 +269,11 @@ def first_line(text):
     return ""
 
 
-def render_text(text, where, root, environ):
+def render_text(text, where, root, environ, starting=None):
     """(`text` rendered, None), or (None, why not). The temps sit in one temp dir
     away from `where`, which carries a copy of the repo's respeak configuration
-    and leaves with the run."""
+    and leaves with the run. `starting`, when given, is called once just before the
+    renderer starts, and not when the render is refused first (ux16 R1)."""
     for guard in GUARDS:
         if environ.get(guard):
             return None, "%s is set (a render inside a render)" % guard
@@ -298,6 +299,8 @@ def render_text(text, where, root, environ):
             return None, "the render's temp dir cannot be filled: %s" % exc
         env = dict(environ, RESPEAK_DEPTH="1", CLAUDE_PLUGIN_ROOT=root,
                    CLAUDE_SESSION_HELPER="1", CLAUDE_SESSION_DEPTH=str(depth))
+        if starting is not None:
+            starting()
         try:
             code, _, said = bounded_err(["bash", os.path.join(root, RENDER), "--mode",
                                          "technical", "--source", source, "--out", out,

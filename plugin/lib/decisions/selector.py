@@ -211,8 +211,10 @@ def askable(parsed, wanted, err, warned):
     return asked
 
 
-def render(asked, path_q):
-    """(the rendered text, None), or (None, why it was not rendered)."""
+def render(asked, path_q, err):
+    """(the rendered text, None), or (None, why it was not rendered). Just before the
+    renderer starts, one line on `err` says how many blocks it renders and its wall in
+    minutes (ux16 R1)."""
     where = os.path.dirname(path_q)
     cache = os.path.join(os.path.expanduser("~"), ".claude", "plugins", "cache")
     root = speak.respeak_root(os.environ, cache)
@@ -220,8 +222,14 @@ def render(asked, path_q):
         return None, "no respeak (RESPEAK_ROOT or an installed plugin)"
     if not os.access(where or os.curdir, os.W_OK):
         return None, "%s is not writable" % display(where or os.curdir)
+    line = "rendering %d question%s, up to %d min\n" % (
+        len(asked), "" if len(asked) == 1 else "s", -(-speak.RENDER_WALL // 60))
+
+    def starting():
+        err.write(line)
+        err.flush()
     return speak.render_text("\n\n".join(b.text for b in asked) + "\n", where, root,
-                             os.environ)
+                             os.environ, starting)
 
 
 def cmd_ask(args, path, out, err):
@@ -237,7 +245,7 @@ def cmd_ask(args, path, out, err):
     asked = askable(parsed, set(args.numbers) or {b.number for b in parsed.blocks}, err,
                     warned)
     if asked:
-        rendered, why = render(asked, path_q)
+        rendered, why = render(asked, path_q, err)
         if rendered is None:
             err.write("ask: %s; the questions stay as written\n" % why)
         # d41 ruling 6: the base lines are written with a render or without, unless the

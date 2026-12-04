@@ -97,6 +97,14 @@ class AskWait(Base):
         self.assertIn("no respeak", err)
         self.assertEqual(json.loads(out), self.payload_now())
 
+    def test_r1_no_line_for_a_refused_render(self):
+        self.rendered()
+        code, _, err = self.ask(env=dict(self.env, RESPEAK_DEPTH="1"))
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "ask: RESPEAK_DEPTH is set (a render inside a render); "
+                         "the questions stay as written\n")
+        self.assertEqual(self.runs(), 0)
+
     # R2
 
     def test_r2_a_repeated_ask_renders_nothing(self):

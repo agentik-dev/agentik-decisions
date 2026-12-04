@@ -5,6 +5,7 @@ a failed render, the text stays, one warning, exit 0."""
 import io
 import json
 import os
+import re
 import shutil
 import tempfile
 from unittest import mock
@@ -34,6 +35,9 @@ grep -q 'Rewrite only the prose' "$C" && echo contract >> "$STUB_LOG"
 [ -n "$STUB_GONE" ] && { rm -f "$O"; exit 0; }
 cp "$STUB_TEXT" "$O"
 """
+# ux16 R1's line before a render, which tests/test_ux16_ask_wait.py pins; the tests
+# here read stderr without it.
+RENDERING = re.compile(r"^rendering \d+ questions?, up to \d+ min\n", re.M)
 REWORDS = (("The tool runs under 3.12.", "Today the tool runs on 3.12."),
            ("Pin 3.12. Revisit", "Keep 3.12 pinned. Revisit"))
 
@@ -75,7 +79,7 @@ class Ask(Base):
         with mock.patch.dict(os.environ, self.env if env is None else env):
             code = decisions.main(["ask"] + list(argv) + ["--ledger", self.ledger],
                                   out=out, err=err)
-        return code, out.getvalue(), err.getvalue()
+        return code, out.getvalue(), RENDERING.sub("", err.getvalue(), count=1)
 
     def runs(self):
         with open(self.log, encoding="utf-8") as handle:
