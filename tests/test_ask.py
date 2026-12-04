@@ -124,7 +124,7 @@ class Ask(Base):
         self.write(config, "version: 3\n")
         self.new("Q one", "Q two", "Q three")
         self.rendered()
-        before = sha(self.questions)
+        before = [b.text for b in questions.parse(self.read(self.questions)).blocks]
         code, _, err = self.ask(env=dict(self.env, STUB_ENV=self.env_log()))
         self.assertEqual((code, err), (0, ""))
         runs = self.runs()
@@ -138,7 +138,10 @@ class Ask(Base):
         self.assertEqual(seen[1:], ["version: 3"])
         self.assertEqual(sorted(os.listdir(self.tmp)),
                          [".claude", "DECISIONS.md", "OPEN-QUESTIONS.md"])
-        self.assertEqual(sha(self.questions), before)
+        # ux16 R2: the render kept, each text stays and its base line takes the mark
+        after = questions.parse(self.read(self.questions)).blocks
+        self.assertEqual([b.text for b in after], before)
+        self.assertTrue(all(questions.is_rendered(b) for b in after))
 
     def test_the_render_reads_open_questions_md_in_a_temp_dir(self):
         """d-n2 item 5 (1b F10, L35): the render's source and output are named
@@ -167,6 +170,7 @@ class Ask(Base):
         for caller, child in ((None, "1"), ("1", "2")):
             with self.subTest(caller=caller):
                 extra = {} if caller is None else {"CLAUDE_SESSION_DEPTH": caller}
+                self.restamp()      # ux16 R2: as `new` wrote it, so this ask renders
                 code, _, err = self.ask(env=dict(self.env, STUB_ENV=self.env_log(), **extra))
                 self.assertEqual((code, err), (0, ""))
                 fields = self.read(self.env_log()).splitlines()[-1].split()
@@ -177,6 +181,7 @@ class Ask(Base):
                                    ("RESPEAK_RENDER_DEPTH", "1", "RESPEAK_RENDER_DEPTH is set"),
                                    ("RESPEAK_DEPTH", "1", "RESPEAK_DEPTH is set")):
             with self.subTest(name=name, value=value):
+                self.restamp()
                 code, out, err = self.ask(env=dict(self.env, **{name: value}))
                 self.assertEqual(code, 0, err)
                 self.assertEqual(len(err.splitlines()), 1, err)

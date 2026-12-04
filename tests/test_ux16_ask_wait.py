@@ -15,6 +15,7 @@ from tests.test_ask import REWORDS, STUB
 from tests.test_new import PARTS, Base
 
 LINE = "rendering %d questions, up to 10 min\n"
+ONE = "rendering 1 question, up to 10 min\n"
 # The stub, which also copies its --source to $STUB_SOURCE when that is set.
 SOURCED = STUB.replace('--contract) C="$2"; shift 2 ;;',
                        '--contract) C="$2"; shift 2 ;; --source) S="$2"; shift 2 ;;').replace(
@@ -86,7 +87,7 @@ class AskWait(Base):
     def test_r1_the_line_counts_the_asked_blocks(self):
         self.rendered()
         code, _, err = self.ask("10")
-        self.assertEqual((code, err), (0, "rendering 1 question, up to 10 min\n"))
+        self.assertEqual((code, err), (0, ONE))
 
     def test_r1_no_line_without_a_render(self):
         empty = tempfile.mkdtemp()
@@ -136,7 +137,7 @@ class AskWait(Base):
         self.rendered()
         source = os.path.join(os.path.dirname(self.log), "source")
         code, _, err = self.ask(env=dict(self.env, STUB_SOURCE=source))
-        self.assertEqual((code, err, self.runs()), (0, LINE % 1, 2))
+        self.assertEqual((code, err, self.runs()), (0, ONE, 2))
         self.assertEqual([b.number for b in questions.parse(self.read(source)).blocks], [10])
         self.assertIn("Keeps a single interpreter.", self.read(source))
         code, _, err = self.ask()
@@ -151,7 +152,7 @@ class AskWait(Base):
         self.assertIn("ask: the render lost part of question 9", err)
         self.rendered()
         code, _, err = self.ask()
-        self.assertEqual((code, err, self.runs()), (0, LINE % 1, 2))
+        self.assertEqual((code, err, self.runs()), (0, ONE, 2))
 
     def test_r2_the_mark_holds_no_line(self):
         self.rendered()

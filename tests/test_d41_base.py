@@ -188,7 +188,8 @@ class Asked(Base):
         self.assertNotIn("decisions: base", seen[0])
         self.assertIn("Keep 3.12 pinned.", self.read(self.questions))
         block = self.block()
-        self.assertEqual((len(self.bases()), block.base), (1, questions.digests(block.text)))
+        self.assertEqual((len(self.bases()), block.base),     # ux16 R2: marked
+                         (1, questions.digests(block.text) + (questions.MARK,)))
         code, out, err = self.answer(*PICK)
         self.assertEqual(code, 0, err)
 
