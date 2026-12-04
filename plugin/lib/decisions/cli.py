@@ -91,8 +91,9 @@ answer N (--pick L | --other T) --source S [--text P | --add S]
     [--into PATH] [--every-turn] [--preview | --dry-run]
     the owner's answer: entry N, an amendment or none; the question leaves, an Answered
     line stays; A resolves as `show --area` does, or is new; --title replaces M's bold
-    title; --move-to moves the amended entry under A; --every-turn lets it grow the block under Every session, or the tree's
-    file; --preview prints the entry, each diff and the bytes and writes nothing""",
+    title; --move-to moves the amended entry under A; --every-turn lets it grow the
+    block under Every session, or the tree's file; --preview prints the entry, each diff
+    and the bytes and writes nothing""",
     "render": """\
 render [--scope tree] [--into PATH] [--check | --lint | --fold-tails] [--ceiling]
     the lint, then the generated block in the CLAUDE.md beside the ledger, or in PATH;
