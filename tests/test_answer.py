@@ -808,6 +808,67 @@ class Answer(Repo, Base):
             self.assertIn(words, err)
             self.assertEqual((sha(self.ledger), sha(self.questions), sha(self.claude)), before)
 
+    # da1-amends-title R1: `--title T`, with `--amends M` alone, replaces entry M's bold title.
+    def test_title_retitles_the_amended_entry(self):
+        self.two()
+        old = self.read(self.claude)
+        code, out, err = self.answer("9", "--pick", "pin", "--source", "s", "--amends", "3",
+                                     "--add", self.NEW1, "--title", "  One  pinned interpreter ")
+        self.assertEqual(code, 0, err)
+        self.assertIn("answer: 9, Pin; entry 3 amended in ", out)
+        self.assertIn("\nretitled: One interpreter.\n", out)
+        self.assertNotIn("replaced:", out)
+        line = ("3. **One pinned interpreter.** %s %s (2026-09-03; amended once, 2026-09-10; "
+                "amended 2026-09-28, the owner's answer to decision 9, s)\n" % (OLD3, self.NEW1))
+        self.assertIn("\n" + line, self.read(self.ledger))
+        self.assertNotIn("One interpreter", self.read(self.ledger))
+        block = self.read(self.claude)
+        self.assertNotEqual(block, old)
+        self.assertIn("\n- 3 One pinned interpreter (Build)\n", block)
+        self.assertNotIn("One interpreter", block)
+        self.lint()
+
+    def test_title_keeps_its_own_end_and_prints_after_replaced(self):
+        self.two()
+        self.new("Move on")
+        for number, title in (("9", "Which interpreter?"), ("10", "One interpreter, pinned.")):
+            code, out, err = self.answer(number, "--pick", "pin", "--source", "s", "--amends",
+                                         "3", "--text", WHOLE_313, "--title", title, "--shorter")
+            self.assertEqual(code, 0, err)
+            lines = out.splitlines()
+            self.assertTrue(lines[1].startswith("replaced: "), out)
+            self.assertTrue(lines[2].startswith("retitled: "), out)
+            self.assertIn("\n3. **%s** %s (2026-09-03; " % (title, WHOLE_313),
+                          self.read(self.ledger))
+        self.assertIn("retitled: Which interpreter?\n", out)
+        self.lint()
+        self.new("Pin the linter")
+        before = (sha(self.ledger), sha(self.questions), sha(self.claude))
+        code, out, err = self.answer("11", "--pick", "pin", "--source", "s", "--amends", "3",
+                                     "--add", self.NEW1, "--title", "Pinned", "--preview")
+        self.assertEqual(code, 0, err)
+        self.assertIn("\n3. **Pinned.** %s %s (" % (WHOLE_313, self.NEW1), out)
+        self.assertIn("\nretitled: One interpreter, pinned.\n", out)
+        self.assertEqual((sha(self.ledger), sha(self.questions), sha(self.claude)), before)
+
+    def test_title_refusals_write_nothing(self):
+        self.two()
+        before = (sha(self.ledger), sha(self.questions), sha(self.claude))
+        add = ["--amends", "3", "--add", self.NEW1, "--title"]
+        for argv, words in ((add + ["  "], "empty --title"),
+                            (add + ["Two\nlines"], "--title holds a newline or `**`"),
+                            (add + ["Two\rlines"], "--title holds a newline or `**`"),
+                            (add + ["A **bold** title"], "--title holds a newline or `**`"),
+                            (["--area", "Build", "--text", self.NEW1, "--title", "T"],
+                             "--title is valid only with --amends"),
+                            (["--no-entry", "--title", "T"],
+                             "--title is valid only with --amends")):
+            code, out, err = self.answer("9", "--pick", "pin", "--source", "s", *argv)
+            self.assertEqual((code, out), (2, ""), err)
+            self.assertIn("answer: %s" % words, err)
+            self.assertIn("nothing written", err)
+            self.assertEqual((sha(self.ledger), sha(self.questions), sha(self.claude)), before)
+
     def test_kept_text_with_an_unclosed_dated_bracket_refuses(self):
         before = (sha(self.ledger), sha(self.questions))
         cut = OLD3 + " (2026-09-03; the sample " + self.NEW1

@@ -1,8 +1,8 @@
 """`answer`: the owner's answer to question N, recorded (design d18 section 1.2).
 
     answer N (--pick L | --other T) --source S [--text P | --add S]
-           (--area A | --amends M [--shorter] [--move-to A] | --no-entry) [--into PATH]
-           [--every-turn] [--preview]
+           (--area A | --amends M [--shorter] [--title T] [--move-to A] | --no-entry)
+           [--into PATH] [--every-turn] [--preview]
 
 `--pick` matches an option's label, ignoring case and ` (Recommended)`;
 `--other` carries the owner's free text, restated. The owner's typed text T, the
@@ -41,7 +41,10 @@ entry whose tail is missing or does not open with a date is refused, and a
 `--text` that drops a sentence of it, one not held whole, is refused and listed
 unless `--shorter`, which is valid only with `--amends`. `--add S` in place of
 `--text`, under `--amends M` alone, appends S to the paragraph as it stands and
-prints no `replaced:`. `--no-entry` writes no entry. One of the three is required: argparse refuses with exit 2.
+prints no `replaced:`. `--title T`, valid only with `--amends M`, replaces M's bold
+title with T, stripped, with a period unless it ends in `.`, `?` or `!`, and
+prints `retitled:` with the old title after any `replaced:`; an empty T, or one that
+holds a newline or `**`, is refused. `--no-entry` writes no entry. One of the three is required: argparse refuses with exit 2.
 `--text` is the body only, in both modes (D22): `answer` writes the bold title
 and the `(DATE; source)` tail, and `--amends` keeps M's own, so a `--text` that
 opens with a bold title or ends in a dated tail is refused, as is a `--text` or
@@ -137,13 +140,15 @@ def insert_entry(text, ledger, area, line):
     return "".join(gapped(lines, last, ["### %s\n" % area, "\n", line + "\n"]))
 
 
-def amend_entry(text, ledger, number, paragraph, amendment, shorter=False, add=None):
+def amend_entry(text, ledger, number, paragraph, amendment, shorter=False, add=None,
+                title=None):
     """(`text` with entry `number`'s paragraph replaced, the old paragraph); its tail
     gains `amendment` after what it holds, so an earlier amendment is never dropped.
     An entry whose tail is missing or does not open with a date is refused, and a
     `paragraph` that does not hold each sentence of the old one whole is refused
     unless `shorter` (d30 ruling 1). With `add`, the paragraph is the old one, a
-    space and `add`, and the old paragraph returned is None (d30 ruling 2)."""
+    space and `add`, and the old paragraph returned is None (d30 ruling 2). A `title`,
+    its end already set, replaces the entry's bold title (da1-amends-title R1)."""
     entry = next((e for e in ledger.entries if e.section == IN_FORCE and e.number == number),
                  None)
     if entry is None:
@@ -170,7 +175,7 @@ def amend_entry(text, ledger, number, paragraph, amendment, shorter=False, add=N
                           % (number, len(lost), len(sentences(ask.clean(old))), "\n".join(lost)))
     lines = text.splitlines(keepends=True)
     lines[entry.line - 1] = "%d. **%s** %s (%s)\n" % (
-        number, titled.group(1), paragraph, folded(tail, amendment))
+        number, title or titled.group(1), paragraph, folded(tail, amendment))
     return "".join(lines), replaced
 
 
@@ -340,6 +345,19 @@ def cmd_answer(args, path, out, err):
         raise Refusal("answer: --text is required unless --no-entry; nothing written")
     if args.shorter and args.amends is None:
         raise Refusal("answer: --shorter is valid only with --amends; nothing written")
+    title_to = getattr(args, "title", None)
+    if title_to is not None:
+        # da1-amends-title R1: the new bold title of entry M, ended as `--area`'s entry is
+        if args.amends is None:
+            raise Refusal("answer: --title is valid only with --amends; nothing written")
+        if "\n" in title_to or "\r" in title_to or "**" in title_to:
+            raise Refusal("answer: --title holds a newline or `**`; name the title alone, "
+                          "which answer makes bold; nothing written")
+        title_to = ask.clean(title_to)
+        if not title_to:
+            raise Refusal("answer: empty --title; nothing written")
+        if not title_to.endswith((".", "?", "!")):
+            title_to += "."
     if getattr(args, "every_turn", False) and args.no_entry:
         raise Refusal("answer: --every-turn is valid only with --area or --amends; nothing "
                       "written")
@@ -378,13 +396,17 @@ def cmd_answer(args, path, out, err):
                          if e.section == PROPOSED and e.number == number), None)
         new_ledger = drop_line(ledger_text, proposed.line - 1) if proposed else ledger_text
         cause = "the owner's answer to decision %d, %s" % (number, source)
-        replaced, cut = None, None
+        replaced, cut, retitled = None, None, None
         if args.no_entry:
             done = "no entry"
         elif args.amends is not None:
             amendment, before = "%s, %s" % (date, cause), parse(new_ledger)
             new_ledger, replaced = amend_entry(new_ledger, before, args.amends, text,
-                                               amendment, args.shorter, add)
+                                               amendment, args.shorter, add, title_to)
+            if title_to is not None:
+                retitled = TITLED.match(next(e.body for e in before.entries
+                                             if e.section == IN_FORCE
+                                             and e.number == args.amends)).group(1)
             # d31: the tail before, when form T2 cuts any of it.
             was = final_parenthetical(next(e.body for e in before.entries
                                            if e.section == IN_FORCE
@@ -441,6 +463,8 @@ def cmd_answer(args, path, out, err):
             out.write("answered: - %d. %s: %s (%s; %s)\n" % (number, title, label, date, source))
             if replaced is not None:
                 out.write("replaced: %s\n" % replaced)
+            if retitled is not None:
+                out.write("retitled: %s\n" % retitled)
             if cut is not None:
                 out.write("tail was: (%s)\n" % cut)
             preview(ledger_text, new_ledger, path, target, out,
@@ -451,6 +475,8 @@ def cmd_answer(args, path, out, err):
     out.write("answer: %d, %s; %s in %s\n" % (number, label, done, display(path)))
     if replaced is not None:
         out.write("replaced: %s\n" % replaced)
+    if retitled is not None:
+        out.write("retitled: %s\n" % retitled)
     if cut is not None:
         out.write("tail was: (%s)\n" % cut)
     if tree_lines(parse(ledger_text)) != tree_lines(parse(new_ledger)):
