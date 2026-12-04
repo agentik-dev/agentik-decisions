@@ -63,10 +63,15 @@ STAMP_BOUND = {"plugin/.claude-plugin/plugin.json": (1, 1), "README.md": (1, 1),
                "design/readme/source.md": (1, 1), "design/readme/rendered.sha256": (2, 2),
                NICE: (0, None)}
 # dc1 R1: each changed line pair on a stamp path differs in a version token alone, the line
-# with every VERSION (and, in RENDERED, its leading digest) masked equal on both sides
+# with every VERSION masked equal on both sides; fix of review 1, F1: on the Status line the
+# stamp rewrites in the README and its source (STATUS opening both sides), ISO dates and
+# integers are masked too, and RENDERED, a hash file, may change whole
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?")
 RENDERED = "design/readme/rendered.sha256"
-DIGEST = re.compile(r"^[0-9a-f]+(?=\s)")
+STATUS_PATHS = ("README.md", "design/readme/source.md")
+STATUS = "Status: "
+ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+INTEGER = re.compile(r"[0-9]+")
 MASK = "\0version"
 # dc1 R1: a stamp path is modified in place with its mode kept; a `history/` path passes as
 # a record alone, a regular `.md` file
@@ -541,11 +546,27 @@ def kinds_of(raw):
     return kinds
 
 
-def masked(path, line):
-    """dc1 R1: `line` with every version token, and in RENDERED its leading digest, masked."""
+def masked(path, line, status=False):
+    """dc1 R1: `line` with every version token masked; F1: with `status` (the pair is the
+    Status line of the README or its source), its ISO dates and integers too; in RENDERED
+    the whole line."""
     if path == RENDERED:
-        line = DIGEST.sub(MASK, line)
-    return VERSION.sub(MASK, line)
+        return MASK
+    line = VERSION.sub(MASK, line)
+    if status:
+        line = INTEGER.sub(MASK, ISO_DATE.sub(MASK, line))
+    return line
+
+
+def status_pair(path, old, new):
+    """F1: the pair is the Status line a stamp rewrites, opening STATUS on both sides."""
+    return path in STATUS_PATHS and old.startswith(STATUS) and new.startswith(STATUS)
+
+
+def pair_kept(path, old, new):
+    """dc1 R1, F1: the line pair differs in what a stamp rewrites alone."""
+    status = status_pair(path, old, new)
+    return masked(path, old, status) == masked(path, new, status)
 
 
 def version_pairs(git, sha, path):
@@ -568,8 +589,7 @@ def version_pairs(git, sha, path):
         elif line.startswith("\\") and last:
             last[-1] += "\0no newline"
     return bool(hunks) and all(
-        len(old) == len(new) and all(masked(path, a) == masked(path, b)
-                                     for a, b in zip(old, new))
+        len(old) == len(new) and all(pair_kept(path, a, b) for a, b in zip(old, new))
         for old, new in hunks)
 
 
