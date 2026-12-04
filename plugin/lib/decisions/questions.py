@@ -23,7 +23,9 @@ of whitespace one space. `new` and `ask` write it, so a line whose digest it lac
 typed since. A block has a base only when exactly one line above its answer line has
 that exact shape (d42): with none, or with two or more, it has none, each such line
 stays in its text as any line does, and every line of it is the owner's. A second
-base line in a block is a problem; a block with none is not.
+base line in a block is a problem; a block with none is not. A block whose render `ask`
+kept holds one D more at its end, MARK, the digest of `<!-- decisions: rendered -->`
+(ux16 R2): while its other Ds are its text's, `ask` renders it no more.
 """
 
 import collections
@@ -33,7 +35,7 @@ import re
 from . import ledger
 
 __all__ = ["Block", "Questions", "parse", "replace_block", "remove_block", "add_answered",
-           "option_label", "is_decided", "digest", "digests", "stamped", "BASE", "HEAD", "DECIDED", "ANSWERED", "ANSWER", "LABELS",
+           "option_label", "is_decided", "digest", "digests", "stamped", "MARK", "is_rendered", "BASE", "HEAD", "DECIDED", "ANSWERED", "ANSWER", "LABELS",
            "RECOMMENDED", "OPEN_CAP", "OPTIONS_MIN", "OPTIONS_MAX", "TAIL", "ANSWERED_LINE", "NAME"]
 
 NAME = "OPEN-QUESTIONS.md"
@@ -149,6 +151,10 @@ def digest(line):
     return hashlib.sha256(" ".join(line.split()).encode("utf-8")).hexdigest()[:8]
 
 
+# ux16 R2: the base line's last D after a render `ask` kept.
+MARK = digest("<!-- decisions: rendered -->")
+
+
 def digests(text):
     """The digests of block text `text`: one per non-blank line from its heading to the
     line above its **Your answer:** line, a base line left out, in order."""
@@ -162,14 +168,20 @@ def digests(text):
     return tuple(found)
 
 
-def stamped(text):
-    """Block text `text` with its base line, its own paragraph under the heading; a base
-    line it held goes."""
+def is_rendered(block):
+    """True when `block`'s base line is its text's digests then MARK: its render was kept
+    and no line has changed since (ux16 R2)."""
+    return block.base == digests(block.text) + (MARK,)
+
+
+def stamped(text, mark=False):
+    """Block text `text` with its base line, its own paragraph under the heading, MARK at
+    its end when `mark`; a base line it held goes."""
     lines = text.rstrip("\n").splitlines()
     rest = [line for line in lines[1:] if not BASE.match(line.rstrip())]
     while rest and not rest[0].strip():
         rest.pop(0)
-    base = "<!-- decisions: base %s -->" % " ".join(digests(text))
+    base = "<!-- decisions: base %s -->" % " ".join(digests(text) + ((MARK,) if mark else ()))
     return "\n".join(lines[:1] + ["", base] + ([""] + rest if rest else []))
 
 

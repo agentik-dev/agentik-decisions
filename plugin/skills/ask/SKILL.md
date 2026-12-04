@@ -20,8 +20,8 @@ the owner, or at close.
    line counts too, or text under it. Text that names an option takes `--pick` with that option; `answer`
    refuses any other pick and `--other`. Any other text, a label with a condition or free words, takes
    `--other`, restated; `answer` refuses `--pick` for it and keeps the owner's words in the Answered line. Only
-   then run `ask`, or `ask N...` for the ones named: it renders the open questions through respeak once, writes
-   them back and prints a JSON list of AskUserQuestion calls (a warning with exit 0: the text stayed; exit 2: an
+   then run `ask`, or `ask N...` for the ones named: it renders through respeak once each open question not rendered since
+   its text changed (stderr says how many first), writes them back and prints a JSON list of AskUserQuestion calls (a warning with exit 0: the text stayed; exit 2: an
    unknown N or a held lock). Commit OPEN-QUESTIONS.md and DECISIONS.md by path, then ask the owner. A question the lint refuses is not asked; its warning names the fault.
 2. Pass each call to AskUserQuestion as it stands, back to back in one turn.
    Never reword a question, a label or a description.

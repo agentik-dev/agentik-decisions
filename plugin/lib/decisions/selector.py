@@ -8,7 +8,10 @@ with no base line or with more than one, whose lines cannot be told from the
 owner's (d42), and a block that holds a line typed since `new` or `ask` wrote it
 (d41: a line whose digest its base line lacks), so the owner's words are never
 rendered over; it runs no git. Renders
-the asked blocks once through respeak, outside the lock, then takes
+the asked blocks once through respeak, outside the lock, each but a block whose
+render was kept and whose text is unchanged since (its base line ends in
+`questions.MARK`, ux16 R2), with one stderr line before the renderer starts
+saying how many and its wall (ux16 R1); then it takes
 `.new.lock`, reads both files again, and writes back each block whose text is
 unchanged since the render and whose rendering kept its headings, numbers,
 bold labels, option labels, the choice's `?`, a text in each prose part, and
@@ -137,8 +140,8 @@ def refresh_proposed(ledger_text, block):
 
 
 def write_back(path, path_q, asked, rendered, err):
-    """The questions text after the write-back of every block the render kept, `rendered`
-    None when nothing was rendered, and of the base line of each asked block whose text
+    """The questions text after the write-back of every block the render kept, its base line
+    marked (ux16 R2), `rendered` None when nothing was rendered, and of the base line of each asked block whose text
     is unchanged since it was read (d41 ruling 6; d42 ruling 5: each asked block has
     one)."""
     fresh = {b.number: b for b in questions.parse(rendered).blocks} if rendered else {}
@@ -147,7 +150,8 @@ def write_back(path, path_q, asked, rendered, err):
         changed = rewrote = False
         for old in asked:
             new = fresh.get(old.number)
-            if rendered is not None and not kept(old, new):
+            done = rendered is not None and kept(old, new)     # ux16 R2: marked
+            if rendered is not None and not done:
                 err.write("ask: the render lost part of question %d; its text stays\n"
                           % old.number)
                 new = None
@@ -157,9 +161,10 @@ def write_back(path, path_q, asked, rendered, err):
                 continue
             new = new if new is not None and new.text != old.text else None
             written = now.text if new is None else new.text
-            if new is None and now.base == questions.digests(now.text):
+            if new is None and now.base == questions.digests(now.text) + (
+                    (questions.MARK,) if done else ()):
                 continue
-            written = questions.stamped(written)
+            written = questions.stamped(written, mark=done)
             if new is not None:
                 l_text, rewrote = refresh_proposed(l_text, new), True
             q_text = questions.replace_block(q_text, now, written)
@@ -211,8 +216,10 @@ def askable(parsed, wanted, err, warned):
     return asked
 
 
-def render(asked, path_q):
-    """(the rendered text, None), or (None, why it was not rendered)."""
+def render(asked, path_q, err):
+    """(the rendered text, None), or (None, why it was not rendered). Just before the
+    renderer starts, one line on `err` says how many blocks it renders and its wall in
+    minutes (ux16 R1)."""
     where = os.path.dirname(path_q)
     cache = os.path.join(os.path.expanduser("~"), ".claude", "plugins", "cache")
     root = speak.respeak_root(os.environ, cache)
@@ -220,8 +227,14 @@ def render(asked, path_q):
         return None, "no respeak (RESPEAK_ROOT or an installed plugin)"
     if not os.access(where or os.curdir, os.W_OK):
         return None, "%s is not writable" % display(where or os.curdir)
+    line = "rendering %d question%s, up to %d min\n" % (
+        len(asked), "" if len(asked) == 1 else "s", -(-speak.RENDER_WALL // 60))
+
+    def starting():
+        err.write(line)
+        err.flush()
     return speak.render_text("\n\n".join(b.text for b in asked) + "\n", where, root,
-                             os.environ)
+                             os.environ, starting)
 
 
 def cmd_ask(args, path, out, err):
@@ -236,14 +249,16 @@ def cmd_ask(args, path, out, err):
     warned = set()
     asked = askable(parsed, set(args.numbers) or {b.number for b in parsed.blocks}, err,
                     warned)
-    if asked:
-        rendered, why = render(asked, path_q)
+    # ux16 R2: a block rendered and unchanged since goes to no render and no write-back
+    stale = [b for b in asked if not questions.is_rendered(b)]
+    if stale:
+        rendered, why = render(stale, path_q, err)
         if rendered is None:
             err.write("ask: %s; the questions stay as written\n" % why)
         # d41 ruling 6: the base lines are written with a render or without, unless the
         # directory refused the render already; d42: only an asked block's, each based
         if rendered is not None or os.access(os.path.dirname(path_q) or os.curdir, os.W_OK):
-            text = write_back(path, path_q, asked, rendered, err)
+            text = write_back(path, path_q, stale, rendered, err)
     asked = askable(questions.parse(text), {b.number for b in asked}, err, warned)
     out.write(json.dumps(payload(asked), indent=2, ensure_ascii=False) + "\n")
     return 0
