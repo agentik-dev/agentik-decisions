@@ -27,6 +27,7 @@ import os
 import re
 
 from .common import Refusal, commit_texts, held, read_text, records_of
+from . import vocab
 from .ledger import (LEGACY, PROPOSED, SUPERSEDED, bold_title, check_entry, display, parse,
                      section_of)
 from .questions import (ANSWERED, ANSWERED_LINE, DECIDED, LABELS, OPEN_CAP, OPTIONS_MAX,
@@ -211,6 +212,7 @@ def cmd_new(args, path, out, err):
     if not parts["choice"].endswith("?"):
         raise Refusal("new: the choice must end in `?`; nothing written")
     options = parse_options(args.options or [])
+    vocab.check_new_question(os.path.dirname(path), title, parts, options)
     heading = title[:-1] if title.endswith(".") else title
     sentence = SENTENCE.match(parts["recommend"])
     sentence = sentence.group(1) if sentence else parts["recommend"]

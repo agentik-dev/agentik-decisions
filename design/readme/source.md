@@ -76,20 +76,20 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `show --area NAME` | a whole `###` subsection; NAME is a case-insensitive prefix of its heading, an exact name wins, and a leading `The ` may be left out |
 | `find WORD` | `N Title (area or section)` for each entry holding the word, ignoring case; `L<line> <heading> (legacy)` for each block below the legacy line that holds it |
 | `new --title T --stands S --choice C --option "L: E" ... --recommend R [--report P]` | the four-part question in `OPEN-QUESTIONS.md`, with 2 to 4 options, the first recommended, and its Proposed line in the ledger |
-| `ask [N...]` | the open questions, rendered once through respeak and written back, printed as AskUserQuestion calls (JSON) |
+| `ask [N...] [--format claude\|agy]` | the open questions, rendered once through respeak and written back, as AskUserQuestion or `ask_question` JSON |
 | `answer N (--pick L \| --other T) --source S [--text P \| --add S] (--area A \| --amends M [--shorter] [--title T] [--move-to A] \| --no-entry) [--into PATH] [--every-turn] [--preview]` | the owner's answer: entry N, an amendment of entry M, or no entry; the question and its Proposed line leave, an Answered line stays; `--preview` prints the entry, each file's diff and its bytes, and writes nothing |
 | `reply N (--pick L \| --say T) [--dry-run] [--yes]` | the owner's answer at a terminal, on N's answer line alone; `answer N` enters it |
-| `render [--scope tree] [--into PATH] [--check] [--ceiling]` | the lint, then the generated block in the `CLAUDE.md` beside the ledger, or in PATH |
+| `render [--scope tree] [--into PATH] [--agents-md] [--check] [--ceiling]` | the lint, then the block in `CLAUDE.md` (and `AGENTS.md`), or PATH |
 | `render --lint [--draft D]` | the lint alone, over the ledger and the `OPEN-QUESTIONS.md` beside it; clean, it prints the block's size, the loaded bytes (and D's) and its warnings |
 | `render --fold-tails` | the lint, then each tail in force in form T2, as `answer --amends` writes it, then the block; HEAD must hold the ledger |
-| `init` | an empty ledger and its block in the `CLAUDE.md` beside it, or the block alone |
+| `init [--agents-md]` | an empty ledger and its block in `CLAUDE.md` (plus `AGENTS.md`), or the block alone |
 | `doctor [--json]` | the interpreter (pyenv's, or the one `install-cli` sets up), the tool and its version, the plugin, the provider, the ledger and respeak (optional: absent is a note) |
 | `backlog [REPO...] [--order FILE] [--check [--write]] [--json]` | `NICE_TO_HAVE.md`'s items against `HANDOFF.md`'s build order, or FILE's steps for the repo or `suite`: S1, S2, each open step, its items, S3, S4; `S4?` unlevelled; a closed item only counts; `--check`: state vs git, 1 if stale; only `--write` writes |
 | `expire [REPO...] [--order FILE] [--days N] [--write] [--json]` | closed items, and S4 or `S4?` ones over N (14) days old on no open step; dry; `--write`, once HEAD holds `NICE_TO_HAVE.md`, in a commit of its own, moves their lines to `history/NICE-overflow.md` |
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.23.40`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.24.0`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -139,8 +139,8 @@ The first label holds at most four words, since ` (Recommended)` follows it, and
 `ask` skips, with one warning each, a block with text on or under its **Your answer:** line, which `answer N` enters first, and a block the lint refuses.
 It puts the other open blocks through respeak's renderer once, with a contract that keeps headings, numbers, bold labels, option labels and ` (Recommended)` and rewrites only prose.
 It writes the rendered blocks back under `.new.lock`, both files or neither, keeping any block that lost a label, emptied a part, gained prose outside its parts, or was edited during the render, and refreshes each Proposed line.
-It then prints one AskUserQuestion call per four questions: the header `Decision N`, the question from where things stand and the choice, and each option's label and effect.
-With respeak absent, a failed render, or a directory `ask` cannot write, the text stays, one warning goes to stderr, and the exit is 0; a failed render's warning carries the renderer's first error line.
+It prints one call per four questions: header `Decision N`, question from where things stand and the choice, and each option's label and effect.
+With respeak absent, a failed render, or an unwritable directory, the text stays, stderr warns once, and exit is 0; a failed render names the first error line.
 A sitting without AskUserQuestion runs `ask` for the render alone; the owner answers on the **Your answer:** line.
 
 `answer` takes the owner's answer to question N: `--pick` a label, ignoring case and ` (Recommended)`, or `--other` the owner's text restated.
@@ -172,9 +172,9 @@ The block holds a line naming its source and the command that regenerates it, th
 Proposed, Superseded and tree entries stay out.
 `render --scope tree` writes `### Every session of the tree` alone, the whole file, into the `CLAUDE.md` of the folder that holds the repo's main checkout; `--check` fails when it is absent or stale.
 `render` refuses a target whose block came from another ledger, and `--scope tree` a file it did not write.
-Rendered into a file that sits beside no ledger, such as `~/.claude/CLAUDE.md`, the block names the ledger whole, and its commands carry `--ledger`.
-A target that is the ledger itself, by its path, a link, a hard link or its name in another case on a case-insensitive disk, exits 2 and writes nothing.
-Every verb that writes keeps a file's line ends, CRLF or LF, and writes through a link to the file it names, so the link stays; a link into a missing directory exits 2.
+Away from a ledger, as in `~/.claude/CLAUDE.md`, the block names the ledger whole and carries `--ledger`.
+A target that is the ledger itself (path, link, hard link or case) exits 2 and writes nothing.
+Writes keep CRLF or LF and follow symlinks; a broken target directory exits 2.
 
 Exit codes:
 
@@ -240,6 +240,7 @@ Each file runs alone in seconds:
 | `tests/test_answer.py` | `answer`: a pick, an amendment, no entry, both files or neither, the block |
 | `tests/test_ask.py` | `ask` under a stub renderer: the calls, the write-back, the skipped blocks, no respeak |
 | `tests/test_render.py` | `render`, `--check` and `--lint`, with the file's hash before and after |
+| `tests/test_agy_and_dual.py` | `ask --format agy`, dual `CLAUDE.md` and `AGENTS.md` blocks, and `.agentik/vocabulary.yaml` checks |
 | `tests/test_cli.py` | every verb, the dropped ones, and where the ledger is found |
 | `tests/test_common.py` | the bounded child, the git top and the one-rename write |
 | `tests/test_doctor.py` | `doctor` under a fake `pyenv` and a temp home |
@@ -267,8 +268,8 @@ make check
 
 ## Conventions shared with the sibling plugins
 
-`scripts/{hygiene,bounded,agentik}` are agentik-commons' copies, pinned by `scripts/vendored.sha256`; `scripts/doclint` (charters, packets, links) is byte-identical across them, pinned in the Makefile.
-`scripts/hygiene` keeps only generic patterns; the private ones (a person, a private repo, a host, a domain) live outside it, in `$AGENTIK_HYGIENE_PRIVATE` or `~/.config/agentik/hygiene-private.tsv`, `group<TAB>regex` rows.
+`scripts/{hygiene,bounded,agentik}` come from agentik-commons via `scripts/vendored.sha256`; `scripts/doclint` is pinned in the Makefile.
+`scripts/hygiene` keeps generic patterns; private ones live in `$AGENTIK_HYGIENE_PRIVATE` or `~/.config/agentik/hygiene-private.tsv` (`group<TAB>regex`).
 Without it the scan warns once and runs the generic groups; `--require-private` exits 2.
 `scripts/bounded` holds `make check` to one run per tree, a 30 min wall, no start above a load of 4 per core.
 Each README is rendered from its source, and the sidecar `design/readme/rendered.sha256` holds the two hashes `make check` reads.
@@ -280,7 +281,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.23.40`, rendered `2026-11-01`, `518` unittest cases.
+Status: version `0.24.0`, rendered `2026-12-05`, `1090` unittest cases.
 
 | Surface | State |
 |---|---|
