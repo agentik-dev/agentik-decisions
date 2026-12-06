@@ -50,9 +50,10 @@ def cmd_init(args, out, err):
     if agents_path is not None and not is_ledger(agents_path, path):
         old_a = read_text(agents_path) if os.path.exists(agents_path) else ""
         apply(old_a, "", display(agents_path))
-        refuse_another(old_a, agents_path, path, "init")
+        base_a = old_a if old_a else seed_agents_text(new)
+        refuse_another(base_a, agents_path, path, "init")
         was_a, crlf_a = disk_text(agents_path), keeps_crlf(agents_path)
-        new_a = apply(old_a, block(parse(EMPTY, display(path)), path, agents_path),
+        new_a = apply(base_a, block(parse(EMPTY, display(path)), path, agents_path),
                       display(agents_path))
         one_block(new_a, display(agents_path), "init")
         writes.append((agents_path, new_a))

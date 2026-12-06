@@ -14,7 +14,9 @@ from .common import Refusal
 __all__ = ["check_new_question", "discover_vocabulary", "load_vocabulary"]
 
 VOCABULARY_REL = os.path.join(".agentik", "vocabulary.yaml")
+NO_AUTO_VOCAB_VARS = ("AGENTIK_NO_AUTO_VOCAB", "RESPEAK_NO_AUTO_VOCAB")
 CODE_SPAN = re.compile(r"`[^`\n]+`")
+QUOTED_SPAN = re.compile(r'"[^"\n]+"')
 DEFAULT_ROW_CODE_PATTERN = (
     r"(?<![vV./-])\b(?!k8s\b|p2p\b|c2c\b)(?:(?:nm|al|hw|ux|nw|bs|lr|sc|ak|ar|dc|fk|rp|rw"
     r"|sq|sr|sw|sd|pl|lg|ld|fl|hk|gs|rj|lk|ab|aw|rl|pd|ci|bl|da)[0-9]{1,3}[a-z0-9]*"
@@ -151,10 +153,21 @@ def parse_vocab_yaml(text):
     return data
 
 
+def _auto_vocab_disabled(env=None):
+    """Return True when either AGENTIK_NO_AUTO_VOCAB or RESPEAK_NO_AUTO_VOCAB
+    is set to a non-empty truthy value (e.g. '1')."""
+    env = os.environ if env is None else env
+    for var in NO_AUTO_VOCAB_VARS:
+        val = (env.get(var) or "").strip().lower()
+        if val and val not in ("0", "false", "no"):
+            return True
+    return False
+
+
 def discover_vocabulary(folder):
     """Find `.agentik/vocabulary.yaml` at or above `folder`, stopping at `.git` (plus one
     parent tree directory if `.agentik/vocabulary.yaml` sits at the tree level)."""
-    if not folder or os.environ.get("AGENTIK_NO_AUTO_VOCAB") == "1":
+    if not folder or _auto_vocab_disabled():
         return None
     cur = os.path.abspath(folder)
     while True:
@@ -218,12 +231,21 @@ def load_vocabulary(path):
     return compiled
 
 
+def _sentence_around(text, start, end):
+    left = max(text.rfind(".", 0, start), text.rfind("!", 0, start), text.rfind("?", 0, start))
+    rights = [pos for ch in (".", "!", "?") for pos in (text.find(ch, end),) if pos != -1]
+    right = min(rights) + 1 if rights else len(text)
+    return text[left + 1:right]
+
+
 def _scan_text(part_name, text, rules):
-    cleaned = CODE_SPAN.sub(" ", text or "")
+    cleaned = QUOTED_SPAN.sub(" ", CODE_SPAN.sub(" ", text or ""))
     for rx, _label, fix, excs in rules:
         for m in rx.finditer(cleaned):
-            if any(ex.search(cleaned) for ex in excs):
-                continue
+            if excs:
+                window = _sentence_around(cleaned, m.start(), m.end())
+                if any(ex.search(window) for ex in excs):
+                    continue
             raise Refusal("new: %s holds %r (%s); nothing written"
                           % (part_name, m.group(0), fix))
 
