@@ -74,11 +74,39 @@ from .tree import (REPO_VARIABLES, SCOPE_COMMAND, canonical, ceiling_for, is_tre
 
 __all__ = ["cmd_render", "block", "apply", "tilde", "is_ledger", "block_bytes", "growth",
            "tail_note", "tree_file", "list_gate", "gate_said", "holds_markers", "invited",
-           "hand_said", "BEGIN", "END", "TARGET", "GATES"]
+           "hand_said", "companion_agents", "seed_agents_text",
+           "BEGIN", "END", "TARGET", "AGENTS_TARGET", "GATES"]
 
 BEGIN = "<!-- BEGIN GENERATED: decisions -->"
 END = "<!-- END GENERATED: decisions -->"
 TARGET = "CLAUDE.md"
+AGENTS_TARGET = "AGENTS.md"
+
+
+def companion_agents(path, into=None):
+    """Return the AGENTS.md path beside `path` when `into` is unset and AGENTS.md exists
+    with GENERATED markers; else None."""
+    if into:
+        return None
+    cand = os.path.join(os.path.dirname(path), AGENTS_TARGET)
+    if is_ledger(cand, path) or not os.path.exists(cand):
+        return None
+    try:
+        old = read_text(cand)
+    except Refusal:
+        return None
+    return cand if holds_markers(old) else None
+
+
+def seed_agents_text(claude_text):
+    """Initial text for AGENTS.md seeded from CLAUDE.md's hand lines above BEGIN."""
+    if not claude_text or not holds_markers(claude_text):
+        return claude_text or ""
+    lines = claude_text.splitlines(keepends=True)
+    begins, ends = markers(lines, BEGIN, END)
+    if len(begins) != 1 or len(ends) != 1 or ends[0] < begins[0]:
+        return ""
+    return "".join(lines[:begins[0]])
 
 
 GATES = "edit-gates"
@@ -768,17 +796,49 @@ def cmd_render(args, path, out, err):
         ledger = load(path)
     new = apply(old, block(ledger, path, target), display(target))
     if args.check:
-        return check(old, new, ledger, path, target, out, err, ceiling)
+        rc = check(old, new, ledger, path, target, out, err, ceiling)
+        comp = companion_agents(path, args.into)
+        if comp is not None:
+            old_a = read_text(comp)
+            new_a = apply(old_a, block(ledger, path, comp), display(comp))
+            rc_a = check(old_a, new_a, ledger, path, comp, out, err, ceiling)
+            rc = 1 if (rc or rc_a) else 0
+        return rc
+    listed = []
     if new == old:
         out.write("render: %s is fresh\n" % display(target))
-        gate_said(out, "render", [(target, list_gate(target, err))])
-        return 0
-    crlf = keeps_crlf(target)
-    one_block(new, display(target), "render")
-    write_text(target, new)
-    gates = list_gate(target, err)
-    out.write("render: wrote %s: %s\n" % (display(target), growth(was, new, crlf)))
-    gate_said(out, "render", [(target, gates)])
+        listed.append((target, list_gate(target, err)))
+    else:
+        crlf = keeps_crlf(target)
+        one_block(new, display(target), "render")
+        write_text(target, new)
+        listed.append((target, list_gate(target, err)))
+        out.write("render: wrote %s: %s\n" % (display(target), growth(was, new, crlf)))
+    want_agents = getattr(args, "agents_md", False) and not args.into
+    comp = (os.path.join(os.path.dirname(path), AGENTS_TARGET) if want_agents
+            else companion_agents(path, args.into))
+    if comp is not None and not is_ledger(comp, path):
+        old_a = read_text(comp) if os.path.exists(comp) else ""
+        if want_agents and not holds_markers(old_a):
+            base_a = old_a if old_a else seed_agents_text(new)
+            was_a, crlf_a = disk_text(comp), keeps_crlf(comp)
+            new_a = apply(base_a, block(ledger, path, comp), display(comp))
+            one_block(new_a, display(comp), "render")
+            write_text(comp, new_a)
+            listed.append((comp, list_gate(comp, err)))
+            out.write("render: wrote %s: %s\n" % (display(comp), growth(was_a, new_a, crlf_a)))
+        elif holds_markers(old_a):
+            was_a, crlf_a = disk_text(comp), keeps_crlf(comp)
+            new_a = apply(old_a, block(ledger, path, comp), display(comp))
+            if new_a == old_a:
+                out.write("render: %s is fresh\n" % display(comp))
+                listed.append((comp, list_gate(comp, err)))
+            else:
+                one_block(new_a, display(comp), "render")
+                write_text(comp, new_a)
+                listed.append((comp, list_gate(comp, err)))
+                out.write("render: wrote %s: %s\n" % (display(comp), growth(was_a, new_a, crlf_a)))
+    gate_said(out, "render", listed)
     return 0
 
 

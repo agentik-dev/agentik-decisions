@@ -100,7 +100,7 @@ from .ledger import (DATE, EVERY_SESSION, IN_FORCE, IN_FORCE_CAP, LEGACY, PROPOS
                      TREE_SESSION, bold_title, display, dropped, final_parenthetical, folded,
                      is_tree, load, parse, repeats, sentences, unclosed)
 from .lookup import pick_area
-from .render import (TARGET, apply, block, cmd_tree, gate_said, growth,
+from .render import (TARGET, apply, block, cmd_tree, companion_agents, gate_said, growth,
                      holds_markers, invited, is_ledger, list_gate, tail_note, tree_file)
 from .tree import ceiling_for, loaded_bytes
 
@@ -468,7 +468,7 @@ def cmd_answer(args, path, out, err):
             if cut is not None:
                 out.write("tail was: (%s)\n" % cut)
             preview(ledger_text, new_ledger, path, target, out,
-                    getattr(args, "ledger", None))
+                    getattr(args, "ledger", None), args.into)
             return 0
         commit_texts([(path_q, new_q), (path, new_ledger)])
         gates = list_gate(path, err, "answer")
@@ -495,6 +495,17 @@ def cmd_answer(args, path, out, err):
         # d18 1a obs: both files are written, so the answer stands; the block is a warning.
         err.write("answer: warning: the answer is written, but the block in %s is not: %s; "
                   "`%s` rewrites it\n" % (display(target), exc, command))
+    comp = companion_agents(path, args.into)
+    if comp is not None:
+        comp_cmd = "agentik decisions render"
+        if getattr(args, "ledger", None):
+            comp_cmd += " --ledger %s" % shlex.quote(args.ledger)
+        comp_cmd += " --into %s" % shlex.quote(os.path.basename(comp))
+        try:
+            rewrite_block(path, comp, out, err, getattr(args, "ledger", None))
+        except Refusal as exc:
+            err.write("answer: warning: the answer is written, but the block in %s is not: %s; "
+                      "`%s` rewrites it\n" % (display(comp), exc, comp_cmd))
     gate_said(out, "answer", [(path, gates)])  # dc1 R4: last, after the lines it printed before
     return 0
 
@@ -504,7 +515,7 @@ def tree_lines(ledger):
     return [e.text for e in ledger.entries if is_tree(e)]
 
 
-def preview(ledger_text, new_ledger, path, target, out, named=None):
+def preview(ledger_text, new_ledger, path, target, out, named=None, into=None):
     """d37 `--preview`: the diff `render` would make in the repo's file at `target` once
     the ledger is `new_ledger`, and in the folder's file when the tree's section changes;
     each file's loaded bytes now and after beside its ceiling. A file with no block gets
@@ -523,6 +534,14 @@ def preview(ledger_text, new_ledger, path, target, out, named=None):
                       % ((display(target),) + invited(target, path, named)))
     except Refusal as exc:
         out.write("answer --preview: %s; render would refuse it, so no diff\n" % exc)
+    comp = companion_agents(path, into)
+    if comp is not None:
+        try:
+            was_a = read_text(comp)
+            files.append((comp, was_a, apply(was_a, block(new, path, comp), display(comp)),
+                          False))
+        except Refusal as exc:
+            out.write("answer --preview: %s; render would refuse it, so no diff\n" % exc)
     if tree_lines(old) != tree_lines(new):
         try:
             # d37 r1 F1: render's own tree path makes its target checks, its output unshown

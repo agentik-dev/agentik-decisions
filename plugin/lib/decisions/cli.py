@@ -82,9 +82,9 @@ new --title T --stands S --choice C --option "L: E" ... --recommend R [--report 
     the four-part question in OPEN-QUESTIONS.md, 2 to 4 options the first recommended, and
     its Proposed line in the ledger""",
     "ask": """\
-ask [N...]
+ask [N...] [--format claude|agy]
     the open questions, rendered once through respeak and written back, as
-    AskUserQuestion calls (JSON)""",
+    AskUserQuestion calls (default) or Antigravity ask_question calls (--format agy)""",
     "answer": """\
 answer N (--pick L | --other T) --source S [--text P | --add S]
     (--area A | --amends M [--shorter] [--title T] [--move-to A] | --no-entry)
@@ -347,6 +347,9 @@ def build_parser():
     asks = add_verb("ask", parents=[ledger],
                            help="the open questions as AskUserQuestion calls, in JSON")
     asks.add_argument("numbers", nargs="*", type=int, metavar="N")
+    asks.add_argument("--format", choices=("claude", "agy"), default="claude",
+                      help="JSON shape: claude (AskUserQuestion, default) or agy "
+                           "(Antigravity ask_question)")
 
     answer = add_verb("answer", parents=[ledger],
                              help="the owner's answer to question N, into the ledger")
@@ -404,6 +407,8 @@ def build_parser():
     render.add_argument("--ceiling", action="store_true",
                         help="with --check or --lint: exit 1 when the file loads more than "
                         "its ceiling")
+    render.add_argument("--agents-md", action="store_true",
+                        help="also seed or update AGENTS.md beside CLAUDE.md")
     mode = render.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true",
                       help="write nothing; print the diff, exit 1 when stale")
@@ -411,9 +416,11 @@ def build_parser():
     mode.add_argument("--fold-tails", action="store_true",
                       help="rewrite each tail in force in form T2, then the block")
 
-    add_verb("init", parents=[ledger],
-                    help="an empty ledger and its block in the CLAUDE.md beside it; "
-                    "where a ledger is, its block alone")
+    init_p = add_verb("init", parents=[ledger],
+                      help="an empty ledger and its block in the CLAUDE.md beside it; "
+                      "where a ledger is, its block alone")
+    init_p.add_argument("--agents-md", action="store_true",
+                        help="also seed AGENTS.md beside CLAUDE.md for Antigravity and Auggie")
 
     doctor = add_verb("doctor", parents=[ledger],
                              help="check this machine and this repo")

@@ -34,7 +34,7 @@ from . import answer, ask, questions, speak
 from .common import Refusal, commit_texts, held, read_text, records_of
 from .ledger import PROPOSED, TITLED, display, final_parenthetical, parse
 
-__all__ = ["cmd_ask", "payload", "question_of", "kept", "PER_CALL"]
+__all__ = ["cmd_ask", "payload", "question_of", "question_of_agy", "kept", "PER_CALL"]
 
 PER_CALL = 4
 BOLD = re.compile(r"^\*\*[^*]+\*\*")
@@ -81,9 +81,27 @@ def question_of(block):
             "options": options, "multiSelect": False}
 
 
-def payload(blocks):
+def question_of_agy(block):
+    """One Antigravity ask_question item from a block (prefix Recommended, no em-dash)."""
+    parts = block.parts
+    sentence = first_sentence(parts.get(questions.LABELS[3], ""))
+    options = []
+    for i, (label, _marked, effect) in enumerate(block.options):
+        description = describe(effect, sentence if i == 0 else "")
+        prefix = "(Recommended) " if i == 0 else ""
+        item = ("%s%s: %s" % (prefix, label, description) if description
+                else "%s%s" % (prefix, label))
+        options.append(item)
+    body = " ".join(filter(None, [parts.get(questions.LABELS[0], ""),
+                                  parts.get(questions.LABELS[1], "")]))
+    return {"question": "[Decision %d: %s] %s" % (block.number, block.title, body),
+            "options": options, "is_multi_select": False}
+
+
+def payload(blocks, fmt="claude"):
     """The calls: each holds at most PER_CALL questions."""
-    asked = [question_of(b) for b in blocks]
+    fn = question_of_agy if fmt == "agy" else question_of
+    asked = [fn(b) for b in blocks]
     return [{"questions": asked[i:i + PER_CALL]} for i in range(0, len(asked), PER_CALL)]
 
 
@@ -260,5 +278,6 @@ def cmd_ask(args, path, out, err):
         if rendered is not None or os.access(os.path.dirname(path_q) or os.curdir, os.W_OK):
             text = write_back(path, path_q, stale, rendered, err)
     asked = askable(questions.parse(text), {b.number for b in asked}, err, warned)
-    out.write(json.dumps(payload(asked), indent=2, ensure_ascii=False) + "\n")
+    fmt = getattr(args, "format", "claude") or "claude"
+    out.write(json.dumps(payload(asked, fmt=fmt), indent=2, ensure_ascii=False) + "\n")
     return 0
