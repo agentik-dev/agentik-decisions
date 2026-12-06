@@ -95,13 +95,14 @@ import types
 
 from . import ask, questions
 from .common import (Refusal, commit_texts, disk_text, held, keeps_crlf, on_disk, read_text,
-                     records_of, write_text)
+                     records_of)
 from .ledger import (DATE, EVERY_SESSION, IN_FORCE, IN_FORCE_CAP, LEGACY, PROPOSED, TITLED,
                      TREE_SESSION, bold_title, display, dropped, final_parenthetical, folded,
                      is_tree, load, parse, repeats, sentences, unclosed)
 from .lookup import pick_area
 from .render import (TARGET, apply, block, cmd_tree, companion_agents, gate_said, growth,
-                     holds_markers, invited, is_ledger, list_gate, tail_note, tree_file)
+                     holds_markers, invited, is_ledger, list_gate, one_block, refuse_another,
+                     tail_note, tree_file)
 from .tree import ceiling_for, loaded_bytes
 
 __all__ = ["cmd_answer", "insert_entry", "amend_entry", "drop_line", "move_entry"]
@@ -489,23 +490,17 @@ def cmd_answer(args, path, out, err):
     for flag, value in (("--ledger", getattr(args, "ledger", None)), ("--into", args.into)):
         if value:
             command += " %s %s" % (flag, shlex.quote(value))
-    try:
-        rewrite_block(path, target, out, err, getattr(args, "ledger", None))
-    except Refusal as exc:
-        # d18 1a obs: both files are written, so the answer stands; the block is a warning.
-        err.write("answer: warning: the answer is written, but the block in %s is not: %s; "
-                  "`%s` rewrites it\n" % (display(target), exc, command))
+    targets = [target]
     comp = companion_agents(path, args.into)
     if comp is not None:
-        comp_cmd = "agentik decisions render"
-        if getattr(args, "ledger", None):
-            comp_cmd += " --ledger %s" % shlex.quote(args.ledger)
-        comp_cmd += " --into %s" % shlex.quote(os.path.basename(comp))
-        try:
-            rewrite_block(path, comp, out, err, getattr(args, "ledger", None))
-        except Refusal as exc:
-            err.write("answer: warning: the answer is written, but the block in %s is not: %s; "
-                      "`%s` rewrites it\n" % (display(comp), exc, comp_cmd))
+        targets.append(comp)
+    try:
+        rewrite_blocks(path, targets, out, err, getattr(args, "ledger", None))
+    except Refusal as exc:
+        # d18 1a obs: both files are written, so the answer stands; the block is a warning.
+        names = " and ".join(display(t) for t in targets)
+        err.write("answer: warning: the answer is written, but the block in %s is not: %s; "
+                  "`%s` rewrites it\n" % (names, exc, command))
     gate_said(out, "answer", [(path, gates)])  # dc1 R4: last, after the lines it printed before
     return 0
 
@@ -618,28 +613,54 @@ def repo_block(ledger_text, new_ledger, path, target, amends, heading):
                   % (now - was, was, now, note))
 
 
+def _prepare_block(ledger, path, target, err, named=None, check_another=False):
+    """Prepare the rewritten block for `target`: `(target, was, new, crlf)` if it changes,
+    or None when it has no markers, malformed markers, or is already fresh."""
+    old = read_text(target) if os.path.exists(target) else ""
+    if not holds_markers(old):  # a fenced example is none (dc1 r2 F4)
+        err.write("answer: %s holds no GENERATED markers; the block is left as it is; %s\n"
+                  % (display(target), invited(target, path, named)[1]))
+        return None
+    if check_another:
+        refuse_another(old, target, path, "answer")
+    try:
+        apply(old, "", display(target))
+    except Refusal as exc:
+        # dc2 R1-F2: markers that are not one block get the line init and render give them
+        err.write("answer: %s; the block is left as it is\n" % exc)
+        return None
+    new = apply(old, block(ledger, path, target), display(target))
+    if new == old:
+        return None
+    one_block(new, display(target), "answer")
+    return target, disk_text(target), new, keeps_crlf(target)
+
+
+def rewrite_blocks(path, targets, out, err, named=None):
+    """Rewrite the generated block in every target of `targets` atomically in a single
+    `commit_texts` transaction."""
+    ledger = load(path)
+    pending = []
+    for idx, target in enumerate(targets):
+        prepared = _prepare_block(ledger, path, target, err, named=named,
+                                  check_another=(idx > 0))
+        if prepared is not None:
+            pending.append(prepared)
+    if not pending:
+        return
+    commit_texts([(dest, new) for dest, _was, new, _crlf in pending])
+    listed = []
+    for dest, was, new, crlf in pending:
+        listed.append((dest, list_gate(dest, err, "answer")))
+        out.write("answer: rewrote the block in %s: %s\n" % (display(dest),
+                                                             growth(was, new, crlf)))
+    gate_said(out, "answer", listed)
+
+
 def rewrite_block(path, target, out, err, named=None):
     """The CLAUDE.md block at `target` rewritten from the ledger at `path`, when it has
     markers; without them, a line naming the act that adds one, `render`'s own words (dc2
     R5): `init`, with `--ledger` as the run `named` it, for the CLAUDE.md beside the ledger,
     else the two marker lines; markers that are not one block get `apply`'s line, as
     `init` and `render` give it, and no act (dc2 R1-F2)."""
-    old = read_text(target) if os.path.exists(target) else ""
-    if not holds_markers(old):  # a fenced example is none (dc1 r2 F4)
-        err.write("answer: %s holds no GENERATED markers; the block is left as it is; %s\n"
-                  % (display(target), invited(target, path, named)[1]))
-        return
-    try:
-        apply(old, "", display(target))
-    except Refusal as exc:
-        # dc2 R1-F2: markers that are not one block get the line init and render give them
-        err.write("answer: %s; the block is left as it is\n" % exc)
-        return
-    new = apply(old, block(load(path), path, target), display(target))
-    if new != old:
-        was, crlf = disk_text(target), keeps_crlf(target)
-        write_text(target, new)
-        gates = list_gate(target, err, "answer")
-        out.write("answer: rewrote the block in %s: %s\n" % (display(target),
-                                                             growth(was, new, crlf)))
-        gate_said(out, "answer", [(target, gates)])
+    rewrite_blocks(path, [target], out, err, named=named)

@@ -64,8 +64,8 @@ import sys
 
 from . import questions
 from .ask import LOCK, NEW_WAIT
-from .common import (GIT_TIMEOUT, Refusal, bounded, disk_text, held, keeps_crlf, on_disk,
-                     read_text, records_of, write_text)
+from .common import (GIT_TIMEOUT, Refusal, bounded, commit_texts, disk_text, held, keeps_crlf,
+                     on_disk, read_text, records_of, write_text)
 from .ledger import (DATE, IN_FORCE, TREE_SESSION, amended, display, final_parenthetical,
                      folded, is_every, is_tree, lint, load, ordered, parse)
 from .tree import tilde as real_tilde
@@ -800,44 +800,56 @@ def cmd_render(args, path, out, err):
         comp = companion_agents(path, args.into)
         if comp is not None:
             old_a = read_text(comp)
+            refuse_another(old_a, comp, path, "render")
             new_a = apply(old_a, block(ledger, path, comp), display(comp))
             rc_a = check(old_a, new_a, ledger, path, comp, out, err, ceiling)
             rc = 1 if (rc or rc_a) else 0
         return rc
-    listed = []
+    writes = []
+    notes = []
     if new == old:
-        out.write("render: %s is fresh\n" % display(target))
-        listed.append((target, list_gate(target, err)))
+        notes.append((target, None, None, False))
     else:
         crlf = keeps_crlf(target)
         one_block(new, display(target), "render")
-        write_text(target, new)
-        listed.append((target, list_gate(target, err)))
-        out.write("render: wrote %s: %s\n" % (display(target), growth(was, new, crlf)))
+        writes.append((target, new))
+        notes.append((target, was, new, crlf))
     want_agents = getattr(args, "agents_md", False) and not args.into
     comp = (os.path.join(os.path.dirname(path), AGENTS_TARGET) if want_agents
             else companion_agents(path, args.into))
     if comp is not None and not is_ledger(comp, path):
         old_a = read_text(comp) if os.path.exists(comp) else ""
         if want_agents and not holds_markers(old_a):
+            apply(old_a, "", display(comp))
             base_a = old_a if old_a else seed_agents_text(new)
+            refuse_another(base_a, comp, path, "render")
             was_a, crlf_a = disk_text(comp), keeps_crlf(comp)
             new_a = apply(base_a, block(ledger, path, comp), display(comp))
             one_block(new_a, display(comp), "render")
-            write_text(comp, new_a)
-            listed.append((comp, list_gate(comp, err)))
-            out.write("render: wrote %s: %s\n" % (display(comp), growth(was_a, new_a, crlf_a)))
+            writes.append((comp, new_a))
+            notes.append((comp, was_a, new_a, crlf_a))
         elif holds_markers(old_a):
+            refuse_another(old_a, comp, path, "render")
+            if is_tree_file(old_a, BEGIN, END):
+                raise Refusal("render: %s is a tree's file, written by `%s`; the repo's block "
+                              "never replaces it; nothing written" % (display(comp), SCOPE_COMMAND))
             was_a, crlf_a = disk_text(comp), keeps_crlf(comp)
             new_a = apply(old_a, block(ledger, path, comp), display(comp))
             if new_a == old_a:
-                out.write("render: %s is fresh\n" % display(comp))
-                listed.append((comp, list_gate(comp, err)))
+                notes.append((comp, None, None, False))
             else:
                 one_block(new_a, display(comp), "render")
-                write_text(comp, new_a)
-                listed.append((comp, list_gate(comp, err)))
-                out.write("render: wrote %s: %s\n" % (display(comp), growth(was_a, new_a, crlf_a)))
+                writes.append((comp, new_a))
+                notes.append((comp, was_a, new_a, crlf_a))
+    if writes:
+        commit_texts(writes)
+    listed = []
+    for dest, before, after, crlf_d in notes:
+        if after is None:
+            out.write("render: %s is fresh\n" % display(dest))
+        else:
+            out.write("render: wrote %s: %s\n" % (display(dest), growth(before, after, crlf_d)))
+        listed.append((dest, list_gate(dest, err)))
     gate_said(out, "render", listed)
     return 0
 
