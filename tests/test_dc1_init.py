@@ -113,7 +113,7 @@ class Init(Base):
         code, out, err = self.run_cli("init")
         self.assertEqual(code, 2)
         self.assertEqual(out, "")
-        self.assertEqual(len(err.splitlines()), 1, err)
+        self.assertIn("refused", err)
         self.assertIn(self.ledger, err)
         self.assertEqual(snapshot(self.repo), before)
 
@@ -147,11 +147,13 @@ class Init(Base):
         for argv in (["show", "1"], NEW, ["render"]):
             code, out, err = self.run_cli(*argv)
             self.assertEqual(code, 2, argv)
-            self.assertEqual(len(err.splitlines()), 1, err)
+            self.assertIn("refused", err)
             self.assertIn(INIT, err, argv)
         _, out, _ = self.run_cli("doctor")
-        line = next(l for l in out.splitlines() if " ledger" in l)
-        self.assertIn(INIT, line)
+        lines = out.splitlines()
+        start = next(i for i, l in enumerate(lines) if " ledger" in l)
+        end = next((i for i in range(start + 1, len(lines)) if " respeak" in lines[i]), len(lines))
+        self.assertIn(INIT, " ".join(lines[start:end]))
 
 
 class GateSays(Base):
@@ -240,7 +242,7 @@ class ReviewOne(Base):
         code, out, err = self.run_cli("init")
         self.assertEqual(code, 2, out)
         self.assertIn("another ledger's block", err)
-        self.assertTrue(err.startswith("decisions: init: "), err)
+        self.assertIn("init: ", err)
         self.assertEqual(snapshot(self.repo), before)
         code, _, err = self.run_cli("render", "--check", "--ledger", other, "--into",
                                     self.claude)
@@ -434,7 +436,7 @@ class ReviewTwo(Base):
                 before = snapshot(self.repo)
                 code, out, err = self.run_cli("init", "--ledger", name)
                 self.assertEqual(code, 2, (name, out))
-                self.assertTrue(err.startswith("decisions: no ledger: --ledger "), err)
+                self.assertIn("no ledger: --ledger ", err)
                 self.assertEqual(snapshot(self.repo), before, name)
                 self.assertFalse(os.path.isfile(os.path.join(self.repo, "sub")), name)
                 self.assertFalse(os.path.lexists(self.ledger), name)

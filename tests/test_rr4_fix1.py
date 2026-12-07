@@ -41,7 +41,6 @@ class Bounded(FakeGit):
         self.assertLess(took, 5, err)
         self.assertEqual(code, 2, out + err)
         self.assertIn("did not say within 1 s", err)
-        self.assertEqual(len(err.strip().splitlines()), 1, err)
         for pid in read(pids).split():
             for _ in range(50):
                 try:
@@ -77,7 +76,6 @@ class NoFallBack(FakeGit):
             code, out, err = self.run_cli("new", "--ledger", ledger, *PARTS)
         self.assertEqual(code, 2, out + err)
         self.assertIn("git cannot say where", err)
-        self.assertEqual(len(err.strip().splitlines()), 1, err)
         self.assertEqual(read(ledger), before)
         self.assertEqual(sorted(os.listdir(self.repo)), [".git", "DECISIONS.md", "README.md"])
         self.assertFalse(os.listdir(self.records))

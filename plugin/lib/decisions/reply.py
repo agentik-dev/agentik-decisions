@@ -29,6 +29,8 @@ import os
 import sys
 import unicodedata
 
+from agentik_term import term
+
 from . import answer, ask, questions
 from .common import Refusal, commit_texts, disk_text, held, records_of
 from .ledger import display
@@ -134,9 +136,25 @@ def plan(path_q, number, args, say):
     return old, new, at, before, after
 
 
-def shown(out, path_q, number, at, before, after):
-    out.write("question %d, %s line %d:\n- %s\n+ %s\n" % (number, display(path_q), at + 1,
-                                                         before, after))
+def _term_of(args, out, err):
+    existing = getattr(args, "_term", None)
+    return existing if existing is not None else term.Term(out=out, err=err, env=os.environ)
+
+
+def shown(stream, path_q, number, at, before, after, term_obj=None, to_err=False):
+    head = "question %d, %s line %d:" % (number, display(path_q), at + 1)
+    minus = "- %s" % before
+    plus = "+ %s" % after
+    if term_obj is not None:
+        target = term_obj.err if to_err else term_obj.out
+        if target.mode.surface == term.SURFACE_SCREEN:
+            minus = target.paint_token(minus, term.TokenBroken)
+            plus = target.paint_token(plus, term.TokenOK)
+        target.write(head)
+        target.write(minus)
+        target.write(plus)
+        return
+    stream.write("%s\n%s\n%s\n" % (head, minus, plus))
 
 
 def is_tty(stream):
@@ -160,6 +178,7 @@ def asked(number, stdin, err):
 
 
 def run(args, path, out, err):
+    t = _term_of(args, out, err)
     number = args.number
     say = said(number, args.say) if args.say is not None else None
     home = records_of(os.path.dirname(path), "reply", write=True)
@@ -169,18 +188,21 @@ def run(args, path, out, err):
         old, new, at, before, after = plan(path_q, number, args, say)
         if args.dry_run or args.yes:
             if args.dry_run:
-                shown(out, path_q, number, at, before, after)
-                out.write("reply: dry run, nothing written\n")
+                shown(out, path_q, number, at, before, after, term_obj=t, to_err=False)
+                t.out.write("reply: dry run, nothing written")
                 return 0
             commit_texts([(path_q, new)], as_read=True)
-            out.write(DONE % (number, number))
+            t.out.write(DONE.rstrip("\n") % (number, number))
             return 0
     stdin = sys.stdin
+    if getattr(args, "_no_input", False):
+        raise Refusal("reply: question %d: --no-input is set, so reply cannot ask; run it "
+                      "again with --yes; nothing written" % number)
     if not is_tty(stdin):
         raise Refusal("reply: question %d: stdin is no terminal, so reply cannot ask; run it "
                       "again with --yes; nothing written" % number)
     # in5d: the lines asked about go on `err`, the stream `asked` writes its question to
-    shown(err, path_q, number, at, before, after)
+    shown(err, path_q, number, at, before, after, term_obj=t, to_err=True)
     if not asked(number, stdin, err):
         raise Refusal("reply: question %d: declined; nothing written" % number)
     # the lock is not held while the owner reads: under it again, the file must be as shown
@@ -190,14 +212,27 @@ def run(args, path, out, err):
             raise Refusal("reply: question %d: %s changed while you were asked; nothing "
                           "written" % (number, display(path_q)))
         commit_texts([(path_q, now[1])], as_read=True)
-    out.write(DONE % (number, number))
+    t.out.write(DONE.rstrip("\n") % (number, number))
     return 0
 
 
 def cmd_reply(args, path, out, err):
-    """R5: each refusal is exit 1, one line on `err`."""
+    """R5: each refusal is exit 1, rendered through `refusal_card` on `err`."""
+    t = _term_of(args, out, err)
     try:
         return run(args, path, out, err)
     except Refusal as exc:
-        err.write("decisions: %s\n" % " ".join(str(exc).split()))
+        msg = " ".join(str(exc).split())
+        fix = ""
+        if "run it again with --yes" in msg:
+            fix = "agentik decisions reply %d --yes" % args.number
+        elif "agentik decisions answer %d" % args.number in msg:
+            fix = "agentik decisions answer %d" % args.number
+        t.refusal_card(
+            label="reply",
+            thing="question %d" % args.number,
+            state="refused",
+            why=msg,
+            fix=fix,
+        )
         return 1

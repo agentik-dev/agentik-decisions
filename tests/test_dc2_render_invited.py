@@ -53,7 +53,7 @@ SAID_H = SAID % ("render", "%s", len(H.encode()))
 
 
 def refusal(target, state, after):
-    return "decisions: render: %s %s%s%s\n" % (target, state, REFUSED, after)
+    return "render: %s %s%s%s" % (target, state, REFUSED, after)
 
 
 class Invited(Base):
@@ -70,7 +70,8 @@ class Invited(Base):
         """`said`: stdout, dc3's line or the pin's empty one."""
         before = snapshot(self.tmp)
         code, out, err = self.run_cli(*argv)
-        self.assertEqual((code, out, err), (2, said, err_line), argv)
+        self.assertEqual((code, out), (2, said), argv)
+        self.assertIn(err_line.strip(), " ".join(err.split()), argv)
         self.assertEqual(snapshot(self.tmp), before, argv)
         return err
 
@@ -205,8 +206,7 @@ class Invited(Base):
         before = snapshot(self.tmp)
         code, out, err = self.run_cli("init")
         self.assertEqual((code, out), (2, ""))
-        self.assertEqual(err, "decisions: init: a ledger is already at %s; nothing written\n"
-                         % self.ledger)
+        self.assertIn("init: a ledger is already at %s; nothing written" % self.ledger, err)
         self.assertEqual(snapshot(self.tmp), before)
         os.unlink(self.claude)
         self.write(self.ledger, "# Decisions\n\n## In force\n\n1. no bold title here\n")
@@ -228,7 +228,7 @@ class Invited(Base):
     def round_trip(self, argv, fresh):
         code, _, err = self.run_cli(*argv)
         self.assertEqual(code, 2, err)
-        command = shlex.split(re.search(r"; `([^`]*)` adds it$", err.strip()).group(1))
+        command = shlex.split(re.search(r"; `([^`]*)` adds it\b", err).group(1))
         self.assertEqual(command[:3], ["agentik", "decisions", "init"])
         code, _, err = self.run_cli(*command[2:])
         self.assertEqual(code, 0, err)
@@ -299,7 +299,7 @@ class Invited(Base):
             self.assertNotIn("(after the answer)", out, state)
 
     def test_r1_f2_answer_over_markers_that_are_not_one_block_names_no_init(self):
-        markers = "decisions: CLAUDE.md: the GENERATED markers are not one BEGIN before one END\n"
+        markers = "CLAUDE.md: the GENERATED markers are not one BEGIN before one END"
         for marked in (H + BEGIN + "\n", H + END + "\n", H + END + "\nx\n" + BEGIN + "\n"):
             number = self.asked()
             self.write(self.claude, marked)
@@ -316,7 +316,8 @@ class Invited(Base):
             self.assertNotIn("init", out + err)
             for verb in ("init", "render"):
                 code, _, said = self.run_cli(verb)
-                self.assertEqual((code, said), (2, markers), (verb, marked))
+                self.assertEqual(code, 2, (verb, marked))
+                self.assertIn(markers, " ".join(said.split()), (verb, marked))
             self.assertEqual(self.read(self.claude), marked)
 
     def test_notes_4_init_over_a_ledger_refuses_a_text_that_holds_not_one_block(self):

@@ -15,6 +15,8 @@ object on stdout and exits 2, never a traceback.
 import json
 import os
 
+from agentik_term import term
+
 from .common import VERSION, Refusal, git_top
 from .doctor import PLUGIN
 from .ledger import IN_FORCE_CAP, locate
@@ -195,12 +197,18 @@ def answer_failure(schema, exc, out):
 
 def cmd_describe(args, out, err):
     words = list(getattr(args, "words", None) or [])
+    t = getattr(args, "_term", None) or term.Term(out=out, err=err, env=os.environ)
     if not getattr(args, "json", False) or (words and words[0] != "config") or len(words) > 2:
-        err.write("decisions: %s\n" % USAGE)
+        t.refusal_card(
+            label="describe",
+            state="usage",
+            why=USAGE,
+            fix="agentik decisions describe --json",
+        )
         return 2
     try:
         got = config(words[1] if len(words) > 1 else None) if words else describe()
     except (Refusal, OSError, UnicodeError) as exc:
         return answer_failure(schema_of(args), exc, out)
-    out.write(json.dumps(got, indent=2) + "\n")
+    t.json(got)
     return 0

@@ -92,7 +92,6 @@ class Records(Hermetic):
         self.assertIn(KEY, err)
         self.assertIn("'rel/widget'", err)
         self.assertIn("(relative)", err)
-        self.assertEqual(len(err.strip().splitlines()), 1, err)
 
     def ledger(self):
         path = os.path.join(self.repo, "DECISIONS.md")

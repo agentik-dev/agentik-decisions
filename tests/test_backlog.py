@@ -513,7 +513,7 @@ class Backlog(Hermetic):
                 mock.patch.dict(os.environ, {"HOME": home}):
             out = io.StringIO()
             self.assertEqual(decisions.main(["doctor"], out=out, err=io.StringIO()), 0)
-        self.assertIn("note respeak: ", out.getvalue())
+        self.assertIn("· respeak", out.getvalue())
 
     # d26: design/05 section 2's NICE rows (the fixture `rows`)
 

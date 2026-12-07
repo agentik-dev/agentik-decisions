@@ -622,9 +622,10 @@ class ExpireFoldTwo(Fixture):
                 self.assertIn("nothing written", err)
                 self.assertEqual(snapshot(self.top), before)
         code, _, err = self.run_cli(self.repo, "--write")
-        self.assertEqual(err.strip(), "decisions: expire: %s: its real path %s lies outside %s; "
-                         "nothing written" % (os.path.realpath(self.repo) + "/history/NICE-overflow.md",
-                                              os.path.realpath(shared), os.path.realpath(self.repo)))
+        self.assertIn("expire: %s: its real path %s lies outside %s; nothing written"
+                      % (os.path.realpath(self.repo) + "/history/NICE-overflow.md",
+                         os.path.realpath(shared), os.path.realpath(self.repo)),
+                      " ".join(err.split()))
         self.fresh()
         outside = os.path.join(self.top, "elsewhere")
         os.makedirs(outside)
