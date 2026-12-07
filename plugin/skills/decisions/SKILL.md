@@ -72,7 +72,7 @@ paraphrase or trim an entry: a paraphrase is new, undecided text.
 - Ask the owner once per session, in one batch: the ask skill runs
   `agentik-decisions ask` and puts the open questions through AskUserQuestion.
 - `agentik-decisions reply N` is the owner's, at a terminal: it types his answer onto
-  question N's answer line and enters nothing. A sitting never runs it; it enters
+  question N's answer line and enters nothing. A session never runs it; it enters
   the answer it finds there with `agentik-decisions answer N`.
 - Settle a reversible choice inside the design, and log it
   under `## Decided without asking` in OPEN-QUESTIONS.md.
@@ -86,8 +86,9 @@ paraphrase or trim an entry: a paraphrase is new, undecided text.
   row fits. `agentik-decisions expire` then lists it, with the open S4 items
   older than 14 days on no open step; it is dry, and `expire --write`, in a commit of
   its own, moves them to history/NICE-overflow.md.
-- Write an entry in plain present-tense English. Its first sentence states the
-  decision whole, and its closing parenthetical names the date and the source.
+- Write an entry in plain present-tense English using standard software-engineering
+  terminology and zero coined metaphors. Its first sentence states the decision whole,
+  and its closing parenthetical names the date and the source.
 - A standing change to how sessions behave, whether an entry, a CLAUDE.md line, a
   setting or prompt text, goes through the `instruct` skill, never a hand edit: it
   places the change, shows the owner its cost and commits it as `instruct:`.

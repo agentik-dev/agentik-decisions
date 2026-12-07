@@ -48,9 +48,9 @@ then pass it to every `agentik decisions` command with `--ledger`:
 
 ## The flow
 
-1. **One sitting, or from now on?** Unless the owner's words say it is standing ("from
+1. **One session, or from now on?** Unless the owner's words say it is standing ("from
    now on", "always", "change the rule") or the owner typed the command, the word binds this
-   sitting: note it in the charter, change no file, and say so in one line. When you
+   session: note it in the session handoff, change no file, and say so in one line. When you
    cannot tell, ask once. This keeps guidance given in passing out of every session.
 2. **State the change**: who does what, when, and why. A rule that guards harm needs its
    reason; ask for it when the owner gave none.
@@ -86,10 +86,12 @@ then pass it to every `agentik decisions` command with `--ledger`:
    yourself, leave the question filed for the session's one batch and carry on.
 7. **On yes, write through the tool that owns the target**:
    - a ledger entry: `agentik decisions answer` (with `--amends M`, and `--every-turn`
-     when the block grows), then `agentik decisions render` with the `--into` its block
-     uses; for the Mac's ledger, then the step its repo names for folding the global
-     file back in; a tree's entry also needs `agentik decisions render --scope tree`,
-     or the hq's check stays red;
+     when the block grows), then `agentik decisions render` (dual-rendering `CLAUDE.md`
+     and `AGENTS.md` with `--into AGENTS.md` whenever `AGENTS.md` carries a generated
+     block) under tight byte budgets so per-turn prompt overhead stays minimal; for the
+     Mac's ledger, then the step its repo names for folding the global file back in; a
+     tree's entry also needs `agentik decisions render --scope tree`, or the hq's check
+     stays red;
    - a setting: `agentik session set <knob> <value> --save`, or the settings file by
      the gated file's lane below, and the step that folds it back in;
    - an agent file, a skill or a hook's text in a tool repo: a packet, by that tree's
@@ -104,7 +106,7 @@ then pass it to every `agentik decisions` command with `--ledger`:
    and the repo's own check are green. Commit by explicit path with the subject
    `instruct: <title>: <what changed>`; `audit --edits` reads that prefix, so a change
    that took the lane drops off the owner's list. A new instruction reaches a session at
-   its next start; a running sitting keeps the text it started with.
+   its next start; a running session keeps the text it started with.
 
 ## What you refuse
 
@@ -120,12 +122,14 @@ then pass it to every `agentik decisions` command with `--ledger`:
 - Growth past a ceiling with nothing named to leave.
 - A second copy of a rule.
 - An edit inside a generated block: change the ledger and render it.
+- `CLAUDE.md` or `AGENTS.md` rules that force Anglo-Saxon word restrictions or coined
+  metaphors; require plain software-engineering terminology instead.
 
 ## What always goes to the owner
 
 These are never settled as a reversible choice: removing or narrowing a "never" that
 guards harm; any new text that every turn loads; moving a rule between scopes; who
-pushes, where a sitting writes, devices and secrets; the guard's own files.
+pushes, where a session writes, devices and secrets; the guard's own files.
 
 ## The eight tests, for each line
 
