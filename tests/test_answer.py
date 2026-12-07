@@ -549,7 +549,8 @@ class Answer(Repo, Base):
         before = (sha(self.ledger), sha(self.questions))
         code, out, err = self.answer("9", *argv)
         self.assertEqual((code, out), (2, ""), err)
-        self.assertIn(words, err)
+        for part in (words if isinstance(words, tuple) else (words,)):
+            self.assertIn(part, err)
         self.assertEqual((sha(self.ledger), sha(self.questions)), before)
         return err
 
@@ -594,9 +595,9 @@ class Answer(Repo, Base):
                      ["--amends", "3", "--text", ONLY_312], ["--no-entry"]):
             with self.subTest(mode=mode):
                 err = self.refused(["--pick", "Pin", "--source", "s"] + mode,
-                                   "answer: question 9's **Your answer:** line says more than a "
-                                   "label; pass --other, which keeps the line; nothing written:\n"
-                                   "Pin, once 3.13 ships\n")
+                                   ("answer: question 9's **Your answer:** line says more than a "
+                                    "label; pass --other, which keeps the line; nothing written:",
+                                    "Pin, once 3.13 ships"))
                 self.assertNotIn("Traceback", err)
         self.refused(["--pick", "Wait", "--source", "s", "--no-entry"], "has no option 'Wait'")
 
@@ -636,8 +637,8 @@ class Answer(Repo, Base):
                  if b.number == 9][0]
         self.assertEqual(block.answer, "Pin, once 3.13 ships.")
         self.refused(["--pick", "Pin", "--source", "s", "--no-entry"],
-                     "says more than a label; pass --other, which keeps the line; nothing "
-                     "written:\nPin, once 3.13 ships.\n")
+                     ("says more than a label; pass --other, which keeps the line; nothing "
+                      "written:", "Pin, once 3.13 ships."))
         code, out, err = self.answer("9", "--other", "Pin until 3.13 ships", "--source", "s",
                                      "--amends", "3", "--text", ONLY_312, "--shorter")
         self.assertEqual(code, 0, err)
@@ -748,7 +749,8 @@ class Answer(Repo, Base):
                                          "--text", text)
             self.assertEqual((code, out), (2, ""), err)
             self.assertIn("drops %d of its 2 sentences" % len(lost), err)
-            self.assertTrue(err.rstrip().endswith("nothing written:\n" + "\n".join(lost)), err)
+            self.assertTrue(err.rstrip().endswith(
+                "nothing written:\n" + "\n".join("              " + l for l in lost)), err)
             for part in ("--add", "--shorter"):
                 self.assertIn(part, err)
             self.assertEqual((sha(self.ledger), sha(self.questions), sha(self.claude)), before)

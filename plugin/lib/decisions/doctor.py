@@ -21,10 +21,10 @@ a sources line naming one that is gone, a warn; a source other than the variable
 or `respeak@agentik` leaves its id and root out of the detail and gives them in the
 check's `source`). A `note` (GUIDE section 11.5) is true and asks nothing of a
 person (id1-doctor-notes): it has no remedy and `warned` does not count it.
-Exit 0 with no `fail`, 2 otherwise; a `note` or a `warn` never changes it. `--json` prints the
-plug's doctor read (packet ak6): {"schema": "agentik.doctor/1", "ok": true, "tool":
-"decisions", "failed", "warned", "checks": [{name, status, detail, remedy}] (respeak's also
-`source`), "provider":
+Exit 0 with no `fail` or `unknown`, 1 on `fail`, 3 on `unknown` (`fail` outranks `unknown`);
+a `note` or a `warn` never changes it. `--json` prints the plug's doctor read (packet ak6):
+{"schema": "agentik.doctor/1", "ok": true, "tool": "decisions", "failed", "warned",
+"checks": [{name, status, detail, remedy}] (respeak's also `source`), "provider":
 "none"|"session <v>, profile <p>"}; `ok` says the read ran, `failed` counts the fails. A
 remedy is one command, set only where a constant or the detail names it (`remedy`).
 """
@@ -38,6 +38,8 @@ import subprocess
 import sys
 import threading
 import time
+
+from agentik_term import term
 
 from .common import VERSION, Refusal, bounded, git_top
 from .ledger import lint, locate
@@ -327,8 +329,8 @@ def check_ledger(ledger, cwd):
             return "fail", str(exc)
         try:
             outside = git_top(cwd) is None
-        except Refusal:
-            outside = False
+        except Refusal as git_exc:
+            return "unknown", str(git_exc)
         return ("note" if outside else "warn"), str(exc)
     try:
         found, problems = lint(path, cwd)
@@ -411,22 +413,82 @@ def remedy(name, status, detail):
     return None
 
 
+def _doctor_term(args, out, err):
+    """Return the active Term for doctor output, honoring injected streams and flags."""
+    existing = getattr(args, "_term", None)
+    if existing is not None:
+        return existing
+    flags = getattr(args, "_flags", None) or {}
+    return term.Term(
+        no_color=bool(flags.get("no_color")),
+        env=os.environ,
+        out=out,
+        err=err,
+        plain=bool(flags.get("plain")),
+        force_color=bool(flags.get("force_color")),
+        ascii_mode=bool(flags.get("ascii_mode")),
+        accessible=bool(flags.get("accessible")),
+    )
+
+
+def _reading_grade(failed, unknowns, warned):
+    """Map check counts to Reading's overall health grade."""
+    if failed:
+        return "unhealthy"
+    if unknowns:
+        return "unknown"
+    if warned:
+        return "degraded"
+    return "healthy"
+
+
 def cmd_doctor(args, out, err):
+    t = _doctor_term(args, out, err)
     sources = {}
     checks, provider = run_checks(ledger=getattr(args, "ledger", None), sources=sources)
+    statuses = [status for _, status, _ in checks]
+    exit_code = term.grade_exit(statuses)
     if getattr(args, "json", False):
-        statuses = [status for _, status, _ in checks]
         rows = []
         for n, s, d in checks:
             rows.append({"name": n, "status": s, "detail": d, "remedy": remedy(n, s, d)})
             if n in sources:
                 rows[-1]["source"] = sources[n]
-        out.write(json.dumps({"schema": "agentik.doctor/1", "ok": True, "tool": "decisions",
-                              "failed": statuses.count("fail"), "warned": statuses.count("warn"),
-                              "checks": rows, "provider": provider}, indent=2) + "\n")
-    else:
-        for name, status, detail in checks:
-            root = (sources.get(name) or {}).get("root")
-            out.write("%s %s: %s%s\n" % (status, name, detail, " at %s" % root if root else ""))
-    return 2 if any(status == "fail" for _, status, _ in checks) else 0
+        payload = {
+            "schema": "agentik.doctor/1",
+            "ok": True,
+            "tool": "decisions",
+            "failed": statuses.count("fail"),
+            "warned": statuses.count("warn"),
+            "checks": rows,
+            "provider": provider,
+        }
+        if statuses.count("unknown"):
+            payload["unknown"] = statuses.count("unknown")
+        t.json(payload)
+        return exit_code
+    failed = statuses.count("fail")
+    warned = statuses.count("warn")
+    unknowns = statuses.count("unknown")
+    passed = statuses.count("ok")
+    reading_rows = []
+    for name, status, detail in checks:
+        root = (sources.get(name) or {}).get("root")
+        finding = "%s%s" % (detail, " at %s" % root if root else "")
+        reading_rows.append({
+            "state": status,
+            "label": name,
+            "finding": finding,
+            "fix": remedy(name, status, detail) or "",
+        })
+    t.reading(
+        header="agentik decisions doctor",
+        grade=_reading_grade(failed, unknowns, warned),
+        rows=reading_rows,
+        need=failed + warned,
+        unknown=unknowns,
+        passed=passed,
+        all_rows=True,
+    )
+    return exit_code
 

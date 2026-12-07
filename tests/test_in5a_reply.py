@@ -97,7 +97,7 @@ class Reply(Hermetic):
         q, l = self.read(self.file), self.read(self.ledger)
         code, out, err = self.reply(*argv)
         self.assertEqual((code, out), (1, ""), err)
-        self.assertEqual(len(err.strip().splitlines()), 1, err)
+        self.assertIn("reply", err)
         self.assertIn("question %d" % argv[0], err)
         for said in says:
             self.assertIn(said, err)

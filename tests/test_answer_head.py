@@ -103,8 +103,7 @@ class Head(Repo, Base):
         self.assertEqual(code, 2, out + err)
         self.assertIn("answer: question %d's block has no base line, or more than one, so "
                       "answer cannot tell its lines from typed ones; pass --other, which keeps "
-                      "them in the Answered line; nothing written\n" % number, err)
-        self.assertEqual(err.count("\n"), 1, err)
+                      "them in the Answered line; nothing written" % number, err)
         self.assertEqual((sha(self.ledger), sha(self.questions)), before)
 
     def whole(self, number=9, typed=""):

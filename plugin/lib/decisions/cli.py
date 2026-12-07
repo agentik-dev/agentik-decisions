@@ -16,6 +16,8 @@ import re
 import sys
 import textwrap
 
+from agentik_term import term
+
 from .analyze import cmd_analyze
 from .answer import cmd_answer
 from .audit import cmd_audit, cmd_edits
@@ -36,7 +38,7 @@ from .plug import verbs as described_verbs
 from .render import cmd_render
 from .rows import cmd_rows
 
-__all__ = ["build_parser", "main", "alias_note", "VERBS", "ALIAS", "NOTE", "DETAIL", "EXITS"]
+__all__ = ["build_parser", "main", "alias_note", "VERBS", "ALIAS", "NOTE", "DETAIL", "EXITS", "GROUPS"]
 
 # agentik-r1 4.3: the old name runs the same code until 2026-12-31; a person at a
 # terminal is told once, and pipes, hooks and gates see nothing.
@@ -189,8 +191,10 @@ EXITS = {
                      "or under --ceiling a file over its ceiling"),
                ("2", "usage, an unreadable ledger, a target that is the ledger itself")),
     "init": (("0", "the answer"), ("2", "usage, a refusal")),
-    "doctor": (("0", "the answer; a `warn` never changes the exit"),
-               ("2", "usage, a failed check (a `--ledger` naming an absent file fails)")),
+    "doctor": (("0", "the answer; a `warn` or `note` never changes the exit"),
+               ("1", "a failed check (a `--ledger` naming an absent file fails)"),
+               ("2", "usage"),
+               ("3", "an unknown check (with no failed check)")),
     "backlog": (("0", "whenever its files could be read"),
                 ("1", "`backlog --check`: a stale state cell left"),
                 ("2", "usage, a REPO that is not a directory or a file it cannot read as "
@@ -226,6 +230,18 @@ EXITS = {
 PLAIN = re.compile(r"[A-Za-z0-9._-]+\Z")
 NEAR = 0.6  # difflib's cutoff, as the suite's (row sc4 R4)
 
+GROUPS = (
+    ("ledger", ("show", "find", "new", "ask", "answer", "render", "init"),
+     "read, ask, answer, and render DECISIONS.md"),
+    ("records", ("backlog", "questions", "reply", "expire", "analyze", "audit", "rows"),
+     "check and maintain repo records and build rows"),
+    ("system", ("doctor", "describe", "install-cli"),
+     "environment checks, suite metadata, and launcher install"),
+)
+
+JSON_VERBS = frozenset(("doctor", "backlog", "questions", "expire", "analyze", "audit",
+                        "rows", "describe"))
+
 
 def exits_text(name):
     """A verb's epilog: `exit codes:`, then each code's case, wrapped within 100."""
@@ -236,26 +252,159 @@ def exits_text(name):
     return "\n".join(lines)
 
 
+def _group_map():
+    return {name: (verbs_tuple, summary) for name, verbs_tuple, summary in GROUPS}
+
+
 def top_help(parser):
-    """ux13 R1: the usage, one line a verb as `describe --json` lists it, the options, the
-    ledger's paragraph, the exit codes in brief, and the pointer to each verb's help."""
+    """ux13 R1 + ux15: scannable Level-1 help index with groups, verbs, and pointers."""
     rows = described_verbs(parser, list(VERBS))
-    width = max(len(row["name"]) for row in rows) + 2
-    lines = [parser.format_usage().rstrip(), "",
-             "%d verbs over one sectioned DECISIONS.md per repo, its open questions and its "
-             "records." % len(rows), "", "verbs:"]
-    lines += ["  %s%s" % (row["name"].ljust(width), row["summary"]) for row in rows]
-    lines += ["", "options:",
-              "  -h, --help       this list",
-              "  --ledger LEDGER  the ledger's file, never a folder (below)",
-              "  --version        the version, which `doctor` compares with the tool on PATH",
-              "", LEDGER.rstrip(), "", EXIT_SUMMARY.rstrip(), "",
-              "agentik decisions <verb> --help gives the detail: its forms, flags and "
-              "exit codes."]
+    plain_mode = term.Mode(surface=term.SURFACE_PLAIN, color=False)
+    index_lines = term.format_help_index(
+        name="agentik-decisions",
+        tagline="%d verbs for DECISIONS.md, open questions and repo records" % len(rows),
+        version=VERSION,
+        start_title="",
+        start_walk=(),
+        groups_title="groups:",
+        groups=[(gname, ", ".join(gverbs)) for gname, gverbs, _ in GROUPS],
+        command_usage=None,
+        pointers=(
+            ("agentik decisions help flags", "global flags and exit codes"),
+            ("agentik decisions help all", "full reference manual"),
+        ),
+        mode=plain_mode,
+        width=100,
+    )
+    # Insert compact verb list and brief exit codes before the trailing pointers so both
+    # three-level discovery and existing `verbs:` / `exit codes:` checks hold.
+    ptr_idx = next(i for i, ln in enumerate(index_lines) if ln.startswith("  agentik decisions help flags"))
+    head = index_lines[:ptr_idx]
+    tail = index_lines[ptr_idx:]
+    verb_lines = ["verbs:"] + ["  %-18s%s" % (row["name"], row["summary"]) for row in rows] + [
+        "",
+        "options:",
+        "  -h, --help        this list",
+        "  --ledger PATH     the ledger's file, never a folder (default: DECISIONS.md at git top)",
+        "  --version         the version, which `doctor` compares with the tool on PATH",
+        "",
+        "exit codes:",
+        "  0  done (warnings pass)",
+        "  1  a check or lint failed",
+        "  2  usage, an unknown verb, or a refusal",
+        "  3  an unknown check",
+        "",
+    ]
+    tail.append("agentik decisions <verb> --help gives the detail: its forms, flags and exit codes.")
+    return "\n".join(head + verb_lines + tail) + "\n"
+
+
+def flags_help():
+    """Level-2 help: global flags and standard exit codes."""
+    lines = [
+        "agentik-decisions: global flags and exit codes",
+        "",
+        "global:",
+        "  --ledger PATH     ledger file, never a folder (default: DECISIONS.md at git top)",
+        "  --plain           unornamented plain output, zero ANSI escapes",
+        "  --color           emit SGR color even on pipes (for less -R)",
+        "  --no-color        disable SGR color (NO_COLOR also disables)",
+        "  --ascii           1-column ASCII marks instead of UTF-8 glyphs",
+        "  --accessible      static line-per-change mode (CLI_ACCESSIBLE also enables)",
+        "  --no-input        disable interactive prompts",
+        "  --json            emit clean UTF-8 JSON on stdout (supported verbs)",
+        "  -h, --help        show help and exit 0",
+        "  --version         show version and exit 0",
+        "",
+        "exit codes:",
+        "  0  done (warnings pass)",
+        "  1  a check or lint failed",
+        "  2  usage error, unknown verb, or refusal",
+        "  3  an unknown check (with no failed check)",
+    ]
     return "\n".join(lines) + "\n"
 
 
-class _Top(argparse.ArgumentParser):
+def group_help(group_name):
+    """Level-2 help: verbs and descriptions for one group."""
+    verbs_tuple, summary = _group_map()[group_name]
+    lines = [
+        "agentik-decisions: %s (%s)" % (group_name, summary),
+        "",
+        "%s:" % group_name,
+    ]
+    for verb in verbs_tuple:
+        stanza = DETAIL[verb].splitlines()
+        first = stanza[0]
+        desc = " ".join(ln.strip() for ln in stanza[1:]).split(".")[0].strip()
+        lines.append("  %-18s%s" % (verb, first))
+        if desc:
+            for wrapped in textwrap.wrap(desc, 76, initial_indent="                    ",
+                                         subsequent_indent="                    "):
+                lines.append(wrapped)
+    lines += [
+        "",
+        "agentik decisions <verb> --help gives one verb's full forms, flags, and exit codes.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def all_help(parser):
+    """Level-3 help: complete reference manual for all groups, verbs, flags, and exit codes."""
+    sub_map = next(a for a in parser._actions if a.__class__.__name__ == "_SubParsersAction").choices
+    lines = [
+        "agentik-decisions: complete reference",
+        "",
+        "groups:",
+    ]
+    for gname, gverbs, gsum in GROUPS:
+        lines.append("  %-12s%s (%s)" % (gname, ", ".join(gverbs), gsum))
+    lines += ["", flags_help().split("\n", 2)[2].rstrip(), "", LEDGER.rstrip()]
+    for verb in VERBS:
+        lines += ["", "%s:" % verb]
+        lines += ["  " + ln for ln in sub_map[verb].format_help().splitlines()]
+    return "\n".join(lines) + "\n"
+
+
+class _HelpDone(Exception):
+    """Help or version output finished cleanly."""
+
+    def __init__(self, code=0):
+        super().__init__(code)
+        self.code = code
+
+
+class _UsageRefusal(Exception):
+    """Argparse rejected usage; render via refusal_card and exit 2."""
+
+    def __init__(self, message, prog="agentik decisions"):
+        super().__init__(message)
+        self.message = message
+        self.prog = prog
+
+
+class _Parser(argparse.ArgumentParser):
+    """Parser subclass routing help and errors through agentik_term."""
+
+    _term_out = None
+
+    def print_help(self, file=None):
+        if self._term_out is not None:
+            self._term_out.help_page(self.format_help(), version=VERSION,
+                                     tool_name="agentik decisions")
+            return
+        super().print_help(file=file)
+
+    def error(self, message):
+        raise _UsageRefusal(message, self.prog)
+
+    def exit(self, status=0, message=None):
+        if message:
+            raise _UsageRefusal(message.strip(), self.prog)
+        raise _HelpDone(status)
+
+
+class _Top(_Parser):
     """The top parser: its --help is `top_help`, never argparse's list (ux13 R1)."""
 
     def format_help(self):
@@ -300,29 +449,34 @@ def first_word(argv):
     return args.rest[0]
 
 
-def unknown_verb(word, err):
-    """ux13 R3: `no verb '<word>'`, then the nearest verb's help, or the top help; exit 2."""
+def unknown_verb(word, err, term_obj=None):
+    """ux13 R3 + ux15: `no verb '<word>'`, nearest verb help in `fix`, exit 2."""
+    t = term_obj if term_obj is not None else term.Term(err=err, env=os.environ)
     if PLAIN.match(word):
-        err.write("agentik decisions: no verb '%s'\n" % word)
+        why = "agentik decisions: no verb '%s'" % word
         near = difflib.get_close_matches(word, list(VERBS), n=1, cutoff=NEAR)
     else:
-        err.write("agentik decisions: no verb by that name\n")
+        why = "agentik decisions: no verb by that name"
         near = []
-    err.write("next: agentik decisions %s--help\n" % ("%s " % near[0] if near else ""))
+    fix = "agentik decisions %s--help" % ("%s " % near[0] if near else "")
+    t.refusal_card(label="decisions", state="unknown verb", why=why, fix=fix)
     return 2
 
 
-def build_parser():
+def build_parser(term_obj=None):
     ledger = ledger_options()
     parser = _Top(prog="agentik decisions", parents=[ledger])
+    parser._term_out = term_obj
     parser.add_argument("--version", action="version", version="agentik-decisions %s" % VERSION)
     # ux13 R2: each verb's help holds its forms and paragraph, then its exit codes
     subs = parser.add_subparsers(dest="verb", metavar="<verb>",
-                                 parser_class=argparse.ArgumentParser)
+                                 parser_class=_Parser)
 
     def add_verb(name, **kwargs):
-        return subs.add_parser(name, description=DETAIL[name], epilog=exits_text(name),
-                               formatter_class=argparse.RawDescriptionHelpFormatter, **kwargs)
+        sub = subs.add_parser(name, description=DETAIL[name], epilog=exits_text(name),
+                              formatter_class=argparse.RawDescriptionHelpFormatter, **kwargs)
+        sub._term_out = term_obj
+        return sub
 
     show = add_verb("show", parents=[ledger],
                            help="entries verbatim under their heading, or one area")
@@ -550,6 +704,89 @@ def alias_note(argv0, err):
         err.write(NOTE)
 
 
+def _handle_builtin_help(rest, t):
+    """Serve zero-I/O three-level `help` without touching ledger or git."""
+    topics = [w for w in rest[rest.index("help") + 1:] if w not in ("-h", "--help")]
+    parser = build_parser(t)
+    if not topics:
+        t.help_page(top_help(parser), version=VERSION, tool_name="agentik decisions")
+        return 0
+    if len(topics) == 1:
+        topic = topics[0]
+        if topic == "flags":
+            t.help_page(flags_help(), version=VERSION, tool_name="agentik decisions")
+            return 0
+        if topic == "all":
+            t.help_page(all_help(parser), version=VERSION, tool_name="agentik decisions")
+            return 0
+        if topic in _group_map():
+            t.help_page(group_help(topic), version=VERSION, tool_name="agentik decisions")
+            return 0
+        if topic in VERBS:
+            sub = next(a for a in parser._actions
+                       if a.__class__.__name__ == "_SubParsersAction").choices[topic]
+            t.help_page(sub.format_help(), version=VERSION, tool_name="agentik decisions")
+            return 0
+        shown = topic if PLAIN.match(topic) else "that topic"
+        t.refusal_card(label="help", state="unknown topic",
+                       why="no help topic '%s'" % shown,
+                       fix="agentik decisions help")
+        return 2
+    t.refusal_card(label="help", state="usage",
+                   why="help takes at most one topic",
+                   fix="agentik decisions help")
+    return 2
+
+
+def _handle_builtin_version(rest, t):
+    """Serve zero-I/O `version` without touching ledger or git."""
+    after = rest[rest.index("version") + 1:]
+    if not after:
+        t.out.write("agentik-decisions %s" % VERSION)
+        return 0
+    if after in (["-h"], ["--help"]):
+        t.help_page([
+            "usage: agentik decisions version",
+            "",
+            "Print the version of agentik-decisions and exit 0.",
+        ], version=VERSION, tool_name="agentik decisions")
+        return 0
+    t.refusal_card(label="version", state="usage",
+                   why="version takes no arguments",
+                   fix="agentik decisions version")
+    return 2
+
+
+def _refusal_fix(msg, verb):
+    if "name one with --ledger" in msg:
+        return "agentik decisions --ledger DECISIONS.md %s" % verb
+    if "`agentik decisions init` adds it" in msg:
+        return "agentik decisions init"
+    if "run it again with -y" in msg:
+        return "agentik decisions rows close -y"
+    return ""
+
+
+def _split_global_flags(argv, env):
+    """Parse global CLI flags and return (flags, rest) preserving --json position for argparse."""
+    flags, _ = term.parse_global_flags(argv, env=env)
+    rest = []
+    args = list(argv or ())
+    for i, arg in enumerate(args):
+        if arg == "--":
+            rest.extend(args[i:])
+            break
+        head = arg.split("=", 1)[0] if "=" in arg and arg.startswith("--") else arg
+        if head in ("--plain", "--color", "--no-color", "--ascii", "--accessible", "--no-input"):
+            continue
+        if head == "--json" and "=" in arg:
+            if flags["json_mode"]:
+                rest.append("--json")
+            continue
+        rest.append(arg)
+    return flags, rest
+
+
 def main(argv=None, out=None, err=None):
     out = sys.stdout if out is None else out
     err = sys.stderr if err is None else err
@@ -561,28 +798,63 @@ def main(argv=None, out=None, err=None):
         alias_note(sys.argv[0], err)
         argv = sys.argv[1:]
     argv = list(argv)
-    records_reset()  # rr4: each call resolves a repo's records afresh
-    word = first_word(argv)
-    if word is not None and word not in VERBS:
-        return unknown_verb(word, err)
     try:
-        # argparse prints --help and its usage errors itself: into `out` and `err`.
+        flags, rest = _split_global_flags(argv, env=os.environ)
+    except ValueError as exc:
+        fallback = term.Term(out=out, err=err, env=os.environ)
+        msg = str(exc)
+        if msg.startswith("refused: "):
+            msg = msg[len("refused: "):]
+        fallback.refusal_card(label="decisions", state="refused", why=msg,
+                              fix="agentik decisions --json")
+        return term.EXIT_USAGE
+    t = term.Term(
+        no_color=flags["no_color"],
+        env=os.environ,
+        out=out,
+        err=err,
+        plain=flags["plain"],
+        force_color=flags["force_color"],
+        ascii_mode=flags["ascii_mode"],
+        accessible=flags["accessible"],
+    )
+    records_reset()  # rr4: each call resolves a repo's records afresh
+    word = first_word(rest)
+    if word == "help":
+        return _handle_builtin_help(rest, t)
+    if word == "version":
+        return _handle_builtin_version(rest, t)
+    if word is not None and word not in VERBS:
+        return unknown_verb(word, err, term_obj=t)
+    try:
+        # argparse prints --help and its usage errors through _Parser / _Top onto `t`.
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            parser = build_parser()
+            parser = build_parser(t)
             # rw2 review 1 F1: `rows` takes its words and options in any order; every
             # other verb's leftover words are refused as `parse_args` refuses them. ak6:
             # `describe config --json KEY` too.
-            args, extra = parser.parse_known_args(argv)
+            args, extra = parser.parse_known_args(rest)
             words = args.verb in ("rows", "describe")
             if extra and words and not any(w.startswith("-") for w in extra):
                 args.words = list(args.words or []) + extra
             elif extra:
                 parser.error("unrecognized arguments: %s" % " ".join(extra))
+    except _HelpDone as exc:
+        return 2 if exc.code else 0
+    except _UsageRefusal as exc:
+        t.refusal_card(label="decisions", state="usage", why=exc.message,
+                       fix="%s --help" % exc.prog)
+        return 2
     except SystemExit as exc:
         return 2 if exc.code else 0
     if not args.verb:
-        err.write("decisions: name a verb: %s\n" % ", ".join(VERBS))
+        t.refusal_card(label="decisions", state="no verb given",
+                       why="name a verb: %s" % ", ".join(VERBS),
+                       fix="agentik decisions help")
         return 2
+    args._term = t
+    args._flags = flags
+    args._no_input = flags["no_input"]
     if args.verb == "install-cli":
         return cmd_install_cli(args, out, err)
     try:
@@ -616,7 +888,9 @@ def main(argv=None, out=None, err=None):
         path = locate(getattr(args, "ledger", None), os.getcwd())
         return VERBS[args.verb](args, path, out, err)
     except Refusal as exc:
-        err.write("decisions: %s\n" % exc)
+        msg = str(exc)
+        t.refusal_card(label=args.verb or "decisions", state="refused", why=msg,
+                       fix=_refusal_fix(msg, args.verb or "help"))
         return 2
     except (OSError, UnicodeError) as exc:
         # ak6 review 1 R1-F1: one of the plug's reads that cannot run answers the contract's

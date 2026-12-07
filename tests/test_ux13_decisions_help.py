@@ -50,8 +50,9 @@ EXITS = (
     ("render", "1", "with --check a stale block or an absent tree's file"),
     ("render", "2", "a target that is the ledger itself"),
     ("init", "0", "the answer"), ("init", "2", "usage"),
-    ("doctor", "0", "a `warn` never changes the exit"),
-    ("doctor", "2", "a failed check"), ("doctor", "2", "a `--ledger` naming an absent file"),
+    ("doctor", "0", "a `warn` or `note` never changes the exit"),
+    ("doctor", "1", "a failed check"), ("doctor", "1", "a `--ledger` naming an absent file"),
+    ("doctor", "3", "an unknown check"),
     ("backlog", "0", "whenever its files could be read"),
     ("backlog", "1", "`backlog --check`: a stale state cell left"),
     ("backlog", "2", "a REPO that is not a directory or a file it cannot read as UTF-8"),
@@ -154,8 +155,8 @@ class Help(Hermetic):
     def test_r3_unknown_verb_names_the_nearest(self):
         code, out, err = self.run_cli("rwos")
         self.assertEqual((code, out), (2, ""))
-        self.assertEqual(err, "agentik decisions: no verb 'rwos'\n"
-                              "next: agentik decisions rows --help\n")
+        self.assertIn("agentik decisions: no verb 'rwos'", err)
+        self.assertIn("agentik decisions rows --help", err)
         code, out, err = self.run_cli("--ledger", "x.md", "rwos", "--json")
         self.assertEqual((code, out), (2, ""))
         self.assertIn("no verb 'rwos'", err)
@@ -163,7 +164,8 @@ class Help(Hermetic):
     def test_r3_unknown_verb_with_none_near(self):
         code, out, err = self.run_cli("zzzz")
         self.assertEqual((code, out), (2, ""))
-        self.assertEqual(err, "agentik decisions: no verb 'zzzz'\nnext: agentik decisions --help\n")
+        self.assertIn("agentik decisions: no verb 'zzzz'", err)
+        self.assertIn("agentik decisions --help", err)
         for verb in decisions.VERBS:
             self.assertNotIn(" %s " % verb, err)
 
@@ -189,9 +191,10 @@ class Help(Hermetic):
                                  (0, "1 Plain words (Every session)\n", ""))
         for argv in (["--led", "L.md", "rwos"], ["--led=L.md", "rwos", "--json"]):
             with self.subTest(argv=argv):
-                self.assertEqual(self.run_cli(*argv),
-                                 (2, "", "agentik decisions: no verb 'rwos'\n"
-                                         "next: agentik decisions rows --help\n"))
+                code, out, err = self.run_cli(*argv)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn("agentik decisions: no verb 'rwos'", err)
+                self.assertIn("agentik decisions rows --help", err)
 
     def test_r4_description_is_the_ruled_text(self):
         with open(os.path.join(REPO, "plugin", ".claude-plugin", "plugin.json"),

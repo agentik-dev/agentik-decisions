@@ -20,10 +20,11 @@ the files could be read; 2 for usage, a REPO that is not a directory, or a file
 unreadable or not UTF-8.
 """
 
-import json
 import os
 import re
 import subprocess
+
+from agentik_term import term
 
 from .common import (GIT_TIMEOUT, Refusal, bounded, commit_texts, disk_text, git_top,
                      read_text, records_of, records_prime, records_repo)
@@ -438,11 +439,29 @@ def as_text(v):
     return lines
 
 
+def _term_of(args, out, err):
+    existing = getattr(args, "_term", None)
+    return existing if existing is not None else term.Term(out=out, err=err, env=os.environ)
+
+
+def _style_backlog_line(t, line):
+    if t.out.mode.surface != term.SURFACE_SCREEN:
+        return line
+    if line.startswith("== "):
+        return t.paint_token(line, term.TokenTitle)
+    if line.startswith("step "):
+        return t.paint_token(line, term.TokenAccent)
+    if line.startswith("skipped ("):
+        return t.paint_token(line, term.TokenMuted)
+    return line
+
+
 def cmd_backlog(args, out, err):
     if getattr(args, "write", False) and not getattr(args, "check", False):
         raise Refusal("backlog: --write takes --check")
     if getattr(args, "check", False):
         return cmd_check(args, out, err)
+    t = _term_of(args, out, err)
     names = list(getattr(args, "repos", None) or [])
     if not names:
         here = os.getcwd()
@@ -473,17 +492,20 @@ def cmd_backlog(args, out, err):
         # su5 R4: the table's repo cells and each REPO's short name, a checkout or not
         names = set(short_name(r) for r in repos) | set(
             s["repo"] for s in (ordered[2] if ordered else []) if s["repo"])
-        out.write(json.dumps({"schema": SCHEMA, "ok": True,
-                              "repos": [as_json(v, names) for v in views], "skipped": skipped},
-                             indent=2) + "\n")
+        t.json({"schema": SCHEMA, "ok": True,
+                "repos": [as_json(v, names) for v in views], "skipped": skipped})
         return 0
-    blocks_out = ["\n".join(as_text(v)) for v in views]
+    blocks_out = [as_text(v) for v in views]
     if skipped and len(repos) == 1:
-        blocks_out.append("== %s  no NICE_TO_HAVE.md" % os.path.basename(skipped[0]))
+        blocks_out.append(["== %s  no NICE_TO_HAVE.md" % os.path.basename(skipped[0])])
     elif skipped:
-        blocks_out.append("skipped (no NICE_TO_HAVE.md): %s"
-                          % ", ".join(os.path.basename(s) for s in skipped))
-    out.write("\n\n".join(blocks_out) + ("\n" if blocks_out else ""))
+        blocks_out.append(["skipped (no NICE_TO_HAVE.md): %s"
+                           % ", ".join(os.path.basename(s) for s in skipped)])
+    for idx, block_lines in enumerate(blocks_out):
+        if idx > 0:
+            t.blank()
+        for line in block_lines:
+            t.out.write(_style_backlog_line(t, line))
     return 0
 
 
@@ -725,6 +747,7 @@ def moved(path, results):
 def cmd_check(args, out, err):
     """`backlog --check --order FILE [REPO...] [--write] [--json]` (d39): exit 1 on a stale
     cell left, 0 on none; a REPO absent is no usage error, its rows are skipped."""
+    t = _term_of(args, out, err)
     order_file = getattr(args, "order", None)
     if order_file is None:
         raise Refusal("backlog: --check takes --order FILE")
@@ -748,27 +771,39 @@ def cmd_check(args, out, err):
     left = [r for r in results if r["red"] and r["n"] not in written]
     if getattr(args, "json", False):
         keys = ("n", "repo", "cell", "reference", "checked_in", "red", "skipped")
-        out.write(json.dumps({"schema": SCHEMA, "ok": True, "handoff": path, "checkout": home,
-                              "rows": [dict({k: r[k] for k in keys},
-                                            written=r["n"] in written) for r in results],
-                              "stale": len(left), "written": written}, indent=2) + "\n")
+        t.json({"schema": SCHEMA, "ok": True, "handoff": path, "checkout": home,
+                "rows": [dict({k: r[k] for k in keys},
+                              written=r["n"] in written) for r in results],
+                "stale": len(left), "written": written})
         return 1 if left else 0
     lines = []
     for r in results:
         if r["red"]:
-            lines.append("%d  %s  %s%s" % (r["n"], said(r["reference"]), r["red"],
-                                           "; moved to %s" % DONE_FILE if r["n"] in written
-                                           else ""))
+            line = "%d  %s  %s%s" % (r["n"], said(r["reference"]), r["red"],
+                                     "; moved to %s" % DONE_FILE if r["n"] in written
+                                     else "")
+            if t.out.mode.surface == term.SURFACE_SCREEN:
+                line = t.paint_token(line, term.TokenWarn if r["n"] in written else term.TokenBroken)
+            lines.append(line)
     for why in (SKIP_WHY, NO_MAIN):
         skipped = [r for r in results if r["skipped"] == why]
         if skipped:
-            lines.append("skipped (%s): %s" % (why, ", ".join(
-                "%d %s" % (r["n"], r["reference"].get("repo") or r["repo"]) for r in skipped)))
+            line = "skipped (%s): %s" % (why, ", ".join(
+                "%d %s" % (r["n"], r["reference"].get("repo") or r["repo"]) for r in skipped))
+            if t.out.mode.surface == term.SURFACE_SCREEN:
+                line = t.paint_token(line, term.TokenMuted)
+            lines.append(line)
     unread = [str(r["n"]) for r in results
               if r["reference"]["kind"] == "waiting" and r["reference"].get("on") is None]
     if unread:  # d43 R3: named, never red, no part of the stale count
-        lines.append("%s: %s" % (UNREAD_WHY, ", ".join(unread)))
-    lines.append("checked %d rows of %s: %d stale" % (len(results), os.path.basename(path),
-                                                       len(left)))
-    out.write("\n".join(lines) + "\n")
+        line = "%s: %s" % (UNREAD_WHY, ", ".join(unread))
+        if t.out.mode.surface == term.SURFACE_SCREEN:
+            line = t.paint_token(line, term.TokenUnknown)
+        lines.append(line)
+    summary = "checked %d rows of %s: %d stale" % (len(results), os.path.basename(path), len(left))
+    if t.out.mode.surface == term.SURFACE_SCREEN:
+        summary = t.paint_token(summary, term.TokenBroken if left else term.TokenOK)
+    lines.append(summary)
+    for line in lines:
+        t.out.write(line)
     return 1 if left else 0

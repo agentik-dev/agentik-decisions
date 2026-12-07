@@ -104,8 +104,9 @@ class Source(Hermetic):
         with mock.patch.multiple(doctor, **OTHERS), \
                 mock.patch.dict(os.environ, env or self.env, clear=True):
             self.assertEqual(decisions.main(["doctor"], out=out, err=io.StringIO()), 0)
-        line, = [x for x in out.getvalue().splitlines() if " respeak: " in x]
-        return line
+        lines = out.getvalue().splitlines()
+        start = next(i for i, x in enumerate(lines) if " respeak " in x)
+        return " ".join(lines[start:])
 
     # -- line 1 ----------------------------------------------------------------------
 

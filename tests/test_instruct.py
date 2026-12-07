@@ -263,8 +263,9 @@ class TreePreview(Lane):
                                self.ledger], out=out, err=err)
         self.assertEqual(code, 2, out.getvalue() + err.getvalue())
         reason = err.getvalue().strip()
-        self.assertTrue(reason.startswith("decisions: "), reason)
-        return self.without_the_folder_diff(reason[len("decisions: "):])
+        self.assertIn("render", reason)
+        body = " ".join(ln.strip() for ln in reason.splitlines()[1:])
+        return self.without_the_folder_diff(body)
 
     def test_a_hand_written_folder_file_gets_no_diff(self):
         self.write(self.folder_file(), "# my own notes\nhand text\n")

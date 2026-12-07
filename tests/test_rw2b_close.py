@@ -138,8 +138,8 @@ class Close(Depot):
         cell = self.pushed("p1-crate", repo="crate-elsewhere")
         code, _, err = self.close("close", "p1-crate", "-y")
         self.assertEqual(code, 2)
-        self.assertEqual(err, "decisions: rows close: p1-crate's repo is not found (absent); "
-                              "name its checkout with --repo DIR\n")
+        self.assertIn("rows close: p1-crate's repo is not found (absent); "
+                      "name its checkout with --repo DIR", err)
         code, out, err = self.close("close", "p1-crate", "--repo", self.pear, "-y")
         self.assertEqual((code, err), (0, ""))
         self.assertIn("| done | %s |" % cell, self.text("p1-crate"))
@@ -151,7 +151,8 @@ class Refused(Depot):
     def refused(self, argv, message, names=("p1-crate",)):
         before = self.snapshot(*names)
         code, out, err = self.close(*argv)
-        self.assertEqual((code, out, err), (2, "", "decisions: %s\n" % message))
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn(message, err)
         self.assertEqual(self.snapshot(*names), before)
 
     def test_r1_the_form(self):
@@ -309,8 +310,8 @@ class Asked(Depot):
         self.assertEqual(code, 2)
         self.assertEqual(out.splitlines(), self.lines(
             "p1-crate", cell, "p1-crate: a made-up row, done %s" % cell))
-        self.assertEqual(err, "decisions: rows close: nothing written, since it cannot ask "
-                              "here; run it again with -y\n")
+        self.assertIn("rows close: nothing written, since it cannot ask "
+                      "here; run it again with -y", err)
         self.assertEqual(self.snapshot("p1-crate"), before)
 
     def test_the_question_held_with_no_pty(self):
@@ -333,8 +334,8 @@ class Asked(Depot):
         with mock.patch.object(rows_module.sys, "stdin", Stdin("\n")):
             code, out, err = self.close("close", "p1-crate", err=TTY())
         self.assertEqual(code, 2)
-        self.assertEqual(err, "Write this? y for yes, n or Enter for no. "
-                              "decisions: rows close: declined, nothing written\n")
+        self.assertTrue(err.startswith("Write this? y for yes, n or Enter for no. "), err)
+        self.assertIn("rows close: declined, nothing written", err)
         self.assertEqual(self.snapshot("p1-crate"), before)
         with mock.patch.object(rows_module.sys, "stdin", Stdin("y\n")):
             code, out, err = self.close("close", "p1-crate", err=TTY())
@@ -596,8 +597,9 @@ class Review1(Depot):
         with mock.patch.object(rows_module.sys, "stdin", Edit("y\n")):
             code, out, err = self.close("close", "p1-crate", err=TTY())
         self.assertEqual(code, 2, out)
-        self.assertTrue(err.endswith("decisions: rows close: %s changed since the close read "
-                                     "it; nothing written; run the close again\n" % path), err)
+        self.assertIn("rows close:", err)
+        self.assertIn(path, err)
+        self.assertIn("changed since the close read", err)
         self.assertNotIn("closed", out)
         self.assertIn("- [ ] owed added by another sitting", self.text("p1-crate"))
         self.assertIn("| done |  |", self.text("p1-crate"))
@@ -619,8 +621,9 @@ class Review1(Depot):
         with mock.patch.object(rows_module.sys, "stdin", Edit("y\n")):
             code, out, err = self.close("close", "p1-crate", err=TTY())
         self.assertEqual(code, 2, out)
-        self.assertTrue(err.endswith("decisions: rows close: %s changed since the close read "
-                                     "it; nothing written; run the close again\n" % done), err)
+        self.assertIn("rows close:", err)
+        self.assertIn(done, err)
+        self.assertIn("changed since the close read", err)
         self.assertEqual(self.text("p1-crate"), before)
         self.assertNotIn(cell.split()[1], open(done, encoding="utf-8").read())
 
@@ -639,7 +642,8 @@ class Review1(Depot):
         self.assertEqual(inner[0][0], 0, inner)
         self.assertEqual(inner[0][1].splitlines()[-1], "rows close: a2-crate closed")
         self.assertEqual(code, 2, out)
-        self.assertIn("%s changed since the close read it" % self.done, err)
+        self.assertIn(self.done, err)
+        self.assertIn("changed since the close read it", err)
         with open(self.done, encoding="utf-8") as handle:
             self.assertEqual(handle.read(), "a2-crate: a made-up row, done %s\n" % cell2)
         self.assertIn("| done |  |", self.text("a1-crate"))
@@ -675,7 +679,8 @@ class Review1(Depot):
         self.assertIn(" ", breaks)
         for char in breaks + hidden:
             code, out, err = self.close("close", "p2-crate", "--withdrawn", "a%sb" % char, "-y")
-            self.assertEqual((code, out, err), (2, "", "decisions: %s\n" % why), repr(char))
+            self.assertEqual((code, out), (2, ""), repr(char))
+            self.assertIn(why, err, repr(char))
         self.assertEqual(self.snapshot("p2-crate"), before)
 
     def test_f2_a_done_row_above_repo_and_branch_reads_whole(self):

@@ -23,8 +23,8 @@ STALE = BEGIN + "\nold text\n" + END + "\n"
 LINE = ("%s: %s loads %s B of hand-written text on every turn of every session started here; "
         "/decisions:audit-claude-md goes through it with you and finds the lines no session "
         "acts on and the rules that belong in the ledger\n")
-REFUSAL = ("decisions: render: CLAUDE.md holds no generated block, and render only rewrites a "
-           "block that is there; nothing written; `agentik decisions init` adds it\n")
+REFUSAL = ("render: CLAUDE.md holds no generated block, and render only rewrites a "
+           "block that is there; nothing written; `agentik decisions init` adds it")
 GATED = ("now on the edit-gates list .claude/edit-gates: a session changes %s through "
          "/decisions:instruct, never by its own edit; deleting %s line there lifts the gate\n")
 NEXT = ("init: next, `agentik decisions new` records a question; its answer becomes an entry "
@@ -104,8 +104,9 @@ class Audit(Fixture):
         self.write(self.ledger, L)
         self.write(self.claude, F)
         before = snapshot(self.tmp)
-        self.assertEqual(self.run_cli("render"),
-                         (2, LINE % ("render", "CLAUDE.md", "79"), REFUSAL))
+        code, out, err = self.run_cli("render")
+        self.assertEqual((code, out), (2, LINE % ("render", "CLAUDE.md", "79")))
+        self.assertIn(REFUSAL, " ".join(err.split()))
         self.assertEqual(snapshot(self.tmp), before)
 
     def test_r1_f2_the_line_is_for_a_claude_md_alone(self):
@@ -310,6 +311,6 @@ class Draft(Fixture):
                            (["render", "--lint", "--draft", half], "not one BEGIN before one END")):
             code, out, err = self.run_cli(*argv)
             self.assertEqual((code, out), (2, ""), argv)
-            self.assertTrue(err.startswith("decisions: render: "), err)
+            self.assertIn("render:", err)
             self.assertIn(said, err, argv)
         self.assertEqual(snapshot(self.tmp), before)

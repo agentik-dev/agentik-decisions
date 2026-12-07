@@ -28,6 +28,8 @@ import signal
 import subprocess
 import sys
 
+from agentik_term import term
+
 from . import ask as ask_module
 from .backlog import (CELL_LEVEL, DATE_WORD, DONE_FILE, HANDOFF, HEADING, HOME_CELL, LEVEL,
                       NICE, ROW_CELL, SHA_WORD, Git, build_order, building_red, done_red,
@@ -1282,6 +1284,29 @@ def skipped_lines(skipped):
             for group in skipped]
 
 
+def _term_of(args, out, err):
+    existing = getattr(args, "_term", None)
+    return existing if existing is not None else term.Term(out=out, err=err, env=os.environ)
+
+
+def _style_rows_line(t, line, check=False, reds=0):
+    if t.out.mode.surface != term.SURFACE_SCREEN:
+        return line
+    if line.startswith("  stale: "):
+        return t.paint_token(line, term.TokenBroken)
+    if "  stale: " in line:
+        return t.paint_token(line, term.TokenBroken)
+    if line.startswith("skipped ("):
+        return t.paint_token(line, term.TokenMuted)
+    if line.startswith("asks: "):
+        return t.paint_token(line, term.TokenWarn)
+    if check and line.startswith("checked "):
+        return t.paint_token(line, term.TokenBroken if reds else term.TokenOK)
+    if line.startswith("train "):
+        return t.paint_token(line, term.TokenAccent)
+    return line
+
+
 def cmd_rows(args, out, err):
     """`rows [check] [--json] [--root DIR] [REPO...]`: 0, or 1 when `check` finds a stale row;
     bs1b: `rows --handbacks | --lines [--root DIR] [REPO...]`, 0."""
@@ -1292,6 +1317,7 @@ def cmd_rows(args, out, err):
         if handbacks or lines_only:
             raise Refusal("rows close takes no --handbacks or --lines")
         return cmd_close(args, words[1:], out, err)
+    t = _term_of(args, out, err)
     as_json = bool(getattr(args, "json", False))
     try:
         flags_refused(words, as_json, handbacks, lines_only)
@@ -1299,15 +1325,14 @@ def cmd_rows(args, out, err):
     except RowsRefusal as exc:
         if not as_json:
             raise
-        out.write(json.dumps({"schema": SCHEMA, "ok": False, "error": {
-            "code": exc.code, "message": str(exc), "remedy": exc.remedy}}, indent=2) + "\n")
+        t.json({"schema": SCHEMA, "ok": False, "error": {
+            "code": exc.code, "message": str(exc), "remedy": exc.remedy}})
         return 2
     except Refusal as exc:
         if not as_json:
             raise
-        out.write(json.dumps({"schema": SCHEMA, "ok": False, "error": {
-            "code": "refused", "message": str(exc), "remedy": "read the message"}},
-            indent=2) + "\n")
+        t.json({"schema": SCHEMA, "ok": False, "error": {
+            "code": "refused", "message": str(exc), "remedy": "read the message"}})
         return 2
     if handbacks:
         lines = [line for row in opened if row["state"] in ("built", "to rule")
@@ -1315,16 +1340,18 @@ def cmd_rows(args, out, err):
         if not lines:
             lines.append("no hand-back to rule under %s" % root)
         lines.extend(skipped_lines(skipped))
-        out.write("\n".join(clean(line) for line in lines) + "\n")
+        for line in lines:
+            t.out.write(clean(line))
         return 0
     groups = [] if check else ready_groups(opened)
     trains = trains_of(groups)
     if lines_only:
         lines = []
         for path, rows in groups:
-            train = next((t for p, t in trains if p == path), None)
+            train = next((t_item for p, t_item in trains if p == path), None)
             lines.extend([train["command"]] if train else [r["next"][1] for r in rows])
-        out.write("".join(clean(line) + PUSH_INSTALL + "\n" for line in lines))
+        for line in lines:
+            t.out.write(clean(line) + PUSH_INSTALL)
         return 0
     walked = [r for r in opened + shut if r["path"] is not None] if check else opened
     stale = [{"row": r["row"], "what": what} for r in sorted(walked, key=lambda r: r["row"])
@@ -1338,7 +1365,7 @@ def cmd_rows(args, out, err):
         else:
             got["trains"] = [train for _path, train in trains]
             got["asks"] = asks
-        out.write(json.dumps(got, indent=2) + "\n")
+        t.out.write(json.dumps(got, ensure_ascii=False, indent=2))
         return 1 if check and reds else 0
     lines = []
     if check:
@@ -1359,7 +1386,8 @@ def cmd_rows(args, out, err):
         lines.append("checked %d rows under %s: %d stale" % (len(walked), root, reds))
     elif not opened:
         lines.append("no open rows under %s" % root)
-    out.write("\n".join(clean(line) for line in lines) + "\n")
+    for line in lines:
+        t.out.write(_style_rows_line(t, clean(line), check=check, reds=reds))
     return 1 if check and reds else 0
 
 
@@ -1487,6 +1515,7 @@ def closing(args, row, root, home, text, old, err):
 def cmd_close(args, names, out, err):
     """rw2b: `rows close ROW [--withdrawn WHY] [--root DIR] [--repo DIR] [--dry-run] [-y]`:
     0 written, dry or closed already; a Refusal, exit 2, for the rest."""
+    t = _term_of(args, out, err)
     if getattr(args, "json", False):
         raise Refusal("rows close takes no --json")
     if not names:
@@ -1512,8 +1541,8 @@ def cmd_close(args, names, out, err):
     if "done" not in rec["cells"]:
         raise refused("rows close: %s has no done cell; nothing written" % path)
     if rec["done"]["state"] != "open":
-        out.write(clean("rows close: %s is closed already: %s"
-                        % (name, rec["cells"]["done"][:CLOSED_CAP])) + "\n")
+        t.out.write(clean("rows close: %s is closed already: %s"
+                          % (name, rec["cells"]["done"][:CLOSED_CAP])))
         return 0
     done = os.path.join(kept, DONE_FILE)
     shown = [(path, row_raw)]
@@ -1530,12 +1559,16 @@ def cmd_close(args, names, out, err):
     lines = ["rows close %s: %s: done %s" % (name, path, cell)]
     if entry is not None:
         lines.append("rows close %s: %s: %s" % (name, done, entry))
-    out.write("".join(clean(line) + "\n" for line in lines))
+    for line in lines:
+        t.out.write(clean(line))
     if getattr(args, "dry_run", False):
-        out.write("rows close: dry run, nothing written\n")
+        t.out.write("rows close: dry run, nothing written")
         return 0
     if not getattr(args, "yes", False):
-        out.flush()
+        t.out.flush()
+        if getattr(args, "_no_input", False):
+            raise Refusal("rows close: nothing written, since it cannot ask here; run it "
+                          "again with -y")
         got = asked(is_tty(sys.stdin), is_tty(err), sys.stdin.readline, err)
         if got is None:
             raise Refusal("rows close: nothing written, since it cannot ask here; run it "
@@ -1555,6 +1588,5 @@ def cmd_close(args, names, out, err):
         if done_text is not None:
             os.makedirs(os.path.dirname(done), exist_ok=True)
         commit_texts(texts)
-    out.write(clean("rows close: %s %s" % (name, "withdrawn" if why is not None else "closed"))
-              + "\n")
+    t.out.write(clean("rows close: %s %s" % (name, "withdrawn" if why is not None else "closed")))
     return 0

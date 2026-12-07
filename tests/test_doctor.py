@@ -182,7 +182,7 @@ class Doctor(Hermetic):
         self.assertIn("timed out after 1 s", got[1])
 
     def test_a_named_missing_ledger_fails(self):
-        # F16: a `--ledger` naming an absent file is a fail, so doctor exits 2
+        # F16 + ux15: a `--ledger` naming an absent file is a fail, so doctor exits 1
         absent = os.path.join(self.tmp, "absent", "DECISIONS.md")
         with mock.patch.object(sys, "prefix", self.prefix):
             got, _ = doctor.run_checks(cwd=self.repo, env=self.env, ledger=absent)
@@ -193,7 +193,7 @@ class Doctor(Hermetic):
                 mock.patch.object(sys, "prefix", self.prefix):
             code = decisions.main(["doctor", "--ledger", absent], out=io.StringIO(),
                                   err=io.StringIO())
-        self.assertEqual(code, 2)
+        self.assertEqual(code, 1)
 
     def test_a_uv_tool_python_is_ok(self):
         # the python row: an install before d25 ran the tool under uv, so a uv tool is ok
@@ -283,7 +283,10 @@ class Doctor(Hermetic):
                          ["python", "tool", "marketplace", "plugin", "provider", "ledger",
                           "respeak"])
         self.assertEqual(data["provider"], "none")
-        self.assertTrue(text_out.getvalue().startswith("warn python: newer python available"))
+        text = text_out.getvalue()
+        self.assertIn("agentik decisions doctor", text)
+        self.assertIn("! python", text)
+        self.assertIn("newer python available", text)
 
     # -- id1-doctor-notes: what asks nothing of a person is a note (GUIDE §11.5) -------
 
@@ -355,17 +358,49 @@ class Doctor(Hermetic):
                                       "provider"])
         self.assertTrue(all(c["remedy"] is None for c in data["checks"]))
         lines = text.getvalue().splitlines()
-        self.assertFalse([line for line in lines if not line.startswith(("ok ", "note "))])
-        self.assertIn("note ledger: ", text.getvalue())
+        mark_lines = [line for line in lines
+                      if line.startswith(("  ✓ ", "  ! ", "  ✗ ", "  ? ", "  · "))]
+        self.assertEqual(len(mark_lines), 7, lines)
+        self.assertTrue(all(line.startswith(("  ✓ ", "  · ")) for line in mark_lines), mark_lines)
+        self.assertIn("· ledger", text.getvalue())
 
-    def test_a_fail_exits_2(self):
-        # d25: any python at the floor outside pyenv is ok, so a floor above this one fails
+    def test_a_fail_exits_1(self):
+        # d25 + ux15: a failed check exits 1
         with mock.patch.dict(os.environ, self.env, clear=True), \
                 mock.patch.object(sys, "prefix", self.prefix), \
                 mock.patch.object(doctor, "MIN_PYTHON", (99, 0)):
             code = decisions.main(["doctor", "--ledger", os.path.join(self.repo, "DECISIONS.md")],
                                   out=io.StringIO(), err=io.StringIO())
-        self.assertEqual(code, 2)
+        self.assertEqual(code, 1)
+
+    def test_unknown_exits_3_and_renders_violet_question_mark(self):
+        from agentik_term import term
+
+        class TtyOut(io.StringIO):
+            def isatty(self):
+                return True
+
+        fake_checks = [
+            ("python", "ok", "3.12.7"),
+            ("ledger", "unknown", "git probe timed out"),
+        ]
+        with mock.patch.object(doctor, "run_checks", return_value=(fake_checks, "none")):
+            screen_out = TtyOut()
+            with mock.patch.dict(os.environ, {"TERM": "xterm-256color"}, clear=True):
+                code_screen = decisions.main(["doctor"], out=screen_out, err=io.StringIO())
+            no_color_out = TtyOut()
+            with mock.patch.dict(os.environ, {"TERM": "xterm-256color", "NO_COLOR": "1"}, clear=True):
+                code_nc = decisions.main(["doctor"], out=no_color_out, err=io.StringIO())
+            json_out = io.StringIO()
+            code_json = decisions.main(["doctor", "--json"], out=json_out, err=io.StringIO())
+        self.assertEqual((code_screen, code_nc, code_json), (3, 3, 3))
+        self.assertIn(term.PALETTES[term.Color256][term.TokenUnknown] + "?", screen_out.getvalue())
+        self.assertEqual(term.visible(screen_out.getvalue()), no_color_out.getvalue())
+        # Fail strictly outranks Unknown (1 over 3)
+        mixed = [("python", "fail", "below floor"), ("ledger", "unknown", "probe timed out")]
+        with mock.patch.object(doctor, "run_checks", return_value=(mixed, "none")):
+            self.assertEqual(decisions.main(["doctor"], out=io.StringIO(), err=io.StringIO()), 1)
+            self.assertEqual(decisions.main(["doctor", "--json"], out=io.StringIO(), err=io.StringIO()), 1)
 
 
 class Range(Hermetic):
