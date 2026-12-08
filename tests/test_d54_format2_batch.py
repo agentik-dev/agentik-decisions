@@ -7,6 +7,7 @@ The project is the made-up print daemon `spoold`. Rows r1 to r6 are the packet's
 `ask` is entered in `cli.VERBS2` by `Ask.setUp`'s patch: the present tests of d47 and d53
 pin it refused on a format-2 ledger, so the builder left that one line to the coordinator."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -275,3 +276,57 @@ class R3(Ask):
         os.chdir(self.tmp)
         shutil.rmtree(os.path.join(self.tmp, "spoold"))
         return self.made()
+
+
+SKILLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plugin",
+                      "skills")
+# The sha256 of each skill's front matter at the pin, its first 16 hex digits: R4 to R6
+# leave it byte-identical.
+FRONT = {"ask": "f398be4236f8bc22", "decisions": "93e5ef521c1f47b3",
+         "instruct": "3f9736263d35cdc3"}
+
+
+def skill(name):
+    with open(os.path.join(SKILLS, name, "SKILL.md"), encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+class Skills(Base):
+
+    def flat(self, name):
+        return " ".join(skill(name).split())
+
+    def test_r4_ask_skill(self):
+        text = self.flat("ask")
+        for needed in ("opens with `format: 2`",
+                       "`agentik-decisions answer N (--pick LABEL | --other TEXT) --source S "
+                       "[--area A | --no-entry]`",
+                       "`agentik-decisions accept N... --source S`", "`--except N.K`",
+                       "the `Recorded:` lines", "`Accept all but`", "`Discuss first` records "
+                       "nothing", "is not asked again in this one"):
+            self.assertIn(needed, text, needed)
+
+    def test_r5_decisions_skill(self):
+        text = self.flat("decisions")
+        for needed in ("is a live view: `agentik-decisions render` generates `DECISIONS.md`",
+                       "`agentik-decisions propose --title T --area A`", "`agentik-decisions "
+                       "log N.K`", "`show N --full`", "cited as `N.K`",
+                       "`agentik-decisions accept N... --source S`"):
+            self.assertIn(needed, text, needed)
+
+    def test_r6_instruct_skill(self):
+        text = self.flat("instruct")
+        for needed in ("Classify the owner's word, on a format-2 ledger",
+                       "A precise standing rule becomes a draft ADR",
+                       "is a soft remark: note it in the session handoff",
+                       "`agentik decisions accept N --preview`",
+                       "`agentik decisions accept N --source S`"):
+            self.assertIn(needed, text, needed)
+        self.assertLess(text.index("0. **Classify"), text.index("1. **One session"))
+
+    def test_r6_front_matter_unchanged(self):
+        for name, digest in FRONT.items():
+            text = skill(name)
+            front = text[:text.index("\n---\n", 4) + 5]
+            with self.subTest(skill=name):
+                self.assertEqual(hashlib.sha256(front.encode()).hexdigest()[:16], digest)
