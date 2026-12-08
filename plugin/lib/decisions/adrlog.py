@@ -7,16 +7,20 @@ is its only write.
 
 import json
 import os
+import re
 
 from . import adr
 from .common import read_text
 
-__all__ = ["Unreadable", "LOG", "EVENTS", "ORDER", "read", "line", "append", "record"]
+__all__ = ["Unreadable", "State", "LOG", "EVENTS", "ORDER", "read", "line", "append", "record",
+           "fold"]
 
 LOG = "log.jsonl"
 EVENTS = ("accept", "reject")
 # R5: a line's keys in this order; any other key follows them, sorted.
 ORDER = ("event", "adr", "date", "digest", "adds", "retires", "source")
+# R6: the ADR files of a folder, `[0-9]*.md` directly in it.
+ADR_FILE = re.compile(r"^[0-9][^/]*\.md$")
 
 
 class Unreadable(ValueError):
@@ -98,3 +102,86 @@ def record(kind, parsed, text, date, source=None):
     if source is not None:
         event["source"] = source
     return event
+
+
+class State:
+    """The fold of one decisions folder (R6).
+
+    `adrs` {N: Adr} of every ADR file directly in the folder; `events` the log's events in
+    file order and `logged` {N: [(line, event)]}; `live` {id: (sentence, N, area)} of the
+    statements in force; `removed` {id: (kind, adding_id_or_None, removing_N)};
+    `reworded` {old_id: {new_id}}."""
+
+    def __init__(self, adrs, events, live, removed, reworded):
+        self.adrs, self.events = adrs, events
+        self.live, self.removed, self.reworded = live, removed, reworded
+        self.logged = {}
+        for number, event in enumerate(events, 1):
+            self.logged.setdefault(event["adr"], []).append((number, event))
+
+    def status(self, number):
+        """`rejected` from a reject line; `superseded` when ADR `number` added a statement
+        and none is in force; else `accepted`. KeyError when the log never names it."""
+        kinds = {event["event"] for _, event in self.logged[number]}
+        if "reject" in kinds:
+            return "rejected"
+        parsed = self.adrs.get(number)
+        if parsed is not None and parsed.adds and not any(i in self.live for i in parsed.adds):
+            return "superseded"
+        return "accepted"
+
+
+def fold(folder):
+    """The `State` of `folder`: its `log.jsonl` and each `[0-9]*.md` directly in it, never
+    `proposed/` or `archive/`. Only an ADR with an accept line and no reject line counts.
+    `Unreadable` for the log and `adr.Malformed` for a file are raised; two files of one
+    number keep the first by name, and a statement removed twice keeps the removal of the
+    lowest ADR number, so the result never depends on the order of files or lines; `lint`
+    names each of these faults."""
+    events = read(os.path.join(folder, LOG))
+    adrs = {}
+    for name, _text, parsed in _files(folder):
+        if isinstance(parsed, adr.Malformed):
+            raise parsed
+        adrs.setdefault(parsed.number, parsed)
+    return _fold(adrs, events)
+
+
+def _files(folder):
+    """(name, text, Adr or Malformed) of each ADR file directly in `folder`, by name."""
+    found = []
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        if not ADR_FILE.match(name) or not os.path.isfile(path):
+            continue
+        text = read_text(path)
+        try:
+            parsed = adr.parse(text)
+        except adr.Malformed as exc:
+            parsed = exc.at(name)
+        found.append((name, text, parsed))
+    return found
+
+
+def _fold(adrs, events):
+    """The `State` of the parsed `adrs` and the log's `events`."""
+    verdicts = {}
+    for event in events:
+        verdicts.setdefault(event["adr"], set()).add(event["event"])
+    accepted = sorted(n for n, kinds in verdicts.items()
+                      if n in adrs and "accept" in kinds and "reject" not in kinds)
+    added, removals = {}, {}
+    for number in accepted:
+        parsed = adrs[number]
+        for ident, sentence in parsed.adds.items():
+            added[ident] = (sentence, number, parsed.area)
+        for old, (kind, by) in parsed.removes.items():
+            removals.setdefault(old, []).append((number, kind, by))
+    removed, reworded = {}, {}
+    for old, items in removals.items():
+        number, kind, by = min(items, key=lambda item: item[0])
+        removed[old] = (kind, by, number)
+        if kind == "rewords":
+            reworded.setdefault(old, set()).add(by)
+    live = {ident: value for ident, value in added.items() if ident not in removed}
+    return State(adrs, events, live, removed, reworded)
