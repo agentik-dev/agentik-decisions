@@ -62,7 +62,9 @@ def _event(path, number, raw):
     if not raw.strip():
         raise Unreadable(path, number, "a blank line")
     try:
-        event = json.loads(raw)
+        event = json.loads(raw, object_pairs_hook=_unique)
+    except _Twice as exc:
+        raise Unreadable(path, number, "the key %r is given twice" % exc.args[0])
     except ValueError as exc:
         raise Unreadable(path, number, "not JSON (%s)" % exc)
     if not isinstance(event, dict):
@@ -80,6 +82,19 @@ def _event(path, number, raw):
         if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
             raise Unreadable(path, number, "%s must be a list of statement identifiers" % key)
     return event
+
+
+class _Twice(Exception):
+    """A JSON object that gives one key twice (N7)."""
+
+
+def _unique(pairs):
+    found = {}
+    for key, value in pairs:
+        if key in found:
+            raise _Twice(key)
+        found[key] = value
+    return found
 
 
 def line(event):
