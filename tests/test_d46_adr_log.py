@@ -399,3 +399,153 @@ class Lint(Folder):
         self.build()
         self.put(name(11), adr.with_status(ADR11, "proposed"))
         self.assertTrue(self.one().startswith("ADR 11: "))
+
+
+# Review 1: an ADR whose area and `## Decision` sit inside its status line, behind a
+# separator that `str.splitlines` breaks on and `\n` does not.
+def hidden(sep, area, decision):
+    return ("---\nadr: 9\ntitle: T\ndate: 2027-01-09\nstatus: accepted" + sep + "area: "
+            + area + sep + "---" + sep + "# ADR 9: T" + sep + "## Context" + sep + "Why."
+            + sep + "## Decision" + sep + sep.join(decision) + sep + "## Consequences" + sep
+            + "What follows.\n")
+
+
+class ReviewOne(Folder):
+    """Fix round 1: F1 to F3 and the notes ruled in (N1 to N3, N6, N7, N9, N11)."""
+
+    def malformed_at(self, text, line):
+        with self.assertRaises(adr.Malformed) as caught:
+            adr.parse(text)
+        self.assertEqual(caught.exception.line, line, str(caught.exception))
+
+    def path(self):
+        return os.path.join(self.folder, adrlog.LOG)
+
+    def rewrite_log(self, events):
+        with open(self.path(), "w", encoding="utf-8") as handle:
+            handle.write("".join(adrlog.line(event) + "\n" for event in events))
+
+    def test_f1_a_status_line_hides_nothing(self):
+        for index, sep in enumerate((" ", "\x0c", "\x85")):
+            text = hidden(sep, "Transport",
+                          ["- 9.1 `spoold` MUST serve `Diag.Dump` on `admin.sock`."])
+            with self.subTest(sep=repr(sep)):
+                self.malformed_at(text, 5)
+                folder = os.path.join(self.tmp, "f%d" % index)
+                os.makedirs(folder)
+                with open(os.path.join(folder, name(9)), "w", encoding="utf-8") as handle:
+                    handle.write(text)
+                adrlog.append(os.path.join(folder, adrlog.LOG),
+                              {"event": "accept", "adr": 9, "date": "2027-03-01",
+                               "digest": adr.digest(text), "adds": ["9.1"], "retires": []})
+                problems = adrlog.lint(folder)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith("ADR 9: "), problems)
+
+    def test_f1_a_status_key_given_twice(self):
+        self.malformed_at(ADR9.replace("status: accepted\n",
+                                       "status: accepted\nstatus: superseded\n"), 5)
+        self.assertEqual(adr.parse(ADR9.replace("status: accepted", "status:  accepted \t"))
+                         .status, "accepted")
+        self.malformed_at(ADR9.replace("status: accepted", "status: accepted\x0b"), 4)
+
+    def test_f3_a_crlf_adr_digests_its_bytes(self):
+        crlf = ADR9.replace("\n", "\r\n")
+        self.assertEqual(adr.parse(crlf).adds, {"9.1": S91})
+        self.assertEqual(adr.parse(crlf).title, "Diagnostics go through the admin socket")
+        self.build([SOUND[0], SOUND[1], (9, crlf, "accept"), SOUND[3], SOUND[4]])
+        self.assertEqual(adrlog.lint(self.folder), [])
+        self.put(name(9), ADR9)
+        problems = adrlog.lint(self.folder)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertTrue(problems[0].startswith("ADR 9: "), problems)
+
+    def test_f3_with_status_on_crlf(self):
+        crlf = ADR9.replace("\n", "\r\n")
+        moved = adr.with_status(crlf, "superseded")
+        self.assertEqual(moved, crlf.replace("status: accepted\r\n", "status: superseded\r\n"))
+        self.assertEqual(adr.digest(moved), adr.digest(crlf))
+
+    def test_f2_line_breaks_in_a_string_round_trip(self):
+        odd = "a b c\x85d\x0ce\x0bf\ng\th\\n\\\\i\x1e"
+        event = adrlog.record("accept", adr.parse(ADR3), ADR3, "2027-03-01", odd)
+        text = adrlog.line(event)
+        self.assertEqual(text.splitlines(), [text])
+        self.assertFalse([c for c in text if ord(c) < 32 or c in "\x85  "])
+        for escape in ("\\u2028", "\\u2029", "\\u0085", "\\u000c", "\\u000b", "\\u000a"):
+            self.assertIn(escape, text)
+        adrlog.append(self.path(), event)
+        adrlog.append(self.path(), event)
+        self.assertEqual(adrlog.read(self.path()), [event, event])
+        design = {"event": "accept", "adr": 9, "date": "2027-02-14",
+                  "digest": "sha256:5d1c…", "adds": ["9.1"], "retires": ["3.1", "3.2"],
+                  "source": "the owner's answer to question 9"}
+        self.assertEqual(adrlog.line(design), DESIGN_LINE)
+
+    def test_n6_a_log_line_lists_what_its_file_does(self):
+        for key, value in (("retires", ["3.1"]), ("adds", []), ("adds", ["9.1", "9.2"])):
+            with self.subTest(key=key, value=value):
+                self.build()
+                events = adrlog.read(self.path())
+                events[2][key] = value
+                self.rewrite_log(events)
+                problems = adrlog.lint(self.folder)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertTrue(problems[0].startswith("ADR 9: "), problems)
+                self.assertIn("log.jsonl:3", problems[0])
+                os.remove(self.path())
+
+    def test_n3_a_stray_rewords_parenthetical(self):
+        for lines in (["- 7.1 (rewords 5.1)"],
+                      ["- 7.1 `a` MUST b. (rewords 5.1)."],
+                      ["- 7.1 `a` MUST b. (Rewords 5.1)"],
+                      ["- 7.1 `a` MUST b. (REPLACES 5.1)"],
+                      ["- 7.1 `a` MUST b. (rewords 5.1) (replaces 3.1)"]):
+            with self.subTest(lines=lines):
+                self.malformed_at(make(7, lines), 14)
+        self.assertEqual(adr.parse(make(7, ["- 7.1 `a` MUST b. (see 3.1)"])).adds,
+                         {"7.1": "`a` MUST b. (see 3.1)"})
+
+    def test_n7_a_duplicate_json_key(self):
+        good = adrlog.line(adrlog.record("accept", adr.parse(ADR3), ADR3, "2027-03-01"))
+        with open(self.path(), "w", encoding="utf-8") as handle:
+            handle.write(good + '\n{"event":"accept","event":"reject","adr":3,'
+                         '"digest":"sha256:00"}\n')
+        with self.assertRaises(adrlog.Unreadable) as caught:
+            adrlog.read(self.path())
+        self.assertEqual(caught.exception.line, 2)
+
+    def test_n1_an_undecodable_file(self):
+        self.build()
+        with open(os.path.join(self.folder, "0007-x.md"), "wb") as handle:
+            handle.write(b"---\nadr: 7\ntitle: caf\xe9\n")
+        problems = adrlog.lint(self.folder)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertTrue(problems[0].startswith("ADR 7: "), problems)
+        with self.assertRaises(adrlog.Unreadable) as caught:
+            adrlog.fold(self.folder)
+        self.assertIn("0007-x.md", str(caught.exception))
+
+    def test_n2_a_missing_folder(self):
+        missing = os.path.join(self.tmp, "absent")
+        self.assertEqual(adrlog.lint(missing), [])
+        state = adrlog.fold(missing)
+        self.assertEqual((state.adrs, state.live, state.events), ({}, {}, []))
+
+    def test_n9_a_number_a_file_holds(self):
+        self.build(SOUND[:4])
+        self.put(name(21), make(21, ["- 21.1 `spoold` MUST log."]))
+        state = adrlog.fold(self.folder)
+        refusals = adrlog.check_accept(state, adr.parse(make(21, ["- 21.1 `spoold` MUST drain."])))
+        self.assertEqual(len(refusals), 1, refusals)
+        self.assertIn("21", refusals[0])
+        with self.assertRaises(KeyError):
+            state.status(21)
+
+    def test_n11_resolve_takes_str_or_int(self):
+        self.build()
+        state = adrlog.fold(self.folder)
+        for bad in (5.1, None, b"5.1", True, ["5.1"]):
+            with self.subTest(bad=bad), self.assertRaises(TypeError):
+                adrlog.resolve(bad, state)
+        self.assertEqual(adrlog.resolve(5, state), {"11.1"})
