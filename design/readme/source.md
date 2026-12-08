@@ -24,7 +24,7 @@ Agents draft questions; only the owner moves an entry into force.
 ## The ledger
 
 `DECISIONS.md` sits at the repository root.
-`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; other verbs exit 2. Any other but `1` makes each verb exit 2, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`.
+`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; `propose`, `accept`, `reject` write them; other verbs exit 2. Any other but `1` makes each verb exit 2, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`.
 Front matter, a title and prose may come first; then three sections, in this order:
 
 ```
@@ -93,6 +93,27 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `--version` | `agentik-decisions 0.26.0`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
+
+A format-2 ledger has four verbs that write:
+
+| verb | what it does |
+|---|---|
+| `init --format 2` | `DECISIONS.md` with `format: 2`, `decisions/proposed/`, an empty `decisions/log.jsonl`, the block, and `decisions/log.jsonl merge=union` in `.gitattributes` |
+| `propose --title T --area A` | a draft ADR in `decisions/proposed/` under the next free number; `--renumber N` gives draft N a free one |
+| `accept N... --source S [--preview]` | the drafts, all or none: each moves to `decisions/` with one log line and its digest, and `DECISIONS.md` and the block are rendered; `--preview` prints the batch and the diffs and writes nothing |
+| `reject N --reason R` | draft N frozen as rejected and logged; its number stays taken |
+
+`accept`, `reject` and `propose --renumber` run only in the main working tree, on the branch the front matter's `branch:` names (`main` by default). `accept 9 10 --preview` prints:
+
+```
+Accept: 2 ADRs, 3 statements.
+ADR 9  Diagnostics go through the admin socket (Transport)
+  9.1  `spoold` MUST serve `Diag.Dump` only on the Unix socket `admin.sock`, …
+  retires 3.1 (a reversal is owed at the next milestone); retires 3.2 (unbuilt)
+ADR 10 A full queue has its own exit status (CLI)
+  10.1 `spool submit` MUST exit 3 when `spoold` answers `queue_full`.
+  10.2 The client SHOULD print the queue's length on that exit.  [no identifier]
+```
 
 One example per verb:
 
