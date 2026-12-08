@@ -2,18 +2,15 @@
 part, `accept --except`, and the three skills. The fixture is d48's and d53's: a temp git
 repo made by `git init` and `init --format 2`, the design's ADRs as drafts, ADRs 3 and 5
 accepted where 9 and 11 remove their statements, and one open question written by `new`.
-The project is the made-up print daemon `spoold`. Rows r1 to r6 are the packet's.
-
-`ask` is entered in `cli.VERBS2` by `Ask.setUp`'s patch: the present tests of d47 and d53
-pin it refused on a format-2 ledger, so the builder left that one line to the coordinator."""
+The project is the made-up print daemon `spoold`. Rows r1 to r6 are the packet's."""
 
 import hashlib
 import json
 import os
 import shutil
+import subprocess
 from unittest import mock
 
-import decisions
 from decisions import adr, adrlog, common, format2_ask, questions, selector
 from tests.test_d45_format_guard import snapshot
 from tests.test_d46_adr_log import make
@@ -32,12 +29,6 @@ def many(number, count, first=1):
 
 
 class Ask(Base):
-
-    def setUp(self):
-        super().setUp()
-        patch = mock.patch.dict(decisions.cli.VERBS2, {"ask": format2_ask.cmd_ask})
-        patch.start()
-        self.addCleanup(patch.stop)
 
     def made(self, drafts=DESIGN, accept=(3, 5), question=True):
         repo = self.repo(drafts=drafts)
@@ -61,6 +52,19 @@ class Ask(Base):
 
 
 class R1(Ask):
+
+    def test_r1_format1_ask_is_format1s(self):
+        repo = os.path.join(self.tmp, "one")
+        os.makedirs(repo)
+        subprocess.run(["git", "-C", repo, "init", "-q", "-b", "main"], check=True)
+        os.chdir(repo)
+        self.ok("init")
+        self.ok(*new_argv())
+        self.asked = os.path.join(repo, "OPEN-QUESTIONS.md")
+        with mock.patch.object(format2_ask, "ready", side_effect=AssertionError("format 2")):
+            asked, err = self.ask()
+        self.assertEqual(asked, [selector.question_of(self.block(1))])
+        self.assertNotIn("draft", err)
 
     def test_r1_asks_the_open_question_and_writes_no_ledger(self):
         self.made(drafts={}, accept=())
