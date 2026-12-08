@@ -8,8 +8,10 @@ holds every earlier wording and a hand edit of the file is found. No verb calls 
 module yet; `append` is its one write.
 """
 
+import datetime
 import json
 import os
+import re
 
 from .common import Refusal, read_text
 
@@ -18,6 +20,13 @@ __all__ = ["Unreadable", "KINDS", "read", "line", "append"]
 KINDS = ("add", "reword", "reverse", "retire")
 # The one order of a line's keys; `line` leaves an absent key out.
 KEYS = ("event", "id", "kind", "date", "section", "title", "text", "replaces", "source")
+# R2: what a line of each kind holds beside `id`, `date` and `source`, and which of the
+# paragraph's parts it may change; a `reword` holds at least one of its three.
+HOLDS = {"add": ("section", "title", "text"), "reword": (), "reverse": ("title", "text"),
+         "retire": ()}
+CHANGES = {"add": ("section", "title", "text"), "reword": ("section", "title", "text"),
+           "reverse": ("title", "text"), "retire": ()}
+DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 
 
 class Unreadable(Refusal):
@@ -60,6 +69,38 @@ def line(event):
         raise ValueError("a preferences line holds no key %s" % ", ".join(unknown))
     ordered = [(key, event[key]) for key in KEYS if key in event]
     return json.dumps(dict(ordered), ensure_ascii=False, separators=(",", ":"))
+
+
+def _given(event, key):
+    """True when `event` holds `key` as a string that is not blank."""
+    value = event.get(key)
+    return isinstance(value, str) and value.strip() != ""
+
+
+def _dated(event):
+    """True when `event`'s date is a calendar date written YYYY-MM-DD."""
+    if not _given(event, "date") or not DATE.match(event["date"]):
+        return False
+    try:
+        datetime.date(*(int(part) for part in event["date"].split("-")))
+    except ValueError:
+        return False
+    return True
+
+
+def _short(event):
+    """The sentence naming what `event`, of a known kind, lacks of what R2 says it holds,
+    or None."""
+    kind = event["kind"]
+    lacks = [key for key in ("id",) + HOLDS[kind] + ("source",) if not _given(event, key)]
+    if not _dated(event):
+        lacks.append("a date written YYYY-MM-DD")
+    if kind == "reword" and not any(_given(event, key) for key in CHANGES[kind]):
+        lacks.append("one of section, title and text")
+    if not lacks:
+        return None
+    named = lacks[0] if len(lacks) == 1 else ", ".join(lacks[:-1]) + " and " + lacks[-1]
+    return "This %s line lacks %s, which a line of its kind holds." % (kind, named)
 
 
 def append(path, event):
