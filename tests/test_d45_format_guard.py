@@ -258,3 +258,25 @@ class ReviewOne(Base):
         self.write(path, "---\nformat: 1 # the sample\n---\n" + text)
         code, out, err = self.run_cli(*NEW)
         self.assertEqual(code, 0, out + err)
+
+    def test_f2_byte_order_mark(self):
+        self.assertEqual(ledger.format_of("﻿---\nformat: 2\n---\n# Decisions\n"), "2")
+        self.assertEqual(ledger.format_of("﻿﻿---\nformat: 2\n---\n"), "1")
+        repo = self.repo("orchard", "﻿" + SHAPE_B)
+        self.refused(NEW, [repo, os.environ["HOME"]])
+
+    def test_f2_format1_with_a_mark_as_at_main(self):
+        # parse does not see a front matter behind the mark; the review's d4.py case
+        repo = self.repo("orchard", None)
+        os.remove(os.path.join(repo, "OPEN-QUESTIONS.md"))
+        os.remove(os.path.join(repo, "CLAUDE.md"))
+        self.assertEqual(self.run_cli("init")[0], 0)
+        path = os.path.join(repo, "DECISIONS.md")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        self.write(path, "﻿---\nformat: 1\nstatus: current\n---\n" + text)
+        self.assertEqual(self.run_cli("render", "--check")[0], 0)
+        code, out, err = self.run_cli(*NEW)
+        self.assertEqual(code, 0, out + err)
+        with open(path, encoding="utf-8") as handle:
+            self.assertTrue(handle.read().startswith("﻿---\nformat: 1\n"))

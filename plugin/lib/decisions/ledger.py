@@ -298,8 +298,11 @@ def format_of(text):
     """d45 R1: the ledger's format, as text, from the front matter `parse` recognises: "1"
     with no front matter, an unclosed one, no `format` key, or the value 1; else the first
     `format:` line's value stripped of blanks and of one pair of quotes, "(empty)" when none
-    is left."""
+    is left. One leading byte-order mark does not hide the front matter (F2); `parse`
+    keeps not seeing it, as at main."""
     lines = text.splitlines()
+    if lines and lines[0].startswith("﻿"):
+        lines[0] = lines[0][1:]
     if not lines or lines[0].strip() != "---":
         return READ_FORMAT
     close = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
