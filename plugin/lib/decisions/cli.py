@@ -702,7 +702,8 @@ def build_parser(term_obj=None):
                         help="the paragraph: the choice as \"X even over Y\", the reason, "
                         "where it applies and where it yields")
     prefer.add_argument("--replaces", default=None, metavar="user:P<n>|tree:P<n>",
-                        help="add: the preference of a file above this one takes the place of")
+                        help="add: the preference of a file above (user:P<n> or tree:P<n>) "
+                        "that this one takes the place of")
     prefer.add_argument("--source", required=True, metavar="S",
                         help="a pointer: a survey item, a question number or a date")
     prefer.add_argument("--preview", action="store_true",

@@ -579,3 +579,10 @@ class ReviewOne(Fixture):
         with open(self.log_path, "wb") as handle:
             handle.write(data)
         self.assertIn("log.jsonl:3: not UTF-8", self.refused(repo, "prefs"))
+
+    def test_r6_the_replaces_help_is_one_sentence(self):
+        # review r1 N3
+        code, out, err = self.run_cli("prefer", "--help")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("add: the preference of a file above (user:P<n> or tree:P<n>) that this "
+                      "one takes the place of", " ".join((out + err).split()))
