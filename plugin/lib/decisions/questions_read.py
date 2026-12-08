@@ -42,12 +42,15 @@ def today():
 
 def proposed_dates(path):
     """{N: the first date of the final parenthetical of Proposed line N} of the ledger at
-    `path`; {} when it is absent or cannot be read (R8: never a refusal)."""
+    `path`; {} when it is absent, cannot be read or is a format this version does not read
+    (R8, d45 R5: never a refusal)."""
     try:
         with open(path, encoding="utf-8") as handle:
             text = handle.read()
     except (OSError, UnicodeDecodeError):
         return {}
+    if ledger.format_of(text) != ledger.READ_FORMAT:
+        return {}  # d45 R5: no dates from a format this version does not read
     dates = {}
     for entry in ledger.parse(text, path).entries:
         if entry.section != ledger.PROPOSED or entry.number in dates:

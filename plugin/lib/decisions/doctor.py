@@ -42,7 +42,7 @@ import time
 from agentik_term import term
 
 from .common import VERSION, Refusal, bounded, git_top
-from .ledger import lint, locate
+from .ledger import FormatRefusal, lint, locate
 from .speak import respeak_source
 
 __all__ = ["cmd_doctor", "run_checks", "read_provider", "session_state", "in_range", "first_path", "MARKETPLACE",
@@ -325,7 +325,7 @@ def check_ledger(ledger, cwd):
     try:
         path = locate(ledger, cwd)
     except Refusal as exc:
-        if ledger:
+        if ledger or isinstance(exc, FormatRefusal):  # d45 R4: a format it cannot read fails
             return "fail", str(exc)
         try:
             outside = git_top(cwd) is None
