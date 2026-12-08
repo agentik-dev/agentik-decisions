@@ -571,7 +571,7 @@ def main_tree_only(path, verb):
                       "on branch %s; nothing written" % (
                           verb, "a linked worktree" if linked else "the main working tree",
                           "on branch %s" % branch if branch else "with a detached HEAD",
-                          verb.split()[0], want))
+                          verb, want))
 
 
 def one_line(value, verb, flag):

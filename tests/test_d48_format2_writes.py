@@ -529,3 +529,15 @@ class ReviewR1(Base):
             "# ADR 5: A bounded queue", "# ADR 7: A bounded queue").replace("- 5.1", "- 7.1"))
         self.assertTrue(moved.endswith("\n# ADR 5: a second heading\n"))
         self.assertEqual(adr.parse(moved).number, 7)
+
+    def test_n2_renumber_refusal_names_its_verb(self):
+        repo = self.committed()
+        linked = os.path.join(self.tmp, "linked")
+        git(repo, "worktree", "add", "-q", "-b", "side", linked)
+        os.chdir(linked)
+        self.decisions = os.path.join(linked, "decisions")
+        self.draft(3, ADR3)
+        said = self.refused(linked, "propose", "--renumber", "3")
+        self.assertIn("propose --renumber: this checkout is a linked worktree on branch side, "
+                      "and propose --renumber runs only in the main working tree on branch "
+                      "main", said)
