@@ -212,3 +212,72 @@ class Atomic(Fixture):
                     self.assertEqual(os.path.isdir(os.path.dirname(self.log_path)), existing)
                     os.chdir(self.tmp)
                     os.rename(repo, repo + "-%d-%d" % (existing, step))
+
+
+CHECKLIST = ("A preference holds:\n"
+             "  1. the choice, as \"X even over Y\", where Y is what a reasonable designer "
+             "would pick\n"
+             "  2. the reason\n"
+             "  3. where it applies\n"
+             "  4. where it yields, as a concrete case\n")
+
+
+class Preview(Fixture):
+
+    def previewed(self, repo, *argv):
+        """`argv --preview`'s output, exit 0, every file byte-identical."""
+        before = snapshot(repo)
+        out = self.ok(*(list(argv) + ["--preview"]))
+        self.assertEqual(snapshot(repo), before)
+        return out
+
+    def test_r3_add_of_p1(self):
+        repo = self.made()
+        out = self.previewed(repo, *add_argv())
+        event = {"event": "prefer", "id": "P1", "kind": "add", "date": TODAY, "section": STATE,
+                 "title": P1_TITLE, "text": P1_TEXT, "source": "survey item 1"}
+        head = preferences.line(event) + "\n" + CHECKLIST
+        self.assertTrue(out.startswith(head + "--- PREFERENCES.md\n+++ PREFERENCES.md "
+                                       "(rendered)\n@@ -0,0 +1,"), out)
+        body = [row[1:] for row in out[len(head):].splitlines(keepends=True)[3:]]
+        self.assertEqual("".join(body), preferences.render([event]))
+        self.assertFalse(os.path.exists(self.target))
+        self.assertFalse(os.path.exists(os.path.dirname(self.log_path)))
+
+    def test_r3_each_kind(self):
+        repo = self.made()
+        self.both(repo)
+        kinds = [
+            ["prefer", "reword", "P1", "--text", "Files, even over a service.", "--source",
+             "q"],
+            ["prefer", "reverse", "P2", "--title", REVERSED_TITLE, "--text", "No choice.",
+             "--source", "q"],
+            ["prefer", "retire", "P2", "--source", "q"],
+            add_argv("Third", "a even over b"),
+        ]
+        for argv in kinds:
+            with self.subTest(argv=argv):
+                out = self.previewed(repo, *argv)
+                rows = out.splitlines(keepends=True)
+                self.assertEqual(rows[0][0], "{")
+                kind = argv[1]
+                if kind == "retire":
+                    self.assertNotIn("A preference holds:", out)
+                    self.assertEqual(rows[1], "--- PREFERENCES.md\n")
+                    self.assertIn("-**P2. %s.**" % P2_TITLE, out)
+                else:
+                    self.assertEqual("".join(rows[1:6]), CHECKLIST)
+                    at = 6
+                    if kind == "reverse":
+                        self.assertEqual(rows[6], "prefer: warning: P2 lacks the words "
+                                         "\"even over\", so it names no choice it is "
+                                         "preferred over.\n")
+                        at = 7
+                    self.assertEqual(rows[at], "--- PREFERENCES.md\n")
+                    self.assertIn("\n+**", out)
+
+    def test_r3_a_refusal_exits_2(self):
+        repo = self.made()
+        said = self.refused(repo, *add_argv(text="It MUST be files, even over a database.",
+                                            extra=["--preview"]))
+        self.assertIn("MUST in capitals", said)

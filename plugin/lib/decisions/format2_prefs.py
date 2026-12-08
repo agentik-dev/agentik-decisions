@@ -10,14 +10,17 @@
 file, which for a repo that keeps its records outside its clone is the records folder.
 `prefer` builds one event, refuses it as `preferences.check` does, and writes the log, one
 line longer, and the file rendered from it by one `commit_texts` under the lock `new`
-holds; with `--preview` it writes nothing. `prefer` issues the identifier of an `add`.
+holds; with `--preview` it prints the line, the checklist, each warning and the file's
+diff, and writes nothing. `prefer` issues the identifier of an `add`.
 """
 
+import difflib
 import os
 
 from . import ask, preferences
 from .common import Refusal, commit_texts, held, read_text, records_of
 from .format2_questions import _records
+from .ledger import display
 
 __all__ = ["cmd_prefer", "NAME", "LOG"]
 
@@ -25,6 +28,13 @@ NAME = "PREFERENCES.md"
 LOG = os.path.join("preferences", "log.jsonl")
 # R2: the flags each kind takes beside --source and --preview
 FLAGS = ("section", "title", "text", "replaces")
+# R3: the four parts of a paragraph, printed beside every draft but a retirement's
+CHECKLIST = ("A preference holds:\n"
+             "  1. the choice, as \"X even over Y\", where Y is what a reasonable designer "
+             "would pick\n"
+             "  2. the reason\n"
+             "  3. where it applies\n"
+             "  4. where it yields, as a concrete case\n")
 TAKES = {"add": ("section", "title", "text", "replaces"), "reword": ("section", "title", "text"),
          "reverse": ("title", "text"), "retire": ()}
 
@@ -93,17 +103,42 @@ def _title(events, ident):
     return " ".join(title.split())
 
 
+def _built(args, log):
+    """(events, event, warnings) of `prefer`'s arguments against the log at `log`, or a
+    Refusal: the log's own first, then the event's, each sentence."""
+    events = events_of(log, "prefer")
+    _sound(events, "prefer")
+    event = event_of(args, events)
+    refusals, warnings = preferences.check(events, event)
+    if refusals:
+        raise Refusal("prefer: %s Nothing written." % " ".join(refusals))
+    return events, event, warnings
+
+
+def preview(out, target, events, event, warnings):
+    """R3: the log line, the checklist but for a retirement, each warning and the unified
+    diff of PREFERENCES.md; nothing written."""
+    out.write(preferences.line(event) + "\n")
+    if event["kind"] != "retire":
+        out.write(CHECKLIST)
+    out.writelines("prefer: warning: %s\n" % warning for warning in warnings)
+    old = read_text(target) if os.path.exists(target) else ""
+    name = display(target)
+    out.writelines(difflib.unified_diff(old.splitlines(keepends=True),
+                                        preferences.render(events + [event]).splitlines(
+                                            keepends=True), name, name + " (rendered)"))
+    return 0
+
+
 def cmd_prefer(args, path, out, err):
-    """R2: one event appended to the log and the file rendered, both or neither."""
+    """R2, R3: one event appended to the log and the file rendered, both or neither; with
+    `--preview`, what would be written, and nothing written."""
     home, _asked = _records(path, "prefer")
     target, log = paths(home)
+    if args.preview:
+        return preview(out, target, *_built(args, log))
     with held(os.path.join(home, ask.LOCK), ask.NEW_WAIT, err):
-        events = events_of(log, "prefer")
-        _sound(events, "prefer")
-        event = event_of(args, events)
-        refusals, warnings = preferences.check(events, event)
-        if refusals:
-            raise Refusal("prefer: %s Nothing written." % " ".join(refusals))
+        events, event, warnings = _built(args, log)
         old = read_text(log) if os.path.exists(log) else ""
         if old and not old.endswith("\n"):
             old += "\n"
