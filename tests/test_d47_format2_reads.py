@@ -19,7 +19,7 @@ import decisions
 from decisions import adr, adrlog, doctor
 from decisions.common import VERSION
 from tests.hermetic import Hermetic
-from tests.test_d45_format_guard import BLOCK, NEW, snapshot
+from tests.test_d45_format_guard import BLOCK, snapshot
 from tests.test_d46_adr_log import ADR9, S91, make
 
 S11 = "Every change MUST pass `make check` before it lands."
@@ -116,8 +116,8 @@ class Dispatch(Base):
 
     def test_r1_other_verbs_are_refused(self):
         repo = self.repo()
-        verbs = [NEW, ["ask"], ["answer", "14", "--pick", "Both", "--source", "me",
-                                "--no-entry"], ["audit"]]
+        # d53 built `new` and `answer` for a format-2 ledger; `ask` and `audit` stay refused
+        verbs = [["ask"], ["audit"]]
         for argv in verbs:
             before = snapshot(repo, os.environ["HOME"])
             code, out, err = self.run_cli(*argv)

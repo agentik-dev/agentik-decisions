@@ -197,7 +197,10 @@ def proposed_line(number, heading, sentence):
     return "%d. %s" % (number, rest)
 
 
-def cmd_new(args, path, out, err):
+def question_parts(args, path):
+    """(title, parts, options, report) of `new`'s arguments, each part on one line, or a
+    Refusal: an empty part, a choice not ending in `?`, the options' shape, the
+    vocabulary's check. Format 2's `new` runs the same checks (d53 R2)."""
     title = clean(args.title)
     parts = {name: clean(getattr(args, name)) for name, _ in PARTS}
     empty = ["--title"] if not title else []
@@ -213,6 +216,18 @@ def cmd_new(args, path, out, err):
         raise Refusal("new: the choice must end in `?`; nothing written")
     options = parse_options(args.options or [])
     vocab.check_new_question(os.path.dirname(path), title, parts, options)
+    return title, parts, options, report
+
+
+def check_open(old_questions, questions):
+    """A Refusal when five questions are open in `old_questions`, the text of `questions`."""
+    if open_count(old_questions) >= OPEN_CAP:
+        raise Refusal("new: five questions are open in %s; ask them before a sixth; "
+                      "nothing written" % display(questions))
+
+
+def cmd_new(args, path, out, err):
+    title, parts, options, report = question_parts(args, path)
     heading = title[:-1] if title.endswith(".") else title
     sentence = SENTENCE.match(parts["recommend"])
     sentence = sentence.group(1) if sentence else parts["recommend"]
@@ -222,9 +237,7 @@ def cmd_new(args, path, out, err):
     with held(os.path.join(home, LOCK), NEW_WAIT, err):
         ledger_text = read_text(path)
         old_questions = read_text(questions) if os.path.exists(questions) else FRESH
-        if open_count(old_questions) >= OPEN_CAP:
-            raise Refusal("new: five questions are open in %s; ask them before a sixth; "
-                          "nothing written" % display(questions))
+        check_open(old_questions, questions)
         number = next_number(parse(ledger_text), old_questions, ledger_text)
         line = proposed_line(number, heading, sentence)
         commit_texts([(questions, insert_question(old_questions,
