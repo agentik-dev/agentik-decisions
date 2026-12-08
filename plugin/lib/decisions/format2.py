@@ -1,0 +1,79 @@
+"""The verbs of a format-2 ledger (design d44 sections 4 and 8; packet d47).
+
+A ledger whose front matter says `format: 2` keeps its decisions as ADR files in
+`decisions/` beside it, accepted by the lines of `decisions/log.jsonl`; `DECISIONS.md` is
+the live view, generated from them by `render` and never edited. `cli.main` dispatches such
+a ledger here: `render`, `show`, `find` and `log`. `adr` parses an ADR, `adrlog` folds the
+folder and lints it; this module reads them and writes only `DECISIONS.md` and the block.
+"""
+
+import collections
+import os
+import re
+
+from . import adr, adrlog, questions
+from .ask import LOCK, NEW_WAIT
+from .common import Refusal, commit_texts, disk_text, held, keeps_crlf, read_text, records_of
+from .ledger import EVERY_SESSION, TREE_SESSION, display, format_of, scalar, where
+
+__all__ = ["FOLDER", "folder_of", "located", "front_matter", "front_value", "live_view",
+           "areas", "block_lines", "View", "problems_of", "cmd_render", "cmd_show",
+           "cmd_find", "cmd_log", "doctor_line"]
+
+FORMAT = "2"
+# R2: the ADR folder beside the ledger file; its drafts and its archive below it
+FOLDER = "decisions"
+DRAFTS, ARCHIVE = "proposed", "archive"
+# R5: how long `render` waits on a held `.new.lock`, as `new` does
+WAIT = NEW_WAIT
+
+
+def folder_of(path):
+    """R2: the ADR folder of the ledger at `path`."""
+    return os.path.join(os.path.dirname(os.path.abspath(path)), FOLDER)
+
+
+def located(ledger, cwd):
+    """R1: the path of the ledger `ledger` names from `cwd` when it is a format-2 ledger
+    this version reads: `format: 2` in its front matter and a `decisions/` folder beside it.
+    None otherwise, and the caller keeps d45's refusal: a format-2 file with no ADR folder
+    is not a ledger these verbs can read, and `render` would empty it."""
+    path = where(ledger, cwd)
+    try:
+        text = read_text(path)
+    except Refusal:
+        return None
+    if format_of(text) != FORMAT or not os.path.isdir(folder_of(path)):
+        return None
+    return path
+
+
+def _fence(lines):
+    """The index of the line closing the front matter of `lines`, or None."""
+    first = lines[0].lstrip("﻿") if lines else ""
+    if first.strip() != "---":
+        return None
+    return next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+
+
+def front_matter(text):
+    """The front matter of `text`, its fences included, byte for byte; "" when none."""
+    lines = text.splitlines(keepends=True)
+    close = _fence(lines)
+    if close is None:
+        return ""
+    front = "".join(lines[:close + 1])
+    return front if front.endswith("\n") else front + "\n"
+
+
+def front_value(text, key):
+    """The value of the front matter's first `key:` line, read as `format_of` reads its own;
+    None when there is none."""
+    lines = text.splitlines()
+    close = _fence(lines)
+    found = re.compile(r"%s[ \t]*:(.*)$" % re.escape(key))
+    for line in lines[1:close] if close is not None else ():
+        match = found.match(line)
+        if match:
+            return scalar(match.group(1))
+    return None

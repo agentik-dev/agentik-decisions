@@ -30,7 +30,8 @@ from .selector import cmd_ask
 from .common import VERSION, Refusal, records_reset
 from .doctor import cmd_doctor
 from .init import cmd_init
-from .ledger import locate
+from . import format2
+from .ledger import FormatRefusal, display, locate
 from .lookup import cmd_find, cmd_show
 from .plug import answer_failure, cmd_describe
 from .plug import schema_of as plug_schema
@@ -103,6 +104,11 @@ render [--scope tree] [--into PATH] [--check | --lint | --fold-tails] [--ceiling
     into the CLAUDE.md of the folder that holds the repo; --check and --lint print the
     file's loaded bytes beside its ceiling, and --ceiling fails a file over it;
     --fold-tails first writes each tail in force in form T2, once HEAD holds the ledger""",
+    "log": """\
+log [N | N.K | --area A]
+    a format-2 ledger's events from decisions/log.jsonl, oldest first, one line each: all,
+    those naming ADR N or a statement of it, statement N.K's adding and removing events
+    each with its ADR's context, or the ADRs of area A; writes nothing""",
     "init": """\
 init
     an empty ledger at the git top, or at --ledger, and its block in the CLAUDE.md beside
@@ -190,6 +196,8 @@ EXITS = {
                ("1", "a lint problem, with --check a stale block or an absent tree's file, "
                      "or under --ceiling a file over its ceiling"),
                ("2", "usage, an unreadable ledger, a target that is the ledger itself")),
+    "log": (("0", "the answer; nothing to print for an ADR that exists too"),
+            ("2", "usage, a format-1 ledger, an unknown ADR, statement or area")),
     "init": (("0", "the answer"), ("2", "usage, a refusal")),
     "doctor": (("0", "the answer; a `warn` or `note` never changes the exit"),
                ("1", "a failed check (a `--ledger` naming an absent file fails)"),
@@ -482,10 +490,15 @@ def build_parser(term_obj=None):
                            help="entries verbatim under their heading, or one area")
     show.add_argument("numbers", nargs="*", type=int, metavar="n")
     show.add_argument("--area", default=None)
+    show.add_argument("--full", action="store_true",
+                      help="format 2: also ADR N's `## Context` and `## Consequences`")
 
     find = add_verb("find", parents=[ledger],
                            help="the title line of each entry holding a word")
     find.add_argument("word")
+    find.add_argument("--log", dest="in_log", action="store_true",
+                      help="format 2: every line of the files in decisions/, its proposed/ "
+                      "and its archive/ that holds WORD, as path:line: text")
 
     new = add_verb("new", parents=[ledger],
                           help="the four-part question and its Proposed line")
@@ -569,6 +582,12 @@ def build_parser(term_obj=None):
     mode.add_argument("--lint", action="store_true", help="the lint alone")
     mode.add_argument("--fold-tails", action="store_true",
                       help="rewrite each tail in force in form T2, then the block")
+
+    log = add_verb("log", parents=[ledger],
+                   help="a format-2 ledger's events, oldest first; writes nothing")
+    log.add_argument("target", nargs="?", default=None, metavar="N | N.K",
+                     help="ADR N, or statement N.K")
+    log.add_argument("--area", default=None, metavar="A", help="the ADRs of area A")
 
     init_p = add_verb("init", parents=[ledger],
                       help="an empty ledger and its block in the CLAUDE.md beside it; "
@@ -824,7 +843,7 @@ def main(argv=None, out=None, err=None):
         return _handle_builtin_help(rest, t)
     if word == "version":
         return _handle_builtin_version(rest, t)
-    if word is not None and word not in VERBS:
+    if word is not None and word not in VERBS and word not in VERBS2:
         return unknown_verb(word, err, term_obj=t)
     try:
         # argparse prints --help and its usage errors through _Parser / _Top onto `t`.
@@ -885,7 +904,16 @@ def main(argv=None, out=None, err=None):
         if args.verb == "audit" and getattr(args, "edits", None) is not None:
             # d37: `audit --edits` reads git's history, never a ledger
             return cmd_edits(args, out, err)
-        path = locate(getattr(args, "ledger", None), os.getcwd())
+        named = getattr(args, "ledger", None)
+        try:
+            path = locate(named, os.getcwd())
+        except FormatRefusal:
+            # d47 R1: a format-2 ledger has its own verbs; any other format keeps d45's refusal
+            path = format2.located(named, os.getcwd())
+            if path is None:
+                raise
+            return dispatch2(args, path, out, err)
+        format1_only(args, path)
         return VERBS[args.verb](args, path, out, err)
     except Refusal as exc:
         msg = str(exc)
@@ -901,6 +929,25 @@ def main(argv=None, out=None, err=None):
         return answer_failure(schema, exc, out)
 
 
+def dispatch2(args, path, out, err):
+    """d47 R1: `args.verb` on the format-2 ledger at `path`, from VERBS2; any other verb exits
+    2 and writes nothing."""
+    verb = VERBS2.get(args.verb)
+    if verb is None:
+        raise Refusal("%s: %s is not built for a format-2 ledger in agentik-decisions %s"
+                      % (display(path, os.getcwd()), args.verb, VERSION))
+    return verb(args, path, out, err)
+
+
+def format1_only(args, path):
+    """d47 R1: `log`, `show --full` and `find --log` read a format-2 ledger alone."""
+    asked = "log" if args.verb == "log" else "show --full" if getattr(args, "full", False) \
+        else "find --log" if getattr(args, "in_log", False) else None
+    if asked:
+        raise Refusal("%s: %s reads a format-2 ledger; this one is format 1"
+                      % (display(path, os.getcwd()), asked))
+
+
 def cmd_install_cli(args, out, err):
     """The canonical install-cli (agentik_install, beside the package in lib/): 0 or 1."""
     import agentik_install
@@ -914,3 +961,5 @@ VERBS = {"show": cmd_show, "find": cmd_find, "new": cmd_new, "ask": cmd_ask,
          "expire": cmd_expire,
          "analyze": cmd_analyze, "audit": cmd_audit,
          "rows": cmd_rows, "describe": cmd_describe, "install-cli": cmd_install_cli}
+# d47 R1: the verbs of a format-2 ledger; `log` is theirs alone, so it is in no help list
+VERBS2 = {"reply": cmd_reply}
