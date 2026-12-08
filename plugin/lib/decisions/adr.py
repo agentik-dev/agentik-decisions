@@ -8,11 +8,13 @@ library: it reads and writes no file.
 
 import collections
 import datetime
+import hashlib
 import re
 
 from . import ledger, vocab
 
-__all__ = ["Adr", "Malformed", "Operation", "parse", "precise", "STATUSES", "REQUIRED", "SECTIONS",
+__all__ = ["Adr", "Malformed", "Operation", "parse", "precise", "digest", "with_status",
+           "STATUSES", "REQUIRED", "SECTIONS",
            "KINDS"]
 
 STATUSES = ("proposed", "accepted", "superseded", "rejected", "imported")
@@ -274,3 +276,50 @@ def _retired(bare, rules):
                     continue
             found.append((match.group(0), fix))
     return found
+
+
+def digest(text):
+    """`sha256:<hex>` of an ADR file's bytes (`text`, str as UTF-8, or bytes) without its
+    front matter's `status:` line, that line's newline included (R4), so the status the
+    tool rewrites never moves it."""
+    data = text.encode("utf-8") if isinstance(text, str) else bytes(text)
+    lines = _lines(data)
+    index = _status_index(lines)
+    if index is not None:
+        del lines[index]
+    return "sha256:" + hashlib.sha256(b"".join(lines)).hexdigest()
+
+
+def with_status(text, status):
+    """`text` with its front matter's `status:` line set to `status`, every other byte
+    kept; `Malformed` when the front matter holds no such line."""
+    if status not in STATUSES:
+        raise ValueError("status %r is not one of %s" % (status, ", ".join(STATUSES)))
+    lines = _lines(text)
+    index = _status_index(lines)
+    if index is None:
+        raise Malformed(1, "the front matter holds no `status:` line")
+    old = lines[index]
+    lines[index] = "status: %s%s" % (status, old[len(old.rstrip("\r\n")):])
+    return "".join(lines)
+
+
+def _lines(text):
+    """`text` (str or bytes) cut after each newline, every byte kept."""
+    newline = "\n" if isinstance(text, str) else b"\n"
+    parts = text.split(newline)
+    return [part + newline for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
+
+
+def _status_index(lines):
+    """The index of the front matter's first `status:` line in `lines`, or None."""
+    fence, key = (FENCE, "status:") if lines and isinstance(lines[0], str) else (b"---",
+                                                                                  b"status:")
+    if not lines or lines[0].rstrip() != fence:
+        return None
+    for index in range(1, len(lines)):
+        if lines[index].rstrip() == fence:
+            return None
+        if lines[index].startswith(key):
+            return index
+    return None
