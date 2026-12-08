@@ -1,0 +1,214 @@
+"""d55 (design/packets/d55-preferences-verbs.md): `prefer` and `prefs` on a format-2 ledger,
+and I6 in `render`. The fixture is d48's: a temp git repo made by `git init` and
+`init --format 2`, and the two preferences of the design's example for `spoold`, a made-up
+print-queue daemon, in the section `State and moving parts`. Rows r1 to r5 are the
+packet's rulings."""
+
+import os
+from unittest import mock
+
+from decisions import preferences
+from decisions.common import Refusal
+from tests.test_d45_format_guard import snapshot
+from tests.test_d48_format2_writes import TODAY, Base, git
+from tests.test_d50_preferences_log import DESIGN_LINE, P1_TEXT, P2_TEXT, REVERSED, \
+    REVERSED_TITLE, REWORDED, STATE
+
+P1_TITLE = "Files before a service"
+P2_TITLE = "Flags before a configuration language"
+
+
+def add_argv(title=P1_TITLE, text=P1_TEXT, source="survey item 1", section=STATE, extra=()):
+    return ["prefer", "add", "--section", section, "--title", title, "--text", text,
+            "--source", source] + list(extra)
+
+
+P2_ADD = add_argv(P2_TITLE, P2_TEXT, "survey item 2")
+
+
+class Fixture(Base):
+
+    def made(self):
+        repo = self.repo(drafts={})
+        self.target = os.path.join(repo, "PREFERENCES.md")
+        self.log_path = os.path.join(repo, "preferences", "log.jsonl")
+        return repo
+
+    def both(self, repo):
+        self.ok(*add_argv())
+        self.ok(*P2_ADD)
+
+    def events(self):
+        return preferences.read(self.log_path)
+
+    def lines(self):
+        return self.read(self.log_path).splitlines()
+
+    def rendered(self):
+        """The file equals its render from the log (I6)."""
+        self.assertEqual(self.read(self.target), preferences.render(self.events()))
+
+
+class Add(Fixture):
+
+    def test_r2_add_the_designs_line(self):
+        repo = self.made()
+        code, out, err = self.run_cli(*add_argv(text="`spoold` keeps its state in plain "
+                                                "files …"))
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.read(self.log_path),
+                         DESIGN_LINE.replace("2027-01-10", TODAY) + "\n")
+        self.rendered()
+        self.assertIn("prefer: warning: P1 lacks the words \"even over\"", err)
+        self.assertTrue(os.path.isfile(os.path.join(repo, "PREFERENCES.md")))
+
+    def test_r2_add_two(self):
+        repo = self.made()
+        code, out, err = self.run_cli(*add_argv())
+        self.assertEqual((code, err), (0, ""), out + err)
+        self.assertEqual(out, "prefer: P1 add, %s; PREFERENCES.md %d B\n"
+                         % (P1_TITLE, os.path.getsize(self.target)))
+        out = self.ok(*P2_ADD)
+        self.assertTrue(out.startswith("prefer: P2 add, %s; PREFERENCES.md " % P2_TITLE), out)
+        self.assertEqual([e["id"] for e in self.events()], ["P1", "P2"])
+        self.assertEqual(self.events()[1]["source"], "survey item 2")
+        self.rendered()
+        # both files are in the question file's folder, beside the ledger here
+        self.assertEqual(os.path.dirname(self.target), repo)
+        self.assertEqual(os.path.dirname(os.path.dirname(self.log_path)), repo)
+        self.assertIn("**P2. %s.** %s\n" % (P2_TITLE, P2_TEXT), self.read(self.target))
+
+
+class Kinds(Fixture):
+
+    def step(self, *argv):
+        before = len(self.lines())
+        out = self.ok(*argv)
+        self.assertEqual(len(self.lines()), before + 1)
+        self.rendered()
+        return out
+
+    def test_r2_kinds(self):
+        repo = self.made()
+        self.both(repo)
+        out = self.step("prefer", "reword", "P1", "--text", REWORDED, "--source", "question 3")
+        self.assertEqual(out, "prefer: P1 reword, %s; PREFERENCES.md %d B\n"
+                         % (P1_TITLE, os.path.getsize(self.target)))
+        self.assertIn(REWORDED, self.read(self.target))
+        self.step("prefer", "reword", "P2", "--section", "Interfaces", "--source", "question 4")
+        self.assertIn("## Interfaces\n\n**P2. ", self.read(self.target))
+        out = self.step("prefer", "reverse", "P2", "--title", REVERSED_TITLE, "--text",
+                        REVERSED, "--source", "question 5")
+        self.assertTrue(out.startswith("prefer: P2 reverse, %s;" % REVERSED_TITLE), out)
+        out = self.step("prefer", "retire", "P2", "--source", "question 6")
+        self.assertTrue(out.startswith("prefer: P2 retire, %s;" % REVERSED_TITLE), out)
+        self.assertNotIn("**P2.", self.read(self.target))
+        self.assertNotIn("## Interfaces", self.read(self.target))
+        out = self.step(*add_argv("Third", "One log, even over two. It yields at none."))
+        self.assertTrue(out.startswith("prefer: P3 add, Third;"), out)
+        self.assertEqual([e["kind"] for e in self.events()],
+                         ["add", "add", "reword", "reword", "reverse", "retire", "add"])
+        self.assertTrue(all(e["date"] == TODAY for e in self.events()))
+
+
+class Refuse(Fixture):
+
+    def test_r2_refuse(self):
+        repo = self.made()
+        self.both(repo)
+        cases = [
+            (["prefer", "reword", "P9", "--text", "a even over b", "--source", "s"],
+             "P9 is not in force"),
+            (add_argv(text="`spoold` MUST keep files, even over a database."), "MUST"),
+            (add_argv(extra=["--replaces", "P4"]), "replaces 'P4'"),
+            (add_argv(source=""), "--source"),
+            (add_argv(source="  "), "--source"),
+            (["prefer", "reword", "P1", "--source", "s"], "one of section, title and text"),
+            (["prefer", "add", "--title", "T", "--text", "a even over b", "--source", "s"],
+             "lacks section"),
+            (["prefer", "add", "P3"] + add_argv()[2:], "issues the identifier"),
+            (["prefer", "reverse", "P1", "--section", "S", "--title", "T", "--text", "x",
+              "--source", "s"], "takes no --section"),
+            (["prefer", "retire", "P1", "--text", "x", "--source", "s"], "takes no --text"),
+            (["prefer", "retire", "--source", "s"], "names the preference"),
+            (["prefer", "reword", "P1", "--title", "", "--source", "s"], "--title"),
+            (["prefer", "add", "P0", "--source", "s"], "issues the identifier"),
+            (["prefer", "retire", "P0", "--source", "s"], "P0 is not an identifier"),
+        ]
+        for argv, words in cases:
+            with self.subTest(argv=argv):
+                self.assertIn(words, self.refused(repo, *argv))
+        code, out, err = self.run_cli("prefer", "retire", "P1")
+        self.assertEqual(code, 2, out + err)
+
+    def test_r2_refuse_a_log_holding_a_refused_event(self):
+        repo = self.made()
+        self.both(repo)
+        with open(self.log_path, "a", encoding="utf-8") as handle:
+            handle.write(self.lines()[1].replace('"P2"', '"P1"') + "\n")
+        said = self.refused(repo, *add_argv("Third", "a even over b"))
+        self.assertIn("The log line 3 (P1, add) would have been refused", said)
+        with open(self.log_path, "a", encoding="utf-8") as handle:
+            handle.write("not json\n")
+        said = self.refused(repo, *add_argv("Third", "a even over b"))
+        self.assertIn("log.jsonl:4: not JSON", said)
+
+    def test_r2_refuse_without_even_over_writes_and_warns(self):
+        self.made()
+        code, out, err = self.run_cli(*add_argv(text="`spoold` stays simple."))
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(err, "prefer: warning: P1 lacks the words \"even over\", so it names "
+                         "no choice it is preferred over.\n")
+        self.assertEqual(len(self.lines()), 1)
+
+    def test_r2_refuse_the_count_at_its_bound(self):
+        # the count warning: none at 15 in force, one at the sixteenth
+        self.made()
+        for n in range(1, 16):
+            code, out, err = self.run_cli(*add_argv("T%d" % n, "a even over b", "s"))
+            self.assertEqual((code, err), (0, ""), (n, out, err))
+        code, out, err = self.run_cli(*add_argv("T16", "a even over b", "s"))
+        self.assertEqual(err, "prefer: warning: 16 preferences are in force, past 15: merge "
+                         "or retire one.\n")
+        self.assertTrue(out.startswith("prefer: P16 add"), out)
+
+    def test_r2_a_log_lacking_its_last_newline(self):
+        self.made()
+        self.ok(*add_argv())
+        with open(self.log_path, "rb+") as handle:
+            handle.seek(-1, os.SEEK_END)
+            handle.truncate()
+        self.ok(*P2_ADD)
+        self.assertEqual([e["id"] for e in self.events()], ["P1", "P2"])
+        self.assertTrue(self.read(self.log_path).endswith("}\n"))
+        self.rendered()
+
+
+class Atomic(Fixture):
+
+    def failing_at(self, step):
+        real, calls = os.replace, []
+
+        def replace(src, dst):
+            calls.append(dst)
+            if len(calls) == step:
+                raise OSError(28, "No space left on device")
+            return real(src, dst)
+        return replace
+
+    def test_r2_atomic(self):
+        for existing in (False, True):
+            for step in (1, 2):
+                with self.subTest(existing=existing, step=step):
+                    repo = self.made()
+                    if existing:
+                        self.ok(*add_argv())
+                    before = snapshot(repo)
+                    with mock.patch("os.replace", side_effect=self.failing_at(step)):
+                        code, out, err = self.run_cli(*P2_ADD)
+                    self.assertEqual(code, 2, out + err)
+                    self.assertIn("unwritable", out + err)
+                    self.assertEqual(snapshot(repo), before)
+                    self.assertEqual(os.path.isdir(os.path.dirname(self.log_path)), existing)
+                    os.chdir(self.tmp)
+                    os.rename(repo, repo + "-%d-%d" % (existing, step))

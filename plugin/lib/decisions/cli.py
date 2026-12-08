@@ -30,7 +30,7 @@ from .selector import cmd_ask
 from .common import VERSION, Refusal, records_reset
 from .doctor import cmd_doctor
 from .init import cmd_init
-from . import format2, format2_ask, format2_questions
+from . import format2, format2_ask, format2_prefs, format2_questions
 from .ledger import FormatRefusal, display, locate
 from .lookup import cmd_find, cmd_show
 from .plug import answer_failure, cmd_describe
@@ -123,6 +123,21 @@ propose --title T --area A | --renumber N
     a format-2 ledger's draft ADR in decisions/proposed/, under the next free number, its
     path printed; --renumber N gives draft N the next free number, in the main working tree
     on the ledger's branch""",
+    "prefer": """\
+prefer add --section S --title T --text X [--replaces user:P<n>|tree:P<n>] --source S
+prefer reword P<n> [--section S] [--title T] [--text X] --source S
+prefer reverse P<n> --title T --text X --source S
+prefer retire P<n> --source S
+    a format-2 ledger's preference, P<n>, added, reworded, reversed or retired: one line
+    appended to preferences/log.jsonl and PREFERENCES.md rendered from it, both in the
+    folder of the question file; add issues the next P<n>; --preview prints the line, the
+    four-part checklist, each warning and the file's diff, and writes nothing""",
+    "prefs": """\
+prefs [P<n>...] [--lint]
+    a format-2 ledger's preferences in force, in the file's order, or those named: one line
+    `P<n> Title (section)`, then the paragraph; --lint checks PREFERENCES.md against its
+    render from the log (I6) and the log's events, and prints each warning on stderr;
+    writes nothing""",
     "accept": """\
 accept N... (--source S | --preview) [--except N.K]...
     a format-2 ledger's drafts N... accepted, all or none: each moves to decisions/, one log
@@ -219,6 +234,14 @@ EXITS = {
     "log": (("0", "the answer; nothing to print for an ADR that exists too"),
             ("2", "usage, a format-1 ledger, an unknown ADR, statement or area")),
     "propose": (("0", "the answer"), ("2", "usage, a format-1 ledger, a refusal")),
+    "prefer": (("0", "the answer"),
+               ("2", "usage, a format-1 ledger, a refused event, a log line that cannot be "
+                     "read or a log holding a refused event; nothing written")),
+    "prefs": (("0", "the answer; no preferences too"),
+              ("1", "`prefs --lint`: a problem, such as PREFERENCES.md differing from its "
+                    "render"),
+              ("2", "usage, a format-1 ledger, a P<n> not in force, a log line that cannot "
+                    "be read")),
     "accept": (("0", "the answer"),
                ("2", "usage, a format-1 ledger, a refused ADR, a linked worktree or another "
                      "branch; nothing written")),
@@ -666,6 +689,33 @@ def build_parser(term_obj=None):
     propose.add_argument("--renumber", type=int, default=None, metavar="N",
                          help="give draft N the next free number")
 
+    prefer = add_verb("prefer", parents=[ledger],
+                      help="a format-2 ledger's preference added, reworded, reversed or "
+                      "retired")
+    prefer.add_argument("kind", choices=format2_prefs.preferences.KINDS,
+                        metavar="add|reword|reverse|retire")
+    prefer.add_argument("ident", nargs="?", default=None, metavar="P<n>",
+                        help="the preference a reword, reverse or retire changes")
+    prefer.add_argument("--section", default=None, metavar="S")
+    prefer.add_argument("--title", default=None, metavar="T")
+    prefer.add_argument("--text", default=None, metavar="X",
+                        help="the paragraph: the choice as \"X even over Y\", the reason, "
+                        "where it applies and where it yields")
+    prefer.add_argument("--replaces", default=None, metavar="user:P<n>|tree:P<n>",
+                        help="add: the preference of a file above this one takes the place of")
+    prefer.add_argument("--source", required=True, metavar="S",
+                        help="a pointer: a survey item, a question number or a date")
+    prefer.add_argument("--preview", action="store_true",
+                        help="print the line, the checklist, each warning and the diff; "
+                        "write nothing")
+
+    prefs = add_verb("prefs", parents=[ledger],
+                     help="a format-2 ledger's preferences in force; writes nothing")
+    prefs.add_argument("idents", nargs="*", metavar="P<n>")
+    prefs.add_argument("--lint", action="store_true",
+                       help="PREFERENCES.md against its render from the log; exit 1 on a "
+                       "problem")
+
     accept = add_verb("accept", parents=[ledger],
                       help="a format-2 ledger's drafts accepted, all or none")
     accept.add_argument("numbers", nargs="+", type=int, metavar="N")
@@ -1038,7 +1088,7 @@ def format1_only(args, path):
         raise Refusal("%s: new --area, --statement and --retires draft an ADR, which only a "
                       "format-2 ledger holds; this one is format 1; nothing written"
                       % display(path, os.getcwd()))
-    if args.verb in WRITES2:
+    if args.verb in WRITES2 + PREFS2:
         raise Refusal("%s: %s writes a format-2 ledger; this one is format 1, where `new` "
                       "asks and `answer` records" % (display(path, os.getcwd()), args.verb))
     asked = "log" if args.verb == "log" else "show --full" if getattr(args, "full", False) \
@@ -1066,8 +1116,10 @@ VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.
           "log": format2.cmd_log, "reply": cmd_reply, "propose": format2.cmd_propose,
           "accept": format2.cmd_accept, "reject": format2.cmd_reject,
           "new": format2_questions.cmd_new, "answer": format2_questions.cmd_answer,
-          "ask": format2_ask.cmd_ask}
+          "ask": format2_ask.cmd_ask, "prefer": format2_prefs.cmd_prefer}
 # d53 R1: format 1's `answer` names where its entry lands, as argparse once required
 LANDS_REQUIRED = "one of the arguments --area --amends --no-entry is required"
 # d48: the verbs that write a format-2 ledger, in no help list as `log` is in none
 WRITES2 = ("propose", "accept", "reject")
+# d55 R1: the preferences' verbs, refused on a format-1 ledger with `propose`'s sentence
+PREFS2 = ("prefer", "prefs")

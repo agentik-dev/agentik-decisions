@@ -1,0 +1,129 @@
+"""d55: `prefer` and `prefs` on a format-2 ledger, and I6 in `render` (design d44 section 5).
+
+    prefer add --section S --title T --text X [--replaces user:P<n>|tree:P<n>] --source S
+    prefer reword P<n> [--section S] [--title T] [--text X] --source S
+    prefer reverse P<n> --title T --text X --source S
+    prefer retire P<n> --source S
+    prefs [P<n>...] [--lint]
+
+`PREFERENCES.md` and its log `preferences/log.jsonl` are in the folder of the question
+file, which for a repo that keeps its records outside its clone is the records folder.
+`prefer` builds one event, refuses it as `preferences.check` does, and writes the log, one
+line longer, and the file rendered from it by one `commit_texts` under the lock `new`
+holds; with `--preview` it writes nothing. `prefer` issues the identifier of an `add`.
+"""
+
+import os
+
+from . import ask, preferences
+from .common import Refusal, commit_texts, held, read_text, records_of
+from .format2_questions import _records
+
+__all__ = ["cmd_prefer", "NAME", "LOG"]
+
+NAME = "PREFERENCES.md"
+LOG = os.path.join("preferences", "log.jsonl")
+# R2: the flags each kind takes beside --source and --preview
+FLAGS = ("section", "title", "text", "replaces")
+TAKES = {"add": ("section", "title", "text", "replaces"), "reword": ("section", "title", "text"),
+         "reverse": ("title", "text"), "retire": ()}
+
+
+def paths(home):
+    """(PREFERENCES.md, its log) in the folder `home`."""
+    return os.path.join(home, NAME), os.path.join(home, LOG)
+
+
+def events_of(log, verb):
+    """The events of the log at `log`, none where it is missing; a line that cannot be read
+    is a Refusal naming the log and the line's number."""
+    try:
+        return preferences.read(log)
+    except preferences.Unreadable as exc:
+        raise Refusal("%s: %s; nothing written" % (verb, exc))
+
+
+def _sound(events, verb):
+    """R2: a Refusal when the log holds an event `check` would have refused."""
+    problems = preferences.lint(preferences.render(events), events)
+    if problems:
+        raise Refusal("%s: %s Fix the log first; nothing written" % (verb, " ".join(problems)))
+
+
+def _flag(name):
+    return "--" + name
+
+
+def event_of(args, events):
+    """R2: the event of `prefer`'s arguments against the log `events`, dated today; a
+    Refusal for a flag its kind does not take, an empty value or a missing identifier.
+    What `preferences.check` refuses is left to it."""
+    kind = args.kind
+    given = dict((key, getattr(args, key)) for key in FLAGS if getattr(args, key) is not None)
+    if args.source is not None:
+        given["source"] = args.source
+    empty = [_flag(key) for key, value in sorted(given.items()) if not value.strip()]
+    if empty or args.source is None:
+        raise Refusal("prefer: %s names it, and it is empty; nothing written"
+                      % ", ".join(empty or ["--source"]))
+    extra = [_flag(key) for key in FLAGS if key in given and key not in TAKES[kind]]
+    if extra:
+        raise Refusal("prefer %s takes no %s; nothing written" % (kind, ", ".join(extra)))
+    if kind == "add":
+        if args.ident is not None:
+            raise Refusal("prefer add issues the identifier itself, and %s names one; nothing "
+                          "written" % args.ident)
+        ident = preferences.next_id(events)
+    elif args.ident is None:
+        raise Refusal("prefer %s names the preference it changes, P<n>; nothing written" % kind)
+    else:
+        ident = args.ident
+    event = {"event": "prefer", "id": ident, "kind": kind, "date": ask.today()}
+    event.update(given)
+    return event
+
+
+def _title(events, ident):
+    """The title of `ident` as the log `events` last gave it, on one line."""
+    title = ""
+    for event in events:
+        if event.get("id") == ident and isinstance(event.get("title"), str) \
+                and event["title"].strip():
+            title = event["title"]
+    return " ".join(title.split())
+
+
+def cmd_prefer(args, path, out, err):
+    """R2: one event appended to the log and the file rendered, both or neither."""
+    home, _asked = _records(path, "prefer")
+    target, log = paths(home)
+    with held(os.path.join(home, ask.LOCK), ask.NEW_WAIT, err):
+        events = events_of(log, "prefer")
+        _sound(events, "prefer")
+        event = event_of(args, events)
+        refusals, warnings = preferences.check(events, event)
+        if refusals:
+            raise Refusal("prefer: %s Nothing written." % " ".join(refusals))
+        old = read_text(log) if os.path.exists(log) else ""
+        if old and not old.endswith("\n"):
+            old += "\n"
+        after = events + [event]
+        text = preferences.render(after)
+        folder = os.path.dirname(log)
+        made = not os.path.isdir(folder)
+        os.makedirs(folder, exist_ok=True)
+        try:
+            commit_texts([(log, old + preferences.line(event) + "\n"), (target, text)])
+        except Refusal:
+            if made:
+                try:
+                    os.rmdir(folder)
+                except OSError:
+                    pass
+            raise
+    for warning in warnings:
+        err.write("prefer: warning: %s\n" % warning)
+    out.write("prefer: %s %s, %s; %s %d B\n" % (event["id"], event["kind"],
+                                                _title(after, event["id"]), NAME,
+                                                os.path.getsize(target)))
+    return 0
