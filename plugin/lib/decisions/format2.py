@@ -673,13 +673,14 @@ def _unlink(draft, verb, err):
 
 
 def renumbered(text, old, new):
-    """`text` with `adr: old` as `adr: new`, `# ADR old:` as `# ADR new:`, and each
-    `- old.K` of `## Decision` as `- new.K`; every other byte kept."""
+    """`text` with `adr: old` as `adr: new`, the title line `# ADR old:` as `# ADR new:`,
+    and each `- old.K` of `## Decision` as `- new.K`; every other byte kept. The title line
+    is the first non-blank line after the front matter, as `adr.parse` reads it."""
     lines = adr._lines(text)
     key = re.compile(r"^adr:[ \t]*%d[ \t]*(\r?\n)?$" % old)
     heading = re.compile(r"^# ADR %d:" % old)
     added = re.compile(r"^- %d\.([1-9][0-9]*)(?=[ \t])" % old)
-    fence, decision = 0, False
+    fence, decision, titled = 0, False, False
     for index, line in enumerate(lines):
         bare = line.rstrip("\r\n")
         if fence < 2:
@@ -687,9 +688,12 @@ def renumbered(text, old, new):
             if key.match(line):
                 lines[index] = "adr: %d%s" % (new, line[len(bare):])
             continue
-        if heading.match(line):
-            lines[index] = "# ADR %d:%s" % (new, line[len("# ADR %d:" % old):])
-        elif adr.HEADING.match(bare):
+        if not titled and line.strip():
+            titled = True
+            if heading.match(line):
+                lines[index] = "# ADR %d:%s" % (new, line[len("# ADR %d:" % old):])
+                continue
+        if adr.HEADING.match(bare):
             decision = bare.strip() == "## Decision"
         elif decision and added.match(line):
             lines[index] = added.sub(lambda m: "- %d.%s" % (new, m.group(1)), line)

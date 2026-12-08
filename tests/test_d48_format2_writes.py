@@ -518,3 +518,14 @@ class ReviewR1(Base):
         said = self.refused(repo, "accept", "10", "--source", "s")
         self.assertIn("on branch other, and accept runs only in the main working tree on "
                       "branch main", said)
+
+    def test_f4_renumber_title_line_only(self):
+        text = ADR5 + "# ADR 5: a second heading\n"
+        self.repo(drafts={5: text})
+        self.write(os.path.join(self.decisions, "proposed", "0006-other.md"), "x")
+        self.ok("propose", "--renumber", "5")
+        moved = self.read(os.path.join(self.decisions, "proposed", "0007-draft.md"))
+        self.assertEqual(moved, text.replace("adr: 5\n", "adr: 7\n").replace(
+            "# ADR 5: A bounded queue", "# ADR 7: A bounded queue").replace("- 5.1", "- 7.1"))
+        self.assertTrue(moved.endswith("\n# ADR 5: a second heading\n"))
+        self.assertEqual(adr.parse(moved).number, 7)
