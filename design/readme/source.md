@@ -226,7 +226,7 @@ The tool reads no configuration file: the ledger is `--ledger` or `DECISIONS.md`
 - `design/d29-churn.md`: `analyze`, and the block's short tails.
 - `design/d23-backlog-view.md`: the backlog view, and respeak kept optional.
 - `design/d18-one-flow.md`: one flow from a fork to an entry; its packet is in `design/packets/`.
-- `history/`: the older designs and packets, and one charter per session.
+- `history/`: older designs and packets, and one charter per session.
 
 ## Tests
 
