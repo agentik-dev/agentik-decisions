@@ -409,6 +409,9 @@ class Doctor(Base):
         self.assertTrue(settings["ledger"]["value"].endswith("DECISIONS.md"))
 
 
+JOBS = "- 20.1 `spoold` MUST log each job to `jobs.log`."
+
+
 class ReviewR1(Base):
     """The findings of the round-1 review: F1 the size `render` states for DECISIONS.md, F2
     `show --area` on two areas that fold alike, F3 a tree area whose statements all left
@@ -430,3 +433,14 @@ class ReviewR1(Base):
     def test_f1_a_missing_file_counts_0_bytes(self):
         from decisions import format2
         self.assertEqual(format2.file_bytes(os.path.join(self.tmp, "absent.md")), 0)
+
+    def test_f2_show_area_exact_then_every_casefold_match(self):
+        self.repo()
+        self.add(20, make(20, [JOBS], area="queue", title="Job log"))
+        self.ok("render")
+        queue, lower = "### Queue\n- 11.1 %s\n" % S111, "### queue\n%s\n" % JOBS
+        self.assertEqual(self.ok("show", "--area", "queue"), lower)
+        self.assertEqual(self.ok("show", "--area", "Queue"), queue)
+        self.assertEqual(self.ok("show", "--area", "QUEUE"), queue + "\n" + lower)
+        code, out, err = self.run_cli("show", "--area", "Printing")
+        self.assertEqual(code, 2, out + err)

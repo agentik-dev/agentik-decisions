@@ -267,14 +267,16 @@ def _drafts(folder):
     return found
 
 
-def _pick_area(state, asked, verb):
-    """The area of the live view that `asked` names, case folded; else a Refusal."""
-    names = [name for name, _ in areas(state)]
-    found = [name for name in names if name.casefold() == asked.strip().casefold()]
+def _pick_areas(state, asked, verb):
+    """[area] of the live view that `asked` names: the one spelled exactly so; else each
+    whose name folds to it, in the live view's order (review r1 F2); else a Refusal."""
+    names, wanted = [name for name, _ in areas(state)], asked.strip()
+    found = [name for name in names if name == wanted] or \
+        [name for name in names if name.casefold() == wanted.casefold()]
     if not found:
         raise Refusal("%s: no area %r is in force; the areas are %s"
                       % (verb, asked, ", ".join(names) or "none"))
-    return found[0]
+    return found
 
 
 def statement_lines(ident, sentence, state):
@@ -304,8 +306,8 @@ def cmd_show(args, path, out, err):
         raise Refusal("show: --full goes with an ADR number")
     found = dict(areas(state))
     if args.area is not None:
-        area = _pick_area(state, args.area, "show")
-        out.write(area_text(area, found[area]))
+        out.write("\n".join(area_text(area, found[area])
+                             for area in _pick_areas(state, args.area, "show")))
         return 0
     if not args.numbers:
         out.write("\n".join(area_text(area, items) for area, items in areas(state)))
