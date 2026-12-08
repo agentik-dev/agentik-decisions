@@ -32,6 +32,12 @@ and it carries no data.
   empty with its block in CLAUDE.md; over a ledger whose CLAUDE.md holds no block
   it adds the block alone. The owner runs it as `/decisions:init`.
 - The owner audits a hand-kept CLAUDE.md by typing `/decisions:audit-claude-md`.
+- A ledger that opens with `format: 2` is a live view: `agentik-decisions render`
+  generates `DECISIONS.md` from the ADR files, and nobody edits it by hand. A decision
+  is an ADR file, `NNNN-slug.md`, in the `decisions` folder beside the ledger, and a
+  draft is one in that folder's `proposed` folder. A statement is one sentence of an
+  ADR's `## Decision` with one RFC 2119 keyword (MUST, MUST NOT, SHOULD, SHOULD NOT or
+  MAY) that names the mechanism, cited as `N.K`, statement K of ADR N.
 
 ## 2. Reading
 
@@ -42,6 +48,9 @@ and it carries no data.
   whole area, and `agentik-decisions show <n>...` prints the entries named.
 - `agentik-decisions find <word>` lists the entries that mention a word.
 - Read by entry or by area, and never read the ledger whole.
+- On a format-2 ledger, `agentik-decisions show N` and `show --area <name>` print the
+  ADRs in force, `show N --full` prints ADR N's file whole, and `agentik-decisions log
+  N.K` prints the events that added and removed statement N.K, oldest first.
 
 ## 3. Handing decisions to another agent
 
@@ -69,6 +78,11 @@ paraphrase or trim an entry: a paraphrase is new, undecided text.
   `--option "Label: effect"` flags name the answers, the first the recommended
   one. It writes the question into OPEN-QUESTIONS.md and a Proposed line into
   the ledger, both under the same new number.
+- On a format-2 ledger, `agentik-decisions propose --title T --area A` writes a draft
+  ADR, and `agentik-decisions new` with `--area A --statement S` writes one beside its
+  question when the owner must choose. Only `agentik-decisions accept N... --source S`,
+  on the owner's yes, or an `answer` that picks the option carrying draft N's
+  statements, puts a statement in force.
 - Ask the owner once per session, in one batch: the ask skill runs
   `agentik-decisions ask` and puts the open questions through AskUserQuestion.
 - `agentik-decisions reply N` is the owner's, at a terminal: it types his answer onto
