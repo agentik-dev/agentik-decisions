@@ -354,3 +354,67 @@ def cmd_find(args, path, out, err):
         if word in sentence.lower() or word in state.adrs[number].title.lower():
             out.write("%s (%s) %s\n" % (ident, area, sentence))
     return 0
+
+
+def event_line(event, state):
+    """R9: `<date> <event> ADR N Title: adds 9.1; removes 3.1, 3.2`."""
+    number = event["adr"]
+    parsed = state.adrs.get(number)
+    parts = (["adds " + ", ".join(event["adds"])] if event.get("adds") else []) + \
+        (["removes " + ", ".join(event["retires"])] if event.get("retires") else [])
+    line = "%s %s ADR %d %s" % (event["date"], event["event"], number,
+                                parsed.title if parsed is not None else "(no file)")
+    return line + (": " + "; ".join(parts) if parts else "")
+
+
+def _names(event, number):
+    """True when `event` is ADR `number`'s or adds or removes one of its statements."""
+    prefix = "%d." % number
+    return event["adr"] == number or any(
+        ident.startswith(prefix) for ident in event.get("adds", []) + event.get("retires", []))
+
+
+def _context(event, state):
+    parsed = state.adrs.get(event["adr"])
+    text = parsed.sections["Context"] if parsed is not None else "(no file)"
+    return ["  " + line if line else "" for line in text.split("\n")]
+
+
+def cmd_log(args, path, out, err):
+    """R9: the log's events, oldest first; those naming ADR N or a statement of it; statement
+    N.K's adding and removing events, each with its ADR's context; an area's ADRs."""
+    folder = folder_of(path)
+    state = _state(folder, "log")
+    target, area = args.target, args.area
+    if target is not None and area is not None:
+        raise Refusal("log: name N, N.K or --area, not two of them")
+    events = state.events
+    lines = []
+    if area is not None:
+        numbers = {n for n, parsed in state.adrs.items()
+                   if parsed.area.casefold() == area.strip().casefold()}
+        if not numbers:
+            raise Refusal("log: no ADR in %s has the area %r" % (display(folder), area))
+        lines = [event_line(e, state) for e in events if e["adr"] in numbers]
+    elif target is None:
+        lines = [event_line(e, state) for e in events]
+    elif adrlog.WHOLE_ADR.match(target.strip()):
+        number = int(target)
+        if number not in state.adrs and number not in state.logged and \
+                number not in _drafts(folder):
+            raise Refusal("log: no ADR %d is in %s or its %s/" % (number, display(folder),
+                                                                  DRAFTS))
+        lines = [event_line(e, state) for e in events if _names(e, number)]
+    elif adr.IDENT.match(target.strip()):
+        ident = target.strip()
+        parsed = state.adrs.get(int(ident.split(".")[0]))
+        if parsed is None or ident not in parsed.adds:
+            raise Refusal("log: no ADR in %s adds the statement %s" % (display(folder), ident))
+        for key in ("adds", "retires"):
+            for event in events:
+                if ident in event.get(key, []):
+                    lines += [event_line(event, state)] + _context(event, state)
+    else:
+        raise Refusal("log: %r is neither an ADR number N nor a statement N.K" % target)
+    out.writelines(line + "\n" for line in lines)
+    return 0
