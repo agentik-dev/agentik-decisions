@@ -1,0 +1,179 @@
+"""The Gherkin subset reader of format 2 (design d44, section 6): the tests of a `.feature`
+file, read from its titles, tags and line numbers alone.
+
+A test is a plain scenario, or one `Examples` table of a scenario outline. A table carries
+the tags of its feature, its rule, its outline and itself, and the lines of its data rows.
+The subset: English keywords; `Feature` (or `Business Need`, `Ability`), `Rule`,
+`Background`, `Scenario` (or `Example`), `Scenario Outline` (or `Scenario Template`),
+`Examples` (or `Scenarios`); tag lines; comments. A title a section does not take is
+description text there, as in the official parser's states. No step and no cell is read,
+and a doc string is skipped only after a step. Standard library only, at the 3.9 floor.
+
+    tests(path, text) -> [Test]
+    read_folder(folder) -> ([Test], [problem line])
+"""
+
+import os
+import re
+from typing import NamedTuple, Optional, Tuple
+
+FEATURE = ("Feature", "Business Need", "Ability")
+RULE = ("Rule",)
+BACKGROUND = ("Background",)
+SCENARIO = ("Scenario Outline", "Scenario Template", "Scenario", "Example")
+EXAMPLES = ("Examples", "Scenarios")
+STEP = ("Given ", "When ", "Then ", "And ", "But ", "* ")
+FENCES = ('"""', "```")
+LANGUAGE = re.compile(r"^#\s*language\s*:\s*([a-zA-Z\-_]+)\s*$")
+COMMENT = re.compile(r"\s#")
+SPACE = re.compile(r"\s")
+# The titles each section takes; any other `Word:` line there is description text.
+TAKES = {
+    "top": FEATURE,
+    "feature": BACKGROUND + RULE + SCENARIO,
+    "rule": BACKGROUND + RULE + SCENARIO,
+    "background": RULE + SCENARIO,
+    "scenario": EXAMPLES + RULE + SCENARIO,
+    "examples": EXAMPLES + RULE + SCENARIO,
+}
+NO_TITLE = "The tags here precede no Feature, Rule, Scenario or Examples line."
+
+
+class Test(NamedTuple):
+    """One test: `line` is the Scenario keyword's, or the Examples keyword's for a table;
+    `outline` the outline keyword's line for a table, else None; `end` the last line of the
+    scenario or outline that holds it; `tags` sorted, each with its `@`; `rows` the lines
+    of a table's data rows, empty for a plain scenario."""
+
+    path: str
+    line: int
+    outline: Optional[int]
+    end: int
+    name: str
+    tags: Tuple[str, ...]
+    rows: Tuple[int, ...]
+
+
+class NotSubset(ValueError):
+    """Text the subset cannot place; `.path`, `.line` (1-based), and one sentence."""
+
+    def __init__(self, path, line, sentence):
+        ValueError.__init__(self, sentence)
+        self.path = path
+        self.line = line
+
+    def problem(self):
+        """The refusal as one `path:line: sentence` line."""
+        return "%s:%d: %s" % (self.path, self.line, self)
+
+
+class NotEnglish(NotSubset):
+    """A `# language:` header names a dialect other than `en`; `.language` holds it."""
+
+    def __init__(self, path, line, language):
+        NotSubset.__init__(self, path, line, "The `# language: %s` header names a dialect "
+                           "other than en, the only one this reader knows." % language)
+        self.language = language
+
+
+def _title(line, where):
+    """(keyword, name) when `line` is a title that section `where` takes, else (None, None)."""
+    for word in TAKES[where]:
+        if line.startswith(word + ":"):
+            return word, line[len(word) + 1:].strip()
+    return None, None
+
+
+def _tags(path, line, n):
+    """The tags of a tag line, split as the official parser does: a comment starts at a
+    `#` after whitespace, so a `#` inside a tag stays in it."""
+    found = []
+    for item in COMMENT.split(line, 1)[0].strip().split("@")[1:]:
+        tag = "@" + item.strip()
+        if SPACE.search(tag):
+            raise NotSubset(path, n, "The tag `%s` holds whitespace." % tag)
+        found.append(tag)
+    return found
+
+
+def tests(path, text):
+    """The tests of one `.feature` text, in file order; see the module docstring. An
+    outline with no table is one test at its own line; a table with no data row is none."""
+    if text.startswith("﻿"):
+        text = text[1:]
+    held, made = None, []
+    feature, rule, pending, pending_at = [], [], [], 0
+    where, steps, fence, fence_at, header = "top", False, None, 0, True
+    table, columns = None, False
+    for n, raw in enumerate(text.split("\n"), 1):
+        line = raw.strip()
+        if fence:
+            if line and where == "scenario":
+                held["end"] = n
+            if line.startswith(fence):
+                fence = None
+            continue
+        if not line:
+            continue
+        if line.startswith("#"):
+            match = LANGUAGE.match(line)
+            if match and header and where == "top" and not pending:
+                header = False
+                if match.group(1) != "en":
+                    raise NotEnglish(path, n, match.group(1))
+            continue
+        if line.startswith("@"):
+            pending_at, table = pending_at or n, None
+            pending += _tags(path, line, n)
+            continue
+        word, name = _title(line, where)
+        if pending and word in (None, "Background"):
+            raise NotSubset(path, pending_at, NO_TITLE)
+        if word is None:
+            if where == "top":
+                raise NotSubset(path, n, "Text before the Feature line is outside the subset.")
+            if where in ("scenario", "examples"):
+                held["end"] = n
+            if table is not None and line.startswith("|"):
+                if columns:
+                    table["rows"].append(n)
+                columns = True
+            elif where in ("scenario", "background"):
+                if line.startswith(STEP):
+                    steps = True
+                elif steps and line.startswith(FENCES):
+                    fence, fence_at = line[:3], n
+            continue
+        table, columns = None, False
+        if word in FEATURE:
+            where, feature = "feature", pending
+        elif word in RULE:
+            where, rule, held = "rule", pending, None
+        elif word in BACKGROUND:
+            where, held = "background", None
+        elif word in EXAMPLES:
+            where, held["end"] = "examples", n
+            table = {"line": n, "name": name, "tags": pending, "rows": []}
+            held["tables"].append(table)
+        else:
+            where = "scenario"
+            held = {"line": n, "name": name, "tags": feature + rule + pending, "end": n,
+                    "tables": []}
+            made.append(held)
+        steps, pending, pending_at = False, [], 0
+    if fence:
+        raise NotSubset(path, fence_at, "The doc string opened here is never closed.")
+    if pending:
+        raise NotSubset(path, pending_at, NO_TITLE)
+    found = []
+    for one in made:
+        if not one["tables"]:
+            found.append(Test(path, one["line"], None, one["end"], one["name"],
+                              tuple(sorted(set(one["tags"]))), ()))
+        for table in one["tables"]:
+            if table["rows"]:
+                name = one["name"] + (" / " + table["name"] if table["name"] else "")
+                found.append(Test(path, table["line"], one["line"], one["end"], name,
+                                  tuple(sorted(set(one["tags"] + table["tags"]))),
+                                  tuple(table["rows"])))
+    return found
