@@ -408,3 +408,25 @@ class Answer(Fixture):
         out = self.ok(*argv)
         self.assertEqual(snapshot(repo), before)
         return out
+
+    def test_r4_left_under_a_decided_number(self):
+        # review r1 F2: after `reject 4`, question 4 can leave no draft under ADR 4's number
+        repo = self.asked4()
+        self.ok("reject", "4", "--reason", "drafted wrong")
+        said = self.refused(repo, *self.answer("--pick", "Keep TCP", "--area", "Transport"))
+        self.assertIn("ADR 4 is in the log already", said)
+        self.assertIn("--no-entry", said)
+        self.assertIn("ADR 4 is in the log already",
+                      self.refused(repo, *self.answer("--pick", "Keep TCP")))
+        self.ok(*self.answer("--pick", "Keep TCP", "--no-entry"))
+        self.assertIsNone(self.draft_path(4))
+        self.ok("render", "--check")
+
+    def test_r4_left_skeleton_must_parse(self):
+        # review r1 F3: a context line that opens a code fence would hide `## Decision`
+        repo = self.made(accept=(3,))
+        self.ok(*new_argv(choice="```Which socket?"))
+        said = self.refused(repo, *self.answer("--pick", "Admin socket", "--area",
+                                               "Transport"))
+        self.assertIn("draft ADR 4", said)
+        self.assertIn("## Decision", said)

@@ -212,6 +212,14 @@ def cmd_answer(args, path, out, err):
                           "--reason R` first, or give the same answer without --no-entry, "
                           "which leaves the draft for the next batch; nothing written"
                           % (number, display(draft), number))
+        state = format2._state(folder, "answer")
+        if draft is None and not args.no_entry and (number in state.logged
+                                                    or number in state.adrs):
+            # review r1 F2: a skeleton under a decided ADR's number fails I3 from then on
+            raise Refusal("answer: ADR %d is %s already, so question %d can leave no draft; "
+                          "pass --no-entry, which writes the answered line alone; nothing "
+                          "written" % (number, "in the log" if number in state.logged
+                                       else "held by a file in the folder", number))
         new_q = questions.remove_block(old_q, block)
         date = ask.today()
         if draft is not None and label == first:
@@ -274,7 +282,15 @@ def _left(number, title, first, area, draft, block, line, date, no_entry, folder
                          block.parts.get(questions.LABELS[1], ""),
                          [(label, effect) for label, _marked, effect in block.options])
     path = os.path.join(folder, format2.DRAFTS, "%04d-%s.md" % (number, format2.slug(title)))
-    return path, draft_text(number, title, area, date, context + "\n\n" + line,
+    context += "\n\n" + line
+    try:
+        # review r1 F3: as `new` parses its draft; a context that opens a code fence hides
+        # `## Decision` for good, so the skeleton is read with a statement in place
+        adr.parse(draft_text(number, title, area, date, context,
+                             ["- %d.1 `x` MUST hold." % number]))
+    except adr.Malformed as exc:
+        raise Refusal("answer: draft ADR %d: %s. Nothing written." % (number, exc))
+    return path, draft_text(number, title, area, date, context,
                             [format2.PLACEHOLDER % number])
 
 
