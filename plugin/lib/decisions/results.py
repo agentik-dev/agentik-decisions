@@ -3,9 +3,11 @@ reported, read from its Cucumber JSON report, the one format godog, Cucumber.js 
 pytest-bdd all write. The tool never runs a test; a report is an optional input.
 
     read_cucumber_json(text) -> [Result]
+    status(test, results, root) -> 'passed' | 'failed' | 'not run' | 'other'
 """
 
 import json
+import os
 from typing import NamedTuple
 
 FAILED = ("failed", "ambiguous")
@@ -87,3 +89,32 @@ def read_cucumber_json(text):
                                  "location of the form path:line." % (index, at))
             found.append(Result(uri, line, _status(element)))
     return found
+
+
+def _against(root, path):
+    """`path` read against `root`: an absolute path stays, links and `.` resolved."""
+    return os.path.realpath(os.path.join(root, path))
+
+
+def status(test, results, root):
+    """`passed`, `failed`, `not run` or `other` for one `gherkin.Test`. A result counts when
+    its uri, read against `root`, is the test's path (read against `root` too). A plain
+    scenario takes the results at its line; a table those at its row lines, or, with none
+    there, those at its outline's line, which every table of that outline then shares."""
+    path = _against(root, test.path)
+    mine = [one for one in results if _against(root, one.uri) == path]
+    if test.outline is None:
+        found, rows = [one for one in mine if one.line == test.line], ()
+    else:
+        found = [one for one in mine if one.line in test.rows]
+        rows = test.rows
+        if not found:
+            found, rows = [one for one in mine if one.line == test.outline], ()
+    if any(one.status == "failed" for one in found):
+        return "failed"
+    if not found:
+        return "not run"
+    covered = set(one.line for one in found)
+    if all(one.status == "passed" for one in found) and all(row in covered for row in rows):
+        return "passed"
+    return "other"
