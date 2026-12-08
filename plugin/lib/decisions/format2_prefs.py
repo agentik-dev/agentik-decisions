@@ -89,6 +89,10 @@ def event_of(args, events):
     extra = [_flag(key) for key in FLAGS if key in given and key not in TAKES[kind]]
     if extra:
         raise Refusal("prefer %s takes no %s; nothing written" % (kind, ", ".join(extra)))
+    if "title" in given and given["title"].rstrip().endswith("."):
+        # review r1 N4: `**P5. Ends here..**` otherwise
+        raise Refusal("prefer: a title takes no closing full stop, since the render adds it; "
+                      "nothing written")
     if kind == "add":
         if args.ident is not None:
             raise Refusal("prefer add issues the identifier itself, and %s names one; nothing "

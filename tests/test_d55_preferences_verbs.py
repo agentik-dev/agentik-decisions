@@ -586,3 +586,19 @@ class ReviewOne(Fixture):
         self.assertEqual(code, 0, out + err)
         self.assertIn("add: the preference of a file above (user:P<n> or tree:P<n>) that this "
                       "one takes the place of", " ".join((out + err).split()))
+
+    def test_r2_refuse_a_title_ending_in_a_full_stop(self):
+        # review r1 N4
+        repo = self.made()
+        self.both(repo)
+        for argv in (add_argv("Ends here.", "a even over b"),
+                     add_argv("Ends here. ", "a even over b"),
+                     ["prefer", "reword", "P1", "--title", "Ends here.", "--source", "q"],
+                     ["prefer", "reverse", "P2", "--title", "Ends here.", "--text",
+                      "a even over b", "--source", "q"],
+                     add_argv("Ends here.", "a even over b", extra=["--preview"])):
+            with self.subTest(argv=argv):
+                self.assertIn("a title takes no closing full stop, since the render adds it",
+                              self.refused(repo, *argv))
+        self.ok(*add_argv("Ends here, after `x.y`", "a even over b"))
+        self.ok(*add_argv("Ends here…", "a even over b"))
