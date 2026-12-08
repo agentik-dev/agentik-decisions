@@ -9,6 +9,7 @@ pin it refused on a format-2 ledger, so the builder left that one line to the co
 
 import json
 import os
+import shutil
 from unittest import mock
 
 import decisions
@@ -170,3 +171,107 @@ class R2(Ask):
         repo = os.path.dirname(self.ledger)
         said = self.refused(repo, "ask", "99")
         self.assertIn("99 is no open question", said)
+
+
+S111 = "`spoold` MUST hold no more than `max_jobs` queued jobs."
+ADR14 = make(14, ["- 14.1 `spoold` MUST refuse a job past `max_jobs`.",
+                  "- 14.2 %s (rewords 5.1)" % S111], status="proposed", area="Queue",
+             title="Queue bound kept")
+
+
+class R3(Ask):
+
+    def drafts(self):
+        place = os.path.join(self.decisions, "proposed")
+        return {n: self.read(os.path.join(place, n)) for n in sorted(os.listdir(place))}
+
+    def test_r3_accept_except(self):
+        repo = self.made()
+        out = self.ok("accept", "9", "10", "--except", "10.2", "--source", "s")
+        ten = self.read(self.placed(10))
+        self.assertIn("- 10.1 " + S101, ten)
+        self.assertNotIn("10.2", ten)
+        self.assertEqual(adrlog.lint(self.decisions), [])
+        twelve = self.drafts()["0012-a-full-queue-has-its-own-exit-status.md"]
+        self.assertIn("- 12.1 %s\n" % S102, twelve)
+        self.assertIn("Statement 10.2 was left out of ADR 10 at its acceptance on %s."
+                      % format2_ask.ask.today(), twelve)
+        self.assertEqual(adr.parse(twelve).area, "CLI")
+        view = self.read(self.ledger)
+        self.assertIn("9.1", view)
+        self.assertIn(S101, view)
+        self.assertNotIn(S102, view)
+        self.assertIn("Recorded: ADR 9, ADR 10.\n", out)
+        self.assertIn("Left in draft ADR 12: 12.1 (was 10.2) %s\n" % S102, out)
+        self.ok("render", "--check")
+        self.ok("accept", "12", "--source", "s")
+        self.assertIn(S102, self.read(self.ledger))
+        self.assertTrue(repo)
+
+    def test_r3_edges_only_statement_left_out(self):
+        self.made(accept=(3,), question=False)
+        five = os.path.join(self.decisions, "proposed", "0005-draft.md")
+        before = self.read(five)
+        out = self.ok("accept", "5", "9", "--except", "5.1", "--source", "s")
+        self.assertEqual(self.read(five), before)
+        self.assertIn("Recorded: ADR 9.\n", out)
+        self.assertIn("Not accepted: ADR 5, every operation of it left out; its draft stays "
+                      "as it is.\n", out)
+        self.assertNotIn("Left in draft", out)
+        self.assertEqual(sorted(self.drafts()), ["0005-draft.md", "0010-draft.md"])
+
+    def test_r3_edges_except_names_no_draft(self):
+        repo = self.made()
+        for argv in (["--except", "12.1", "--source", "s"],
+                     ["--except", "10.2", "--except", "9.7", "--source", "s"],
+                     ["--except", "ten", "--source", "s"], ["--except", "11.1", "--preview"]):
+            said = self.refused(repo, "accept", "9", "10", *argv)
+            self.assertIn("--except", said)
+        self.assertIn("--except 12.1 names no statement that a draft of the batch adds",
+                      self.refused(repo, "accept", "9", "10", "--except", "12.1",
+                                   "--source", "s"))
+
+    def test_r3_edges_rewords_kept(self):
+        self.made(drafts={3: ADR3, 5: ADR5, 14: ADR14}, accept=(5,), question=False)
+        out = self.ok("accept", "14", "--except", "14.2", "--source", "s")
+        made = self.drafts()["0015-queue-bound-kept.md"]
+        self.assertIn("- 15.1 %s (rewords 5.1)\n" % S111, made)
+        self.assertIn("Left in draft ADR 15: 15.1 (was 14.2) %s\n" % S111, out)
+        self.ok("accept", "15", "--source", "s")
+        self.assertIn(S111, self.read(self.ledger))
+
+    def test_r3_edges_preview(self):
+        repo = self.made()
+        before = snapshot(repo)
+        out = self.ok("accept", "9", "10", "--except", "10.2", "--preview")
+        self.assertEqual(snapshot(repo), before)
+        self.assertTrue(out.startswith("Accept: 2 ADRs, 2 statements.\n"), out)
+        self.assertIn("\nleft in a draft: 10.2 %s\n--- DECISIONS.md" % S102, out)
+
+    def test_r3_edges_all_or_none(self):
+        steps = 0
+        while True:
+            steps += 1
+            repo = self.made() if steps == 1 else self.again()
+            before = snapshot(repo)
+            real, calls = os.replace, []
+
+            def failing(src, dst, _real=real, _calls=calls, _at=steps):
+                _calls.append(dst)
+                if len(_calls) == _at:
+                    raise OSError(28, "No space left on device")
+                return _real(src, dst)
+            with mock.patch.object(common.os, "replace", failing):
+                code, out, err = self.run_cli("accept", "9", "10", "--except", "10.2",
+                                              "--source", "s")
+            if code == 0:
+                break
+            self.assertEqual(code, 2, out + err)
+            self.assertEqual(snapshot(repo), before, steps)
+        self.assertGreater(steps, 5)
+        self.assertTrue(any("0012-" in d for d in calls))
+
+    def again(self):
+        os.chdir(self.tmp)
+        shutil.rmtree(os.path.join(self.tmp, "spoold"))
+        return self.made()

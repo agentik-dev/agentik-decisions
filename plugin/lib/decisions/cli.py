@@ -119,10 +119,11 @@ propose --title T --area A | --renumber N
     path printed; --renumber N gives draft N the next free number, in the main working tree
     on the ledger's branch""",
     "accept": """\
-accept N... --source S | --preview
+accept N... (--source S | --preview) [--except N.K]...
     a format-2 ledger's drafts N... accepted, all or none: each moves to decisions/, one log
     line each, DECISIONS.md and the block rendered; --preview prints the batch and the
-    diffs and writes nothing; in the main working tree on the ledger's branch""",
+    diffs and writes nothing; each --except N.K leaves that statement out, in a new draft
+    under the next free number; in the main working tree on the ledger's branch""",
     "reject": """\
 reject N --reason R
     a format-2 ledger's draft N frozen as rejected, moved to decisions/ and logged; its
@@ -667,6 +668,9 @@ def build_parser(term_obj=None):
                         help="who accepted, and where: the owner's answer to question N")
     accept.add_argument("--preview", action="store_true",
                         help="print the batch, the diffs and the block's bytes; write nothing")
+    accept.add_argument("--except", dest="excepted", action="append", default=[],
+                        metavar="N.K",
+                        help="leave statement N.K out of its ADR; it goes to a new draft")
 
     reject = add_verb("reject", parents=[ledger],
                       help="a format-2 ledger's draft frozen as rejected")
