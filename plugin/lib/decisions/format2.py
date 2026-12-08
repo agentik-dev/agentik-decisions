@@ -220,8 +220,12 @@ def file_bytes(path):
 
 def _render(args, path, out, err):
     from . import render  # render imports nothing of this module; read late all the same
+    from . import format2_prefs  # it imports this module
     folder = folder_of(path)
     problems = problems_of(path, folder)
+    if args.check or args.lint:
+        # d55 R5: I6 and the preferences log's events, beside the ledger's own problems
+        problems += format2_prefs.problems(path, "render")
     if problems:
         out.writelines(problem + "\n" for problem in problems)
         return 1
@@ -242,15 +246,24 @@ def _render(args, path, out, err):
                                                 view.splitlines(keepends=True),
                                                 name, name + " (rendered)"))
             stale = 1
-    elif text == view:
-        out.write("render: %s is fresh\n" % display(path))
     else:
+        # d55 R5: PREFERENCES.md from its log, in the same write as DECISIONS.md
+        prefs = format2_prefs.stale(path, "render", err)
+        texts = [] if text == view else [(path, view)]
+        if prefs is not None and not prefs[2]:
+            texts.append(prefs[:2])
         # review r1 F1: DECISIONS.md has no block, so its line states the file's own bytes
-        before = file_bytes(path)
-        commit_texts([(path, view)])
-        after = file_bytes(path)
-        out.write("render: wrote %s: %d B to %d B, %+d B\n"
-                  % (display(path), before, after, after - before))
+        sizes = [file_bytes(name) for name, _text in texts]
+        if text == view:
+            out.write("render: %s is fresh\n" % display(path))
+        if texts:
+            commit_texts(texts)
+        for (name, _text), before in zip(texts, sizes):
+            after = file_bytes(name)
+            out.write("render: wrote %s: %d B to %d B, %+d B\n"
+                      % (display(name), before, after, after - before))
+        if prefs is not None and prefs[2]:
+            out.write("render: %s is fresh\n" % display(prefs[0]))
     code = render.render_block(args, View(text, state), path, out, err)
     if not (args.check or args.lint or getattr(args, "scope", None) == "tree"):
         render.gate_said(out, "render", list_gates(path, err, "render"))  # d48 R8

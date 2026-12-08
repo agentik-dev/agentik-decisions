@@ -398,3 +398,113 @@ class Wiring(Fixture):
         self.assertTrue(os.path.isfile(os.path.join(records, "PREFERENCES.md")))
         self.assertTrue(os.path.isfile(os.path.join(records, "preferences", "log.jsonl")))
         self.assertFalse(os.path.exists(self.target))
+
+
+class Render(Fixture):
+
+    def edited(self, repo):
+        self.both(repo)
+        text = self.read(self.target)
+        self.write(self.target, text.replace("at once.", "at once, or twice."))
+        rows = text.splitlines()
+        return rows.index(next(r for r in rows if "at once." in r)) + 1
+
+    def test_r5_a_hand_edit(self):
+        repo = self.made()
+        line = self.edited(repo)
+        problem = ("PREFERENCES.md differs from its render from the log at line %d, and the next "
+                   "render overwrites a hand edit.\n" % line)
+        for argv in (["render", "--check"], ["render", "--lint"]):
+            with self.subTest(argv=argv):
+                before = snapshot(repo)
+                code, out, err = self.run_cli(*argv)
+                self.assertEqual((code, out), (1, problem), err)
+                self.assertEqual(snapshot(repo), before)
+        size = os.path.getsize(self.target)
+        out = self.ok("render")
+        self.rendered()
+        after = os.path.getsize(self.target)
+        self.assertIn("render: DECISIONS.md is fresh\nrender: wrote PREFERENCES.md: %d B to %d B, "
+                      "%+d B\n" % (size, after, after - size), out)
+        self.assertIn("render: PREFERENCES.md is fresh\n", self.ok("render"))
+        self.assertEqual(self.run_cli("render", "--check")[0], 0)
+
+    def test_r5_a_deleted_file_is_written_again(self):
+        repo = self.made()
+        self.both(repo)
+        text = self.read(self.target)
+        os.remove(self.target)
+        code, out, err = self.run_cli("render", "--check")
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("at line 1,", out)
+        self.ok("render")
+        self.assertEqual(self.read(self.target), text)
+
+    def test_r5_a_file_with_no_log(self):
+        repo = self.made()
+        self.both(repo)
+        os.remove(self.log_path)
+        for argv in (["render", "--check"], ["render", "--lint"]):
+            with self.subTest(argv=argv):
+                code, out, err = self.run_cli(*argv)
+                self.assertEqual((code, out), (1, "PREFERENCES.md: no preferences/log.jsonl "
+                                                  "beside it; the file is generated from that "
+                                                  "log\n"), err)
+        before = snapshot(repo)
+        code, out, err = self.run_cli("render")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(err, "render: warning: PREFERENCES.md: no preferences/log.jsonl beside "
+                         "it; the file is generated from that log\n")
+        self.assertEqual(snapshot(repo), before)
+
+    def test_r5_no_log_and_no_file_is_the_pin(self):
+        # the pin's render: format2_prefs's two hooks made inert
+        repo = self.made()
+        stale_view = os.path.join(repo, "DECISIONS.md")
+        for stale in (False, True):
+            if stale:
+                self.write(stale_view, self.read(stale_view) + "\nhand edit\n")
+            for argv in (["render"], ["render", "--check"], ["render", "--lint"]):
+                with self.subTest(stale=stale, argv=argv):
+                    before = snapshot(repo)
+                    got = self.run_cli(*argv), snapshot(repo)
+                    for name, data in before.items():
+                        with open(name, "wb") as handle:
+                            handle.write(data)
+                    with mock.patch("decisions.format2_prefs.problems", return_value=[]), \
+                            mock.patch("decisions.format2_prefs.stale", return_value=None):
+                        pin = self.run_cli(*argv), snapshot(repo)
+                    self.assertEqual(got, pin)
+                    self.assertFalse(os.path.exists(self.target))
+                    self.assertFalse(os.path.exists(os.path.dirname(self.log_path)))
+                    for name, data in before.items():
+                        with open(name, "wb") as handle:
+                            handle.write(data)
+
+    def test_r5_one_write_or_none(self):
+        repo = self.made()
+        self.edited(repo)
+        view = os.path.join(repo, "DECISIONS.md")
+        self.write(view, self.read(view) + "\nhand edit\n")
+        before = snapshot(repo)
+        real, calls = os.replace, []
+
+        def replace(src, dst):
+            calls.append(dst)
+            if len(calls) == 2:
+                raise OSError(28, "No space left on device")
+            return real(src, dst)
+        with mock.patch("os.replace", side_effect=replace):
+            code, out, err = self.run_cli("render")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("PREFERENCES.md: unwritable", out + err)
+        self.assertEqual(snapshot(repo), before)
+
+    def test_r5_an_unreadable_log(self):
+        repo = self.made()
+        self.both(repo)
+        with open(self.log_path, "a", encoding="utf-8") as handle:
+            handle.write("{\n")
+        for argv in (["render"], ["render", "--check"], ["render", "--lint"]):
+            with self.subTest(argv=argv):
+                self.assertIn("log.jsonl:3: not JSON", self.refused(repo, *argv))

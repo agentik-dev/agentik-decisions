@@ -22,7 +22,7 @@ from .common import Refusal, commit_texts, held, read_text, records_of
 from .format2_questions import _records
 from .ledger import display
 
-__all__ = ["cmd_prefer", "cmd_prefs", "problems", "NAME", "LOG", "NO_LOG"]
+__all__ = ["cmd_prefer", "cmd_prefs", "problems", "stale", "NAME", "LOG", "NO_LOG"]
 
 NAME = "PREFERENCES.md"
 LOG = os.path.join("preferences", "log.jsonl")
@@ -230,3 +230,22 @@ def cmd_prefs(args, path, out, err):
     out.write("\n".join("%s %s (%s)\n%s\n" % (p.id, _one_line(p.title), p.section,
                                                _one_line(p.text)) for p in shown))
     return 0
+
+
+def stale(path, verb, err):
+    """R5: (PREFERENCES.md, its render from the log, True when the file equals it) beside the
+    ledger at `path`, or None with no log; a file with no log gets one warning on `err` and
+    is left as it is. A log with no event and no file is None too: nothing to write."""
+    home = home_of(path, verb)
+    if home is None:
+        return None
+    target, log = paths(home)
+    if not os.path.exists(log):
+        if os.path.exists(target):
+            err.write("%s: warning: %s\n" % (verb, NO_LOG))
+        return None
+    events = events_of(log, verb)
+    if not events and not os.path.exists(target):
+        return None
+    text = preferences.render(events)
+    return target, text, os.path.exists(target) and read_text(target) == text
