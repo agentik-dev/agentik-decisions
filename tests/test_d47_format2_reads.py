@@ -116,8 +116,8 @@ class Dispatch(Base):
 
     def test_r1_other_verbs_are_refused(self):
         repo = self.repo()
-        # d53 built `new` and `answer` for a format-2 ledger; `ask` and `audit` stay refused
-        verbs = [["ask"], ["audit"]]
+        # d53 built `new` and `answer` for a format-2 ledger, d54 built `ask`; `audit` stays refused
+        verbs = [["audit"]]
         for argv in verbs:
             before = snapshot(repo, os.environ["HOME"])
             code, out, err = self.run_cli(*argv)

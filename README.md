@@ -23,8 +23,8 @@ Agents draft questions; only the owner moves an entry into force.
 
 ## The ledger
 
-`DECISIONS.md` sits at the repository root.
-`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; `propose`, `accept`, `reject` write them; other verbs exit 2. Any other but `1` makes each verb exit 2, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`.
+`DECISIONS.md` is at the repository root.
+`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; `propose`, `accept`, `reject`, `new`, `answer` write them; `ask` asks; other verbs exit 2. Any other but `1` makes each verb exit 2, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`.
 Front matter, a title and prose may come first; then three sections, in this order:
 
 ```
@@ -90,7 +90,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.28.1`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.29.1`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -100,10 +100,11 @@ The verbs that write a format-2 ledger:
 |---|---|
 | `init --format 2` | `DECISIONS.md` with `format: 2`, `decisions/proposed/`, an empty `decisions/log.jsonl`, the block, and `decisions/log.jsonl merge=union` in `.gitattributes` |
 | `propose --title T --area A` | a draft ADR in `decisions/proposed/` under the next free number; `--renumber N` gives draft N a free one |
-| `accept N... --source S [--preview]` | the drafts, all or none: each moves to `decisions/` with one log line and its digest, and `DECISIONS.md` and the block are rendered; `--preview` prints the batch and the diffs and writes nothing |
+| `accept N... --source S [--preview] [--except N.K]...` | the drafts, all or none: each moves to `decisions/` with one log line and its digest, and `DECISIONS.md` and the block are rendered; `--preview` prints the batch and the diffs and writes nothing; each `--except N.K` leaves that statement out, and the statements left out of one ADR go to one new draft under the next free number |
 | `reject N --reason R` | draft N frozen as rejected and logged; its number stays taken |
 | `new ... [--area A --statement S ... [--retires A.B] ...]` | question N in `OPEN-QUESTIONS.md`, as format 1 writes it, under the next free number, and no line in `DECISIONS.md`; with `--area`, also draft ADR N, the question's number, holding the recommended option's statements, checked as `accept` checks them |
 | `answer N (--pick L \| --other T) --source S [--area A \| --no-entry] [--preview]` | the owner's answer; question N leaves. A pick of the first option over draft N accepts the draft as `accept` does. Any other pick appends `- N. Title: LABEL (DATE; S)` to `decisions/answered.md` and leaves draft N, its statements moved into its context, for the next batch; with no draft, `--area A` writes one. `--no-entry` writes the answered line alone |
+| `ask [N...]` | the open questions, writing `OPEN-QUESTIONS.md` alone, then an `Accept` question over the drafts ready to accept, up to 30 statements |
 
 `accept`, `reject`, `answer`, `new --area` and `propose --renumber` run only in the main working tree, on the branch the front matter's `branch:` names (`main` by default). `answer` refuses format 1's `--amends`, `--text`, `--add`, `--shorter`, `--title`, `--move-to`, `--every-turn` and `--into`, since on a format-2 ledger the decision is draft ADR N's statements.
 
@@ -132,6 +133,14 @@ ADR 10 A full queue has its own exit status (CLI)
   10.2 The client SHOULD print the queue's length on that exit.  [no identifier]
 ```
 
+`ask` puts this batch last, as the `Accept` question. "All but 10.2" is `accept 9 10 --except 10.2 --source S`:
+
+```
+Recorded: ADR 9, ADR 10.
+  …
+Left in draft ADR 12: 12.1 (was 10.2) The client SHOULD print the queue's length on that exit.
+```
+
 One example per verb:
 
 ```
@@ -140,7 +149,7 @@ agentik decisions show --area relay     # the whole Relay area
 agentik decisions find interpreter      # the title line of each entry that names it
 agentik decisions new --title "Pin the interpreter" --stands "It runs under 3.12." --choice "Pin 3.12, or follow the newest?" --option "Pin: Keeps one interpreter." --option "Follow: Tracks releases." --recommend "Pin 3.12."
 agentik decisions ask                   # the open questions as AskUserQuestion calls
-agentik decisions answer 9 --pick pin --source "the sitting" --text "Pin 3.12." --area build
+agentik decisions answer 9 --pick pin --source "this session" --text "Pin 3.12." --area build
 agentik decisions render                # write the block into the CLAUDE.md beside the ledger
 agentik decisions render --check        # exit 1 and the diff when the block is stale
 agentik decisions backlog               # this repository's backlog against its build order
@@ -200,7 +209,7 @@ Once both files are written the answer stands: when the block cannot be written,
 `render` lints first in every mode: the section shape, the entry shape, unique numbers and the cap.
 An entry's tail opens with its date and names a source after it, where `amended DATE` and `amended K times, A to B` name none; its body is more than its tail; its bold title and its tail each appear once; a Proposed line's tail names `OPEN-QUESTIONS.md`; and a Superseded line holds a date and names its fate.
 After an unknown `## ` heading no entry belongs to the section or the area before it.
-When an `OPEN-QUESTIONS.md` sits beside the ledger, its first heading starts `# Decisions for the owner`, at most five questions are open, each block holds the four labels in order, 2 to 4 options with the first alone recommended and no two labels equal ignoring case, and an answer line, no two blocks share a number, and each question has its Proposed line; front matter and a `## ` line inside a code fence are skipped.
+When an `OPEN-QUESTIONS.md` is beside the ledger, its first heading starts `# Decisions for the owner`, at most five questions are open, each block holds the four labels in order, 2 to 4 options with the first alone recommended and no two labels equal ignoring case, and an answer line, no two blocks share a number, and each question has its Proposed line; front matter and a `## ` line inside a code fence are skipped.
 Lines under `## Decided without asking` are `- ` bullets after an optional paragraph, and each line under `## Answered` ends in `(DATE; source)`.
 Each problem prints `file:line: message`, and the exit is 1.
 Otherwise it rewrites the block between `<!-- BEGIN GENERATED: decisions -->` and `<!-- END GENERATED: decisions -->` in place; a file without them gets nothing, exit 2, and `init` adds it.
@@ -225,7 +234,7 @@ Exit codes:
 
 ## The plugin
 
-The plugin has manners and no data; a repository owns its ledger. Only the owner types a command; the model runs the tool.
+The plugin holds conventions and no data; a repository owns its ledger. Only the owner types a command; the model runs the tool.
 
 | part | name | what it does |
 |---|---|---|
@@ -291,7 +300,7 @@ Each file runs alone in seconds:
 | `tests/test_makefile.py` | the harness `make test` runs, and the `decisions` step |
 | `tests/test_hermetic.py` | the suite reads no live state |
 | `tests/test_gates.py` | a skip is a gate that did not run, never a pass |
-| `tests/test_bounded.py` | the exits, the lock, the wall and the load breaker of `scripts/bounded` |
+| `tests/test_bounded.py` | the exits, the lock, the wall-clock limit and the load breaker of `scripts/bounded` |
 | `tests/test_hygiene.py` | `scripts/hygiene` |
 | `tests/test_doclint.py` | `scripts/doclint` |
 | `tests/test_readme.py` | this README: the icon, the render path, the status line and the shape |
@@ -309,7 +318,7 @@ make check
 `scripts/{hygiene,bounded,agentik}` come from agentik-commons via `scripts/vendored.sha256`; `scripts/doclint` is pinned in the Makefile.
 `scripts/hygiene` keeps generic patterns; private ones live in `$AGENTIK_HYGIENE_PRIVATE` or `~/.config/agentik/hygiene-private.tsv` (`group<TAB>regex`).
 Without it the scan warns once and runs the generic groups; `--require-private` exits 2.
-`scripts/bounded` holds `make check` to one run per tree, a 30 min wall, no start above a load of 4 per core.
+`scripts/bounded` holds `make check` to one run per tree, a 30 min wall-clock limit, no start above a load of 4 per core.
 Each README is rendered from its source, and the sidecar `design/readme/rendered.sha256` holds the two hashes `make check` reads.
 
 | id | range | role |
@@ -319,7 +328,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.28.1`, rendered `2026-12-08`, `1312` unittest cases.
+Status: version `0.29.1`, rendered `2026-12-08`, `1337` unittest cases.
 
 | Surface | State |
 |---|---|
@@ -345,7 +354,7 @@ plugin/respeak-include.md  respeak's include file: how to write here; CLAUDE.md 
 src/decisions.py           the runner
 plugin/lib/decisions/     the package, each module under a thousand lines
 design/                    the current design, its packet and this README's source
-scripts/                   readme-render, hygiene, doclint, bounded, the agentik door
+scripts/                   readme-render, hygiene, doclint, bounded, the agentik entrypoint
 tests/                     unittest suites and the sample ledger
 history/                   the old designs and packets, and one charter per session
 ```

@@ -69,12 +69,10 @@ class Fixture(Base):
 
 class Dispatch(Fixture):
 
-    def test_r1_new_runs_and_ask_refuses(self):
+    def test_r1_new_runs(self):
         self.made()
         out = self.ok(*new_argv())
         self.assertIn("new: 4,", out)
-        said = self.refused(os.path.dirname(self.ledger), "ask")
-        self.assertIn("ask is not built for a format-2 ledger", said)
 
     def format1(self):
         repo = os.path.join(self.tmp, "one")

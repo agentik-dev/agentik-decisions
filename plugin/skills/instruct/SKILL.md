@@ -48,6 +48,11 @@ then pass it to every `agentik decisions` command with `--ledger`:
 
 ## The flow
 
+0. **Classify the owner's word, on a format-2 ledger** (its `DECISIONS.md` opens with
+   `format: 2`). A precise standing rule becomes a draft ADR, through steps 1 to 8. A word
+   for this session alone is noted in the session handoff, as step 1 says. Anything else
+   is a soft remark: note it in the session handoff and say so in one line, since no verb
+   keeps a preference yet.
 1. **One session, or from now on?** Unless the owner's words say it is standing ("from
    now on", "always", "change the rule") or the owner typed the command, the word binds this
    session: note it in the session handoff, change no file, and say so in one line. When you
@@ -77,6 +82,10 @@ then pass it to every `agentik decisions` command with `--ledger`:
    every check `answer` makes, prints the entry as written, the diff of each file
    `render` would change and each file's loaded bytes beside its ceiling, and writes
    nothing.
+   On a format-2 ledger, write the draft with `agentik decisions propose --title T --area A`
+   and put its statements in its `## Decision`, then run `agentik decisions accept N
+   --preview`: it prints the entry as the batch shows it, the diffs and each file's loaded
+   bytes, and writes nothing.
 6. **Show the owner** the layer and why, in a sentence; the preview's entry and diffs;
    and the cost, read from the preview, in this form: "+D B in FILE (X to Y of C), on
    every request of every session and helper that loads it". If the file would pass its
@@ -92,6 +101,8 @@ then pass it to every `agentik decisions` command with `--ledger`:
      Mac's ledger, then the step its repo names for folding the global file back in; a
      tree's entry also needs `agentik decisions render --scope tree`, or the hq's check
      stays red;
+   - a format-2 ledger's draft ADR: `agentik decisions accept N --source S`, which
+     writes the ADR, its log line, `DECISIONS.md` and the block in one step;
    - a setting: `agentik session set <knob> <value> --save`, or the settings file by
      the gated file's lane below, and the step that folds it back in;
    - an agent file, a skill or a hook's text in a tool repo: a packet, by that tree's

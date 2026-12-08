@@ -32,7 +32,8 @@ NEXT = ("init: next, `agentik decisions new` records a question; its answer beco
 PAGE = os.path.join(PLUGIN, "skills", "audit-claude-md", "SKILL.md")
 # the sha256 of the brief's page, word for word (R3)
 # review 1's ruling: step 3 runs `render --lint --draft <draft>`; no other word changes
-PAGE_SHA = "8c06072defdbaf6d81cb310d4bdf7ad1f7bd558202bf67d8cb1e49ad303bce0c"
+# the owner, 2026-12-08: the heading over the numbered steps is "The steps"
+PAGE_SHA = "3db9c8a10656b077d2ee05ff7825676c191a2dab1dd403b45b9a84bb65d08aaf"
 NAMES = ("rule", "twice", "stale", "one act", "in the repo", "for people", "import", "keeps")
 DRAFTED = re.compile(r"(?m)^render: as drafted in (\S+), (\S+) would load ([\d,]+) B, comments "
                      r"aside and imports included; the ceiling for a repo's file is 3,072 B$")

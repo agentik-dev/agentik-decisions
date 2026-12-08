@@ -30,7 +30,7 @@ from .selector import cmd_ask
 from .common import VERSION, Refusal, records_reset
 from .doctor import cmd_doctor
 from .init import cmd_init
-from . import format2, format2_questions
+from . import format2, format2_ask, format2_questions
 from .ledger import FormatRefusal, display, locate
 from .lookup import cmd_find, cmd_show
 from .plug import answer_failure, cmd_describe
@@ -83,11 +83,14 @@ find WORD
     "new": """\
 new --title T --stands S --choice C --option "L: E" ... --recommend R [--report P]
     the four-part question in OPEN-QUESTIONS.md, 2 to 4 options the first recommended, and
-    its Proposed line in the ledger""",
+    its Proposed line in the ledger; on a format-2 ledger, the question alone under the next
+    free number, and with --area A --statement S also draft ADR N holding its statements""",
     "ask": """\
 ask [N...] [--format claude|agy]
     the open questions, rendered once through respeak and written back, as
-    AskUserQuestion calls (default) or Antigravity ask_question calls (--format agy)""",
+    AskUserQuestion calls (default) or Antigravity ask_question calls (--format agy); on a
+    format-2 ledger, the question file alone is written, and a last `Accept` question asks
+    the drafts ready to accept, as `accept --preview` prints them""",
     "answer": """\
 answer N (--pick L | --other T) --source S [--text P | --add S]
     (--area A | --amends M [--shorter] [--title T] [--move-to A] | --no-entry)
@@ -96,7 +99,9 @@ answer N (--pick L | --other T) --source S [--text P | --add S]
     line stays; A resolves as `show --area` does, or is new; --title replaces M's bold
     title; --move-to moves the amended entry under A; --every-turn lets it grow the
     block under Every session, or the tree's file; --preview prints the entry, each diff
-    and the bytes and writes nothing""",
+    and the bytes and writes nothing; on a format-2 ledger, (--area A | --no-entry) alone:
+    a pick of the first option accepts draft N, and any other pick leaves it and appends
+    the answered line to decisions/answered.md""",
     "render": """\
 render [--scope tree] [--into PATH] [--check | --lint | --fold-tails] [--ceiling]
     the lint, then the generated block in the CLAUDE.md beside the ledger, or in PATH;
@@ -119,10 +124,11 @@ propose --title T --area A | --renumber N
     path printed; --renumber N gives draft N the next free number, in the main working tree
     on the ledger's branch""",
     "accept": """\
-accept N... --source S | --preview
+accept N... (--source S | --preview) [--except N.K]...
     a format-2 ledger's drafts N... accepted, all or none: each moves to decisions/, one log
     line each, DECISIONS.md and the block rendered; --preview prints the batch and the
-    diffs and writes nothing; in the main working tree on the ledger's branch""",
+    diffs and writes nothing; each --except N.K leaves that statement out, in a new draft
+    under the next free number; in the main working tree on the ledger's branch""",
     "reject": """\
 reject N --reason R
     a format-2 ledger's draft N frozen as rejected, moved to decisions/ and logged; its
@@ -667,6 +673,9 @@ def build_parser(term_obj=None):
                         help="who accepted, and where: the owner's answer to question N")
     accept.add_argument("--preview", action="store_true",
                         help="print the batch, the diffs and the block's bytes; write nothing")
+    accept.add_argument("--except", dest="excepted", action="append", default=[],
+                        metavar="N.K",
+                        help="leave statement N.K out of its ADR; it goes to a new draft")
 
     reject = add_verb("reject", parents=[ledger],
                       help="a format-2 ledger's draft frozen as rejected")
@@ -1056,7 +1065,8 @@ VERBS = {"show": cmd_show, "find": cmd_find, "new": cmd_new, "ask": cmd_ask,
 VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.cmd_render,
           "log": format2.cmd_log, "reply": cmd_reply, "propose": format2.cmd_propose,
           "accept": format2.cmd_accept, "reject": format2.cmd_reject,
-          "new": format2_questions.cmd_new, "answer": format2_questions.cmd_answer}
+          "new": format2_questions.cmd_new, "answer": format2_questions.cmd_answer,
+          "ask": format2_ask.cmd_ask}
 # d53 R1: format 1's `answer` names where its entry lands, as argparse once required
 LANDS_REQUIRED = "one of the arguments --area --amends --no-entry is required"
 # d48: the verbs that write a format-2 ledger, in no help list as `log` is in none
