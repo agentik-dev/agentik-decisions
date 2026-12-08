@@ -19,7 +19,7 @@ from agentik_term import term
 
 from .common import VERSION, Refusal, git_top
 from .doctor import PLUGIN
-from .ledger import IN_FORCE_CAP, locate
+from .ledger import IN_FORCE_CAP, FormatRefusal, locate
 from .rows import ROOT
 from .speak import RENDER, has_renderer, respeak_root
 from .tree import CEILINGS
@@ -119,6 +119,8 @@ def settings(cwd, env):
     """The nine settings of R5, in their order, as they stand in `cwd` under `env`."""
     try:
         found = locate(None, cwd)
+    except FormatRefusal:
+        raise  # d45 R4: the contract's failure object, as for any other refusal
     except Refusal:
         found = None
     home = env.get("HOME") or os.path.expanduser("~")
