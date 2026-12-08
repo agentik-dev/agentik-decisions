@@ -3,7 +3,8 @@
 A ledger whose front matter says `format: 2` keeps its decisions as ADR files in
 `decisions/` beside it, accepted by the lines of `decisions/log.jsonl`; `DECISIONS.md` is
 the live view, generated from them by `render` and never edited. `cli.main` dispatches such
-a ledger here: `render`, `show`, `find` and `log`, and (packet d48) `propose`, which writes a draft. `adr` parses an ADR, `adrlog` folds the
+a ledger here: `render`, `show`, `find` and `log`, and (packet d48) `propose`, `accept` and
+`reject`, which write drafts, ADR files and the log. `adr` parses an ADR, `adrlog` folds the
 folder and lints it.
 """
 
@@ -21,7 +22,7 @@ from .ledger import EVERY_SESSION, TREE_SESSION, display, format_of, scalar, whe
 __all__ = ["FOLDER", "folder_of", "located", "front_matter", "front_value", "live_view",
            "areas", "block_lines", "View", "problems_of", "cmd_render", "cmd_show",
            "cmd_find", "cmd_log", "doctor_line", "next_number", "gate_targets", "list_gates",
-           "main_tree_only", "cmd_propose"]
+           "main_tree_only", "cmd_propose", "cmd_accept", "cmd_reject"]
 
 FORMAT = "2"
 # R2: the ADR folder beside the ledger file; its drafts and its archive below it
@@ -681,3 +682,280 @@ def renumbered(text, old, new):
         elif decision and added.match(line):
             lines[index] = added.sub(lambda m: "- %d.%s" % (new, m.group(1)), line)
     return "".join(lines)
+
+
+def with_keys(text, pairs):
+    """`text` with each front-matter `key: value` of `pairs` set, a key it lacks added
+    before the closing `---`; every other byte kept."""
+    lines = adr._lines(text)
+    close = next(i for i in range(1, len(lines)) if adr._bare(lines[i]) == adr.FENCE)
+    ending = lines[0][len(lines[0].rstrip("\r\n")):] or "\n"
+    for key, value in pairs:
+        at = next((i for i in range(1, close) if lines[i].startswith(key + ":")), None)
+        if at is None:
+            lines.insert(close, "%s: %s%s" % (key, value, ending))
+            close += 1
+        else:
+            lines[at] = "%s: %s%s" % (key, value, lines[at][len(lines[at].rstrip("\r\n")):])
+    return "".join(lines)
+
+
+def vocabulary(path):
+    """(rules for `adr.precise`, the session-code rules) of the repo's vocabulary file, as
+    `new` loads them; the session codes warn and never refuse (R6)."""
+    from . import vocab
+    found = vocab.discover_vocabulary(os.path.dirname(os.path.abspath(path)))
+    rules = vocab.load_vocabulary(found) if found else []
+    return [r for r in rules if r[1] != ROW_CODE], [r for r in rules if r[1] == ROW_CODE]
+
+
+def session_codes(text, codes):
+    """R6: `session code X unexpanded` for each session code in `text`, code spans and
+    quoted text set aside, as `new` scans a part."""
+    from . import vocab
+    bare = vocab.QUOTED_SPAN.sub(" ", vocab.CODE_SPAN.sub(" ", text or ""))
+    return ["session code %s unexpanded" % m.group(0)
+            for pattern, _label, _fix, _exceptions in codes for m in pattern.finditer(bare)]
+
+
+class Batch:
+    """R5: the drafts `numbers` checked in turn, each against the state the ones before it
+    leave. `items` [(number, draft path, text, Adr)]; `before` and `after` the states;
+    `refusals` one sentence each."""
+
+    def __init__(self, path, numbers, verb, rules, date):
+        folder = folder_of(path)
+        self.before = state = _state(folder, verb)
+        adrs, events = dict(state.adrs), list(state.events)
+        self.items, self.refusals = [], []
+        for number in numbers:
+            draft = _draft_of(folder, number, verb)
+            if draft is None:
+                self.refusals.append(
+                    "ADR %d is in the log already." % number if number in state.logged else
+                    "ADR %d's number is held already by a file in the folder." % number
+                    if number in state.adrs else "No draft ADR %d is in %s/%s/." % (
+                        number, FOLDER, DRAFTS))
+                continue
+            text = _bytes_text(draft)
+            try:
+                parsed = adr.parse(text)
+            except adr.Malformed as exc:
+                self.refusals.append("ADR %d: %s." % (number, exc.at(display(draft))))
+                continue
+            name = os.path.basename(draft)
+            if parsed.number != number or not name.startswith("%04d-" % number):
+                self.refusals.append("The draft %s must hold ADR %d and be named "
+                                     "%04d-<slug>.md." % (display(draft), number, number))
+                continue
+            found = adrlog.check_accept(state, parsed, rules)
+            if found:
+                self.refusals += found
+                continue
+            adrs[number] = parsed
+            events.append(adrlog.record("accept", parsed, text, date))
+            state = adrlog._fold(adrs, events)
+            self.items.append((number, draft, text, parsed))
+        self.after = state
+
+
+def _stage(path, text, state, verb):
+    """[(path, old, new)] of `DECISIONS.md` and each block beside it, rendered from `state`
+    as `render` writes them; a file whose text is unchanged is left out."""
+    from . import render
+    staged = []
+    view = live_view(text, state)
+    if view != text:
+        staged.append((path, text, view))
+    target = os.path.join(os.path.dirname(os.path.abspath(path)), render.TARGET)
+    for dest in (target, render.companion_agents(path)):
+        if dest is None or not os.path.isfile(dest) or render.is_ledger(dest, path):
+            continue
+        old = read_text(dest)
+        if not render.holds_markers(old):
+            continue
+        new = render.apply(old, render.block(View(text, state), path, dest), display(dest))
+        render.one_block(new, display(dest), verb)
+        if new != old:
+            staged.append((dest, old, new))
+    return staged
+
+
+def _sound(path, verb):
+    problems = problems_of(path, folder_of(path))
+    if problems:
+        raise Refusal("%s: %s; `agentik decisions render --check` lists every problem; "
+                      "nothing written" % (verb, problems[0]))
+
+
+def _log_text(folder, events):
+    log = os.path.join(folder, adrlog.LOG)
+    old = _bytes_text(log) if os.path.exists(log) else ""
+    if old and not old.endswith("\n"):
+        old += "\n"
+    return log, old + "".join(adrlog.line(event) + "\n" for event in events)
+
+
+def cmd_accept(args, path, out, err):
+    """R5, R6: the owner's acceptance of drafts `numbers`, all or none; `--preview` prints
+    the batch and writes nothing."""
+    from .ask import today
+    rules, codes = vocabulary(path)
+    if args.preview:
+        if args.source is not None:
+            raise Refusal("accept: --preview writes nothing, so it takes no --source")
+        _sound(path, "accept")
+        return preview(path, Batch(path, args.numbers, "accept", rules, today()), codes, out)
+    if args.source is None:
+        raise Refusal("accept: name who accepted with --source, or print the batch with "
+                      "--preview; nothing written")
+    source = one_line(args.source, "accept", "--source")
+    main_tree_only(path, "accept")
+    folder = folder_of(path)
+    with _lock(path, "accept", err):
+        _sound(path, "accept")
+        date = today()
+        batch = Batch(path, args.numbers, "accept", rules, date)
+        if batch.refusals:
+            raise Refusal("accept: %s Nothing written." % " ".join(batch.refusals))
+        state, texts, events = batch.after, [], []
+        for number, draft, text, parsed in batch.items:
+            moved = with_keys(text, [("date", date), ("source", source)])
+            moved = adr.with_status(moved, state.status(number))
+            texts.append((os.path.join(folder, os.path.basename(draft)), moved))
+            events.append(adrlog.record("accept", adr.parse(moved), moved, date))
+        for name, data, parsed in adrlog._files(folder):
+            number = getattr(parsed, "number", None)
+            if number in batch.before.logged and parsed.status == "accepted" and \
+                    state.status(number) == "superseded":
+                texts.append((os.path.join(folder, name),
+                              adr.with_status(data.decode("utf-8"), "superseded")))
+        texts.append(_log_text(folder, events))
+        staged = _stage(path, read_text(path), state, "accept")
+        commit_texts(texts + [(dest, new) for dest, _old, new in staged])
+        for _number, draft, _text, _parsed in batch.items:
+            os.remove(draft)
+    _said(out, "accept", path, staged)
+    out.write("Recorded: %s.\n" % ", ".join("ADR %d" % item[0] for item in batch.items))
+    for _number, _draft, _text, parsed in batch.items:
+        out.writelines("  %s added: %s\n" % item for item in parsed.adds.items())
+        out.writelines("  %s removed: %s\n" % (old, _removal(kind, by, parsed.number))
+                       for old, (kind, by) in parsed.removes.items())
+    from .render import gate_said
+    gate_said(out, "accept", list_gates(path, err, "accept"))
+    return 0
+
+
+def _removal(kind, by, number):
+    return {"rewords": "reworded as %s" % by, "replaces": "replaced by %s" % by,
+            "unbuilt": "retired by ADR %d, unbuilt" % number}.get(
+                kind, "retired by ADR %d" % number)
+
+
+def _said(out, verb, path, staged):
+    """One line for each file `_stage` staged: the live view's bytes, or the block's."""
+    from .render import growth
+    for dest, old, new in staged:
+        if dest == path:
+            before, after = len(old.encode("utf-8")), len(new.encode("utf-8"))
+            out.write("%s: wrote %s: %d B to %d B, %+d B\n" % (verb, display(dest), before,
+                                                                 after, after - before))
+        else:
+            out.write("%s: wrote %s: %s\n" % (verb, display(dest), growth(old, new)))
+
+
+def preview(path, batch, codes, out):
+    """R6: the batch as the design's section 7 shows it, then the diff of `DECISIONS.md`
+    and of each block, and the block's bytes; writes nothing."""
+    from .render import growth, keeps_crlf
+    if batch.refusals:
+        raise Refusal("accept: %s Nothing written." % " ".join(batch.refusals))
+    items = batch.items
+    count = sum(len(parsed.adds) for _, _, _, parsed in items)
+    out.write("Accept: %d ADR%s, %d statement%s.\n" % (len(items), "" if len(items) == 1
+                                                      else "s", count, "" if count == 1 else "s"))
+    width = max(len(str(item[0])) for item in items)
+    wide = max([len(ident) for item in items for ident in item[3].adds] or [0])
+    for number, _draft, text, parsed in items:
+        out.write(_warned("ADR %-*d %s (%s)" % (width, number, parsed.title, parsed.area),
+                          session_codes(parsed.title, codes)))
+        for ident, sentence in parsed.adds.items():
+            notes = [SHORT_WARNINGS.get(w, w) for w in adr.precise(sentence)[1]]
+            out.write(_warned("  %-*s %s" % (wide, ident, sentence),
+                              notes + session_codes(sentence, codes)))
+        removals = ["%s %s%s" % ("retires" if kind == "unbuilt" else kind, old,
+                                 " (unbuilt)" if kind == "unbuilt" else
+                                 "" if kind == "rewords" else " (%s)" % REVERSAL)
+                    for old, (kind, _by) in parsed.removes.items()]
+        if removals:
+            out.write("  %s\n" % "; ".join(removals))
+        size = len(text.encode("utf-8"))
+        if len(parsed.adds) > STATEMENTS_MAX or size > BYTES_MAX:
+            out.write("  warning: ADR %d holds %d statements and %s B, past %d statements or "
+                      "%s B; split it if its statements answer more than one question\n"
+                      % (number, len(parsed.adds), "{:,}".format(size), STATEMENTS_MAX,
+                         "{:,}".format(BYTES_MAX)))
+    staged = _stage(path, read_text(path), batch.after, "accept")
+    for dest, old, new in staged:
+        name = display(dest)
+        out.writelines(difflib.unified_diff(old.splitlines(keepends=True),
+                                            new.splitlines(keepends=True), name,
+                                            name + " (after)"))
+        if dest != path:
+            out.write("%s: the block, %s\n" % (name, growth(old, new, keeps_crlf(dest))))
+    if not staged:
+        out.write("%s and its block: no change\n" % display(path))
+    return 0
+
+
+def _warned(line, notes):
+    return line + ("  [%s]" % "; ".join(notes) if notes else "") + "\n"
+
+
+def cmd_reject(args, path, out, err):
+    """R7: draft N frozen as rejected: `status: rejected`, the move, one `reject` line with
+    its digest and `source: R`; its statements never enter the live view."""
+    from .ask import today
+    reason = one_line(args.reason, "reject", "--reason")
+    main_tree_only(path, "reject")
+    folder, number = folder_of(path), args.number
+    with _lock(path, "reject", err):
+        _sound(path, "reject")
+        state = _state(folder, "reject")
+        draft = _draft_of(folder, number, "reject")
+        if draft is None:
+            raise Refusal("reject: %s Nothing written." % (
+                "ADR %d is in the log already." % number if number in state.logged else
+                "No draft ADR %d is in %s/%s/." % (number, FOLDER, DRAFTS)))
+        text = _bytes_text(draft)
+        try:
+            parsed = adr.parse(text)
+        except adr.Malformed as exc:
+            raise Refusal("reject: ADR %d: %s. Nothing written." % (number,
+                                                                    exc.at(display(draft))))
+        if parsed.number != number or not os.path.basename(draft).startswith("%04d-" % number):
+            raise Refusal("reject: the draft %s must hold ADR %d and be named %04d-<slug>.md. "
+                          "Nothing written." % (display(draft), number, number))
+        if number in state.adrs:
+            raise Refusal("reject: ADR %d's number is held already by a file in the folder. "
+                          "Nothing written." % number)
+        moved = adr.with_status(text, "rejected")
+        event = adrlog.record("reject", parsed, moved, today(), source=reason)
+        after = adrlog._fold(_with(state.adrs, number, adr.parse(moved)),
+                             list(state.events) + [event])
+        staged = _stage(path, read_text(path), after, "reject")
+        commit_texts([(os.path.join(folder, os.path.basename(draft)), moved),
+                      _log_text(folder, [event])] + [(d, new) for d, _o, new in staged])
+        os.remove(draft)
+    _said(out, "reject", path, staged)
+    out.write("reject: ADR %d %s is rejected, at %s; its number stays taken\n"
+              % (number, parsed.title, display(os.path.join(folder, os.path.basename(draft)))))
+    from .render import gate_said
+    gate_said(out, "reject", list_gates(path, err, "reject"))
+    return 0
+
+
+def _with(adrs, number, parsed):
+    found = dict(adrs)
+    found[number] = parsed
+    return found

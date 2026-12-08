@@ -118,6 +118,15 @@ propose --title T --area A | --renumber N
     a format-2 ledger's draft ADR in decisions/proposed/, under the next free number, its
     path printed; --renumber N gives draft N the next free number, in the main working tree
     on the ledger's branch""",
+    "accept": """\
+accept N... --source S | --preview
+    a format-2 ledger's drafts N... accepted, all or none: each moves to decisions/, one log
+    line each, DECISIONS.md and the block rendered; --preview prints the batch and the
+    diffs and writes nothing; in the main working tree on the ledger's branch""",
+    "reject": """\
+reject N --reason R
+    a format-2 ledger's draft N frozen as rejected, moved to decisions/ and logged; its
+    number stays taken; in the main working tree on the ledger's branch""",
     "doctor": """\
 doctor [--json]
     the interpreter, the tool, the plugin, the provider, the ledger and respeak""",
@@ -204,6 +213,12 @@ EXITS = {
     "log": (("0", "the answer; nothing to print for an ADR that exists too"),
             ("2", "usage, a format-1 ledger, an unknown ADR, statement or area")),
     "propose": (("0", "the answer"), ("2", "usage, a format-1 ledger, a refusal")),
+    "accept": (("0", "the answer"),
+               ("2", "usage, a format-1 ledger, a refused ADR, a linked worktree or another "
+                     "branch; nothing written")),
+    "reject": (("0", "the answer"),
+               ("2", "usage, a format-1 ledger, no such draft, a linked worktree or another "
+                     "branch; nothing written")),
     "init": (("0", "the answer"), ("2", "usage, a refusal")),
     "doctor": (("0", "the answer; a `warn` or `note` never changes the exit"),
                ("1", "a failed check (a `--ledger` naming an absent file fails)"),
@@ -610,6 +625,19 @@ def build_parser(term_obj=None):
     propose.add_argument("--renumber", type=int, default=None, metavar="N",
                          help="give draft N the next free number")
 
+    accept = add_verb("accept", parents=[ledger],
+                      help="a format-2 ledger's drafts accepted, all or none")
+    accept.add_argument("numbers", nargs="+", type=int, metavar="N")
+    accept.add_argument("--source", default=None, metavar="S",
+                        help="who accepted, and where: the owner's answer to question N")
+    accept.add_argument("--preview", action="store_true",
+                        help="print the batch, the diffs and the block's bytes; write nothing")
+
+    reject = add_verb("reject", parents=[ledger],
+                      help="a format-2 ledger's draft frozen as rejected")
+    reject.add_argument("number", type=int, metavar="N")
+    reject.add_argument("--reason", required=True, metavar="R")
+
     doctor = add_verb("doctor", parents=[ledger],
                              help="check this machine and this repo")
     doctor.add_argument("--json", action="store_true")
@@ -981,6 +1009,7 @@ VERBS = {"show": cmd_show, "find": cmd_find, "new": cmd_new, "ask": cmd_ask,
          "rows": cmd_rows, "describe": cmd_describe, "install-cli": cmd_install_cli}
 # d47 R1: the verbs of a format-2 ledger; `log` is theirs alone, so it is in no help list
 VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.cmd_render,
-          "log": format2.cmd_log, "reply": cmd_reply, "propose": format2.cmd_propose}
+          "log": format2.cmd_log, "reply": cmd_reply, "propose": format2.cmd_propose,
+          "accept": format2.cmd_accept, "reject": format2.cmd_reject}
 # d48: the verbs that write a format-2 ledger, in no help list as `log` is in none
-WRITES2 = ("propose",)
+WRITES2 = ("propose", "accept", "reject")
