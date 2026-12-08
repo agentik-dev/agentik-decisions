@@ -6,7 +6,7 @@ audience: the owner, agent
 ---
 # d44: decision records, format 2
 
-This design comes before any code and is written for the owner. Section 14 holds his eight questions and the seven answers of 2026-12-07; question 4 is open, and section 5 is being redesigned on his answer to it. One refuter round is done: it found eleven blocking findings, and section 15 says how this text resolves each. Every example is made up: `spoold` is an invented print-queue daemon and `spool` its CLI.
+This design comes before any code and is written for the owner. Section 14 holds his eight questions and the seven answers of 2026-12-07. Section 5 is rewritten on his answer to question 4, which is open with three new questions, 9 to 11. Two refuter rounds are done. The first found eleven blocking findings, and section 15 says how this text resolves each; the second read the rewritten section 5 alone and found seven, resolved in section 16. Every example is made up: `spoold` is an invented print-queue daemon and `spool` its CLI.
 
 ## 0. The result
 
@@ -14,7 +14,7 @@ Format 2 splits today's one hand-edited `DECISIONS.md` into three things with on
 
 - **The decision log** is a directory of architecture decision records (ADRs), one file per decision, frozen when the owner accepts it. No verb compacts it.
 - **The live view** is `DECISIONS.md`, generated from the log: the decision statements in force and nothing else. No session and no person edits it.
-- **The preferences** are `PREFERENCES.md`: quotations of the owner, each with its date and the side of a trade-off it leans to. A session reads the file when it designs. No check enforces it and no review cites it.
+- **The preferences** are `PREFERENCES.md`: edited prose, one short paragraph per preference, each stating which of two reasonable choices the owner prefers, why, where it applies and where it yields. A session reads the file when it designs. No check enforces it and no review cites it.
 
 A decision statement is one sentence with one RFC 2119 keyword. A statement leaves the live view only when an accepted ADR names it. Acceptance tests are Gherkin `.feature` files that each repo owns; their tags cite statements, and no statement names a test. A ledger opts in with `format: 2` in its front matter, and every other ledger behaves as today.
 
@@ -38,7 +38,7 @@ The design answers five groups of requirements, cited below by letter.
 | statement | one normative sentence of an ADR's decision, identifier `N.K`. The unit that is in force, cited and removed. |
 | decision log | the ADR files and `decisions/log.jsonl`. Append-only. |
 | live view | `DECISIONS.md`: a projection of the log, the statements in force by area. |
-| preference | a quotation of the owner with its date and the side of a trade-off it leans to, identifier `P<n>`. |
+| preference | one short paragraph of `PREFERENCES.md`: which of two reasonable choices the owner prefers, why, where it applies and where it yields. Identifier `P<n>`. |
 | milestone | a numbered project state. Its acceptance tests are the tests tagged with its number. |
 | test | a Gherkin scenario, or one examples table of a scenario outline, in a repo's `.feature` files. |
 
@@ -53,7 +53,9 @@ decisions/proposed/0012-*.md    a draft, edited freely
 decisions/log.jsonl             one line per event, with the ADR file's SHA-256
 decisions/answered.md           the owner's answers that made no decision, appended
 decisions/archive/              a migrated format-1 ledger and its answered lines, verbatim
-PREFERENCES.md                  optional
+PREFERENCES.md                  optional, generated; beside the question file
+preferences/log.jsonl           one line per `prefer` event, the source of PREFERENCES.md
+preferences/candidates.md       preferences inferred once, not yet put to the owner
 OPEN-QUESTIONS.md               the question file, as today
 features/*.feature              Gherkin, in a repo with acceptance tests; owned by that repo, never written by the tool
 ```
@@ -125,7 +127,7 @@ The live view is the set of statements added by logged ADRs minus the set they r
 
 Nothing about the TCP listener remains. `agentik decisions log 3.1` prints its history on demand: added by ADR 3 with its context, retired by ADR 9 with its context.
 
-The lint holds five invariants, in `render --check` and before every write:
+The lint holds five invariants of the ledger, in `render --check` and before every write; a sixth, I6, is the preferences file's (section 5):
 
 - **I1.** An ADR outside `proposed/` has one digest in force: that of its `accept` or `reject` line, or of its `import` line until its one `convert` line. Its file has that digest. Any other second digest line for an ADR fails.
 - **I2.** Every ADR file outside `proposed/` has such a line, and every such line has its file.
@@ -143,8 +145,8 @@ What stays loaded on every turn:
 |---|---|
 | the generated block in `CLAUDE.md` and `AGENTS.md` | same markers and ceilings. It holds the statements of the area `Every session` verbatim, then one line per other ADR in force, `- N Title (area)`. |
 | `render --scope tree` | the same, from the area `Every session of the tree`. |
-| `render --check`, `--ceiling` | the same, plus I1 to I5. `render` takes the write lock, since it now writes `DECISIONS.md`. |
-| edit gates | `render`, `accept` and `prefer` list `DECISIONS.md`, `decisions/log.jsonl`, `decisions/answered.md`, `PREFERENCES.md`, and the patterns `decisions/[0-9]*.md` and `decisions/archive/*`. The list writer gains pattern lines; it writes literal paths today. Drafts stay open, and `.feature` files are the repo's. |
+| `render --check`, `--ceiling` | the same, plus I1 to I5, and I6 of section 5 where a preferences file exists. `render` takes the write lock, since it now writes `DECISIONS.md`. |
+| edit gates | `render`, `accept` and `prefer` list `DECISIONS.md`, `decisions/log.jsonl`, `decisions/answered.md`, `PREFERENCES.md`, `preferences/log.jsonl`, and the patterns `decisions/[0-9]*.md` and `decisions/archive/*`. The list writer gains pattern lines; it writes literal paths today. Drafts stay open, and `.feature` files are the repo's. |
 | the `instruct` skill | keeps its steps, its preview and its commit subject. One step is added first: classify the owner's word (section 5). An entry change becomes a draft ADR and `accept --preview`. |
 | `show`, `find` | `show N` prints ADR N's statements in force and follows each rewording to the statement that took its place; `show --area A` prints an area; `show N --full` adds the other sections; `find --log` reads every ADR and the archive. |
 
@@ -152,32 +154,84 @@ A session never loads history: the block on every turn, `show --area` before it 
 
 ## 5. Preferences (group A)
 
-`PREFERENCES.md` is optional. Each preference is a heading, one or more quotes with dates, and one `Prefers:` line.
+`PREFERENCES.md` is optional. It sits where the ledger's question file sits, so for a repo that keeps its working records outside its clone it is in the records folder, with a folder `preferences/` beside it for its own log. `prefs` and `prefer` are format-2 verbs. It is edited prose: it states what the owner prefers as a designer would explain it to a colleague, and holds no quotation and no date of a remark. Two research reports in this repo's working records back this section, one on written formats and one on elicitation; the last paragraph says what they leave open.
 
 ```markdown
-## P1. Plain files first
-> "I'd rather have files I can read with `less` than a service I have to keep running." (2027-01-10)
+---
+revised: 2027-01-10
+---
+# Preferences
 
-Prefers: a file on disk over a database or a daemon when both would do.
+Guidance for design work, not rules. A design may depart from a paragraph below when its
+ADR names the paragraph in `departs-from` and gives the reason. What binds is in
+`DECISIONS.md`.
+
+## State and moving parts
+
+**P1. Files before a service.** `spoold` keeps its state in plain files under one
+directory, even over an embedded database or a second daemon, because an operator can
+read, back up and repair a file with tools already on the host. This covers queue state,
+job metadata and history. It yields when several hosts write one queue at once.
+
+**P2. Flags before a configuration language.** A new setting is one flag with a default,
+even over a section of a configuration file, because every key becomes an interface to
+keep. This covers the daemon and the CLI. It yields when a setting differs per printer
+and the printers number in the dozens.
 ```
 
-The tool writes the file, on wording the owner confirmed; a quote is never reworded. Which statements were drawn from a preference is a view, `prefs --drawn P1`, computed from each ADR's `drawn-from` key, so the two files cannot drift.
+The unit is one paragraph, with the identifier `P<n>` and a title. It holds four things, and the tool prints them as a checklist beside every draft:
 
-How the `instruct` skill handles the owner's word, as its first step:
+1. the choice, as "X even over Y", where Y is something a reasonable designer would pick;
+2. the reason;
+3. where it applies;
+4. where it yields, as a concrete case.
+
+A paragraph with no Y or no yielding case excludes nothing, and is not written: "`spoold` stays simple" names no alternative. The paragraphs sit in three to five themed sections. The form follows published practice: tenets and "even over" statements for the choice, architecture principles for the reason and the scope, and guideline identifiers that a record can cite.
+
+The lint, in `prefs --lint` and `render --check`:
+
+- **Refused, by `prefer` before it writes:** a reused identifier; an RFC 2119 keyword in capitals, with code spans and quoted text set aside as in section 3. The last keeps the two layers apart, and model vendors report that emphasis makes a model over-apply a guideline.
+- **Warned:** a paragraph past 120 words; one without the words `even over`; a file past 15 preferences or 8 KB. Adherence falls as a file of guidance grows, so a sixteenth preference is a reason to merge or retire one.
+
+The file is generated, as `DECISIONS.md` is. `prefer` appends one line to `preferences/log.jsonl`, on wording the owner confirmed, and renders the file from that log:
+
+```
+{"event":"prefer","id":"P1","kind":"add","date":"2027-01-10","section":"State and moving parts","title":"Files before a service","text":"`spoold` keeps its state in plain files …","source":"survey item 1"}
+```
+
+| kind | the line holds | effect on the file |
+|---|---|---|
+| `add` | `section`, `title`, `text`; `replaces` when it takes the place of a preference of a file above | a new paragraph |
+| `reword` | any of `section`, `title`, `text`; the choice stands | the paragraph changes, or moves to another section |
+| `reverse` | `title`, `text`; the other side now holds | the paragraph changes, and question 5's list is printed |
+| `retire` | nothing more | the paragraph goes; its identifier is never issued again |
+
+The render is fixed: the front matter's `revised:` is the date of the last line, the preamble is the tool's own text, the sections come in the order the log first names them, and the paragraphs in a section come in the order of their identifiers. The log therefore holds every earlier wording, in the earlier lines, and no line needs a copy of the text it replaces. A sixth invariant, I6, holds where the file exists: `PREFERENCES.md` equals its render from the log. A hand edit of a paragraph, a heading or the preamble fails it, and the next render overwrites it. `source` is a pointer: a survey item, a question number or a date. The log stores no remark of the owner. A paragraph is short, with a warning past 120 words, so its text in a JSON string stays readable; this is the reverse of question 1's choice for an ADR, whose context is long prose.
+
+Identifiers. Each preferences file numbers its own preferences from `P1`, outside the ledger's numbers (I3 does not count them). A bare `P1` means the file of the ledger where it is written. A preference of a file above is always written with its file: `user:P4` or `tree:P4`, in an ADR's `drawn-from`, in a `replaces` and in prose. Which statements were drawn from a preference is a view, `prefs --drawn P1`, computed from each ADR's `drawn-from` key, so the files cannot drift. The view reads one ledger, the one the command runs on. After a reversal of `user:P4`, `prefs --drawn user:P4` is run in each repo to list that repo's statements; the tool prints that sentence and does not search other repos.
+
+**First capture.** `init` writes no preferences file. The skill `/decisions:preferences` builds one in three steps, about 15 minutes of the person's time. Only the person starts it, by typing its name, and the session it starts does nothing else. That session is an interview: it asks in several rounds, each built on the answers of the one before, and its survey items carry no recommended option, since a recommendation would steer the answer it is there to record. Both depart from rules that hold for every other session: one batch of questions per session (section 7), and the four-part check on a question to the owner, which refuses one with no recommendation (section 11). Question 10 puts both exceptions to the owner.
+
+1. **Read what exists.** The session reads, in order of how deliberate each is: decision records that name a rejected alternative, the person's corrections of a session's output, review comments that ask for a change, and free remarks. Only a choice between alternatives counts; an adjective such as "simple" is no evidence. A candidate that is inferred needs two independent occurrences, in different sessions and different weeks. It is worded at the narrowest scope its occurrences support, and an occurrence against it becomes its yielding case. Candidates are ordered by their count of occurrences, never by the session's own confidence, and a pass holds at most eight.
+2. **Ask about the axes that are left.** A survey of at most 12 items, one per axis, four to a screen, then a last screen of four. Each item is a concrete situation in the person's own project, with two or three good designs as options and "it depends on" as the last; no item asks for agreement with a sentence or about a value in the abstract. The last screen asks the reason behind two of the answers and repeats two axes in another situation. An axis answered differently the second time is written as a condition, or left out. The axes ship as a file of the plugin that a tree may replace: twelve design choices, such as files or a service, flags or a configuration language, own code or a dependency, stop on failure or continue degraded. They are this design's refinement of the ISO/IEC 25010 quality characteristics, made the way ATAM refines a utility tree into scenarios.
+3. **Draft and confirm once.** The session writes one paragraph per axis that has a stable answer and groups them. The person sees the whole draft, four paragraphs to a screen, each with keep (the recommended option), reword, too strong or drop. A candidate of step 1 shows where and when its occurrences were. Only a kept or reworded paragraph is written, and nothing inferred is ever written unconfirmed.
+
+**Later remarks.** The `instruct` skill handles the owner's word in this order, as its first step:
 
 1. **Classify.** A precise, standing rule goes to a draft ADR. A one-off instruction goes to the answered lines. Anything else is a soft remark.
 2. **Try to make it precise.** "Startup should feel instant" has been said three times, each time about the daemon. The session drafts `spoold MUST accept a connection on admin.sock within 2 s of start` for the batch. Where his messages do not agree, it puts two or three concrete readings to him in the batch. What cannot be made precise goes on as a preference.
-3. **Match.** "Don't make me run a server to read history" matches P1. The session cites P1 and works on; nothing is written.
-4. **New.** "Operators should not have to learn a configuration language" matches nothing. The session proposes P3 with that quote and `Prefers: flags and one flat file over a language`, for his confirmation in the batch.
-5. **Conflict.** "Put the job history in SQLite" goes against P1. Before it changes anything, the session names P1, its date and the statements that cite it, then asks which he means: a departure for this one case, or a new wording of P1. A departure is written into the context of the ADR that departs, and P1 stands. A new wording keeps the identifier and keeps the old wording beneath it, dated.
+3. **Agrees.** "Don't make me run a server to read history" agrees with P1. The session cites P1 and works on; nothing is written, and repetition does not strengthen a preference.
+4. **Refines.** "A cache may live in memory" narrows P1. The session drafts a rewording of P1 with the added scope or yielding case, for the batch.
+5. **New.** A stated preference, "operators should not have to learn a configuration language", is drafted as a paragraph for the batch. A preference inferred from one choice is noted in `preferences/candidates.md`, a file any tool may edit, with a pointer to the occurrence. It is put to him at its second occurrence, in another session.
+6. **Contradicts.** "Put the job history in SQLite" goes against P1. Before it changes anything, the session names P1 and the statements drawn from it, then asks one question with three options: this case only, P1 with an exception, or the other side now holds. The first gives the ADR that departs the front-matter key `departs-from: P1`, inside its digest as `drawn-from` is, and its context says why; P1 stands. The second is a rewording that adds a yielding case. The third is a reversal: the tool lists the statements in force drawn from P1, each stays in force, and one question offers to keep all or to revisit named ones, each revisit a draft ADR (question 5). One contradiction puts the question and changes nothing by itself.
 
-No preference binds by itself. It reaches the ledger when a design turns it into a statement and the owner accepts that statement: ADR 4 carries `drawn-from: P1` and the statement `4.1 spoold MUST store each queued job as one file under queue/`. Reviews cite 4.1, never P1.
+When two accepted ADRs carry `departs-from: P1` and are dated after P1's last log line, the next batch asks about P1 again, as one question with the two departures beside it. The count is this design's judgment. Nothing is asked again on a calendar.
 
-When a preference is reworded in a way that changes which side it leans to, the tool lists the statements in force drawn from it. Each stays in force. One question offers to keep all or to revisit named ones, and each revisit becomes a draft ADR (question 5).
+**Use.** A session prints the effective set with `prefs` when it starts a design, and not on every turn: published measurements show a model following a preference less the longer it has sat in context and as the count of instructions rises, and applying a stored preference to tasks it does not concern. No preference binds by itself. It reaches the ledger when a design turns it into a statement and the owner accepts that statement: ADR 4 carries `drawn-from: P1` and the statement `4.1 spoold MUST store each queued job as one file under queue/`. Reviews cite 4.1, never P1. A design may also carry `departs-from`, as above. Where two preferences pull a design in different directions, whichever files they are in, the design puts the choice to the owner in its batch, and his answer adds a yielding case to one of them (question 11).
 
-The hierarchy: a `PREFERENCES.md` may sit beside each ledger of the chain the tool already resolves, the user's, the tree's and the repo's. `prefs` prints the effective set. A file nearer the repo adds preferences, or overrides one by naming it and giving a reason: `P5 overrides user:P4` (question 4).
+The hierarchy: a preferences file may belong to each of three ledgers, the user's, the tree's and the repo's (question 4). No verb reads more than one ledger today, so `prefs` finds the two above the repo's from files that already name them: the generated block of the user's `CLAUDE.md` names the user's ledger, and the generated block of a parent folder's `CLAUDE.md` names the tree's. `prefs` prints the effective set, each preference with its file. A nearer file adds preferences. It replaces one of a file above only by an `add` whose `replaces` names it, which the render shows in the title line: `**P5. Structured logs (in place of user:P4).**`. Position in the hierarchy settles nothing else: a repo's preference and a user's that pull apart, neither naming the other, are a case for question 11.
 
-Setup for another person: `init` writes no preferences file. The skill `/decisions:preferences` offers two starts. An interview asks six to eight trade-off questions with examples and records each answer as a quote. A survey reads files the person names, drafts quoted preferences from their past messages, and words them with the person in one batch.
+What the research leaves open. No source compares short paragraphs with labelled fields for a model that reads soft guidance; the paragraph bound is short for that reason, and question 9 puts both forms. No source measures how stable one engineer's design preferences are between two askings; the repeated items of step 2 are the only check. The two-occurrence threshold, the cap of 15, the bound of 120 words, the count of 12 items and the count of two departures are judgments.
 
 ## 6. Milestones and acceptance tests in Gherkin (group D)
 
@@ -313,7 +367,7 @@ An older installed version is the one hazard. Version 0.25.0 refuses to render, 
 | `accept N... --source S [--preview]` | the owner's acceptance; `--preview` prints the batch, each file's diff and the block's bytes, and writes nothing |
 | `reject N --reason R` | freezes a draft as rejected, with its digest; its number stays taken |
 | `log [N \| N.K \| --area A]` | the events that touched it, oldest first |
-| `prefs`, `prefer` | the effective preferences; a confirmed addition, change or override |
+| `prefs`, `prefer` | the effective preferences; a confirmed `add`, `reword`, `reverse` or `retire` (section 5), where an override is an `add` with `replaces` |
 | `milestone open\|accept`, `trace` | section 6 |
 | `migrate`, `convert`, `renumber` | sections 9 and 4 |
 
@@ -356,6 +410,8 @@ Four entries of the suite's management ledger describe format 1 as the only shap
 - Entry 31 names the tools that write the gate lists; `accept` and `prefer` join them.
 - Entry 8 calls a decision one concise paragraph.
 
+A fifth, entry 7, is amended only if the owner picks a survey in question 10: its four-part check refuses a question with no recommended option, and a survey item has none. The same pick is an exception to any ledger's rule of one batch of questions per session.
+
 ## 12. Build order
 
 Each step after the first is one task spec with its own acceptance table, built behind `format: 2`.
@@ -363,7 +419,7 @@ Each step after the first is one task spec with its own acceptance table, built 
 0. The guard for older versions (section 8): a small change to format 1, released first.
 1. The log and the live view: the ADR parser, the precision check, I1 to I5, `propose`, `accept`, `reject`, `render`, `show`, `find`, `log`, the gates. Then first use here.
 2. The question flow: `new` and `answer` in format 2, the `ask` skill's two-part batch, the `instruct` skill's classification.
-3. Preferences: the file, `prefs`, `prefer`, the chain, the setup skill.
+3. Preferences: the log and the generated file, the lint and I6, `prefs`, `prefer`, the three files of the hierarchy, `departs-from`, the axes file, the skill `/decisions:preferences`.
 4. Acceptance tests: the Gherkin reader, `trace`, `milestone`, the Cucumber JSON reader, reversals. First use with `godog`.
 5. Migration: `migrate`, `convert`, run first on a mid-sized ledger of the suite.
 
@@ -379,6 +435,8 @@ Each step after the first is one task spec with its own acceptance table, built 
 - An ADR has no cap on statements. `accept` warns past 12 statements or 4,096 bytes, the same amount as an area of the live view.
 - In a public tree, an ADR's `source` names a date and a question number only, and the hygiene scan reads the log and the ADRs like any tracked file.
 - The preferences and the acceptance tests are each optional: a format-2 ledger works with neither.
+- A preference has the identifier `P<n>`, a sequence of its own in each preferences file, and its title carries the meaning. `PREFERENCES.md` is generated from `preferences/log.jsonl`, which keeps each earlier wording and no remark of the owner.
+- A preference inferred from the owner's choices needs two independent occurrences before it is put to him; one he states himself needs one.
 
 ## 14. Questions for the owner
 
@@ -400,11 +458,18 @@ Answers of 2026-12-07, each entered as the owner picked it:
 | 1 | (a), one file per ADR. He asked how large an ADR is and whether it holds several decisions: one decision, several statements; section 3 gives the sizes and the warning. |
 | 2 | (a), import entry N as ADR N and convert it in place once. |
 | 3 | (a), `milestone accept` refuses without a reversing test that passed, and on a stale test. |
-| 4 | open. He rejected section 5's dated quotations and asked for an edited narrative, with a structure or a survey of taste where research and design support one. Section 5 is redesigned from two research reports, and the question returns with it. |
-| 5 | (a), list the drawn statements and ask once. It holds for whichever unit of preference the redesign keeps. |
+| 4 | open. He rejected the first section 5's dated quotations and asked for an edited narrative, with a structure or a survey of taste where research and design support one. Section 5 is rewritten from two research reports; question 4 returns below with questions 9 to 11. |
+| 5 | (a), list the drawn statements and ask once. In the rewritten section 5 this is the reversal of a preference. |
 | 6 | (a), the recommended option carries its drafted statements. |
 | 7 | (a), this repo's log in the public tree; its preferences and question file in the private records folder. |
 | 8 | (a), amend the suite ledger's entries 9, 28, 31 and 8 before code. The suite's management session writes the amendment. |
+
+For the next batch, after the rewrite of section 5:
+
+4. **Where preferences may sit** (again). (a, recommended) One file for each of the user's, the tree's and the repo's ledger; a nearer file adds preferences, or replaces one of a file above by naming it. (b) One file per person. (c) Any folder, found by walking up from the working directory.
+9. **The form of a preference.** (a, recommended) A short paragraph with an identifier, in themed sections, as section 5 shows. (b) Free prose per theme with no identified unit; it reads best, but no ADR can name the preference it drew from and the list of question 5 cannot be computed. (c) Labelled fields per preference (prefers, why, applies to, yields when); the easiest to check. No source compares it with paragraphs; the formats report judges that it reads as a list of rules.
+10. **First capture.** (a, recommended) Read existing records first, then a survey of only the axes they left open, and one confirmation of the draft. This is an interview session that only the person starts; it asks in several rounds, and its survey items carry no recommended option, so it is an exception to the one-batch rule and suite entry 7 is amended for it. (b) The survey alone, on all twelve axes, with the same two exceptions; nothing is inferred from past material. (c) Existing records alone, confirmed in an ordinary batch with keep as the recommended option; no exception is needed, and an axis with no evidence stays empty until a remark fills it.
+11. **Two preferences that pull apart, in one file or in two.** (a, recommended) No ranking; the design that meets both puts the choice to the owner, and his answer adds a yielding case to one of them. (b) The order of the file is the rank, set by the owner once at confirmation; the earlier paragraph wins without a question.
 
 ## 15. Refuter round 1: what blocked, and the change
 
@@ -423,3 +488,17 @@ The report is `REFUTE-2026-12-07-d44-design-r1.md` in this repo's working record
 | F9 a whole-ADR tag neither followed rewordings nor went stale | `@adr-N` covers every statement N ever added (section 6) |
 | F10 a reversal was met by a test that never ran | a reversing test must have passed (section 6) |
 | F11 the acceptance event did not identify what was proven; several repos | a digest of the files read, a clean folder, one acceptance per ledger (section 6) |
+
+## 16. Refuter round 2, section 5 only: what blocked, and the change
+
+The report is `REFUTE-2026-12-07-d44-design-r2-section5.md` in this repo's working records. It is this record's second and last round.
+
+| finding | resolved by |
+|---|---|
+| G1 the preferences log and the notes of single occurrences sat beside the public ledger, against answer 7 | the file and its folder `preferences/` sit where the question file sits (sections 2 and 5) |
+| G2 the event left `was`, a retirement's digest, a paragraph's bytes and the rest of the file undefined | the file is generated from the log; I6 compares it with its render (section 5) |
+| G3 a bare `P1` did not resolve across three files, and "the nearest wins" contradicted question 11 | a sequence per file, `user:` and `tree:` qualifiers, one ledger per `prefs --drawn`; question 4 reworded (sections 5 and 14) |
+| G4 first capture asked in three dependent rounds | an interview session only the person starts; the exception is in question 10 |
+| G5 a survey item has no recommended option, which the four-part check refuses | the confirmation recommends keep; the survey's exception is in question 10 and section 11 |
+| G6 question 9(c) misstated a finding | reworded: no source compares the two forms |
+| G7 two departures could not be counted | the key `departs-from`, counted after the preference's last log line (section 5) |
