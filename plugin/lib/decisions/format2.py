@@ -229,3 +229,92 @@ AREA_LIMIT = 4096
 def area_sizes(state):
     """[(area, bytes of its part of the live view, heading included)]."""
     return [(area, len(area_text(area, items).encode("utf-8"))) for area, items in areas(state)]
+
+
+def _state(folder, verb):
+    """The fold of `folder`, or a Refusal in `verb`'s voice naming the file it cannot read."""
+    try:
+        return adrlog.fold(folder)
+    except (adrlog.Unreadable, adr.Malformed) as exc:
+        raise Refusal("%s: %s; `agentik decisions render --check` lints the folder" % (verb, exc))
+
+
+def _drafts(folder):
+    """{N: Adr} of the drafts in `proposed/` that parse; the first by name keeps a number."""
+    found = {}
+    place = os.path.join(folder, DRAFTS)
+    for name in sorted(os.listdir(place)) if os.path.isdir(place) else ():
+        path = os.path.join(place, name)
+        if not adrlog.ADR_FILE.match(name) or not os.path.isfile(path):
+            continue
+        try:
+            with open(path, "rb") as handle:
+                parsed = adr.parse(handle.read().decode("utf-8"))
+        except (OSError, UnicodeDecodeError, adr.Malformed):
+            continue
+        found.setdefault(parsed.number, parsed)
+    return found
+
+
+def _pick_area(state, asked, verb):
+    """The area of the live view that `asked` names, case folded; else a Refusal."""
+    names = [name for name, _ in areas(state)]
+    found = [name for name in names if name.casefold() == asked.strip().casefold()]
+    if not found:
+        raise Refusal("%s: no area %r is in force; the areas are %s"
+                      % (verb, asked, ", ".join(names) or "none"))
+    return found[0]
+
+
+def statement_lines(ident, sentence, state):
+    """R7: statement `ident`'s lines in `show`: itself in force, or where it went."""
+    removal = state.removed.get(ident)
+    if ident in state.live or removal is None:
+        return ["%s %s" % (ident, sentence)]
+    kind, by, number = removal
+    if kind == "rewords":
+        found = sorted(adrlog.resolve(ident, state), key=ident_key)
+        if not found:
+            return ["%s reworded as %s, which is no longer in force" % (ident, by)]
+        return ["%s reworded as %s: %s" % (ident, new, state.live[new][0]) for new in found]
+    if kind == "replaces":
+        return ["%s replaced by %s" % (ident, by)]
+    return ["%s retired by ADR %d" % (ident, number)]
+
+
+def cmd_show(args, path, out, err):
+    """R7: ADR N's statements and where each went, `--full` its other sections; an area of
+    the live view; bare, every area."""
+    folder = folder_of(path)
+    state = _state(folder, "show")
+    if args.numbers and args.area is not None:
+        raise Refusal("show: name ADR numbers or --area, not both")
+    if args.full and not args.numbers:
+        raise Refusal("show: --full goes with an ADR number")
+    found = dict(areas(state))
+    if args.area is not None:
+        area = _pick_area(state, args.area, "show")
+        out.write(area_text(area, found[area]))
+        return 0
+    if not args.numbers:
+        out.write("\n".join(area_text(area, items) for area, items in areas(state)))
+        return 0
+    drafts = _drafts(folder)
+    lines = []
+    for number in args.numbers:
+        parsed = state.adrs.get(number)
+        if parsed is not None:
+            status = state.status(number) if number in state.logged else parsed.status
+        elif number in drafts:
+            parsed, status = drafts[number], "proposed"
+        else:
+            raise Refusal("show: no ADR %d is in %s or its %s/" % (number, display(folder),
+                                                                   DRAFTS))
+        lines.append("ADR %d: %s (%s; %s)" % (number, parsed.title, parsed.area, status))
+        for ident, sentence in parsed.adds.items():
+            lines += statement_lines(ident, sentence, state)
+        if args.full:
+            lines += ["", "## Context", parsed.sections["Context"], "",
+                      "## Consequences", parsed.sections["Consequences"]]
+    out.write("\n".join(lines) + "\n")
+    return 0
