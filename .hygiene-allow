@@ -60,6 +60,7 @@ plugin/lib/decisions/*: sibling         # the package is named for the plugin
 tests/*: sibling                        # the tests import the package and name respeak
 tests/fixtures/sectioned/*: sibling     # a fixture ledger is a DECISIONS file
 tests/fixtures/backlog/marker/*: sibling  # a fixture names the ledger
+tests/fixtures/d51/*: sibling  # a refused render of README.md beside its source
 .hygiene-allow: sibling                 # this file names the plugin and respeak
 # renamed (agentik-r1 6.1): the declared exceptions, each until r2 clears it
 .python-version: renamed        # c10's fallback, the virtualenv's name before the rename
