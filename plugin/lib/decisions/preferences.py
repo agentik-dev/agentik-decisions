@@ -16,7 +16,8 @@ import re
 
 from .common import Refusal, read_text
 
-__all__ = ["Unreadable", "Preference", "State", "KINDS", "read", "line", "append", "fold"]
+__all__ = ["Unreadable", "Preference", "State", "KINDS", "read", "line", "append", "fold",
+           "render", "PREAMBLE"]
 
 KINDS = ("add", "reword", "reverse", "retire")
 # The one order of a line's keys; `line` leaves an absent key out.
@@ -29,6 +30,11 @@ CHANGES = {"add": ("section", "title", "text"), "reword": ("section", "title", "
            "reverse": ("title", "text"), "retire": ()}
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 IDENT = re.compile(r"P[1-9][0-9]*\Z")
+BREAK = re.compile(r"[ \t]*(?:\r\n|\r|\n)\s*")
+# The tool's own text under the heading, the design's three sentences on one line.
+PREAMBLE = ("Guidance for design work, not rules. A design may depart from a paragraph below "
+            "when its ADR names the paragraph in `departs-from` and gives the reason. What "
+            "binds is in `DECISIONS.md`.")
 
 # A paragraph in force; `revised` is the date of the last line that changed it.
 Preference = collections.namedtuple("Preference", "id section title text replaces revised")
@@ -164,6 +170,40 @@ def fold(events):
     """The State of the log `events`. An event that cannot apply is passed over, as `lint`
     names it: a second add of an identifier, or a change to one not in force."""
     return _folded(events).state()
+
+
+def _number(ident):
+    return int(ident[1:])
+
+
+def _one_line(text):
+    return BREAK.sub(" ", text or "")
+
+
+def _rendered(state):
+    """The file of a log with at least one event, from its State."""
+    out = ["---", "revised: %s" % (state.revised or ""), "---", "# Preferences", "", PREAMBLE]
+    for section in state.sections:
+        idents = sorted((ident for ident, p in state.live.items() if p.section == section),
+                        key=_number)
+        if not idents:
+            continue
+        out += ["", "## %s" % section]
+        for ident in idents:
+            p = state.live[ident]
+            tail = " (in place of %s)" % p.replaces if p.replaces else ""
+            out += ["", "**%s. %s%s.** %s" % (ident, _one_line(p.title), tail,
+                                                _one_line(p.text))]
+    return "\n".join(out) + "\n"
+
+
+def render(events):
+    """The whole of PREFERENCES.md as the log `events` renders it; no events, no text.
+    Sections come in `fold`'s order, one with no paragraph in force is not written, and the
+    paragraphs of a section come by the number of their identifier, each on one line."""
+    if not events:
+        return ""
+    return _rendered(fold(events))
 
 
 def append(path, event):
