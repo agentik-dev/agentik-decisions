@@ -113,6 +113,11 @@ log [N | N.K | --area A]
 init
     an empty ledger at the git top, or at --ledger, and its block in the CLAUDE.md beside
     it; both go on the edit-gates list; refused where a ledger is""",
+    "propose": """\
+propose --title T --area A | --renumber N
+    a format-2 ledger's draft ADR in decisions/proposed/, under the next free number, its
+    path printed; --renumber N gives draft N the next free number, in the main working tree
+    on the ledger's branch""",
     "doctor": """\
 doctor [--json]
     the interpreter, the tool, the plugin, the provider, the ledger and respeak""",
@@ -198,6 +203,7 @@ EXITS = {
                ("2", "usage, an unreadable ledger, a target that is the ledger itself")),
     "log": (("0", "the answer; nothing to print for an ADR that exists too"),
             ("2", "usage, a format-1 ledger, an unknown ADR, statement or area")),
+    "propose": (("0", "the answer"), ("2", "usage, a format-1 ledger, a refusal")),
     "init": (("0", "the answer"), ("2", "usage, a refusal")),
     "doctor": (("0", "the answer; a `warn` or `note` never changes the exit"),
                ("1", "a failed check (a `--ledger` naming an absent file fails)"),
@@ -594,6 +600,15 @@ def build_parser(term_obj=None):
                       "where a ledger is, its block alone")
     init_p.add_argument("--agents-md", action="store_true",
                         help="also seed AGENTS.md beside CLAUDE.md for Antigravity and Auggie")
+    init_p.add_argument("--format", choices=("1", "2"), default=None,
+                        help="2: a format-2 ledger, its decisions/ folder and its log")
+
+    propose = add_verb("propose", parents=[ledger],
+                       help="a format-2 ledger's draft ADR; writes decisions/proposed/ only")
+    propose.add_argument("--title", default=None, metavar="T")
+    propose.add_argument("--area", default=None, metavar="A")
+    propose.add_argument("--renumber", type=int, default=None, metavar="N",
+                         help="give draft N the next free number")
 
     doctor = add_verb("doctor", parents=[ledger],
                              help="check this machine and this repo")
@@ -941,6 +956,9 @@ def dispatch2(args, path, out, err):
 
 def format1_only(args, path):
     """d47 R1: `log`, `show --full` and `find --log` read a format-2 ledger alone."""
+    if args.verb in WRITES2:
+        raise Refusal("%s: %s writes a format-2 ledger; this one is format 1, where `new` "
+                      "asks and `answer` records" % (display(path, os.getcwd()), args.verb))
     asked = "log" if args.verb == "log" else "show --full" if getattr(args, "full", False) \
         else "find --log" if getattr(args, "in_log", False) else None
     if asked:
@@ -963,4 +981,6 @@ VERBS = {"show": cmd_show, "find": cmd_find, "new": cmd_new, "ask": cmd_ask,
          "rows": cmd_rows, "describe": cmd_describe, "install-cli": cmd_install_cli}
 # d47 R1: the verbs of a format-2 ledger; `log` is theirs alone, so it is in no help list
 VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.cmd_render,
-          "log": format2.cmd_log, "reply": cmd_reply}
+          "log": format2.cmd_log, "reply": cmd_reply, "propose": format2.cmd_propose}
+# d48: the verbs that write a format-2 ledger, in no help list as `log` is in none
+WRITES2 = ("propose",)

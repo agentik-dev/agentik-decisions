@@ -3,23 +3,25 @@
 A ledger whose front matter says `format: 2` keeps its decisions as ADR files in
 `decisions/` beside it, accepted by the lines of `decisions/log.jsonl`; `DECISIONS.md` is
 the live view, generated from them by `render` and never edited. `cli.main` dispatches such
-a ledger here: `render`, `show`, `find` and `log`. `adr` parses an ADR, `adrlog` folds the
-folder and lints it; this module reads them and writes only `DECISIONS.md` and the block.
+a ledger here: `render`, `show`, `find` and `log`, and (packet d48) `propose`, which writes a draft. `adr` parses an ADR, `adrlog` folds the
+folder and lints it.
 """
 
 import collections
 import difflib
 import os
 import re
+import subprocess
 
 from . import adr, adrlog, questions
 from .ask import LOCK, NEW_WAIT
-from .common import Refusal, commit_texts, held, read_text, records_of
+from .common import GIT_TIMEOUT, Refusal, bounded, commit_texts, held, read_text, records_of
 from .ledger import EVERY_SESSION, TREE_SESSION, display, format_of, scalar, where
 
 __all__ = ["FOLDER", "folder_of", "located", "front_matter", "front_value", "live_view",
            "areas", "block_lines", "View", "problems_of", "cmd_render", "cmd_show",
-           "cmd_find", "cmd_log", "doctor_line"]
+           "cmd_find", "cmd_log", "doctor_line", "next_number", "gate_targets", "list_gates",
+           "main_tree_only", "cmd_propose"]
 
 FORMAT = "2"
 # R2: the ADR folder beside the ledger file; its drafts and its archive below it
@@ -249,6 +251,8 @@ def _render(args, path, out, err):
         out.write("render: wrote %s: %d B to %d B, %+d B\n"
                   % (display(path), before, after, after - before))
     code = render.render_block(args, View(text, state), path, out, err)
+    if not (args.check or args.lint or getattr(args, "scope", None) == "tree"):
+        render.gate_said(out, "render", list_gates(path, err, "render"))  # d48 R8
     return 1 if stale or code else code
 
 
@@ -465,3 +469,215 @@ def doctor_line(path, cwd=None):
     state = adrlog.fold(folder)
     return "ok", "%s: format 2: %d ADRs, %d statements in force" % (
         display(path, cwd), len(state.adrs), len(state.live))
+
+
+# d48: the verbs that write the decision log: `propose`, `accept` and `reject`; `init
+# --format 2` is init.py's. Each writes under `.new.lock`, every text staged first and
+# written by one `commit_texts`.
+ANSWERED = "answered.md"
+UNION = "%s/%s merge=union" % (FOLDER, adrlog.LOG)
+LEADING = re.compile(r"^([0-9]+)")
+BRANCH = "main"
+SLUG_MAX = 40
+STATEMENTS_MAX = 12
+BYTES_MAX = 4096
+ROW_CODE = "bare row code"
+# R6: the short form of an `adr.precise` warning in the batch, as the design writes it
+SHORT_WARNINGS = {"no code span naming an identifier": "no identifier"}
+REVERSAL = "a reversal is owed at the next milestone"
+PLACEHOLDER = ("Replace this line with one line a statement, `- %d.1 sentence` holding one "
+               "RFC 2119 keyword, or `- retires A.B`.")
+SKELETON = ("---\nadr: %d\ntitle: %s\nstatus: proposed\narea: %s\ndate: %s\n---\n"
+            "# ADR %d: %s\n\n## Context\n\n## Decision\n%s\n\n## Consequences\n")
+
+
+def gate_targets(path):
+    """R8: what a format-2 ledger's writes gate: the live view, the log, the answered
+    lines, the ADRs that left draft and the archive, the last two as patterns."""
+    folder = folder_of(path)
+    return [os.path.abspath(path), os.path.join(folder, adrlog.LOG),
+            os.path.join(folder, ANSWERED), os.path.join(folder, "[0-9]*.md"),
+            os.path.join(folder, ARCHIVE, "*")]
+
+
+def list_gates(path, err, verb):
+    """R8: [(target, list or None)] of `gate_targets`, each through `render.list_gate`, the
+    folder layer's relative to the ledger's folder."""
+    from . import render
+    base = os.path.dirname(os.path.abspath(path))
+    return [(target, render.list_gate(target, err, verb, base=base))
+            for target in gate_targets(path)]
+
+
+def next_number(path):
+    """R2: 1 past the highest number taken: the leading number of each file in `decisions/`,
+    its `proposed/` and its `archive/`; each `adr` of the log; the question file's `## N.`
+    headings and its Answered `- N. ` lines; the `- N. ` lines of `decisions/answered.md`.
+    The caller holds the write lock."""
+    from .ask import QUESTION
+    folder = folder_of(path)
+    numbers = []
+    for place in (folder, os.path.join(folder, DRAFTS), os.path.join(folder, ARCHIVE)):
+        for name in os.listdir(place) if os.path.isdir(place) else ():
+            match = LEADING.match(name)
+            if match:
+                numbers.append(int(match.group(1)))
+    try:
+        numbers += [event["adr"] for event in adrlog.read(os.path.join(folder, adrlog.LOG))]
+    except adrlog.Unreadable as exc:
+        raise Refusal("%s; `agentik decisions render --check` lints the folder" % exc)
+    home = records_of(os.path.dirname(os.path.abspath(path)), "propose")
+    asked = os.path.join(home, questions.NAME) if home is not None else None
+    if asked is not None and os.path.isfile(asked):
+        text = read_text(asked)
+        numbers += [int(m.group(1)) for m in map(QUESTION.match, text.splitlines()) if m]
+        numbers += [int(m.group(1)) for m in (questions.ANSWERED_LINE.match(line)
+                                              for _, line in questions.parse(text).answered)
+                    if m]
+    answered = os.path.join(folder, ANSWERED)
+    if os.path.isfile(answered):
+        numbers += [int(m.group(1)) for m in map(questions.ANSWERED_LINE.match,
+                                                 read_text(answered).splitlines()) if m]
+    return max(numbers, default=0) + 1
+
+
+def main_tree_only(path, verb):
+    """R4: a Refusal, in one sentence naming both, unless the ledger's checkout is the main
+    working tree on the branch its front matter's `branch:` names (`main` by default).
+    Outside git, no check."""
+    folder = os.path.dirname(os.path.abspath(path))
+    try:
+        code, said = bounded(["git", "rev-parse", "--is-inside-work-tree", "--git-dir",
+                              "--git-common-dir"], GIT_TIMEOUT, cwd=folder)
+        lines = said.splitlines()
+        if code != 0 or len(lines) < 3 or lines[0].strip() != "true":
+            return
+        code, head = bounded(["git", "symbolic-ref", "-q", "--short", "HEAD"], GIT_TIMEOUT,
+                             cwd=folder)
+    except subprocess.TimeoutExpired:
+        raise Refusal("%s: git did not say within %d s which checkout holds %s; nothing "
+                      "written" % (verb, GIT_TIMEOUT, display(path)))
+    except OSError:
+        return
+    linked = os.path.realpath(os.path.join(folder, lines[1].strip())) != \
+        os.path.realpath(os.path.join(folder, lines[2].strip()))
+    branch = head.strip() if code == 0 and head.strip() else None
+    want = front_value(read_text(path), "branch") or BRANCH
+    if linked or branch != want:
+        raise Refusal("%s: this checkout is %s %s, and %s runs only in the main working tree "
+                      "on branch %s; nothing written" % (
+                          verb, "a linked worktree" if linked else "the main working tree",
+                          "on branch %s" % branch if branch else "with a detached HEAD",
+                          verb.split()[0], want))
+
+
+def one_line(value, verb, flag):
+    """`value` with each run of blanks one space; a Refusal when it is empty."""
+    found = " ".join((value or "").split())
+    if not found:
+        raise Refusal("%s: %s names it on one line; nothing written" % (verb, flag))
+    return found
+
+
+def slug(title):
+    """R3: the title's runs of ASCII letters and digits, lower case, joined by `-`, cut to
+    SLUG_MAX characters; `draft` when none is left."""
+    found = "-".join(re.findall(r"[a-z0-9]+", title.lower()))
+    return found[:SLUG_MAX].strip("-") or "draft"
+
+
+def _lock(path, verb, err):
+    """The write lock, `.new.lock` in the records folder, as `new` and `render` take it."""
+    home = records_of(os.path.dirname(os.path.abspath(path)), verb, write=True)
+    return held(os.path.join(home, LOCK), WAIT, err)
+
+
+def cmd_propose(args, path, out, err):
+    """R3: a draft ADR in `decisions/proposed/` under R2's number; `--renumber N` gives
+    draft N R2's number."""
+    if args.renumber is not None:
+        if args.title is not None or args.area is not None:
+            raise Refusal("propose: --renumber takes no --title or --area; nothing written")
+        return _renumber(args.renumber, path, out, err)
+    if args.title is None or args.area is None:
+        raise Refusal("propose: a draft needs --title and --area; nothing written")
+    title = one_line(args.title, "propose", "--title")
+    area = one_line(args.area, "propose", "--area")
+    place = os.path.join(folder_of(path), DRAFTS)
+    with _lock(path, "propose", err):
+        number = next_number(path)
+        draft = os.path.join(place, "%04d-%s.md" % (number, slug(title)))
+        from .ask import today
+        text = SKELETON % (number, title, area, today(), number, title, PLACEHOLDER % number)
+        os.makedirs(place, exist_ok=True)
+        commit_texts([(draft, text)])
+    out.write("propose: wrote %s, draft ADR %d; its number is provisional until `accept` or "
+              "`reject` logs it\n" % (display(draft), number))
+    return 0
+
+
+def _draft_of(folder, number, verb):
+    """The path of draft `number` in `proposed/`, by the file's leading number; a Refusal
+    when there is none or more than one."""
+    place = os.path.join(folder, DRAFTS)
+    found = [os.path.join(place, name) for name in sorted(os.listdir(place))
+             if adrlog.ADR_FILE.match(name) and int(LEADING.match(name).group(1)) == number
+             and os.path.isfile(os.path.join(place, name))] if os.path.isdir(place) else []
+    if len(found) > 1:
+        raise Refusal("%s: %d drafts hold ADR %d (%s); nothing written" % (
+            verb, len(found), number, ", ".join(display(f) for f in found)))
+    return found[0] if found else None
+
+
+def _bytes_text(path):
+    try:
+        with open(path, "rb") as handle:
+            return handle.read().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Refusal("%s: unreadable: %s" % (display(path), exc))
+
+
+def _renumber(number, path, out, err):
+    """R3: draft `number` moved to R2's number: its file's name, `adr:`, the title line
+    and each `N.K` its `## Decision` adds."""
+    verb = "propose --renumber"
+    main_tree_only(path, verb)
+    folder = folder_of(path)
+    with _lock(path, "propose", err):
+        draft = _draft_of(folder, number, verb)
+        if draft is None:
+            raise Refusal("%s: no draft ADR %d is in %s; nothing written"
+                          % (verb, number, display(os.path.join(folder, DRAFTS))))
+        new = next_number(path)
+        text = renumbered(_bytes_text(draft), number, new)
+        name = os.path.basename(draft)
+        moved = os.path.join(os.path.dirname(draft), "%04d%s" % (new, name[len(
+            LEADING.match(name).group(1)):]))
+        commit_texts([(moved, text)])
+        os.remove(draft)
+    out.write("propose: draft ADR %d is now ADR %d, at %s\n" % (number, new, display(moved)))
+    return 0
+
+
+def renumbered(text, old, new):
+    """`text` with `adr: old` as `adr: new`, `# ADR old:` as `# ADR new:`, and each
+    `- old.K` of `## Decision` as `- new.K`; every other byte kept."""
+    lines = adr._lines(text)
+    key = re.compile(r"^adr:[ \t]*%d[ \t]*(\r?\n)?$" % old)
+    heading = re.compile(r"^# ADR %d:" % old)
+    added = re.compile(r"^- %d\.([1-9][0-9]*)(?=[ \t])" % old)
+    fence, decision = 0, False
+    for index, line in enumerate(lines):
+        bare = line.rstrip("\r\n")
+        if fence < 2:
+            fence += bare == adr.FENCE
+            if key.match(line):
+                lines[index] = "adr: %d%s" % (new, line[len(bare):])
+            continue
+        if heading.match(line):
+            lines[index] = "# ADR %d:%s" % (new, line[len("# ADR %d:" % old):])
+        elif adr.HEADING.match(bare):
+            decision = bare.strip() == "## Decision"
+        elif decision and added.match(line):
+            lines[index] = added.sub(lambda m: "- %d.%s" % (new, m.group(1)), line)
+    return "".join(lines)
