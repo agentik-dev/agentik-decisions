@@ -156,11 +156,15 @@ def cmd_prefer(args, path, out, err):
         text = preferences.render(after)
         folder = os.path.dirname(log)
         made = not os.path.isdir(folder)
-        os.makedirs(folder, exist_ok=True)
         try:
+            # review r1 F1: a folder that cannot be made ends as a failed write does
+            try:
+                os.makedirs(folder, exist_ok=True)
+            except OSError as exc:
+                raise Refusal("%s: unwritable: %s" % (folder, exc))
             commit_texts([(log, old + preferences.line(event) + "\n"), (target, text)])
         except Refusal:
-            if made:
+            if made and os.path.isdir(folder):
                 try:
                     os.rmdir(folder)
                 except OSError:

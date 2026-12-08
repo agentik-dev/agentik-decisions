@@ -540,3 +540,23 @@ class Readme(Fixture):
                 self.assertEqual(code, 0, out + err)
                 self.assertIn("exit codes:", out + err)
                 self.assertIn("a format-1 ledger", out + err)
+
+
+class ReviewOne(Fixture):
+
+    def test_r2_atomic_a_file_named_preferences(self):
+        # review r1 F1: a regular file where the folder goes is a refusal, exit 2
+        repo = self.made()
+        self.write(os.path.join(repo, "preferences"), "not a folder\n")
+        said = self.refused(repo, *add_argv())
+        self.assertIn("unwritable", said)
+        self.assertFalse(os.path.exists(self.target))
+
+    def test_r2_atomic_a_folder_that_cannot_be_written(self):
+        repo = self.made()
+        self.ok(*add_argv())
+        folder = os.path.dirname(self.log_path)
+        os.chmod(folder, 0o555)
+        self.addCleanup(os.chmod, folder, 0o755)
+        said = self.refused(repo, *P2_ADD)
+        self.assertIn("unwritable", said)
