@@ -351,3 +351,50 @@ class Prefs(Fixture):
         for argv in (["prefs"], ["prefs", "--lint"], ["prefs", "P1"]):
             with self.subTest(argv=argv):
                 self.assertIn("log.jsonl:3: not a JSON object", self.refused(repo, *argv))
+
+
+class Wiring(Fixture):
+
+    def format1(self):
+        repo = os.path.join(self.tmp, "one")
+        os.makedirs(repo)
+        git(repo, "init", "-q", "-b", "main")
+        os.chdir(repo)
+        self.ok("init")
+        return repo
+
+    def test_r1_format1_refuses_with_proposes_sentence(self):
+        repo = self.format1()
+        said = self.refused(repo, "propose", "--title", "T", "--area", "A")
+        self.assertIn("propose writes a format-2 ledger; this one is format 1", said)
+        for argv in (["prefs"], ["prefs", "--lint"], ["prefs", "P1"], add_argv(),
+                     add_argv(extra=["--preview"]),
+                     ["prefer", "retire", "P1", "--source", "s"]):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.refused(repo, *argv),
+                                 said.replace("propose", argv[0]))
+        self.assertFalse(os.path.exists(os.path.join(repo, "preferences")))
+
+    def test_r1_linked_worktree_on_another_branch_writes(self):
+        repo = self.made()
+        git(repo, "add", "DECISIONS.md", "CLAUDE.md", ".gitattributes", "decisions")
+        git(repo, "commit", "-q", "-m", "fixture")
+        linked = os.path.join(self.tmp, "linked")
+        git(repo, "worktree", "add", "-q", "-b", "side", linked)
+        os.chdir(linked)
+        out = self.ok(*add_argv())
+        self.assertTrue(out.startswith("prefer: P1 add, "), out)
+        self.assertTrue(os.path.isfile(os.path.join(linked, "PREFERENCES.md")))
+        self.assertTrue(os.path.isfile(os.path.join(linked, "preferences", "log.jsonl")))
+        self.assertFalse(os.path.exists(self.target))
+        self.assertTrue(self.ok("prefs").startswith("P1 %s (%s)\n" % (P1_TITLE, STATE)))
+
+    def test_r1_records_outside_the_clone(self):
+        repo = self.made()
+        records = os.path.join(self.tmp, "records", "spoold")
+        os.makedirs(records)
+        git(repo, "config", "agentik.records", records)
+        self.ok(*add_argv())
+        self.assertTrue(os.path.isfile(os.path.join(records, "PREFERENCES.md")))
+        self.assertTrue(os.path.isfile(os.path.join(records, "preferences", "log.jsonl")))
+        self.assertFalse(os.path.exists(self.target))
