@@ -24,6 +24,7 @@ Agents draft questions; only the owner moves an entry into force.
 ## The ledger
 
 `DECISIONS.md` sits at the repository root.
+`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; other verbs exit 2. Any other but `1` makes each verb exit 2, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`.
 Front matter, a title and prose may come first; then three sections, in this order:
 
 ```
@@ -56,7 +57,7 @@ Front matter, a title and prose may come first; then three sections, in this ord
 
 ## Install
 
-The tool and the `agentik` front door, from a checkout:
+The tool and the `agentik` CLI entrypoint, from a checkout:
 
 ```
 make install
@@ -89,7 +90,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.25.0`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.26.0`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -141,7 +142,7 @@ It puts the other open blocks through respeak's renderer once, with a contract t
 It writes the rendered blocks back under `.new.lock`, both files or neither, keeping any block that lost a label, emptied a part, gained prose outside its parts, or was edited during the render, and refreshes each Proposed line.
 It prints one call per four questions: header `Decision N`, question from where things stand and the choice, and each option's label and effect.
 With respeak absent, a failed render, or an unwritable directory, the text stays, stderr warns once, and exit is 0; a failed render names the first error line.
-A sitting without AskUserQuestion runs `ask` for the render alone; the owner answers on the **Your answer:** line.
+A session without AskUserQuestion runs `ask` for the render alone; the owner answers on the **Your answer:** line.
 
 `answer` takes the owner's answer to question N: `--pick` a label, ignoring case and ` (Recommended)`, or `--other` the owner's text restated.
 `answer` reads the owner's text on the **Your answer:** line and under it: text that names an option takes only `--pick` of it; other text, a line no part of the block takes and a line its base line (`new` and `ask` write it) lacks refuse `--pick` and stay in the Answered line under `--other`, as `Other: X; the owner's line: T`, never in the ledger; a block with none or two is all the owner's; `ask` skips it.
@@ -225,8 +226,7 @@ The tool reads no configuration file: the ledger is `--ledger` or `DECISIONS.md`
 - `design/d29-churn.md`: `analyze`, and the block's short tails.
 - `design/d23-backlog-view.md`: the backlog view, and respeak kept optional.
 - `design/d18-one-flow.md`: one flow from a fork to an entry; its packet is in `design/packets/`.
-- `history/`: the older designs and packets.
-- `history/sittings/`: one charter per session, its handover the choices made inside the design.
+- `history/`: older designs and packets, and one charter per session.
 
 ## Tests
 
@@ -281,7 +281,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.25.0`, rendered `2026-12-06`, `1099` unittest cases.
+Status: version `0.26.0`, rendered `2026-12-07`, `1255` unittest cases.
 
 | Surface | State |
 |---|---|
