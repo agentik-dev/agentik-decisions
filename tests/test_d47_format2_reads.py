@@ -301,7 +301,7 @@ class Check(Base):
         self.assertIn("+++ CLAUDE.md (rendered)", out)
 
     def test_r6_lint_warns_on_a_large_area(self):
-        repo = self.repo()
+        self.repo()
         many = ["- 20.%d `spoold` MUST keep the spool file number %d under `spool_dir`, written "
                 "once and renamed into place, so a reader never sees half a job." % (k, k)
                 for k in range(1, 40)]
@@ -352,7 +352,7 @@ class Show(Base):
 class Find(Base):
 
     def test_r8_find(self):
-        self.ok_repo = self.repo()
+        self.repo()
         self.assertEqual(self.ok("find", "ADMIN.SOCK"), "9.1 (Transport) %s\n" % S91)
         self.assertEqual(self.ok("find", "reworded"), "11.1 (Queue) %s\n" % S111)
         self.assertEqual(self.ok("find", "7070"), "")
