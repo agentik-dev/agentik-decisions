@@ -157,3 +157,50 @@ class View:
         self.entries = []
         self.block_lines = block_lines(ledger_text, state)
         self.tree_lines = _every(areas(state), TREE_SESSION)
+
+
+def problems_of(path, folder, cwd=None):
+    """R5: the lint of the ADR folder (`adrlog.lint`, I1 to I4), then the question file's
+    own lint where the records keep one, as format 1 reads it; one line each."""
+    problems = list(adrlog.lint(folder))
+    home = records_of(os.path.dirname(os.path.abspath(path)), "lint")
+    beside = os.path.join(home, questions.NAME) if home is not None else None
+    if beside is not None and os.path.isfile(beside):
+        name = display(beside, cwd)
+        problems += ["%s:%d: %s" % (name, n, m)
+                     for n, m in questions.parse(read_text(beside)).problems]
+    return problems
+
+
+def cmd_render(args, path, out, err):
+    """R5, R6: the lint, then `DECISIONS.md` from the ADR folder, then the block as format 1
+    writes it. A plain run holds the write lock; `--check` and `--lint` write nothing."""
+    if getattr(args, "fold_tails", False):
+        raise Refusal("render: --fold-tails rewrites a format-1 ledger's tails, and a format-2 "
+                      "ledger has none; nothing written")
+    if getattr(args, "draft", None) is not None:
+        raise Refusal("render: --draft is not built for a format-2 ledger; nothing written")
+    if args.check or args.lint:
+        return _render(args, path, out, err)
+    home = records_of(os.path.dirname(os.path.abspath(path)), "render", write=True)
+    with held(os.path.join(home, LOCK), WAIT, err):
+        return _render(args, path, out, err)
+
+
+def _render(args, path, out, err):
+    from . import render  # render imports nothing of this module; read late all the same
+    folder = folder_of(path)
+    problems = problems_of(path, folder)
+    if problems:
+        out.writelines(problem + "\n" for problem in problems)
+        return 1
+    text = read_text(path)
+    state = adrlog.fold(folder)
+    view = live_view(text, state)
+    if text == view:
+        out.write("render: %s is fresh\n" % display(path))
+    elif not (args.check or args.lint):
+        was, crlf = disk_text(path), keeps_crlf(path)
+        commit_texts([(path, view)])
+        out.write("render: wrote %s: %s\n" % (display(path), render.growth(was, view, crlf)))
+    return render.render_block(args, View(text, state), path, out, err)
