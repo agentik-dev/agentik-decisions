@@ -10,7 +10,6 @@ import os
 import re
 
 from . import adr
-from .common import read_text
 
 __all__ = ["Unreadable", "State", "LOG", "EVENTS", "ORDER", "read", "line", "append", "record",
            "fold", "resolve", "check_accept", "lint"]
@@ -31,11 +30,13 @@ RAW_BREAK = re.compile("[\x00-\x1f\x85\u2028\u2029]")
 
 
 class Unreadable(ValueError):
-    """A log line that is not an event this library knows: `line` is 1-based."""
+    """A log line that is not an event this library knows (`line` 1-based), or an ADR file
+    that cannot be read or decoded (`line` None)."""
 
     def __init__(self, path, line, message):
         self.path, self.line, self.message = path, line, message
-        super().__init__("%s:%d: %s" % (path, line, message))
+        super().__init__("%s:%d: %s" % (path, line, message) if line is not None
+                         else "%s: %s" % (path, message))
 
 
 def read(path):
@@ -169,14 +170,15 @@ class State:
 def fold(folder):
     """The `State` of `folder`: its `log.jsonl` and each `[0-9]*.md` directly in it, never
     `proposed/` or `archive/`. Only an ADR with an accept line and no reject line counts.
-    `Unreadable` for the log and `adr.Malformed` for a file are raised; two files of one
-    number keep the first by name, and a statement removed twice keeps the removal of the
+    `Unreadable` for the log or a file that cannot be read or decoded, and `adr.Malformed`
+    for a file, are raised; a folder that does not exist is empty; two files of one number
+    keep the first by name, and a statement removed twice keeps the removal of the
     lowest ADR number, so the result never depends on the order of files or lines; `lint`
     names each of these faults."""
     events = read(os.path.join(folder, LOG))
     adrs = {}
-    for name, _text, parsed in _files(folder):
-        if isinstance(parsed, adr.Malformed):
+    for name, _data, parsed in _files(folder):
+        if isinstance(parsed, (adr.Malformed, Unreadable)):
             raise parsed
         adrs.setdefault(parsed.number, parsed)
     return _fold(adrs, events)
@@ -185,16 +187,22 @@ def fold(folder):
 def _files(folder):
     """(name, bytes, Adr or Malformed) of each ADR file directly in `folder`, by name. A
     file is read as bytes, with no newline translation, so its digest is over the bytes on
-    disk, and decoded as UTF-8 for `adr.parse`."""
+    disk, and decoded as UTF-8 for `adr.parse`; a file that cannot be is `Unreadable`. A
+    folder that does not exist holds none."""
     found = []
-    for name in sorted(os.listdir(folder)):
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
         path = os.path.join(folder, name)
         if not ADR_FILE.match(name) or not os.path.isfile(path):
             continue
-        with open(path, "rb") as handle:
-            data = handle.read()
+        data = b""
         try:
+            with open(path, "rb") as handle:
+                data = handle.read()
             parsed = adr.parse(data.decode("utf-8"))
+        except OSError as exc:
+            parsed = Unreadable(path, None, "unreadable (%s)" % exc.strerror)
+        except UnicodeDecodeError as exc:
+            parsed = Unreadable(path, None, "not UTF-8 (%s)" % exc)
         except adr.Malformed as exc:
             parsed = exc.at(name)
         found.append((name, data, parsed))
@@ -291,10 +299,11 @@ def lint(folder):
     problems, adrs, texts, numbered, owners = [], {}, {}, {}, {}
     broken = set()
     for name, text, parsed in _files(folder):
-        if isinstance(parsed, adr.Malformed):
+        if isinstance(parsed, (adr.Malformed, Unreadable)):
             number = int(re.match(r"[0-9]+", name).group(0))
             broken.add(number)
-            problems.append("ADR %d: %s" % (number, parsed))
+            problems.append("ADR %d: %s" % (number, parsed) if isinstance(parsed, adr.Malformed)
+                            else "ADR %d: %s: %s" % (number, name, parsed.message))
             continue
         number = parsed.number
         numbered.setdefault(number, []).append(name)
@@ -376,8 +385,9 @@ def _numbers(folder, numbered, owners):
         if not ADR_FILE.match(name) or not os.path.isfile(path):
             continue
         try:
-            number = adr.parse(read_text(path)).number
-        except adr.Malformed:
+            with open(path, "rb") as handle:
+                number = adr.parse(handle.read().decode("utf-8")).number
+        except (OSError, UnicodeDecodeError, adr.Malformed):
             number = int(re.match(r"[0-9]+", name).group(0))
         numbered.setdefault(number, []).append("%s/%s" % (PROPOSED, name))
     for number, names in sorted(numbered.items()):
