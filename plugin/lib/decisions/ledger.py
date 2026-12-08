@@ -29,12 +29,12 @@ import os
 import re
 import shlex
 
-from .common import Refusal, git_top, read_text, records_of
+from .common import VERSION, Refusal, git_top, read_text, records_of
 from . import questions
 
 __all__ = ["Entry", "Area", "Ledger", "parse", "load", "locate", "where", "in_the_way", "display",
            "check_entry", "lint", "repeats", "sentences", "dropped", "unclosed",
-           "final_parenthetical", "format_of", "READ_FORMAT",
+           "final_parenthetical", "format_of", "format_guard", "FormatRefusal", "READ_FORMAT",
            "bold_title", "NAME", "IN_FORCE", "is_every", "is_tree", "ordered", "TITLES",
            "PROPOSED", "SUPERSEDED", "EVERY_SESSION", "TREE_SESSION", "IN_FORCE_CAP", "LEGACY"]
 
@@ -290,6 +290,10 @@ READ_FORMAT = "1"
 FORMAT_KEY = re.compile(r"format[ \t]*:(.*)$")
 
 
+class FormatRefusal(Refusal):
+    """d45 R2: a ledger whose front matter names a format this version does not read."""
+
+
 def format_of(text):
     """d45 R1: the ledger's format, as text, from the front matter `parse` recognises: "1"
     with no front matter, an unclosed one, no `format` key, or the value 1; else the first
@@ -309,6 +313,26 @@ def format_of(text):
                 value = value[1:-1].strip()
             return value or "(empty)"
     return READ_FORMAT
+
+
+def refuse_format(path, text, cwd=None):
+    """d45 R2: a FormatRefusal naming `path` when `text` is a format this version does not
+    read; nothing otherwise."""
+    value = format_of(text)
+    if value != READ_FORMAT:
+        raise FormatRefusal("%s: format %s is not read by agentik-decisions %s; install a "
+                            "version that reads it" % (display(path, cwd), value, VERSION))
+
+
+def format_guard(path, cwd=None):
+    """d45 R3: `path`, once its front matter names the format this version reads; a file
+    that cannot be read passes, and the read that follows reports it as before."""
+    try:
+        text = read_text(path)
+    except Refusal:
+        return path
+    refuse_format(path, text, cwd)
+    return path
 
 
 def parse(text, path=NAME):
@@ -472,7 +496,7 @@ def locate(ledger=None, cwd=None):
         # dc1 R5: the refusal names the next act
         raise Refusal("no ledger at %s; `agentik decisions init%s` makes one"
                       % (path, " --ledger %s" % shlex.quote(ledger) if ledger else ""))
-    return path
+    return format_guard(path, cwd)  # d45 R3: each caller of `locate` reads past the guard
 
 
 def display(path, cwd=None):
@@ -489,8 +513,11 @@ def display(path, cwd=None):
 
 
 def load(path, cwd=None):
-    """The Ledger at `path`, its problems naming it as `display` does."""
-    return parse(read_text(path), display(path, cwd))
+    """The Ledger at `path`, its problems naming it as `display` does; a FormatRefusal for a
+    format this version does not read (d45 R3)."""
+    text = read_text(path)
+    refuse_format(path, text, cwd)
+    return parse(text, display(path, cwd))
 
 
 def lint(path, cwd=None):
