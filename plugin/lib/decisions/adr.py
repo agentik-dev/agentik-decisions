@@ -1,0 +1,220 @@
+"""One ADR of format 2 (design d44 section 3): a file `decisions/NNNN-slug.md` with flat
+front matter, a `# ADR N: Title` heading and the sections `## Context`, `## Decision` and
+`## Consequences`. Each line of `## Decision` is one operation on statements `N.K`.
+
+`parse` reads a file's text into an `Adr`, or raises `Malformed` naming the line. A pure
+library: it reads and writes no file.
+"""
+
+import collections
+import datetime
+import re
+
+__all__ = ["Adr", "Malformed", "Operation", "parse", "STATUSES", "REQUIRED", "SECTIONS",
+           "KINDS"]
+
+STATUSES = ("proposed", "accepted", "superseded", "rejected", "imported")
+REQUIRED = ("adr", "title", "status", "area", "date")
+SECTIONS = ("Context", "Decision", "Consequences")
+# The kind of each operation: a plain add, an add that removes, and the two removals.
+KINDS = ("adds", "rewords", "replaces", "retires", "unbuilt")
+
+FENCE = "---"
+KEY = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(.*))?$")
+NUMBER = re.compile(r"^[1-9][0-9]*$")
+DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+HEADING = re.compile(r"^## (.*?)\s*$")
+CODE_FENCE = re.compile(r"^\s*(```|~~~)")
+IDENT = re.compile(r"^([1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+ADD = re.compile(r"^- ([0-9]+\.[0-9]+) (.+?)(?: \((rewords|replaces) ([^()]+)\))?$")
+RETIRE = re.compile(r"^- retires ([^ ()]+)( \(unbuilt\))?$")
+
+
+class Malformed(ValueError):
+    """An ADR's text that breaks the format: `line` is 1-based, `path` set by a reader."""
+
+    def __init__(self, line, message, path=None):
+        self.line, self.message, self.path = line, message, path
+        super().__init__("%s:%d: %s" % (path, line, message) if path
+                         else "line %d: %s" % (line, message))
+
+    def at(self, path):
+        """The same fault, naming `path`."""
+        return Malformed(self.line, self.message, path)
+
+
+# kind: one of KINDS; adds: the identifier added, or None; removes: the identifiers
+# removed, in line order; sentence: the added statement's text, or None; line: 1-based.
+Operation = collections.namedtuple("Operation", "kind adds removes sentence line")
+
+
+class Adr:
+    """A parsed ADR: its front matter in file order (`keys`), the three sections' text
+    (`sections`, outer blank lines dropped) and its `operations`."""
+
+    def __init__(self, keys, sections, operations):
+        self.keys = keys
+        self.sections = sections
+        self.operations = tuple(operations)
+        self.number = int(keys["adr"])
+        self.title, self.status = keys["title"], keys["status"]
+        self.area, self.date = keys["area"], keys["date"]
+
+    @property
+    def adds(self):
+        """`{identifier: sentence}` of the statements this ADR adds, in line order."""
+        return {op.adds: op.sentence for op in self.operations if op.adds}
+
+    @property
+    def removes(self):
+        """`{identifier: (kind, adding_identifier_or_None)}` of the statements removed."""
+        return {old: (op.kind, op.adds) for op in self.operations for old in op.removes}
+
+    def __repr__(self):
+        return "Adr(%d, %r)" % (self.number, self.title)
+
+
+def parse(text):
+    """The `Adr` of one file's `text`, or `Malformed` naming the first line at fault."""
+    lines = text.splitlines()
+    keys, body = _front_matter(lines)
+    expected = "# ADR %s: %s" % (keys["adr"], keys["title"])
+    at = _next_text(lines, body)
+    if at is None or lines[at].rstrip() != expected:
+        raise Malformed(at + 1 if at is not None else len(lines),
+                        "the heading must read %r, as the front matter says" % expected)
+    sections, starts = _sections(lines, at + 1)
+    operations = _operations(int(keys["adr"]), lines, starts["Decision"])
+    return Adr(keys, sections, operations)
+
+
+def _front_matter(lines):
+    """(keys, index of the first line after the closing `---`)."""
+    if not lines or lines[0].rstrip() != FENCE:
+        raise Malformed(1, "the file must open with a `---` line of front matter")
+    keys, lines_of = {}, {}
+    for index in range(1, len(lines)):
+        raw = lines[index].rstrip()
+        if raw == FENCE:
+            break
+        if not raw:
+            continue
+        match = KEY.match(raw)
+        if not match:
+            raise Malformed(index + 1, "front matter holds `key: value` lines only")
+        key, value = match.group(1), (match.group(2) or "").strip()
+        if key in keys:
+            raise Malformed(index + 1, "the key %r is given twice" % key)
+        keys[key], lines_of[key] = value, index + 1
+    else:
+        raise Malformed(len(lines), "the front matter has no closing `---` line")
+    close = index + 1
+    for key in REQUIRED:
+        if not keys.get(key):
+            raise Malformed(lines_of.get(key, close), "the front matter needs %r" % key)
+    if not NUMBER.match(keys["adr"]):
+        raise Malformed(lines_of["adr"], "adr must be an integer from 1, not %r" % keys["adr"])
+    if keys["status"] not in STATUSES:
+        raise Malformed(lines_of["status"], "status %r is not one of %s"
+                        % (keys["status"], ", ".join(STATUSES)))
+    if not _is_date(keys["date"]):
+        raise Malformed(lines_of["date"], "date %r is not YYYY-MM-DD" % keys["date"])
+    return keys, close
+
+
+def _is_date(value):
+    if not DATE.match(value):
+        return False
+    try:
+        datetime.date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _next_text(lines, start):
+    """The index of the first non-blank line at or after `start`, or None."""
+    for index in range(start, len(lines)):
+        if lines[index].strip():
+            return index
+    return None
+
+
+def _sections(lines, start):
+    """({name: text}, {name: index of its first content line}) of the three sections."""
+    headings, fenced = [], False
+    for index in range(start, len(lines)):
+        if CODE_FENCE.match(lines[index]):
+            fenced = not fenced
+        match = None if fenced else HEADING.match(lines[index])
+        if match:
+            name = match.group(1)
+            if name not in SECTIONS:
+                raise Malformed(index + 1, "%r is not a section of an ADR (%s)"
+                                % (name, ", ".join(SECTIONS)))
+            if any(seen == name for seen, _ in headings):
+                raise Malformed(index + 1, "the section %r is given twice" % name)
+            headings.append((name, index))
+        elif not headings and lines[index].strip():
+            raise Malformed(index + 1, "text before `## Context`")
+    names = [name for name, _ in headings]
+    for position, want in enumerate(SECTIONS):
+        if position < len(names) and names[position] == want:
+            continue
+        line = headings[position][1] + 1 if position < len(headings) else len(lines)
+        if want in names:
+            raise Malformed(line, "`## %s` must come before `## %s`" % (want, names[position]))
+        raise Malformed(line, "no `## %s` section" % want)
+    sections, starts = {}, {}
+    for position, (name, index) in enumerate(headings):
+        end = headings[position + 1][1] if position + 1 < len(headings) else len(lines)
+        sections[name] = "\n".join(lines[index + 1:end]).strip("\n")
+        starts[name] = (index + 1, end)
+    return sections, starts
+
+
+def _ident(raw, line, number=None):
+    """`raw` as a canonical identifier `N.K`; an added one (`number` given) must be
+    `number.K` with K from 1."""
+    match = IDENT.match(raw.strip())
+    if not match:
+        raise Malformed(line, "%r is not a statement identifier N.K" % raw.strip())
+    if number is not None:
+        if int(match.group(1)) != number:
+            raise Malformed(line, "statement %s is not ADR %d's: an ADR adds %d.K only"
+                            % (raw, number, number))
+        if match.group(2) == "0":
+            raise Malformed(line, "statement %s: K counts from 1 (N.0 is the import's)" % raw)
+    return match.group(0)
+
+
+def _operations(number, lines, span):
+    """The operations of `## Decision`, its lines `span` = (first, end) indexes."""
+    found, added, removed = [], set(), set()
+    for index in range(*span):
+        raw = lines[index].rstrip()
+        if not raw.strip():
+            continue
+        line = index + 1
+        retire, add = RETIRE.match(raw), ADD.match(raw)
+        if retire:
+            kind = "unbuilt" if retire.group(2) else "retires"
+            op = Operation(kind, None, (_ident(retire.group(1), line),), None, line)
+        elif add:
+            ident, sentence, kind, olds = add.groups()
+            ident = _ident(ident, line, number)
+            if ident in added:
+                raise Malformed(line, "statement %s is added twice" % ident)
+            added.add(ident)
+            removes = tuple(_ident(old, line) for old in olds.split(",")) if olds else ()
+            op = Operation(kind or "adds", ident, removes, sentence, line)
+        else:
+            raise Malformed(line, "not an operation: `- N.K sentence`, with `(rewords A.B)` "
+                            "or `(replaces A.B)` at its end, or `- retires A.B`, with "
+                            "`(unbuilt)` at its end")
+        for old in op.removes:
+            if old in removed:
+                raise Malformed(line, "statement %s is removed twice" % old)
+            removed.add(old)
+        found.append(op)
+    return found
