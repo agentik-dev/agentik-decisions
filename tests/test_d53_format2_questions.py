@@ -5,8 +5,10 @@ The project is the made-up print daemon `spoold`. Rows r1 to r4 are the packet's
 
 import os
 import subprocess
+from unittest import mock
 
 from decisions import adr, adrlog, ask, format2, questions
+from decisions.common import Refusal
 from tests.test_d45_format_guard import snapshot
 from tests.test_d48_format2_writes import ADR3, S101, S102, TODAY, Base, git
 
@@ -207,3 +209,202 @@ class Draft(Fixture):
         self.assertIn("linked worktree", said)
         self.assertIn("main working tree", said)
         self.assertIsNone(self.draft_path(4))
+
+
+GATED = ["DECISIONS.md", "decisions/log.jsonl", "decisions/answered.md",
+         "decisions/[0-9]*.md", "decisions/archive/*"]
+FORMAT1 = [["--amends", "3"], ["--text", "T."], ["--add", "S."], ["--shorter"],
+           ["--title", "T"], ["--move-to", "Queue"], ["--every-turn"], ["--into", "x.md"]]
+
+
+class Answer(Fixture):
+
+    def asked4(self, extra=DRAFTED):
+        repo = self.made(accept=(3,))
+        self.ok(*new_argv(extra=extra))
+        return repo
+
+    def answer(self, *argv):
+        return ["answer", "4"] + list(argv) + ["--source", "2027-01-02"]
+
+    def gates(self, repo):
+        return [l.strip() for l in self.read(os.path.join(repo, ".claude", "edit-gates"))
+                .splitlines() if l.strip() and not l.startswith("#")]
+
+    def test_r1_answer_runs(self):
+        self.asked4()
+        self.assertIn("answer: 4, Admin socket; ADR 4 accepted",
+                      self.ok(*self.answer("--pick", "Admin socket")))
+
+    def test_r4_record(self):
+        repo = self.asked4()
+        out = self.ok(*self.answer("--pick", "Admin socket"))
+        self.assertTrue(out.startswith("answer: 4, Admin socket; ADR 4 accepted\n"
+                                       "Recorded: ADR 4.\n"), out)
+        self.assertIn("  4.1 added: %s\n" % S1, out)
+        self.assertIn("  3.1 removed: retired by ADR 4\n", out)
+        self.assertIsNone(self.draft_path(4))
+        parsed = adr.parse(self.read(self.placed(4)))
+        self.assertEqual(parsed.status, "accepted")
+        self.assertEqual(parsed.keys["source"], "the owner's answer to question 4, 2027-01-02")
+        accepts = [e for e in self.log() if e["adr"] == 4]
+        self.assertEqual([e["event"] for e in accepts], ["accept"])
+        self.assertEqual(adrlog.lint(self.decisions), [])
+        view = self.read(self.ledger)
+        self.assertIn("- 4.1 %s" % S1, view)
+        self.assertNotIn("3.1", view)
+        self.assertIn("4 Diagnostics socket (Transport)",
+                      self.read(os.path.join(repo, "CLAUDE.md")))
+        self.assertIsNone(self.block(4))
+        self.assertFalse(os.path.exists(os.path.join(self.decisions, "answered.md")))
+        self.ok("render", "--check")
+        for line in GATED:
+            self.assertEqual(self.gates(repo).count(line), 1)
+
+    def test_r4_left_second_option(self):
+        for argv in (["--pick", "Keep TCP"], ["--other", "Both sockets, for a release"]):
+            with self.subTest(argv=argv):
+                self.tearDown_repo()
+                repo = self.asked4()
+                out = self.ok(*self.answer(*argv))
+                label = "Keep TCP" if argv[0] == "--pick" else "Other: Both sockets, for a release"
+                path = self.draft_path(4)
+                self.assertEqual(out.splitlines()[0], "answer: 4, %s; draft ADR 4 left at "
+                                 "decisions/proposed/0004-diagnostics-socket.md for the next "
+                                 "batch" % label)
+                for line in GATED:
+                    self.assertEqual(self.gates(repo).count(line), 1)
+                self.assertIsNone(self.block(4))
+                self.assertEqual(self.read(os.path.join(self.decisions, "answered.md")),
+                                 "- 4. Diagnostics socket: %s (%s; 2027-01-02)\n"
+                                 % (label, TODAY))
+                text = self.read(path)
+                self.assertIn("## Decision\n%s\n\n## Consequences\n"
+                              % (format2.PLACEHOLDER % 4), text)
+                self.assertIn("drafted for the first option, `Admin socket`, which was not "
+                              "picked.\n\n```\n- 4.1 %s\n- 4.2 %s\n- retires 3.1\n```\n\n"
+                              "## Decision\n" % (S1, S102), text)
+                self.assertIn(STANDS, text.split("## Decision")[0])
+                said = self.refused(repo, "accept", "4", "--source", "s")
+                self.assertIn("ADR 4", said)
+                self.assertEqual(format2.next_number(self.ledger), 5)
+
+    def tearDown_repo(self):
+        if os.path.isdir(os.path.join(self.tmp, "spoold")):
+            os.chdir(self.tmp)
+            subprocess.run(["rm", "-rf", os.path.join(self.tmp, "spoold")], check=True)
+
+    def test_r4_left_first_without_draft(self):
+        repo = self.asked4(extra=())
+        said = self.refused(repo, *self.answer("--pick", "Admin socket"))
+        self.assertIn("--area A", said)
+        self.assertIn("--no-entry", said)
+        out = self.ok(*self.answer("--pick", "Admin socket", "--area", "Transport"))
+        self.assertIn("draft ADR 4 left at decisions/proposed/0004-diagnostics-socket.md",
+                      out)
+        text = self.read(self.draft_path(4))
+        self.assertTrue(text.startswith("---\nadr: 4\ntitle: Diagnostics socket\nstatus: "
+                                        "proposed\narea: Transport\ndate: %s\n---\n"
+                                        "# ADR 4: Diagnostics socket\n\n## Context\n%s\n\n%s"
+                                        % (TODAY, STANDS, CHOICE)), text)
+        self.assertIn("- **Admin socket (Recommended).** ", text)
+        self.assertIn("\n\n- 4. Diagnostics socket: Admin socket (%s; 2027-01-02)\n\n"
+                      "## Decision\n%s\n\n## Consequences\n" % (TODAY, format2.PLACEHOLDER % 4),
+                      text)
+
+    def test_r4_no_entry(self):
+        repo = self.asked4(extra=())
+        before = self.read(self.ledger)
+        out = self.ok(*self.answer("--other", "Not now", "--no-entry"))
+        self.assertIn("answer: 4, Other: Not now; no decision", out)
+        self.assertEqual(self.read(os.path.join(self.decisions, "answered.md")),
+                         "- 4. Diagnostics socket: Other: Not now (%s; 2027-01-02)\n" % TODAY)
+        self.assertIsNone(self.draft_path(4))
+        self.assertEqual(self.read(self.ledger), before)
+        self.assertIsNone(self.block(4))
+        self.assertTrue(repo)
+
+    def test_r4_no_entry_beside_a_draft(self):
+        repo = self.asked4()
+        said = self.refused(repo, *self.answer("--pick", "Keep TCP", "--no-entry"))
+        self.assertIn("agentik decisions reject 4 --reason R", said)
+
+    def type_line(self, old, new):
+        self.write(self.asked, self.read(self.asked).replace(old, new))
+
+    def test_r4_owner_names_another_option(self):
+        repo = self.asked4()
+        self.type_line("**Your answer:**", "**Your answer:** Keep TCP")
+        said = self.refused(repo, *self.answer("--pick", "Admin socket"))
+        self.assertIn("names the option `Keep TCP`", said)
+
+    def test_r4_owner_line_above(self):
+        repo = self.asked4()
+        self.type_line("checks no peer.\n", "checks no peer.\nOnly for admin peers, please.\n")
+        said = self.refused(repo, *self.answer("--pick", "Admin socket"))
+        self.assertIn("lines typed since", said)
+        self.ok(*self.answer("--other", "Admin socket for admin peers"))
+        self.assertIn("Other: Admin socket for admin peers; the owner's line: Only for admin "
+                      "peers, please.", self.read(os.path.join(self.decisions, "answered.md")))
+
+    def test_r4_refuse(self):
+        repo = self.asked4()
+        for flags in FORMAT1:
+            with self.subTest(flags=flags):
+                said = self.refused(repo, *self.answer("--pick", "Admin socket", *flags))
+                self.assertIn("writes a format-1 entry", said)
+        said = self.refused(repo, "answer", "9", "--pick", "Admin socket", "--source", "s")
+        self.assertIn("no open question 9", said)
+        said = self.refused(repo, *self.answer("--pick", "Admin socket", "--area", "Queue"))
+        self.assertIn("holds its own area", said)
+        self.committed(repo)
+        git(repo, "checkout", "-q", "-b", "other")
+        said = self.refused(repo, *self.answer("--pick", "Admin socket"))
+        self.assertIn("branch other", said)
+        git(repo, "checkout", "-q", "main")
+        linked = self.linked_existing(repo)
+        said = self.refused(linked, *self.answer("--pick", "Admin socket"))
+        self.assertIn("linked worktree", said)
+
+    def linked_existing(self, repo):
+        linked = os.path.join(self.tmp, "linked")
+        git(repo, "worktree", "add", "-q", "-b", "side", linked)
+        os.chdir(linked)
+        return linked
+
+    def test_r4_refuse_a_removal_not_in_force(self):
+        repo = self.asked4()
+        path = self.draft_path(4)
+        self.write(path, self.read(path).replace("- retires 3.1", "- retires 3.9"))
+        said = self.refused(repo, *self.answer("--pick", "Admin socket"))
+        self.assertIn("ADR 4 removes 3.9, which is not in force.", said)
+
+    def test_r4_atomic(self):
+        repo = self.asked4()
+        before = snapshot(repo)
+        with mock.patch("decisions.format2_questions.commit_texts",
+                        side_effect=Refusal("DECISIONS.md: cannot be written")):
+            code, out, err = self.run_cli(*self.answer("--pick", "Admin socket"))
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("cannot be written", out + err)
+        self.assertEqual(snapshot(repo), before)
+        self.assertIsNotNone(self.draft_path(4))
+
+    def test_r4_preview(self):
+        repo = self.asked4()
+        out = self.refused_ok(repo, *self.answer("--pick", "Admin socket", "--preview"))
+        self.assertTrue(out.startswith("answer --preview: 4, Admin socket; ADR 4 would be "
+                                       "accepted; nothing written\nAccept: 1 ADR, 2 "
+                                       "statements.\n"), out)
+        self.assertIn("+- 4.1 %s" % S1, out)
+        out = self.refused_ok(repo, *self.answer("--pick", "Keep TCP", "--preview"))
+        self.assertEqual(out, "answer --preview: 4, Keep TCP; nothing written\nanswered: - 4. "
+                         "Diagnostics socket: Keep TCP (%s; 2027-01-02)\ndraft: decisions/"
+                         "proposed/0004-diagnostics-socket.md\n" % TODAY)
+
+    def refused_ok(self, repo, *argv):
+        """`argv`'s output, exit 0, every file byte-identical."""
+        before = snapshot(repo)
+        out = self.ok(*argv)
+        self.assertEqual(snapshot(repo), before)
+        return out

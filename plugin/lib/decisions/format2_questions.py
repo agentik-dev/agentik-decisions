@@ -133,3 +133,167 @@ def cmd_new(args, path, out, err):
         number, number, title, display(asked),
         "; draft ADR %d at %s" % (number, display(draft)) if draft else ""))
     return 0
+
+
+# R4: the flags of format 1's entry, refused on a format-2 ledger
+FORMAT1_FLAGS = (("amends", "--amends"), ("text", "--text"), ("add", "--add"),
+                 ("shorter", "--shorter"), ("title", "--title"), ("move_to", "--move-to"),
+                 ("every_turn", "--every-turn"), ("into", "--into"))
+DRAFTED = "These operations were drafted for the first option, `%s`, which was not picked."
+
+
+def left_text(text, number, first):
+    """R4: draft `number`'s `text` with its `## Decision` operations moved, verbatim and in
+    a code fence under one sentence naming `first`, to the end of `## Context`, and
+    `format2.PLACEHOLDER` as its decision; every other byte kept."""
+    lines = adr._lines(text)
+    fenced, at = False, {}
+    for index, line in enumerate(lines):
+        bare = adr._bare(line)
+        if adr.CODE_FENCE.match(bare):
+            fenced = not fenced
+        match = None if fenced else adr.HEADING.match(bare)
+        if match and match.group(1) in ("Decision", "Consequences"):
+            at.setdefault(match.group(1), index)
+    start, stop = at["Decision"], at["Consequences"]
+    operations = [adr._bare(line).rstrip() for line in lines[start + 1:stop]
+                  if line.strip()]
+    head = "".join(lines[:start]).rstrip()
+    return "%s\n\n%s\n\n```\n%s\n```\n\n## Decision\n%s\n\n%s" % (
+        head, DRAFTED % first, "\n".join(operations), format2.PLACEHOLDER % number,
+        "".join(lines[stop:]))
+
+
+def _answer_args(args):
+    """(source, area) of `answer`'s arguments, or a Refusal naming format 1's flags."""
+    given = [flag for name, flag in FORMAT1_FLAGS if getattr(args, name, None) not in
+             (None, False)]
+    if given:
+        raise Refusal("answer: %s write%s a format-1 entry, and on a format-2 ledger the "
+                      "decision is draft ADR %d's statements; nothing written"
+                      % (", ".join(given), "s" if len(given) == 1 else "", args.number))
+    source = format2.one_line(args.source, "answer", "--source")
+    area = None
+    if args.area is not None:
+        area = format2.one_line(args.area, "answer", "--area").lstrip("#").strip()
+        if not area:
+            raise Refusal("answer: empty --area; nothing written")
+    return source, area
+
+
+def cmd_answer(args, path, out, err):
+    """R4: the owner's answer to question N: draft N accepted, left for the next batch, or
+    the answered line alone; all its files by one `commit_texts`, or none."""
+    source, area = _answer_args(args)
+    number = args.number
+    format2.main_tree_only(path, "answer")
+    rules, codes = format2.vocabulary(path)
+    folder = format2.folder_of(path)
+    home, asked = _records(path, "answer")
+    batch = left = answered = None
+    with held(os.path.join(home, ask.LOCK), ask.NEW_WAIT, err):
+        format2._sound(path, "answer")
+        if not os.path.exists(asked):
+            raise Refusal("answer: no %s beside the ledger; nothing written" % display(asked))
+        old_q = read_text(asked)
+        block = next((b for b in questions.parse(old_q).blocks if b.number == number), None)
+        if block is None:
+            raise Refusal("answer: no open question %d in %s; nothing written"
+                          % (number, display(asked)))
+        label = pick(block, args, since(block))
+        title = heading_of(block.title)
+        first = block.options[0][0] if block.options else None
+        draft = format2._draft_of(folder, number, "answer")
+        if draft is not None and area is not None:
+            raise Refusal("answer: draft ADR %d at %s holds its own area, so pass no --area; "
+                          "nothing written" % (number, display(draft)))
+        if draft is not None and args.no_entry:
+            raise Refusal("answer: draft ADR %d is at %s; run `agentik decisions reject %d "
+                          "--reason R` first, or give the same answer without --no-entry, "
+                          "which leaves the draft for the next batch; nothing written"
+                          % (number, display(draft), number))
+        new_q = questions.remove_block(old_q, block)
+        date = ask.today()
+        if draft is not None and label == first:
+            batch = _record(args, path, (asked, new_q), draft, label, source, date,
+                            (rules, codes), out, err)
+            if batch is None:
+                return 0
+        else:
+            line = "- %d. %s: %s (%s; %s)" % (number, title, label, date, source)
+            answered = os.path.join(folder, format2.ANSWERED)
+            old_a = format2._bytes_text(answered) if os.path.exists(answered) else ""
+            if old_a and not old_a.endswith("\n"):
+                old_a += "\n"
+            texts = [(asked, new_q), (answered, old_a + line + "\n")]
+            left, text = _left(number, title, first, area, draft, block, line, date,
+                               args.no_entry, folder)
+            if left is not None:
+                texts.append((left, text))
+            if args.preview:
+                out.write("answer --preview: %d, %s; nothing written\n" % (number, label))
+                out.write("answered: %s\n" % line)
+                if left is not None:
+                    out.write("draft: %s\n" % display(left))
+                return 0
+            if left is not None:
+                os.makedirs(os.path.dirname(left), exist_ok=True)
+            commit_texts(texts)
+    if batch is not None:
+        out.write("answer: %d, %s; ADR %d accepted\n" % (number, label, number))
+        format2.recorded(out, batch)
+    elif left is None:
+        out.write("answer: %d, %s; no decision, the answered line in %s\n"
+                  % (number, label, display(answered)))
+    else:
+        out.write("answer: %d, %s; draft ADR %d left at %s for the next batch\n"
+                  % (number, label, number, display(left)))
+    from .render import gate_said
+    gate_said(out, "answer", format2.list_gates(path, err, "answer"))
+    return 0
+
+
+def _left(number, title, first, area, draft, block, line, date, no_entry, folder):
+    """R4, left for the next batch: (path, text) of draft N as the answer leaves it, or
+    (None, None) under --no-entry."""
+    if no_entry:
+        return None, None
+    if draft is not None:
+        text = format2._bytes_text(draft)
+        try:
+            adr.parse(text)
+        except adr.Malformed as exc:
+            raise Refusal("answer: ADR %d: %s. Nothing written." % (number,
+                                                                     exc.at(display(draft))))
+        return draft, left_text(text, number, first)
+    if area is None:
+        raise Refusal("answer: no draft ADR %d is in %s/%s/, so name its area with --area A, "
+                      "or pass --no-entry for an answer that decides nothing; nothing written"
+                      % (number, format2.FOLDER, format2.DRAFTS))
+    context = context_of(block.parts.get(questions.LABELS[0], ""),
+                         block.parts.get(questions.LABELS[1], ""),
+                         [(label, effect) for label, _marked, effect in block.options])
+    path = os.path.join(folder, format2.DRAFTS, "%04d-%s.md" % (number, format2.slug(title)))
+    return path, draft_text(number, title, area, date, context + "\n\n" + line,
+                            [format2.PLACEHOLDER % number])
+
+
+def _record(args, path, question, draft, label, source, date, vocabulary, out, err):
+    """R4, recorded: draft N accepted as `accept` accepts it, with block N removed, by one
+    `commit_texts`; the caller holds the write lock. The batch, or None after a preview."""
+    rules, codes = vocabulary
+    number = args.number
+    batch = format2.Batch(path, [number], "answer", rules, date)
+    if batch.refusals:
+        raise Refusal("answer: %s Nothing written." % " ".join(batch.refusals))
+    if args.preview:
+        out.write("answer --preview: %d, %s; ADR %d would be accepted; nothing written\n"
+                  % (number, label, number))
+        format2.preview(path, batch, codes, out)
+        return None
+    texts, _staged = format2.accepted_texts(
+        path, batch, "the owner's answer to question %d, %s" % (number, source), date,
+        "answer")
+    commit_texts([question] + texts)
+    format2._unlink(draft, "answer", err)
+    return batch

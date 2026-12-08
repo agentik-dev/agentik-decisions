@@ -827,39 +827,52 @@ def cmd_accept(args, path, out, err):
                       "--preview; nothing written")
     source = one_line(args.source, "accept", "--source")
     main_tree_only(path, "accept")
-    folder = folder_of(path)
     with _lock(path, "accept", err):
         _sound(path, "accept")
         date = today()
         batch = Batch(path, args.numbers, "accept", rules, date)
         if batch.refusals:
             raise Refusal("accept: %s Nothing written." % " ".join(batch.refusals))
-        state, texts, events = batch.after, [], []
-        for number, draft, text, parsed in batch.items:
-            moved = with_keys(text, [("date", date), ("source", source)])
-            moved = adr.with_status(moved, state.status(number))
-            texts.append((os.path.join(folder, os.path.basename(draft)), moved))
-            events.append(adrlog.record("accept", adr.parse(moved), moved, date))
-        for name, data, parsed in adrlog._files(folder):
-            number = getattr(parsed, "number", None)
-            if number in batch.before.logged and parsed.status == "accepted" and \
-                    state.status(number) == "superseded":
-                texts.append((os.path.join(folder, name),
-                              adr.with_status(data.decode("utf-8"), "superseded"), True))
-        texts.append(_log_text(folder, events))
-        staged = _stage(path, read_text(path), state, "accept")
-        commit_texts(texts + [(dest, new) for dest, _old, new in staged])
+        texts, staged = accepted_texts(path, batch, source, date)
+        commit_texts(texts)
         for _number, draft, _text, _parsed in batch.items:
             _unlink(draft, "accept", err)
     _said(out, "accept", path, staged)
+    recorded(out, batch)
+    from .render import gate_said
+    gate_said(out, "accept", list_gates(path, err, "accept"))
+    return 0
+
+
+def accepted_texts(path, batch, source, date, verb="accept"):
+    """(texts, staged): every text the acceptance of `batch` writes, for one
+    `commit_texts`, in order: the moved ADRs, the superseded ADRs, the log, then `_stage`'s
+    renders, also returned as staged. `answer` records a pick through it (d53 R4)."""
+    folder = folder_of(path)
+    state, texts, events = batch.after, [], []
+    for number, draft, text, parsed in batch.items:
+        moved = with_keys(text, [("date", date), ("source", source)])
+        moved = adr.with_status(moved, state.status(number))
+        texts.append((os.path.join(folder, os.path.basename(draft)), moved))
+        events.append(adrlog.record("accept", adr.parse(moved), moved, date))
+    for name, data, parsed in adrlog._files(folder):
+        number = getattr(parsed, "number", None)
+        if number in batch.before.logged and parsed.status == "accepted" and \
+                state.status(number) == "superseded":
+            texts.append((os.path.join(folder, name),
+                          adr.with_status(data.decode("utf-8"), "superseded"), True))
+    texts.append(_log_text(folder, events))
+    staged = _stage(path, read_text(path), state, verb)
+    return texts + [(dest, new) for dest, _old, new in staged], staged
+
+
+def recorded(out, batch):
+    """The `Recorded:` line of an accepted `batch`, then each statement added and removed."""
     out.write("Recorded: %s.\n" % ", ".join("ADR %d" % item[0] for item in batch.items))
     for _number, _draft, _text, parsed in batch.items:
         out.writelines("  %s added: %s\n" % item for item in parsed.adds.items())
         out.writelines("  %s removed: %s\n" % (old, _removal(kind, by, parsed.number))
                        for old, (kind, by) in parsed.removes.items())
-    from .render import gate_said
-    gate_said(out, "accept", list_gates(path, err, "accept"))
-    return 0
 
 
 def _removal(kind, by, number):
