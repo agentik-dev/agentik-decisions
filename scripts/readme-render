@@ -170,6 +170,27 @@ def restore_fences(source, render):
     return "".join(out), k
 
 
+def cut_after_end(source, render):
+    """R2 (packet d51): when the source's last non-blank line occurs in the render,
+    every line after its last occurrence is cut and the text ends as the source
+    ends; when it does not occur nothing is cut. Returns (text, n), n the lines
+    cut beyond the source's own trailing ones."""
+    src = source.splitlines(keepends=True)
+    out = render.splitlines(keepends=True)
+    ends = [i for i, line in enumerate(src) if line.strip()]
+    if not ends:
+        return render, 0
+    last = src[ends[-1]].rstrip("\r\n")
+    seen = [i for i, line in enumerate(out) if line.rstrip("\r\n") == last]
+    if not seen:
+        return render, 0
+    tail = source[len("".join(src[:ends[-1]])) + len(last):]
+    text = "".join(out[:seen[-1]]) + last + tail
+    if text == render:
+        return render, 0
+    return text, max(len(out) - seen[-1] - len(src) + ends[-1], 0)
+
+
 def helper_depth():
     """d + 1, d being CLAUDE_SESSION_DEPTH (unset or empty: 0); refused past depth 2."""
     raw = os.environ.get("CLAUDE_SESSION_DEPTH", "")
