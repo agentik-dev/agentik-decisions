@@ -15,9 +15,10 @@ import os
 import re
 
 from .common import Refusal, read_text
+from .vocab import CODE_SPAN, QUOTED_SPAN
 
 __all__ = ["Unreadable", "Preference", "State", "KINDS", "read", "line", "append", "fold",
-           "render", "PREAMBLE"]
+           "render", "check", "PREAMBLE"]
 
 KINDS = ("add", "reword", "reverse", "retire")
 # The one order of a line's keys; `line` leaves an absent key out.
@@ -30,6 +31,13 @@ CHANGES = {"add": ("section", "title", "text"), "reword": ("section", "title", "
            "reverse": ("title", "text"), "retire": ()}
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 IDENT = re.compile(r"P[1-9][0-9]*\Z")
+REPLACES = re.compile(r"(?:user|tree):P[1-9][0-9]*\Z")
+# RFC 2119's keywords in capitals belong to the ledger's statements, never to a preference.
+KEYWORD = re.compile(r"\b(?:MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)\b")
+EVEN_OVER = re.compile(r"\beven\s+over\b", re.IGNORECASE)
+# The warnings' bounds: words in a paragraph, preferences in force, bytes of the file.
+WORDS, COUNT, BYTES = 120, 15, 8192
+DONE_TO = {"reword": "reworded", "reverse": "reversed", "retire": "retired"}
 BREAK = re.compile(r"[ \t]*(?:\r\n|\r|\n)\s*")
 # The tool's own text under the heading, the design's three sentences on one line.
 PREAMBLE = ("Guidance for design work, not rules. A design may depart from a paragraph below "
@@ -204,6 +212,77 @@ def render(events):
     if not events:
         return ""
     return _rendered(fold(events))
+
+
+def _refusals(acc, event):
+    """Each sentence refusing `event` against the log folded into `acc`, or []."""
+    if not isinstance(event, dict) or event.get("event") != "prefer":
+        found = event.get("event") if isinstance(event, dict) else event
+        return ["A preferences line is an object whose event is prefer, and this one's is %r."
+                % (found,)]
+    kind = event.get("kind")
+    if kind not in KINDS:
+        return ["The kind %r is none of add, reword, reverse and retire." % (kind,)]
+    refusals = []
+    short = _short(event)
+    if short:
+        refusals.append(short)
+    ident = event.get("id")
+    if _given(event, "id"):
+        if not IDENT.match(ident):
+            refusals.append("%s is not an identifier, which is P and a number from 1." % ident)
+        elif kind == "add" and ident in acc.issued:
+            refusals.append("%s was issued already%s, and an identifier is never issued twice."
+                            % (ident, " and is retired" if ident in acc.retired else ""))
+        elif kind != "add" and ident not in acc.live:
+            refusals.append("%s is not in force, so it cannot be %s." % (ident, DONE_TO[kind]))
+    for key in ("title", "text"):
+        if isinstance(event.get(key), str):
+            found = KEYWORD.search(QUOTED_SPAN.sub(" ", CODE_SPAN.sub(" ", event[key])))
+            if found:
+                refusals.append("The %s holds %s in capitals, a keyword of the ledger's "
+                                "statements that a preference does not use."
+                                % (key, " ".join(found.group(0).split())))
+    if "replaces" in event and not (isinstance(event["replaces"], str)
+                                    and REPLACES.match(event["replaces"])):
+        refusals.append("replaces %r names no preference of a file above, which is written "
+                        "user:P<n> or tree:P<n>." % (event["replaces"],))
+    return refusals
+
+
+def _warnings(acc, event):
+    """Each sentence warning of the log folded into `acc`, `event` applied last."""
+    warnings = []
+    ident = event["id"]
+    if event["kind"] != "retire":
+        p = acc.live[ident]
+        words = len(("%s %s" % (p["title"], p["text"])).split())
+        if words > WORDS:
+            warnings.append("%s is %d words, past %d: shorten it or split it."
+                            % (ident, words, WORDS))
+        if not EVEN_OVER.search(p["text"]):
+            warnings.append("%s lacks the words \"even over\", so it names no choice it is "
+                            "preferred over." % ident)
+    if len(acc.live) > COUNT:
+        warnings.append("%d preferences are in force, past %d: merge or retire one."
+                        % (len(acc.live), COUNT))
+    size = len(_rendered(acc.state()).encode("utf-8"))
+    if size > BYTES:
+        warnings.append("The file renders to {:,} bytes, past {:,}: merge or retire a "
+                        "preference.".format(size, BYTES))
+    return warnings
+
+
+def check(events, event, rules=None):
+    """(refusals, warnings) of `event` appended to the log `events`, each one sentence.
+    A refused event is not applied, so it has no warnings. `rules` is kept for a later
+    vocabulary check and not read here."""
+    acc = _folded(events)
+    refusals = _refusals(acc, event)
+    if refusals:
+        return refusals, []
+    acc.apply(event)
+    return [], _warnings(acc, event)
 
 
 def append(path, event):
