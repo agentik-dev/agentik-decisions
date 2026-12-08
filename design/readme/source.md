@@ -24,7 +24,7 @@ Agents draft questions; only the owner moves an entry into force.
 ## The ledger
 
 `DECISIONS.md` sits at the repository root.
-A front matter `format:` other than `1` or `2` makes each verb that reads the ledger exit 2 and write nothing, `doctor` fail, and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`.
+`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; other verbs exit 2. Any other but `1` makes each verb exit 2, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`.
 Front matter, a title and prose may come first; then three sections, in this order:
 
 ```
@@ -54,22 +54,6 @@ Front matter, a title and prose may come first; then three sections, in this ord
 - Numbers are unique across the three sections and never reused.
 - At most 25 entries are in force. An hq's ledger may also hold `### Every session of the tree`.
 - The line `<!-- decisions: legacy below -->` ends the parsed part. An older ledger in another shape puts an empty `## In force` and that line above its old text, then takes new entries in this shape. `show --area` and `find` read below it; the lint passes over it.
-
-### Format 2
-
-A ledger whose front matter says `format: 2`, with a `decisions/` folder beside it, keeps each decision as an architecture decision record (ADR): one file `decisions/NNNN-slug.md` with front matter, `## Context`, `## Decision` and `## Consequences`.
-Each line of `## Decision` adds a statement `N.K`, or rewords, replaces or retires an earlier one.
-`decisions/log.jsonl` holds one line per accepted or rejected ADR with its file's digest.
-`DECISIONS.md` is then generated: its front matter, then `## In force` with one `### <area>` per area and one line `- N.K sentence` per statement in force.
-Never edit it; `render` rewrites it.
-
-The verbs built so far for format 2, the rest exiting 2 with `<verb> is not built for a format-2 ledger`:
-
-- `render` holds `.new.lock`, lints `decisions/` (each logged digest matches its file, each file has its line, a statement is added and removed once), writes `DECISIONS.md`, then the block: the `Every session` statements verbatim, then one line per other ADR in force, or per area under `block: areas` in the front matter. `--check` diffs both; `--lint` warns on an area past 4,096 bytes.
-- `show N [--full]` prints ADR N's statements and where each went; `show --area A` one area.
-- `find WORD` searches the statements in force and their ADRs' titles; `find --log WORD` every file of `decisions/`.
-- `log [N | N.K | --area A]` prints the events, oldest first; `log N.K` adds each event's context.
-- `reply` and `doctor` work as for format 1; a format-2 file with no `decisions/` folder keeps the refusal above.
 
 ## Install
 
@@ -242,8 +226,7 @@ The tool reads no configuration file: the ledger is `--ledger` or `DECISIONS.md`
 - `design/d29-churn.md`: `analyze`, and the block's short tails.
 - `design/d23-backlog-view.md`: the backlog view, and respeak kept optional.
 - `design/d18-one-flow.md`: one flow from a fork to an entry; its packet is in `design/packets/`.
-- `history/`: the older designs and packets.
-- `history/sittings/`: one charter per session, its handover the choices made inside the design.
+- `history/`: the older designs and packets, and one charter per session.
 
 ## Tests
 
