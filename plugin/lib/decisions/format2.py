@@ -893,37 +893,47 @@ def _said(out, verb, path, staged):
             out.write("%s: wrote %s: %s\n" % (verb, display(dest), growth(old, new)))
 
 
-def preview(path, batch, codes, out):
-    """R6: the batch as the design's section 7 shows it, then the diff of `DECISIONS.md`
-    and of each block, and the block's bytes; writes nothing."""
-    from .render import growth, keeps_crlf
-    if batch.refusals:
-        raise Refusal("accept: %s Nothing written." % " ".join(batch.refusals))
+def batch_text(batch, codes):
+    """d54 R2: the batch as the design's section 7 shows it, from `Accept: <a> ADRs, <s>
+    statements.` to the last statement, removal or size line; `preview` prints it and `ask`
+    asks it."""
     items = batch.items
     count = sum(len(parsed.adds) for _, _, _, parsed in items)
-    out.write("Accept: %d ADR%s, %d statement%s.\n" % (len(items), "" if len(items) == 1
-                                                      else "s", count, "" if count == 1 else "s"))
+    lines = ["Accept: %d ADR%s, %d statement%s.\n" % (len(items), "" if len(items) == 1
+                                                      else "s", count, "" if count == 1 else "s")]
     width = max(len(str(item[0])) for item in items)
     wide = max([len(ident) for item in items for ident in item[3].adds] or [0])
     for number, _draft, text, parsed in items:
-        out.write(_warned("ADR %-*d %s (%s)" % (width, number, parsed.title, parsed.area),
-                          session_codes(parsed.title, codes)))
+        lines.append(_warned("ADR %-*d %s (%s)" % (width, number, parsed.title, parsed.area),
+                             session_codes(parsed.title, codes)))
         for ident, sentence in parsed.adds.items():
             notes = [SHORT_WARNINGS.get(w, w) for w in adr.precise(sentence)[1]]
-            out.write(_warned("  %-*s %s" % (wide, ident, sentence),
-                              notes + session_codes(sentence, codes)))
+            lines.append(_warned("  %-*s %s" % (wide, ident, sentence),
+                                 notes + session_codes(sentence, codes)))
         removals = ["%s %s%s" % ("retires" if kind == "unbuilt" else kind, old,
                                  " (unbuilt)" if kind == "unbuilt" else
                                  "" if kind == "rewords" else " (%s)" % REVERSAL)
                     for old, (kind, _by) in parsed.removes.items()]
         if removals:
-            out.write("  %s\n" % "; ".join(removals))
+            lines.append("  %s\n" % "; ".join(removals))
         size = len(text.encode("utf-8"))
         if len(parsed.adds) > STATEMENTS_MAX or size > BYTES_MAX:
-            out.write("  warning: ADR %d holds %d statements and %s B, past %d statements or "
-                      "%s B; split it if its statements answer more than one question\n"
-                      % (number, len(parsed.adds), "{:,}".format(size), STATEMENTS_MAX,
-                         "{:,}".format(BYTES_MAX)))
+            lines.append("  warning: ADR %d holds %d statements and %s B, past %d statements "
+                         "or %s B; split it if its statements answer more than one question\n"
+                         % (number, len(parsed.adds), "{:,}".format(size), STATEMENTS_MAX,
+                            "{:,}".format(BYTES_MAX)))
+    return "".join(lines)
+
+
+def preview(path, batch, codes, out, left=()):
+    """R6: the batch as the design's section 7 shows it, then one `left in a draft:` line
+    for each statement of `left` [(N.K, sentence)] (d54 R3), then the diff of
+    `DECISIONS.md` and of each block, and the block's bytes; writes nothing."""
+    from .render import growth, keeps_crlf
+    if batch.refusals:
+        raise Refusal("accept: %s Nothing written." % " ".join(batch.refusals))
+    out.write(batch_text(batch, codes))
+    out.writelines("left in a draft: %s %s\n" % pair for pair in left)
     staged = _stage(path, read_text(path), batch.after, "accept")
     for dest, old, new in staged:
         name = display(dest)

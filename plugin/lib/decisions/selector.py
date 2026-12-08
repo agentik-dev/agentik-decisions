@@ -157,14 +157,16 @@ def refresh_proposed(ledger_text, block):
     return "".join(lines)
 
 
-def write_back(path, path_q, asked, rendered, err):
+def write_back(path, path_q, asked, rendered, err, ledger=True):
     """The questions text after the write-back of every block the render kept, its base line
     marked (ux16 R2), `rendered` None when nothing was rendered, and of the base line of each asked block whose text
     is unchanged since it was read (d41 ruling 6; d42 ruling 5: each asked block has
-    one)."""
+    one). With `ledger` False (d54 R1, a format-2 ledger) the question file is written
+    alone and no Proposed line is looked for."""
     fresh = {b.number: b for b in questions.parse(rendered).blocks} if rendered else {}
     with held(os.path.join(os.path.dirname(path_q), ask.LOCK), ask.NEW_WAIT, err):
-        q_text, l_text = read_text(path_q), read_text(path)
+        q_text = read_text(path_q)
+        l_text = read_text(path) if ledger else None
         changed = rewrote = False
         for old in asked:
             new = fresh.get(old.number)
@@ -183,13 +185,13 @@ def write_back(path, path_q, asked, rendered, err):
                     (questions.MARK,) if done else ()):
                 continue
             written = questions.stamped(written, mark=done)
-            if new is not None:
+            if new is not None and ledger:
                 l_text, rewrote = refresh_proposed(l_text, new), True
             q_text = questions.replace_block(q_text, now, written)
             changed = True
         if changed:
             try:
-                commit_texts([(path_q, q_text), (path, l_text)])
+                commit_texts([(path_q, q_text)] + ([(path, l_text)] if ledger else []))
             except Refusal as exc:
                 if rewrote:
                     raise
@@ -255,18 +257,11 @@ def render(asked, path_q, err):
                              os.environ, starting)
 
 
-def cmd_ask(args, path, out, err):
-    path_q = os.path.join(records_of(os.path.dirname(path), "ask", write=True),  # rr4 D3
-                          ask.QUESTIONS)
-    text = read_text(path_q) if os.path.exists(path_q) else ""
-    parsed = questions.parse(text)
-    unknown = sorted(set(args.numbers) - {b.number for b in parsed.blocks})
-    if unknown:
-        raise Refusal("ask: no open question %s in %s" % (
-            ", ".join(map(str, unknown)), display(path_q)))
+def asked_blocks(path, path_q, text, wanted, err, ledger=True):
+    """The blocks of question file `text` numbered in `wanted` that are asked, after the
+    render and the write-back as `ask` runs them; `ledger` as `write_back` takes it."""
     warned = set()
-    asked = askable(parsed, set(args.numbers) or {b.number for b in parsed.blocks}, err,
-                    warned)
+    asked = askable(questions.parse(text), wanted, err, warned)
     # ux16 R2: a block rendered and unchanged since goes to no render and no write-back
     stale = [b for b in asked if not questions.is_rendered(b)]
     if stale:
@@ -276,8 +271,21 @@ def cmd_ask(args, path, out, err):
         # d41 ruling 6: the base lines are written with a render or without, unless the
         # directory refused the render already; d42: only an asked block's, each based
         if rendered is not None or os.access(os.path.dirname(path_q) or os.curdir, os.W_OK):
-            text = write_back(path, path_q, stale, rendered, err)
-    asked = askable(questions.parse(text), {b.number for b in asked}, err, warned)
+            text = write_back(path, path_q, stale, rendered, err, ledger=ledger)
+    return askable(questions.parse(text), {b.number for b in asked}, err, warned)
+
+
+def cmd_ask(args, path, out, err):
+    path_q = os.path.join(records_of(os.path.dirname(path), "ask", write=True),  # rr4 D3
+                          ask.QUESTIONS)
+    text = read_text(path_q) if os.path.exists(path_q) else ""
+    parsed = questions.parse(text)
+    unknown = sorted(set(args.numbers) - {b.number for b in parsed.blocks})
+    if unknown:
+        raise Refusal("ask: no open question %s in %s" % (
+            ", ".join(map(str, unknown)), display(path_q)))
+    asked = asked_blocks(path, path_q, text,
+                         set(args.numbers) or {b.number for b in parsed.blocks}, err)
     fmt = getattr(args, "format", "claude") or "claude"
     out.write(json.dumps(payload(asked, fmt=fmt), indent=2, ensure_ascii=False) + "\n")
     return 0

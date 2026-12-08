@@ -1,0 +1,172 @@
+"""d54 (design/packets/d54-format2-batch.md): `ask` on a format-2 ledger, its acceptance
+part, `accept --except`, and the three skills. The fixture is d48's and d53's: a temp git
+repo made by `git init` and `init --format 2`, the design's ADRs as drafts, ADRs 3 and 5
+accepted where 9 and 11 remove their statements, and one open question written by `new`.
+The project is the made-up print daemon `spoold`. Rows r1 to r6 are the packet's.
+
+`ask` is entered in `cli.VERBS2` by `Ask.setUp`'s patch: the present tests of d47 and d53
+pin it refused on a format-2 ledger, so the builder left that one line to the coordinator."""
+
+import json
+import os
+from unittest import mock
+
+import decisions
+from decisions import adr, adrlog, common, format2, format2_ask, questions, selector
+from tests.test_d45_format_guard import snapshot
+from tests.test_d46_adr_log import make
+from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR10, ADR11, S101, S102, Base
+from tests.test_d53_format2_questions import DRAFTED, new_argv
+
+DESIGN = {3: ADR3, 5: ADR5, 9: ADR9, 10: ADR10}
+RETIRES_7 = make(13, ["- 13.1 `spoold` MUST log each refusal to `refused.log`.",
+                      "- retires 7.1"], status="proposed", title="Refusals logged")
+
+
+def many(number, count, first=1):
+    return make(number, ["- %d.%d `spoold` MUST serve `job%d`." % (number, k, k)
+                         for k in range(first, first + count)],
+                status="proposed", area="Queue", title="Jobs %d" % number)
+
+
+class Ask(Base):
+
+    def setUp(self):
+        super().setUp()
+        patch = mock.patch.dict(decisions.cli.VERBS2, {"ask": format2_ask.cmd_ask})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def made(self, drafts=DESIGN, accept=(3, 5), question=True):
+        repo = self.repo(drafts=drafts)
+        for number in accept:
+            self.ok("accept", str(number), "--source", "s")
+        self.ledger = os.path.join(repo, "DECISIONS.md")
+        self.asked = os.path.join(repo, "OPEN-QUESTIONS.md")
+        if question:
+            self.ok(*new_argv())
+        return repo
+
+    def ask(self, *argv):
+        code, out, err = self.run_cli("ask", *argv)
+        self.assertEqual(code, 0, out + err)
+        calls = json.loads(out)
+        return [q for call in calls for q in call["questions"]], err
+
+    def block(self, number):
+        return next(b for b in questions.parse(self.read(self.asked)).blocks
+                    if b.number == number)
+
+
+class R1(Ask):
+
+    def test_r1_asks_the_open_question_and_writes_no_ledger(self):
+        self.made(drafts={}, accept=())
+        before = self.read(self.ledger)
+        asked, _err = self.ask()
+        self.assertEqual(asked, [selector.question_of(self.block(1))])
+        self.assertEqual(self.read(self.ledger), before)
+
+    def test_r1_typed_block_is_skipped_with_format1_warning(self):
+        self.made(drafts={}, accept=())
+        text = self.read(self.asked)
+        label = "**%s**" % questions.LABELS[1]
+        self.write(self.asked, text.replace(label, "An owner's line.\n\n" + label, 1))
+        before = snapshot(os.path.dirname(self.ledger))
+        asked, err = self.ask()
+        self.assertEqual(asked, [])
+        self.assertIn("ask: question 1 holds lines typed since it was written; run agentik "
+                      "decisions answer 1 --other for it first; not asked", err)
+        self.assertEqual(snapshot(os.path.dirname(self.ledger)), before)
+
+    def test_r1_render_and_base_line_go_to_the_question_file_alone(self):
+        self.made(drafts={}, accept=())
+        ledger = self.read(self.ledger)
+        old = self.block(1)
+        reworded = old.text.replace("to any peer", "to every peer")
+        self.assertNotEqual(reworded, old.text)
+        with mock.patch.object(selector, "render", return_value=(reworded + "\n", None)):
+            asked, _err = self.ask()
+        now = self.block(1)
+        self.assertIn("to every peer", now.text)
+        self.assertEqual(now.base, questions.digests(now.text) + (questions.MARK,))
+        self.assertEqual(asked, [selector.question_of(now)])
+        self.assertEqual(self.read(self.ledger), ledger)
+
+
+class R2(Ask):
+
+    def preview_head(self, *numbers):
+        out = self.ok("accept", *map(str, numbers), "--preview")
+        lines = out.splitlines(keepends=True)
+        stop = next(i for i, line in enumerate(lines) if line.startswith("--- "))
+        return "".join(lines[:stop])
+
+    def test_r2_acceptance_question_is_last(self):
+        self.made()
+        asked, _err = self.ask()
+        self.assertEqual(len(asked), 2)
+        self.assertEqual(asked[0]["header"], "Decision 11")
+        last = asked[-1]
+        self.assertEqual(last["header"], "Accept")
+        self.assertEqual([o["label"] for o in last["options"]],
+                         ["Accept all (Recommended)", "Accept all but", "Discuss first"])
+        self.assertEqual(last["options"][1]["description"],
+                         "Name the statements to leave out. Each stays in a draft, and the "
+                         "rest are recorded.")
+        self.assertEqual(last["question"], self.preview_head(9, 10) + "Record these as worded?")
+        self.assertFalse(last["multiSelect"])
+
+    def test_r2_agy_form(self):
+        self.made()
+        asked, _err = self.ask("--format", "agy")
+        last = asked[-1]
+        self.assertEqual(last["question"],
+                         "[Accept] " + self.preview_head(9, 10) + "Record these as worded?")
+        self.assertEqual(last["options"][0],
+                         "(Recommended) Accept all: Records each statement above as worded.")
+        self.assertEqual(last["options"][2],
+                         "Discuss first: Records nothing. The drafts stay as they are.")
+        self.assertFalse(last["is_multi_select"])
+
+    def test_r2_no_draft_ready_no_question(self):
+        self.made(drafts={3: ADR3}, accept=(3,))
+        asked, err = self.ask()
+        self.assertEqual([q["header"] for q in asked], ["Decision 4"])
+        self.assertNotIn("draft", err)
+
+    def test_r2_ready_left_out_with_one_line_each(self):
+        self.made(drafts={**DESIGN, 13: RETIRES_7})
+        self.ok("propose", "--title", "Placeholder", "--area", "CLI")      # draft 15
+        self.ok(*new_argv(title="Diagnostics socket two", extra=DRAFTED[:2] + [
+            "--statement", "`spoold` MUST serve `Diag.Dump` on `admin.sock`."]))   # 16
+        asked, err = self.ask()
+        self.assertEqual([q["header"] for q in asked], ["Decision 14", "Decision 16", "Accept"])
+        lines = err.splitlines()
+        self.assertEqual(len([l for l in lines if l.startswith("ask: draft ADR 13 ")]), 1)
+        self.assertEqual(len([l for l in lines if l.startswith("ask: draft ADR 15 ")]), 1)
+        self.assertIn("removes 7.1, which is not in force", err)
+        self.assertNotIn("ADR 16", err)
+        self.assertIn("Accept: 2 ADRs, 3 statements.", asked[-1]["question"])
+
+    def test_r2_ready_part_stops_at_30_statements(self):
+        self.made(drafts={20: many(20, 16), 21: many(21, 15)}, accept=(), question=False)
+        asked, err = self.ask()
+        self.assertEqual(len(asked), 1)
+        self.assertTrue(asked[0]["question"].startswith("Accept: 1 ADR, 16 statements.\n"))
+        self.assertIn("ADR 20 Jobs 20 (Queue)", asked[0]["question"])
+        self.assertNotIn("ADR 21", asked[0]["question"])
+        self.assertEqual(err, "ask: draft ADR 21 is not asked: its 15 statements would take "
+                              "the acceptance part past 30; it enters the next batch\n")
+
+    def test_r2_ready_ask_n_takes_a_draft_number(self):
+        self.made()
+        asked, _err = self.ask("9")
+        self.assertEqual(len(asked), 1)
+        self.assertEqual(asked[0]["question"], self.preview_head(9) + "Record these as worded?")
+        asked, _err = self.ask("11", "10")
+        self.assertEqual([q["header"] for q in asked], ["Decision 11", "Accept"])
+        self.assertIn("Accept: 1 ADR, 2 statements.", asked[-1]["question"])
+        repo = os.path.dirname(self.ledger)
+        said = self.refused(repo, "ask", "99")
+        self.assertIn("99 is no open question", said)
