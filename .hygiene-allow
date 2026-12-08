@@ -42,6 +42,7 @@ design/d17-four-verbs.md: sibling       # the design names the plugin
 design/d18-one-flow.md: sibling         # the design names the plugin
 design/d23-backlog-view.md: sibling     # the design names the plugin
 design/d29-churn.md: sibling            # the design names the suite's repos it measured
+design/d44-decision-records.md: sibling # the design names the plugin and its verbs
 design/packets/*: sibling               # the packets name the plugin and its repo
 design/readme/*: sibling                # the README's source, the same names
 history/design/*: sibling               # the design records name the plugin
@@ -62,6 +63,11 @@ tests/fixtures/sectioned/*: sibling     # a fixture ledger is a DECISIONS file
 tests/fixtures/backlog/marker/*: sibling  # a fixture names the ledger
 tests/fixtures/d51/*: sibling  # a refused render of README.md beside its source
 .hygiene-allow: sibling                 # this file names the plugin and respeak
+DECISIONS.md: sibling                   # the repo's ledger, named for the plugin
+decisions/*: sibling                    # the ADRs and the log, in a folder named for the plugin
+decisions/proposed/*: sibling           # the draft ADRs, the same folder
+.claude/edit-gates: sibling             # the gate list names the ledger's files
+.gitattributes: sibling                 # the log's merge line names its folder
 # renamed (agentik-r1 6.1): the declared exceptions, each until r2 clears it
 .python-version: renamed        # c10's fallback, the virtualenv's name before the rename
 Makefile: renamed               # c10's fallback, respeak's virtualenv before the rename

@@ -16,3 +16,7 @@ A Claude Code plugin, `decisions@agentik`, and a stdlib Python tool, `agentik-de
 - **Authority:** this repo keeps no DECISIONS.md; the suite's management ledger binds it, entries 6 to 9.
 
 @plugin/respeak-include.md
+
+<!-- BEGIN GENERATED: decisions -->
+Generated from `DECISIONS.md` by `agentik decisions render`; edit the ledger and rerun it, never this block.
+<!-- END GENERATED: decisions -->
