@@ -265,8 +265,15 @@ def repair(repo, out):
     verifier then reads the result. Returns the render as it was before them."""
     raw = out.read_text(encoding="utf-8")
     source = (repo / SOURCE).read_text(encoding="utf-8")
-    fixed, _ = restore_fences(source, raw)
-    fixed, _ = cut_after_end(source, fixed)
+    fixed, k = restore_fences(source, raw)
+    if k:  # R4: one line per repair, only when it changed something
+        print("readme-render: restored %d fenced code blocks from the source" % k,
+              file=sys.stderr)
+    cut, n = cut_after_end(source, fixed)
+    if cut != fixed:
+        print("readme-render: cut %d lines the render added after the document's end" % n,
+              file=sys.stderr)
+    fixed = cut
     if fixed != raw:
         out.write_text(fixed, encoding="utf-8")
     return raw
