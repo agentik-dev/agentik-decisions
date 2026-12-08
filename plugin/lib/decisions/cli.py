@@ -30,7 +30,7 @@ from .selector import cmd_ask
 from .common import VERSION, Refusal, records_reset
 from .doctor import cmd_doctor
 from .init import cmd_init
-from . import format2
+from . import format2, format2_questions
 from .ledger import FormatRefusal, display, locate
 from .lookup import cmd_find, cmd_show
 from .plug import answer_failure, cmd_describe
@@ -432,6 +432,28 @@ class _Parser(argparse.ArgumentParser):
             raise _UsageRefusal(message.strip(), self.prog)
         raise _HelpDone(status)
 
+    # d53 R1: groups the usage shows as required, whose check a verb of one format makes
+    # once the ledger's format is known
+    _shown_required = ()
+
+    @contextlib.contextmanager
+    def _showing(self):
+        for group in self._shown_required:
+            group.required = True
+        try:
+            yield
+        finally:
+            for group in self._shown_required:
+                group.required = False
+
+    def format_usage(self):
+        with self._showing():
+            return super().format_usage()
+
+    def format_help(self):
+        with self._showing():
+            return super().format_help()
+
 
 class _Top(_Parser):
     """The top parser: its --help is `top_help`, never argparse's list (ux13 R1)."""
@@ -531,6 +553,16 @@ def build_parser(term_obj=None):
                           "is the recommendation")
     new.add_argument("--recommend", required=True, help="the recommendation")
     new.add_argument("--report", default=None, help="the report the question rests on")
+    new.add_argument("--area", default=None, metavar="A",
+                     help="format 2: also draft ADR N, the question's number, in area A, "
+                     "holding the recommended option's statements")
+    new.add_argument("--statement", action="append", dest="statements", default=None,
+                     metavar="S", help="format 2, with --area: statement N.K of the draft, "
+                     "K from 1 in the order given; it may end `(rewords A.B)` or "
+                     "`(replaces A.B)`")
+    new.add_argument("--retires", action="append", default=None, metavar="A.B",
+                     help="format 2, with --area: the draft retires statement A.B, which "
+                     "may end ` (unbuilt)`")
 
     asks = add_verb("ask", parents=[ledger],
                            help="the open questions as AskUserQuestion calls, in JSON")
@@ -554,7 +586,10 @@ def build_parser(term_obj=None):
     answer.add_argument("--add", default=None, metavar="S",
                         help="with --amends, in place of --text: sentences appended to the "
                         "paragraph as it stands")
-    lands = answer.add_mutually_exclusive_group(required=True)
+    # d53 R1: required in the usage; format 1 checks it once the ledger is located, since
+    # format 2 needs none of the three
+    lands = answer.add_mutually_exclusive_group()
+    answer._shown_required = (lands,)
     lands.add_argument("--area", default=None, metavar="A",
                        help="entry N last under ### A: an exact name, else a unique prefix, a "
                        "leading \"The\" left out; a name no heading matches is a new area")
@@ -957,6 +992,12 @@ def main(argv=None, out=None, err=None):
                 raise
             return dispatch2(args, path, out, err)
         format1_only(args, path)
+        if args.verb == "answer" and args.area is None and args.amends is None \
+                and not args.no_entry:
+            # d53 R1: argparse's own refusal, made here as it made it before the format
+            t.refusal_card(label="decisions", state="usage", why=LANDS_REQUIRED,
+                           fix="agentik decisions answer --help")
+            return 2
         return VERBS[args.verb](args, path, out, err)
     except Refusal as exc:
         msg = str(exc)
@@ -984,6 +1025,10 @@ def dispatch2(args, path, out, err):
 
 def format1_only(args, path):
     """d47 R1: `log`, `show --full` and `find --log` read a format-2 ledger alone."""
+    if args.verb == "new" and (args.area is not None or args.statements or args.retires):
+        raise Refusal("%s: new --area, --statement and --retires draft an ADR, which only a "
+                      "format-2 ledger holds; this one is format 1; nothing written"
+                      % display(path, os.getcwd()))
     if args.verb in WRITES2:
         raise Refusal("%s: %s writes a format-2 ledger; this one is format 1, where `new` "
                       "asks and `answer` records" % (display(path, os.getcwd()), args.verb))
@@ -1010,6 +1055,9 @@ VERBS = {"show": cmd_show, "find": cmd_find, "new": cmd_new, "ask": cmd_ask,
 # d47 R1: the verbs of a format-2 ledger; `log` is theirs alone, so it is in no help list
 VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.cmd_render,
           "log": format2.cmd_log, "reply": cmd_reply, "propose": format2.cmd_propose,
-          "accept": format2.cmd_accept, "reject": format2.cmd_reject}
+          "accept": format2.cmd_accept, "reject": format2.cmd_reject,
+          "new": format2_questions.cmd_new}
+# d53 R1: format 1's `answer` names where its entry lands, as argparse once required
+LANDS_REQUIRED = "one of the arguments --area --amends --no-entry is required"
 # d48: the verbs that write a format-2 ledger, in no help list as `log` is in none
 WRITES2 = ("propose", "accept", "reject")
