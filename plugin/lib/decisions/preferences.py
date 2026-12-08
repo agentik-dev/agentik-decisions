@@ -14,7 +14,7 @@ import json
 import os
 import re
 
-from .common import Refusal, read_text
+from .common import Refusal
 from .vocab import CODE_SPAN, QUOTED_SPAN
 
 __all__ = ["Unreadable", "Preference", "State", "KINDS", "read", "line", "append", "fold",
@@ -63,11 +63,32 @@ class Unreadable(Refusal):
         self.lineno = lineno
 
 
+def _universal(text):
+    """`text` with its line ends as a file read in text mode gives them."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _text(path):
+    """The text of the log at `path`, as `read_text` gives it; d55 review r1 N1: bytes that
+    are not UTF-8 are Unreadable at the number of their line, not a byte position."""
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read()
+    except OSError as exc:
+        raise Refusal("%s: unreadable: %s" % (path, exc))
+    try:
+        return _universal(raw.decode("utf-8"))
+    except UnicodeDecodeError as exc:
+        before = _universal(raw[:exc.start].decode("utf-8", "replace"))
+        raise Unreadable(path, before.count("\n") + 1, "not UTF-8: the byte 0x%02x"
+                         % raw[exc.start])
+
+
 def read(path):
     """The events of the log at `path`, in file order; a missing file is no events."""
     if not os.path.exists(path):
         return []
-    rows = read_text(path).split("\n")
+    rows = _text(path).split("\n")
     if rows and rows[-1] == "":
         rows.pop()
     events = []

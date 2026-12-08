@@ -560,3 +560,22 @@ class ReviewOne(Fixture):
         self.addCleanup(os.chmod, folder, 0o755)
         said = self.refused(repo, *P2_ADD)
         self.assertIn("unwritable", said)
+
+    def test_r4_a_log_line_not_utf8_is_named_by_its_number(self):
+        # review r1 N1
+        repo = self.made()
+        self.both(repo)
+        with open(self.log_path, "ab") as handle:
+            handle.write(b'{"event":"prefer","title":"\xff"}\n')
+        for argv in (["prefs"], ["prefs", "--lint"], ["render", "--check"],
+                     add_argv("Third", "a even over b")):
+            with self.subTest(argv=argv):
+                said = self.refused(repo, *argv)
+                self.assertIn("log.jsonl:3: not UTF-8: the byte 0xff", said)
+                self.assertNotIn("position", said)
+        # CRLF line ends count as the text mode's read counts them
+        with open(self.log_path, "rb") as handle:
+            data = handle.read().replace(b"\n", b"\r\n")
+        with open(self.log_path, "wb") as handle:
+            handle.write(data)
+        self.assertIn("log.jsonl:3: not UTF-8", self.refused(repo, "prefs"))
