@@ -157,7 +157,8 @@ class State:
 
     def status(self, number):
         """`rejected` from a reject line; `superseded` when ADR `number` added a statement
-        and none is in force; else `accepted`. KeyError when the log never names it."""
+        and none is in force; else `accepted`. A number with no log line, an unlogged
+        file's among them, raises KeyError: no event decides its status."""
         kinds = {event["event"] for _, event in self.logged[number]}
         if "reject" in kinds:
             return "rejected"
@@ -263,11 +264,13 @@ def _follow(ident, state, seen):
 
 def check_accept(state, parsed, rules=None):
     """Why ADR `parsed` cannot be accepted onto `state` (R8), one sentence each, empty when
-    it can. An ADR the log names already gets that refusal alone, since its removals are in
-    `state` already. `rules` is `vocab.load_vocabulary`'s result, for `adr.precise`."""
+    it can. An ADR the log names already, or whose number a file in the folder holds, logged
+    or not, gets that refusal alone. `rules` is `vocab.load_vocabulary`'s result, for `adr.precise`."""
     number = parsed.number
     if number in state.logged:
         return ["ADR %d is in the log already." % number]
+    if number in state.adrs:
+        return ["ADR %d's number is held already by a file in the folder." % number]
     refusals = []
     for old in parsed.removes:
         if old.split(".")[0] == str(number):
