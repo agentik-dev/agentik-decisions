@@ -23,6 +23,11 @@ ORDER = ("event", "adr", "date", "digest", "adds", "retires", "source")
 ADR_FILE = re.compile(r"^[0-9][^/]*\.md$")
 WHOLE_ADR = re.compile(r"^[1-9][0-9]*$")
 PROPOSED = "proposed"
+# F2: json's short escapes (`\n`, `\t`, ...), an even run of backslashes before them, and
+# the characters `str.splitlines` breaks on that json keeps raw with `ensure_ascii=False`.
+SHORT_ESCAPE = re.compile(r"(?<!\\)((?:\\\\)*)\\([bfnrt])")
+SHORT = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
+RAW_BREAK = re.compile("[\x00-\x1f\x85\u2028\u2029]")
 
 
 class Unreadable(ValueError):
@@ -39,8 +44,16 @@ def read(path):
     `Unreadable`, so an event's index plus one is its line number."""
     if not os.path.exists(path):
         return []
+    with open(path, "rb") as handle:
+        parts = handle.read().split(b"\n")
+    if parts[-1] == b"":
+        parts.pop()
     events = []
-    for number, raw in enumerate(read_text(path).splitlines(), 1):
+    for number, data in enumerate(parts, 1):
+        try:
+            raw = data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise Unreadable(path, number, "not UTF-8 (%s)" % exc)
         events.append(_event(path, number, raw))
     return events
 
@@ -71,11 +84,16 @@ def _event(path, number, raw):
 
 def line(event):
     """The one text of `event` as a log line: keys in `ORDER`, then any other key sorted,
-    compact separators, non-ASCII kept, no newline."""
+    compact separators, non-ASCII kept, but every C0 control character and every
+    character `str.splitlines` breaks on written as a `\\uXXXX` escape, so the line holds
+    no line break of any kind."""
     keys = [key for key in ORDER if key in event]
     keys += sorted(key for key in event if key not in ORDER)
-    return json.dumps({key: event[key] for key in keys}, ensure_ascii=False,
+    text = json.dumps({key: event[key] for key in keys}, ensure_ascii=False,
                       separators=(",", ":"))
+    text = SHORT_ESCAPE.sub(lambda m: "%s\\u%04x" % (m.group(1), ord(SHORT[m.group(2)])),
+                            text)
+    return RAW_BREAK.sub(lambda m: "\\u%04x" % ord(m.group(0)), text)
 
 
 def append(path, event):
