@@ -655,9 +655,19 @@ def _renumber(number, path, out, err):
         moved = os.path.join(os.path.dirname(draft), "%04d%s" % (new, name[len(
             LEADING.match(name).group(1)):]))
         commit_texts([(moved, text)])
-        os.remove(draft)
+        _unlink(draft, "propose", err)
     out.write("propose: draft ADR %d is now ADR %d, at %s\n" % (number, new, display(moved)))
     return 0
+
+
+def _unlink(draft, verb, err):
+    """Remove the draft whose copy is written; a failure is one warning, since every other
+    file is written by then and the lint names the copy left in `proposed/`."""
+    try:
+        os.remove(draft)
+    except OSError as exc:
+        err.write("%s: warning: %s is still there (%s); delete it by hand\n"
+                  % (verb, display(draft), exc.strerror))
 
 
 def renumbered(text, old, new):
@@ -834,7 +844,7 @@ def cmd_accept(args, path, out, err):
         staged = _stage(path, read_text(path), state, "accept")
         commit_texts(texts + [(dest, new) for dest, _old, new in staged])
         for _number, draft, _text, _parsed in batch.items:
-            os.remove(draft)
+            _unlink(draft, "accept", err)
     _said(out, "accept", path, staged)
     out.write("Recorded: %s.\n" % ", ".join("ADR %d" % item[0] for item in batch.items))
     for _number, _draft, _text, parsed in batch.items:
@@ -946,7 +956,7 @@ def cmd_reject(args, path, out, err):
         staged = _stage(path, read_text(path), after, "reject")
         commit_texts([(os.path.join(folder, os.path.basename(draft)), moved),
                       _log_text(folder, [event])] + [(d, new) for d, _o, new in staged])
-        os.remove(draft)
+        _unlink(draft, "reject", err)
     _said(out, "reject", path, staged)
     out.write("reject: ADR %d %s is rejected, at %s; its number stays taken\n"
               % (number, parsed.title, display(os.path.join(folder, os.path.basename(draft)))))
