@@ -14,10 +14,10 @@ import shutil
 from unittest import mock
 
 import decisions
-from decisions import adr, adrlog, common, format2, format2_ask, questions, selector
+from decisions import adr, adrlog, common, format2_ask, questions, selector
 from tests.test_d45_format_guard import snapshot
 from tests.test_d46_adr_log import make
-from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR10, ADR11, S101, S102, Base
+from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR10, S101, S102, Base
 from tests.test_d53_format2_questions import DRAFTED, new_argv
 
 DESIGN = {3: ADR3, 5: ADR5, 9: ADR9, 10: ADR10}
