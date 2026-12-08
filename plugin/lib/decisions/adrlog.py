@@ -237,7 +237,10 @@ def _fold(adrs, events):
 def resolve(ident, state):
     """The statements in force that a citation `ident` stands for (R7): `N.K` is itself
     while in force, the statements that reworded it, followed to the end, and nothing once
-    replaced or retired; `N` (str or int) is the union over every statement ADR N added."""
+    replaced or retired; `N` is the union over every statement ADR N added. `ident` is a
+    str or an int; anything else, a bool or a float among them, raises TypeError."""
+    if isinstance(ident, bool) or not isinstance(ident, (str, int)):
+        raise TypeError("a citation is a str or an int, not %s" % type(ident).__name__)
     text = str(ident).strip()
     if WHOLE_ADR.match(text):
         parsed = state.adrs.get(int(text))
