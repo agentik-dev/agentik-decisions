@@ -254,10 +254,31 @@ class R3(Ask):
         out = self.ok("accept", "5", "9", "--except", "5.1", "--source", "s")
         self.assertEqual(self.read(five), before)
         self.assertIn("Recorded: ADR 9.\n", out)
-        self.assertIn("Not accepted: ADR 5, every operation of it left out; its draft stays "
+        self.assertIn("Not accepted: ADR 5, every statement it adds left out; its draft stays "
                       "as it is.\n", out)
         self.assertNotIn("Left in draft", out)
         self.assertEqual(sorted(self.drafts()), ["0005-draft.md", "0010-draft.md"])
+
+    def test_r3_edges_removals_alone_not_accepted(self):
+        repo = self.made(question=False)
+        nine = os.path.join(self.decisions, "proposed", "0009-draft.md")
+        before = self.read(nine)
+        out = self.ok("accept", "9", "10", "--except", "9.1", "--source", "s")
+        self.assertEqual(self.read(nine), before)
+        self.assertIn("Recorded: ADR 10.\n", out)
+        self.assertNotIn("removed", out)
+        self.assertNotIn("Left in draft", out)
+        self.assertIn("Not accepted: ADR 9, every statement it adds left out; its draft stays "
+                      "as it is.\n", out)
+        self.assertEqual(sorted(self.drafts()), ["0009-draft.md"])
+        said = self.refused(repo, "accept", "9", "--except", "9.1", "--source", "s")
+        self.assertIn("every ADR of the batch is left with no added statement", said)
+
+    def test_r3_edges_reviewers_case(self):
+        repo = self.made(question=False)
+        said = self.refused(repo, "accept", "9", "10", "--except", "9.1", "--except", "10.1",
+                            "--except", "10.2", "--source", "s")
+        self.assertIn("every ADR of the batch is left with no added statement", said)
 
     def test_r3_edges_except_names_no_draft(self):
         repo = self.made()

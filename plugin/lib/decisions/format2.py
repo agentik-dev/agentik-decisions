@@ -863,7 +863,7 @@ LEFT_OUT = "%s %s %s left out of ADR %d at its acceptance on %s."
 
 class Cut:
     """d54 R3: the drafts `numbers` with each `--except N.K` line cut. `texts` {N: the cut
-    text}; `numbers` the ADRs still accepted; `empty` the ADRs left with no operation, whose
+    text}; `numbers` the ADRs still accepted; `empty` the ADRs left with no added statement, whose
     drafts stay as they are; `left` [(N, N.K, the line's text after `- N.K`, sentence)]."""
 
     def __init__(self, path, numbers, excepted):
@@ -897,7 +897,7 @@ class Cut:
                 continue
             lines = adr._lines(text)
             gone = {op.line - 1 for op in ops}
-            if len(ops) == len(adr_.operations):
+            if len(ops) == len(adr_.adds):      # d54 N1: removals alone are not accepted
                 self.empty.append(number)
                 continue
             self.texts[number] = "".join(l for i, l in enumerate(lines) if i not in gone)
@@ -906,8 +906,8 @@ class Cut:
                 len("- %s" % op.adds):], op.sentence) for op in ops]
         self.numbers = [n for n in numbers if n not in self.empty]
         if not self.numbers:
-            raise Refusal("accept: every ADR of the batch is left with no operation; nothing "
-                          "written")
+            raise Refusal("accept: every ADR of the batch is left with no added statement; "
+                          "nothing written")
 
     def drafts(self, path, batch, rules, date):
         """[(path, text, [(M, M.K, N.K, sentence)])]: one new draft for each ADR a statement
@@ -940,8 +940,8 @@ class Cut:
         return made
 
     def say(self, out):
-        """One line for each ADR left with no operation."""
-        out.writelines("Not accepted: ADR %d, every operation of it left out; its draft "
+        """One line for each ADR left with no added statement."""
+        out.writelines("Not accepted: ADR %d, every statement it adds left out; its draft "
                        "stays as it is.\n" % number for number in self.empty)
 
 
