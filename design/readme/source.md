@@ -107,7 +107,7 @@ The verbs that write a format-2 ledger:
 
 `accept`, `reject`, `answer`, `new --area` and `propose --renumber` run only in the main working tree, on the branch the front matter's `branch:` names (`main` by default). `answer` refuses format 1's `--amends`, `--text`, `--add`, `--shorter`, `--title`, `--move-to`, `--every-turn` and `--into`, since on a format-2 ledger the decision is draft ADR N's statements.
 
-A question whose recommended option records two statements, and its answer:
+A question whose recommended option holds two statements, and its answer:
 
 ```
 $ agentik decisions new --title 'Diagnostics socket' --stands '`spoold` serves `Diag.Dump` on TCP port `7070` to any peer.' --choice 'Which socket should serve `Diag.Dump`?' --option 'Admin socket: `Diag.Dump` moves to `admin.sock`, for admin peers only' --option 'Keep TCP: `Diag.Dump` stays on port `7070`' --recommend 'Admin socket, since the TCP listener checks no peer.' --area Transport --statement '`spoold` MUST serve `Diag.Dump` only on the Unix socket `admin.sock`.' --statement '`spoold` SHOULD log each dump to `admin.log`.' --retires 3.1
