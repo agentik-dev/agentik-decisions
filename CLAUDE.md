@@ -13,7 +13,7 @@ A Claude Code plugin, `decisions@agentik`, and a stdlib Python tool, `agentik-de
 - **The plugin** carries four skills, `decisions`, `ask`, `instruct` and `audit-claude-md`, the last started only by a person typing it, twelve commands, which only the owner types, and respeak's include file, and no data: a repo owns its ledger.
 - **How to write:** `plugin/respeak-include.md`, imported below, is rendered by respeak's `/respeak:include write --out plugin/respeak-include.md` and checked with `check --out`; never edit it by hand, since a hand edit is lost at the next render. respeak stays optional: users get the file without it.
 - **Checks:** `make check` runs gates, test, lint, doclint, hygiene, validate and the `decisions` step, then the README's freshness. Edit `design/readme/source.md`, never `README.md`; `make readme` renders it. `scripts/{agentik,hygiene,bounded}` are agentik-commons' copies, checked against `scripts/vendored.sha256`: refresh them with its `scripts/sync`, since a hand edit fails that check.
-- **Authority:** this repo keeps no DECISIONS.md; the suite's management ledger binds it, entries 6 to 9.
+- **Authority:** the suite's management ledger, entries 6 to 9, and this repo's format-2 `DECISIONS.md`.
 
 @plugin/respeak-include.md
 
