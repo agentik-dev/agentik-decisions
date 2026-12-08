@@ -6,7 +6,7 @@ audience: the owner, agent
 ---
 # d44: decision records, format 2
 
-This design comes before any code and is written for the owner. Section 14 holds his eight questions. One refuter round is done: it found eleven blocking findings, and section 15 says how this text resolves each. Every example is made up: `spoold` is an invented print-queue daemon and `spool` its CLI.
+This design comes before any code and is written for the owner. Section 14 holds his eight questions and the seven answers of 2026-12-07; question 4 is open, and section 5 is being redesigned on his answer to it. One refuter round is done: it found eleven blocking findings, and section 15 says how this text resolves each. Every example is made up: `spoold` is an invented print-queue daemon and `spool` its CLI.
 
 ## 0. The result
 
@@ -103,6 +103,8 @@ Each line of `## Decision` is one operation.
 - **Warned, beside the statement in the batch:** no code-spanned identifier; a date (history belongs in `## Context`, unless the date is the rule's own condition); an identifier shaped like a test name; more than one sentence.
 
 The check removes mechanical failures. It cannot decide that a sentence is precise: "`spoold` SHOULD keep things simple" passes it. The batch of section 7 puts each statement, with its warnings, in front of the owner, and that reading is the gate.
+
+How large an ADR is. An ADR records one decision in one area, and its `## Decision` holds as many statements as that decision needs. The example above holds one. A converted entry of today's ledgers holds more: across the 36 ledgers surveyed, a ledger's median entry runs 2 to 8 sentences and 424 to 1,382 bytes, and the largest entries reach 41 sentences and 6,918 bytes. With its context and consequences a typical ADR is then 1 to 3 KB, a file a reader opens whole. No count is refused. `accept` warns when an ADR passes 12 statements or 4,096 bytes and suggests a split, which is right when its statements answer more than one question; each statement is still cited, reworded and retired by itself, whichever ADR holds it.
 
 An ADR may carry `proof: none` when its statements have no executable form, such as who may push. Its status is derived: `superseded` once none of its statements is in force, and the tool alone rewrites that one front-matter line. The digest covers the whole file but that line, so a change of `area` or `proof` after acceptance fails the lint; an ADR moves to another area by a new ADR that rewords its statements.
 
@@ -374,6 +376,7 @@ Each step after the first is one task spec with its own acceptance table, built 
 - One area per ADR. A decision that spans two areas is two ADRs.
 - No cap by count. The lint warns when one area of the live view passes 4,096 bytes, the amount `show --area` loads. When the block passes its ceiling, `block: areas` in the front matter lists one line per area in place of one per ADR.
 - Drafts live in `decisions/proposed/` and stay open to an edit tool.
+- An ADR has no cap on statements. `accept` warns past 12 statements or 4,096 bytes, the same amount as an area of the live view.
 - In a public tree, an ADR's `source` names a date and a question number only, and the hygiene scan reads the log and the ADRs like any tracked file.
 - The preferences and the acceptance tests are each optional: a format-2 ledger works with neither.
 
@@ -389,6 +392,19 @@ Each has the recommended answer first. "Take the recommendations" answers all ei
 6. **When a pick records statements.** (a, recommended) The recommended option of a question carries its drafted statements, so picking it records them at once; any other pick leaves a draft for the next batch. (b) Every pick records whatever the session drafts afterwards and prints it; an objection is a rewording ADR. (c) No pick records anything; every draft waits for the next batch.
 7. **Where this repo's own log lives.** (a, recommended) In the public tree, as the shipped example; its preferences and question file stay in the private records folder. (b) All of it in the private records folder.
 8. **The suite ledger's entries 9, 28, 31 and 8.** (a, recommended) Amend them before code: each binds format-1 ledgers as it reads today and names this design for format 2. (b) Leave them, and build format 2 as a trial that only this repo uses until its first use is judged.
+
+Answers of 2026-12-07, each entered as the owner picked it:
+
+| question | answer |
+|---|---|
+| 1 | (a), one file per ADR. He asked how large an ADR is and whether it holds several decisions: one decision, several statements; section 3 gives the sizes and the warning. |
+| 2 | (a), import entry N as ADR N and convert it in place once. |
+| 3 | (a), `milestone accept` refuses without a reversing test that passed, and on a stale test. |
+| 4 | open. He rejected section 5's dated quotations and asked for an edited narrative, with a structure or a survey of taste where research and design support one. Section 5 is redesigned from two research reports, and the question returns with it. |
+| 5 | (a), list the drawn statements and ask once. It holds for whichever unit of preference the redesign keeps. |
+| 6 | (a), the recommended option carries its drafted statements. |
+| 7 | (a), this repo's log in the public tree; its preferences and question file in the private records folder. |
+| 8 | (a), amend the suite ledger's entries 9, 28, 31 and 8 before code. The suite's management session writes the amendment. |
 
 ## 15. Refuter round 1: what blocked, and the change
 
