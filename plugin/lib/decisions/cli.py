@@ -1116,7 +1116,8 @@ VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.
           "log": format2.cmd_log, "reply": cmd_reply, "propose": format2.cmd_propose,
           "accept": format2.cmd_accept, "reject": format2.cmd_reject,
           "new": format2_questions.cmd_new, "answer": format2_questions.cmd_answer,
-          "ask": format2_ask.cmd_ask, "prefer": format2_prefs.cmd_prefer}
+          "ask": format2_ask.cmd_ask, "prefer": format2_prefs.cmd_prefer,
+          "prefs": format2_prefs.cmd_prefs}
 # d53 R1: format 1's `answer` names where its entry lands, as argparse once required
 LANDS_REQUIRED = "one of the arguments --area --amends --no-entry is required"
 # d48: the verbs that write a format-2 ledger, in no help list as `log` is in none

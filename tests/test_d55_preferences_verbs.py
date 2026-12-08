@@ -281,3 +281,73 @@ class Preview(Fixture):
         said = self.refused(repo, *add_argv(text="It MUST be files, even over a database.",
                                             extra=["--preview"]))
         self.assertIn("MUST in capitals", said)
+
+
+class Prefs(Fixture):
+
+    def test_r4_prefs(self):
+        repo = self.made()
+        self.assertEqual(self.ok("prefs"), "prefs: no preferences beside this ledger\n")
+        self.both(repo)
+        both = ("P1 %s (%s)\n%s\n\nP2 %s (%s)\n%s\n"
+                % (P1_TITLE, STATE, P1_TEXT, P2_TITLE, STATE, P2_TEXT))
+        self.assertEqual(self.ok("prefs"), both)
+        self.assertEqual(self.ok("prefs", "P2"), "P2 %s (%s)\n%s\n" % (P2_TITLE, STATE, P2_TEXT))
+        self.assertEqual(self.ok("prefs", "P2", "P1"), both)
+        self.assertIn("P9 is not in force", self.refused(repo, "prefs", "P9"))
+        self.assertIn("P8, P9 are not in force", self.refused(repo, "prefs", "P1", "P8", "P9"))
+        self.ok("prefer", "retire", "P1", "--source", "q")
+        self.assertIn("P1 is not in force", self.refused(repo, "prefs", "P1"))
+        self.ok("prefer", "retire", "P2", "--source", "q")
+        self.assertEqual(self.ok("prefs"), "prefs: no preference in force beside this ledger\n")
+
+    def test_r4_order_is_the_files(self):
+        repo = self.made()
+        self.both(repo)
+        self.ok("prefer", "reword", "P1", "--section", "Interfaces", "--source", "q")
+        out = self.ok("prefs")
+        self.assertTrue(out.startswith("P2 %s (%s)\n" % (P2_TITLE, STATE)), out)
+        self.assertIn("\n\nP1 %s (Interfaces)\n" % P1_TITLE, out)
+
+    def lint(self):
+        return self.run_cli("prefs", "--lint")
+
+    def test_r4_lint(self):
+        repo = self.made()
+        self.assertEqual(self.lint(), (0, "", ""))
+        self.both(repo)
+        self.assertEqual(self.lint(), (0, "", ""))
+        text = self.read(self.target)
+        self.write(self.target, text.replace("at once.", "at once, or twice."))
+        code, out, err = self.lint()
+        self.assertEqual(code, 1, out + err)
+        line = text.splitlines().index(next(r for r in text.splitlines() if "at once." in r))
+        self.assertEqual(out, "PREFERENCES.md differs from its render from the log at line %d, "
+                         "and the next render overwrites a hand edit.\n" % (line + 1))
+        os.remove(self.target)
+        code, out, err = self.lint()
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("at line 1,", out)
+        os.remove(self.log_path)
+        self.assertEqual(self.lint(), (0, "", ""))
+        self.write(self.target, text)
+        self.assertEqual(self.lint(), (1, "PREFERENCES.md: no preferences/log.jsonl beside it; "
+                                          "the file is generated from that log\n", ""))
+        self.assertIn("takes no P<n>", self.refused(repo, "prefs", "--lint", "P1"))
+
+    def test_r4_lint_warns_on_stderr(self):
+        self.made()
+        self.ok(*add_argv(text="`spoold` stays simple."))
+        code, out, err = self.lint()
+        self.assertEqual((code, out), (0, ""))
+        self.assertEqual(err, "prefs: warning: P1 lacks the words \"even over\", so it names no "
+                         "choice it is preferred over.\n")
+
+    def test_r4_an_unreadable_log(self):
+        repo = self.made()
+        self.both(repo)
+        with open(self.log_path, "a", encoding="utf-8") as handle:
+            handle.write("[1]\n")
+        for argv in (["prefs"], ["prefs", "--lint"], ["prefs", "P1"]):
+            with self.subTest(argv=argv):
+                self.assertIn("log.jsonl:3: not a JSON object", self.refused(repo, *argv))

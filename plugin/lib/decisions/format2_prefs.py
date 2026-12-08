@@ -22,10 +22,15 @@ from .common import Refusal, commit_texts, held, read_text, records_of
 from .format2_questions import _records
 from .ledger import display
 
-__all__ = ["cmd_prefer", "NAME", "LOG"]
+__all__ = ["cmd_prefer", "cmd_prefs", "problems", "NAME", "LOG", "NO_LOG"]
 
 NAME = "PREFERENCES.md"
 LOG = os.path.join("preferences", "log.jsonl")
+NONE = "prefs: no preferences beside this ledger"
+NONE_IN_FORCE = "prefs: no preference in force beside this ledger"
+# R5: a file with no log is one problem
+NO_LOG = ("PREFERENCES.md: no preferences/log.jsonl beside it; the file is generated from "
+          "that log")
 # R2: the flags each kind takes beside --source and --preview
 FLAGS = ("section", "title", "text", "replaces")
 # R3: the four parts of a paragraph, printed beside every draft but a retirement's
@@ -44,13 +49,18 @@ def paths(home):
     return os.path.join(home, NAME), os.path.join(home, LOG)
 
 
-def events_of(log, verb):
+def events_of(log, verb, tail="; nothing written"):
     """The events of the log at `log`, none where it is missing; a line that cannot be read
     is a Refusal naming the log and the line's number."""
     try:
         return preferences.read(log)
     except preferences.Unreadable as exc:
-        raise Refusal("%s: %s; nothing written" % (verb, exc))
+        raise Refusal("%s: %s%s" % (verb, exc, tail))
+
+
+def home_of(path, verb):
+    """The folder of the question file for a read, or None where the records are unset."""
+    return records_of(os.path.dirname(os.path.abspath(path)), verb)
 
 
 def _sound(events, verb):
@@ -161,4 +171,62 @@ def cmd_prefer(args, path, out, err):
     out.write("prefer: %s %s, %s; %s %d B\n" % (event["id"], event["kind"],
                                                 _title(after, event["id"]), NAME,
                                                 os.path.getsize(target)))
+    return 0
+
+
+def problems(path, verb):
+    """R4, R5: each problem of PREFERENCES.md and its log beside the ledger at `path`:
+    `preferences.lint` of the file's text, or of the empty string where the file is missing
+    and the log is there; NO_LOG for a file with no log; none with neither."""
+    home = home_of(path, verb)
+    if home is None:
+        return []
+    target, log = paths(home)
+    if not os.path.exists(log):
+        return [NO_LOG] if os.path.exists(target) else []
+    events = events_of(log, verb, "")
+    return preferences.lint(read_text(target) if os.path.exists(target) else "", events)
+
+
+def in_order(state):
+    """The preferences in force of `state` in the file's order: by section as the log first
+    names them, then by the number of the identifier."""
+    return [state.live[ident] for section in state.sections
+            for ident in sorted((i for i, p in state.live.items() if p.section == section),
+                                key=lambda i: int(i[1:]))]
+
+
+def _one_line(text):
+    return " ".join((text or "").split())
+
+
+def cmd_prefs(args, path, out, err):
+    """R4: the preferences in force, or those named; with `--lint`, the file against its
+    render and the log's events, exit 1 on a problem. Writes nothing."""
+    home = home_of(path, "prefs")
+    log = paths(home)[1] if home is not None else None
+    events = events_of(log, "prefs", "") if log is not None else []
+    if args.lint:
+        if args.idents:
+            raise Refusal("prefs: --lint checks the whole file and takes no P<n>")
+        found = problems(path, "prefs")
+        out.writelines(problem + "\n" for problem in found)
+        err.writelines("prefs: warning: %s\n" % w for w in preferences.warnings(events))
+        return 1 if found else 0
+    state = preferences.fold(events)
+    shown = in_order(state)
+    if args.idents:
+        missing = [ident for ident in args.idents if ident not in state.live]
+        if missing:
+            raise Refusal("prefs: %s %s not in force beside this ledger"
+                          % (", ".join(missing), "is" if len(missing) == 1 else "are"))
+        shown = [p for p in shown if p.id in set(args.idents)]
+    elif not events:
+        out.write(NONE + "\n")
+        return 0
+    elif not shown:
+        out.write(NONE_IN_FORCE + "\n")
+        return 0
+    out.write("\n".join("%s %s (%s)\n%s\n" % (p.id, _one_line(p.title), p.section,
+                                               _one_line(p.text)) for p in shown))
     return 0
