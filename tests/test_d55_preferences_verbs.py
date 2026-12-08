@@ -508,3 +508,35 @@ class Render(Fixture):
         for argv in (["render"], ["render", "--check"], ["render", "--lint"]):
             with self.subTest(argv=argv):
                 self.assertIn("log.jsonl:3: not JSON", self.refused(repo, *argv))
+
+
+SOURCE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "design",
+                      "readme", "source.md")
+
+
+class Readme(Fixture):
+
+    def test_r6_the_readme_example_runs_as_written(self):
+        import shlex
+        with open(SOURCE, encoding="utf-8") as handle:
+            text = handle.read()
+        part = text[text.index("### Preferences\n"):]
+        part = part[:part.index("\n## ")]
+        rows = part.splitlines()
+        runs = [n for n, row in enumerate(rows) if row.startswith("$ agentik decisions ")]
+        self.assertEqual(len(runs), 1)
+        self.made()
+        for n in runs:
+            code, out, err = self.run_cli(*shlex.split(rows[n])[3:])
+            self.assertEqual((code, out, err), (0, rows[n + 1] + "\n", ""))
+        self.assertEqual(self.lines(), [preferences.line(
+            {"event": "prefer", "id": "P1", "kind": "add", "date": TODAY, "section": STATE,
+             "title": P1_TITLE, "text": P1_TEXT, "source": "survey item 1"})])
+
+    def test_r6_help_names_both_verbs(self):
+        for verb in ("prefer", "prefs"):
+            with self.subTest(verb=verb):
+                code, out, err = self.run_cli(verb, "--help")
+                self.assertEqual(code, 0, out + err)
+                self.assertIn("exit codes:", out + err)
+                self.assertIn("a format-1 ledger", out + err)
