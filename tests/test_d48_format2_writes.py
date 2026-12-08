@@ -497,3 +497,24 @@ class ReviewR1(Base):
                 self.assertEqual(adr.parse(superseded.decode("utf-8")).status, "superseded")
                 self.assertEqual(adr.digest(superseded), self.log()[0]["digest"])
                 self.ok("render", "--check")
+
+    def committed(self):
+        repo = self.repo(drafts={})
+        git(repo, "add", "DECISIONS.md", "CLAUDE.md", ".gitattributes", "decisions")
+        git(repo, "commit", "-q", "-m", "fixture")
+        return repo
+
+    def test_f2_tag_named_like_the_branch(self):
+        repo = self.committed()
+        git(repo, "tag", "main")
+        self.draft(3, ADR3)
+        self.draft(5, ADR5)
+        self.ok("accept", "3", "--source", "s")
+        self.ok("reject", "5", "--reason", "r")
+        self.assertEqual([(e["event"], e["adr"]) for e in self.log()],
+                         [("accept", 3), ("reject", 5)])
+        git(repo, "checkout", "-q", "-b", "other")
+        self.draft(10, ADR10)
+        said = self.refused(repo, "accept", "10", "--source", "s")
+        self.assertIn("on branch other, and accept runs only in the main working tree on "
+                      "branch main", said)

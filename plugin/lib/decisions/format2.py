@@ -553,8 +553,7 @@ def main_tree_only(path, verb):
         lines = said.splitlines()
         if code != 0 or len(lines) < 3 or lines[0].strip() != "true":
             return
-        code, head = bounded(["git", "symbolic-ref", "-q", "--short", "HEAD"], GIT_TIMEOUT,
-                             cwd=folder)
+        code, head = bounded(["git", "symbolic-ref", "-q", "HEAD"], GIT_TIMEOUT, cwd=folder)
     except subprocess.TimeoutExpired:
         raise Refusal("%s: git did not say within %d s which checkout holds %s; nothing "
                       "written" % (verb, GIT_TIMEOUT, display(path)))
@@ -562,7 +561,10 @@ def main_tree_only(path, verb):
         return
     linked = os.path.realpath(os.path.join(folder, lines[1].strip())) != \
         os.path.realpath(os.path.join(folder, lines[2].strip()))
+    # The full ref, since `--short` says `heads/main` when a tag is named `main` (review 1 F2).
     branch = head.strip() if code == 0 and head.strip() else None
+    if branch and branch.startswith("refs/heads/"):
+        branch = branch[len("refs/heads/"):]
     want = front_value(read_text(path), "branch") or BRANCH
     if linked or branch != want:
         raise Refusal("%s: this checkout is %s %s, and %s runs only in the main working tree "
