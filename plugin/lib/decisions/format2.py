@@ -77,3 +77,45 @@ def front_value(text, key):
         if match:
             return scalar(match.group(1))
     return None
+
+
+# R3: the live view's one comment line, after its title
+COMMENT = ("<!-- Generated from decisions/ by `agentik decisions render`; never edit this "
+           "file. -->")
+
+
+def ident_key(ident):
+    """A statement identifier `N.K` as numbers, for ordering."""
+    return tuple(int(part) for part in ident.split("."))
+
+
+def area_key(name):
+    """R3: `Every session` first, `Every session of the tree` second, the others by name,
+    case folded."""
+    folded = name.casefold()
+    rank = 0 if folded == EVERY_SESSION.casefold() else \
+        1 if folded == TREE_SESSION.casefold() else 2
+    return rank, folded, name
+
+
+def areas(state):
+    """[(area, [(N.K, sentence)])] of the statements in force of `state`, in R3's order."""
+    found = collections.defaultdict(list)
+    for ident, (sentence, _number, area) in state.live.items():
+        found[area].append((ident, sentence))
+    return [(area, sorted(found[area], key=lambda item: ident_key(item[0])))
+            for area in sorted(found, key=area_key)]
+
+
+def area_text(area, items):
+    """One area of the live view: its heading and its statements."""
+    return "### %s\n%s" % (area, "".join("- %s %s\n" % item for item in items))
+
+
+def live_view(ledger_text, state):
+    """R3: `DECISIONS.md` as rendered from `state`: the front matter of `ledger_text` byte
+    for byte, the title, the comment line, `## In force`, then each area with a statement
+    in force."""
+    parts = [front_matter(ledger_text) + "# Decisions\n", COMMENT + "\n", "## In force\n"]
+    parts += [area_text(area, items) for area, items in areas(state)]
+    return "\n".join(parts)
