@@ -89,11 +89,11 @@ def read(path):
 
 def line(event):
     """The one text of `event` as a log line, without its newline: the keys in KEYS order,
-    an absent key left out, compact separators, non-ASCII kept."""
+    an absent key or one whose value is None left out, compact separators, non-ASCII kept."""
     unknown = sorted(set(event) - set(KEYS))
     if unknown:
         raise ValueError("a preferences line holds no key %s" % ", ".join(unknown))
-    ordered = [(key, event[key]) for key in KEYS if key in event]
+    ordered = [(key, event[key]) for key in KEYS if event.get(key) is not None]
     return json.dumps(dict(ordered), ensure_ascii=False, separators=(",", ":"))
 
 
@@ -251,6 +251,10 @@ def _refusals(acc, event):
     if kind not in KINDS:
         return ["The kind %r is none of add, reword, reverse and retire." % (kind,)]
     refusals = []
+    unknown = sorted(str(key) for key in event if key not in KEYS)
+    if unknown:
+        refusals.append("A preferences line holds no key %s; its keys are %s."
+                        % (", ".join(unknown), ", ".join(KEYS)))
     short = _short(event)
     if short:
         refusals.append(short)

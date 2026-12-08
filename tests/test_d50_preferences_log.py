@@ -332,6 +332,14 @@ class ReviewOne(unittest.TestCase):
             with open(path, encoding="utf-8") as handle:
                 self.assertEqual(handle.read(), preferences.line(ADD1) + "\n")
 
+    def test_r5_a_key_outside_the_nine_is_refused_so_a_pass_never_raises_in_line(self):
+        refusals, _ = preferences.check([], dict(ADD1, foo="bar"))
+        self.assertEqual(len(refusals), 1, refusals)
+        self.assertIn("foo", refusals[0])
+
+    def test_r1_line_leaves_out_a_key_whose_value_is_none(self):
+        self.assertEqual(preferences.line(dict(ADD1, replaces=None)), preferences.line(ADD1))
+
 
 class Replaces(unittest.TestCase):
 
