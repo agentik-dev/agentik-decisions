@@ -35,24 +35,45 @@ def _where(text):
     return None, None
 
 
-def _statuses(element):
+def _objects(holder, key, where):
+    """The list `holder[key]` of objects, empty when absent or null; Unreadable otherwise."""
+    value = holder.get(key)
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise Unreadable("The `%s` value of %s is not an array." % (key, where))
+    for index, one in enumerate(value, 1):
+        if not isinstance(one, dict):
+            raise Unreadable("Entry %d of `%s` in %s is not an object." % (index, key, where))
+    return value
+
+
+def _statuses(element, where):
     """The status of each step and each before or after hook of one element, a step's own
-    hooks included; (statuses, whether it has a step)."""
-    found, steps = [], element.get("steps") or []
-    hooks = list(element.get("before") or []) + list(element.get("after") or [])
-    for one in steps:
-        if isinstance(one, dict):
-            hooks += list(one.get("before") or []) + list(one.get("after") or [])
-    for one in list(steps) + hooks:
-        result = one.get("result") if isinstance(one, dict) else None
-        status = result.get("status") if isinstance(result, dict) else None
-        found.append(status.lower() if isinstance(status, str) else None)
+    hooks included, lower case, None where a result or status is absent; (statuses, whether
+    it has a step)."""
+    steps = _objects(element, "steps", where)
+    entries = steps + _objects(element, "before", where) + _objects(element, "after", where)
+    for index, one in enumerate(steps, 1):
+        inner = "step %d of %s" % (index, where)
+        entries += _objects(one, "before", inner) + _objects(one, "after", inner)
+    found = []
+    for one in entries:
+        result = one.get("result")
+        if result is None:
+            found.append(None)
+            continue
+        if not isinstance(result, dict):
+            raise Unreadable("A result in %s is not an object." % where)
+        status = result.get("status")
+        if status is not None and not isinstance(status, str):
+            raise Unreadable("A status in %s is not a string." % where)
+        found.append(status.lower() if status is not None else None)
     return found, bool(steps)
 
 
-def _status(element):
-    """`failed`, `passed` or `other` for one element of a report."""
-    found, has_step = _statuses(element)
+def _status(found, has_step):
+    """`failed`, `passed` or `other` for one element's statuses."""
     if any(one in FAILED for one in found):
         return "failed"
     if has_step and all(one == "passed" for one in found):
@@ -61,33 +82,37 @@ def _status(element):
 
 
 def read_cucumber_json(text):
-    """The results of a Cucumber JSON report, in its order; background elements skipped."""
+    """The results of a Cucumber JSON report, in its order. A background element is no
+    result; one with a failed or ambiguous step or hook fails the next element of its
+    feature that is not a background. Any shape the reader does not expect is Unreadable."""
     try:
         features = json.loads(text)
-    except ValueError:
-        raise Unreadable("The report is not JSON.")
+    except (ValueError, RecursionError):
+        raise Unreadable("The report is not JSON this reader can parse.")
     if not isinstance(features, list):
         raise Unreadable("The report's top is not an array of features.")
     found = []
     for at, feature in enumerate(features, 1):
         if not isinstance(feature, dict):
             raise Unreadable("Feature %d of the report is not an object." % at)
-        elements = feature.get("elements") or []
-        if not isinstance(elements, list):
-            raise Unreadable("The elements of feature %d are not an array." % at)
-        for index, element in enumerate(elements, 1):
-            if not isinstance(element, dict):
-                raise Unreadable("Element %d of feature %d is not an object." % (index, at))
+        uri = feature.get("uri")
+        if uri is not None and not isinstance(uri, str):
+            raise Unreadable("The uri of feature %d is not a string." % at)
+        doomed = False
+        for index, element in enumerate(_objects(feature, "elements", "feature %d" % at), 1):
+            where = "element %d of feature %d" % (index, at)
+            statuses, has_step = _statuses(element, where)
             if element.get("type") == "background":
+                doomed = doomed or any(one in FAILED for one in statuses)
                 continue
             path, line = _where(element.get("location"))
-            uri = feature.get("uri")
-            uri = uri if isinstance(uri, str) and uri else path
-            line = element.get("line", line)
-            if not uri or not isinstance(line, int) or isinstance(line, bool):
+            line = line if element.get("line") is None else element.get("line")
+            if not (uri or path) or not isinstance(line, int) or isinstance(line, bool):
                 raise Unreadable("Element %d of feature %d names no uri and line, and no "
                                  "location of the form path:line." % (index, at))
-            found.append(Result(uri, line, _status(element)))
+            status = "failed" if doomed else _status(statuses, has_step)
+            found.append(Result(uri or path, line, status))
+            doomed = False
     return found
 
 
