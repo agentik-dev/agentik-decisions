@@ -6,7 +6,7 @@ audience: the owner, agent
 ---
 # d44: decision records, format 2
 
-This design comes before any code and is written for the owner. Section 14 holds his eight questions and the seven answers of 2026-12-07. Section 5 is rewritten on his answer to question 4, which is open with three new questions, 9 to 11. Two refuter rounds are done. The first found eleven blocking findings, and section 15 says how this text resolves each; the second read the rewritten section 5 alone and found seven, resolved in section 16. Every example is made up: `spoold` is an invented print-queue daemon and `spool` its CLI.
+This design comes before any code and is written for the owner. Section 14 holds his eleven questions and his answers of 2026-12-07; none is open. Section 5 was rewritten on his first reply to question 4. Two refuter rounds are done. The first found eleven blocking findings, and section 15 says how this text resolves each; the second read the rewritten section 5 alone and found seven, resolved in section 16. Every example is made up: `spoold` is an invented print-queue daemon and `spool` its CLI.
 
 ## 0. The result
 
@@ -210,7 +210,7 @@ The render is fixed: the front matter's `revised:` is the date of the last line,
 
 Identifiers. Each preferences file numbers its own preferences from `P1`, outside the ledger's numbers (I3 does not count them). A bare `P1` means the file of the ledger where it is written. A preference of a file above is always written with its file: `user:P4` or `tree:P4`, in an ADR's `drawn-from`, in a `replaces` and in prose. Which statements were drawn from a preference is a view, `prefs --drawn P1`, computed from each ADR's `drawn-from` key, so the files cannot drift. The view reads one ledger, the one the command runs on. After a reversal of `user:P4`, `prefs --drawn user:P4` is run in each repo to list that repo's statements; the tool prints that sentence and does not search other repos.
 
-**First capture.** `init` writes no preferences file. The skill `/decisions:preferences` builds one in three steps, about 15 minutes of the person's time. Only the person starts it, by typing its name, and the session it starts does nothing else. That session is an interview: it asks in several rounds, each built on the answers of the one before, and its survey items carry no recommended option, since a recommendation would steer the answer it is there to record. Both depart from rules that hold for every other session: one batch of questions per session (section 7), and the four-part check on a question to the owner, which refuses one with no recommendation (section 11). Question 10 puts both exceptions to the owner.
+**First capture.** `init` writes no preferences file. The skill `/decisions:preferences` builds one in three steps, about 15 minutes of the person's time. Only the person starts it, by typing its name, and the session it starts does nothing else. That session is an interview: it asks in several rounds, each built on the answers of the one before, and its survey items carry no recommended option, since a recommendation would steer the answer it is there to record. Both depart from rules that hold for every other session: one batch of questions per session (section 7), and the four-part check on a question to the owner, which refuses one with no recommendation (section 11). The owner accepted both in his answer to question 10.
 
 1. **Read what exists.** The session reads, in order of how deliberate each is: decision records that name a rejected alternative, the person's corrections of a session's output, review comments that ask for a change, and free remarks. Only a choice between alternatives counts; an adjective such as "simple" is no evidence. A candidate that is inferred needs two independent occurrences, in different sessions and different weeks. It is worded at the narrowest scope its occurrences support, and an occurrence against it becomes its yielding case. Candidates are ordered by their count of occurrences, never by the session's own confidence, and a pass holds at most eight.
 2. **Ask about the axes that are left.** A survey of at most 12 items, one per axis, four to a screen, then a last screen of four. Each item is a concrete situation in the person's own project, with two or three good designs as options and "it depends on" as the last; no item asks for agreement with a sentence or about a value in the abstract. The last screen asks the reason behind two of the answers and repeats two axes in another situation. An axis answered differently the second time is written as a condition, or left out. The axes ship as a file of the plugin that a tree may replace: twelve design choices, such as files or a service, flags or a configuration language, own code or a dependency, stop on failure or continue degraded. They are this design's refinement of the ISO/IEC 25010 quality characteristics, made the way ATAM refines a utility tree into scenarios.
@@ -229,11 +229,11 @@ When two accepted ADRs carry `departs-from: P1` and are dated on or after P1's l
 
 **Use.** A session prints the effective set with `prefs` when it starts a design, and not on every turn: published measurements show a model following a preference less the longer it has sat in context and as the count of instructions rises, and applying a stored preference to tasks it does not concern. No preference binds by itself. It reaches the ledger when a design turns it into a statement and the owner accepts that statement: ADR 4 carries `drawn-from: P1` and the statement `4.1 spoold MUST store each queued job as one file under queue/`. Reviews cite 4.1, never P1. A design may also carry `departs-from`, as above. Where two preferences pull a design in different directions, whichever files they are in, the design puts the choice to the owner in its batch, and his answer adds a yielding case to one of them (question 11).
 
-The hierarchy: a preferences file may belong to each of three ledgers, the user's, the tree's and the repo's (question 4). No verb reads more than one ledger today, so `prefs` finds the two above the repo's from files that already name them: the generated block of the user's `CLAUDE.md` names the user's ledger, and the generated block of a parent folder's `CLAUDE.md` names the tree's. `prefs` prints the effective set, each preference with its file. A nearer file adds preferences. It replaces one of a file above only by an `add` whose `replaces` names it, which the render shows in the title line: `**P5. Structured logs (in place of user:P4).**`. Position in the hierarchy settles nothing else: a repo's preference and a user's that pull apart, neither naming the other, are a case for question 11.
+The hierarchy: a preferences file may belong to each of three ledgers, the user's, the tree's and the repo's (question 4, answered so). No verb reads more than one ledger today, so `prefs` finds the two above the repo's from files that already name them: the generated block of the user's `CLAUDE.md` names the user's ledger, and the generated block of a parent folder's `CLAUDE.md` names the tree's. `prefs` prints the effective set, each preference with its file. A nearer file adds preferences. It replaces one of a file above only by an `add` whose `replaces` names it, which the render shows in the title line: `**P5. Structured logs (in place of user:P4).**`. Position in the hierarchy settles nothing else: a repo's preference and a user's that pull apart, neither naming the other, are a case for question 11.
 
 These mechanisms run as asserts in `prefs.py`, beside the probe of section 0: claims K8 (the render and I6), K9 (the refusals and warnings), K10 (`prefs --drawn` with a bare and a qualified identifier) and K11 (the count of departures).
 
-What the research leaves open. No source compares short paragraphs with labelled fields for a model that reads soft guidance; the paragraph bound is short for that reason, and question 9 puts both forms. No source measures how stable one engineer's design preferences are between two askings; the repeated items of step 2 are the only check. The two-occurrence threshold, the cap of 15, the bound of 120 words, the count of 12 items and the count of two departures are judgments.
+What the research leaves open. No source compares short paragraphs with labelled fields for a model that reads soft guidance; the paragraph bound is short for that reason, and the owner chose paragraphs in question 9. No source measures how stable one engineer's design preferences are between two askings; the repeated items of step 2 are the only check. The two-occurrence threshold, the cap of 15, the bound of 120 words, the count of 12 items and the count of two departures are judgments.
 
 ## 6. Milestones and acceptance tests in Gherkin (group D)
 
@@ -412,7 +412,7 @@ Four entries of the suite's management ledger describe format 1 as the only shap
 - Entry 31 names the tools that write the gate lists; `accept` and `prefer` join them.
 - Entry 8 calls a decision one concise paragraph.
 
-A fifth, entry 7, is amended only if the owner picks a survey in question 10: its four-part check refuses a question with no recommended option, and a survey item has none. The same pick is an exception to any ledger's rule of one batch of questions per session.
+A fifth, entry 7, is amended as well, since the owner picked a survey in question 10: its four-part check refuses a question with no recommended option, and a survey item has none. The same answer is an exception, for an interview session that the person starts, to any ledger's rule of one batch of questions per session.
 
 ## 12. Build order
 
@@ -460,18 +460,27 @@ Answers of 2026-12-07, each entered as the owner picked it:
 | 1 | (a), one file per ADR. He asked how large an ADR is and whether it holds several decisions: one decision, several statements; section 3 gives the sizes and the warning. |
 | 2 | (a), import entry N as ADR N and convert it in place once. |
 | 3 | (a), `milestone accept` refuses without a reversing test that passed, and on a stale test. |
-| 4 | open. He rejected the first section 5's dated quotations and asked for an edited narrative, with a structure or a survey of taste where research and design support one. Section 5 is rewritten from two research reports; question 4 returns below with questions 9 to 11. |
+| 4 | first reply: he rejected the first section 5's dated quotations and asked for an edited narrative, with a structure or a survey of taste where research and design support one. Section 5 was rewritten from two research reports, and he answered question 4 with questions 9 to 11, below. |
 | 5 | (a), list the drawn statements and ask once. In the rewritten section 5 this is the reversal of a preference. |
 | 6 | (a), the recommended option carries its drafted statements. |
 | 7 | (a), this repo's log in the public tree; its preferences and question file in the private records folder. |
 | 8 | (a), amend the suite ledger's entries 9, 28, 31 and 8 before code. The suite's management session writes the amendment. |
 
-For the next batch, after the rewrite of section 5:
+Put after the rewrite of section 5, in a second batch that the owner asked for:
 
 4. **Where preferences may sit** (again). (a, recommended) One file for each of the user's, the tree's and the repo's ledger; a nearer file adds preferences, or replaces one of a file above by naming it. (b) One file per person. (c) Any folder, found by walking up from the working directory.
 9. **The form of a preference.** (a, recommended) A short paragraph with an identifier, in themed sections, as section 5 shows. (b) Free prose per theme with no identified unit; it reads best, but no ADR can name the preference it drew from and the list of question 5 cannot be computed. (c) Labelled fields per preference (prefers, why, applies to, yields when); the easiest to check. No source compares it with paragraphs; the formats report judges that it reads as a list of rules.
 10. **First capture.** (a, recommended) Read existing records first, then a survey of only the axes they left open, and one confirmation of the draft. This is an interview session that only the person starts; it asks in several rounds, and its survey items carry no recommended option, so it is an exception to the one-batch rule and suite entry 7 is amended for it. (b) The survey alone, on all twelve axes, with the same two exceptions; nothing is inferred from past material. (c) Existing records alone, confirmed in an ordinary batch with keep as the recommended option; no exception is needed, and an axis with no evidence stays empty until a remark fills it.
 11. **Two preferences that pull apart, in one file or in two.** (a, recommended) No ranking; the design that meets both puts the choice to the owner, and his answer adds a yielding case to one of them. (b) The order of the file is the rank, set by the owner once at confirmation; the earlier paragraph wins without a question.
+
+Answers of 2026-12-07 to the second batch:
+
+| question | answer |
+|---|---|
+| 4 | (a), one preferences file for each of the user's, the tree's and the repo's ledger; a nearer file adds, or replaces by name. |
+| 9 | (a), a short paragraph with an identifier, in themed sections. |
+| 10 | (a), existing records first, then a survey of the axes they left open, then one confirmation. He accepted both exceptions: the interview asks in several rounds, and its survey items carry no recommended option, for which suite entry 7 is amended. |
+| 11 | (a), no ranking; a design that meets two conflicting preferences puts the choice to him, and his answer adds a yielding case to one. |
 
 ## 15. Refuter round 1: what blocked, and the change
 
