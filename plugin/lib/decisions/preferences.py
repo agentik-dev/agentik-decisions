@@ -1,0 +1,359 @@
+"""The preferences log, its fold, the generated file and its lint, as a library (d50).
+
+A preference is one short paragraph of `PREFERENCES.md`: which of two reasonable choices
+the owner prefers, why, where it applies and where it yields, under the identifier
+`P<n>`. It guides a design and binds nothing. The file is generated from
+`preferences/log.jsonl`, one JSON object per line and one line per event, so the log
+holds every earlier wording and a hand edit of the file is found. No verb calls this
+module yet; `append` is its one write.
+"""
+
+import collections
+import datetime
+import json
+import os
+import re
+
+from .common import Refusal, read_text
+from .vocab import CODE_SPAN, QUOTED_SPAN
+
+__all__ = ["Unreadable", "Preference", "State", "KINDS", "read", "line", "append", "fold",
+           "render", "check", "next_id", "lint", "PREAMBLE"]
+
+KINDS = ("add", "reword", "reverse", "retire")
+# The one order of a line's keys; `line` leaves an absent key out.
+KEYS = ("event", "id", "kind", "date", "section", "title", "text", "replaces", "source")
+# R2: what a line of each kind holds beside `id`, `date` and `source`, and which of the
+# paragraph's parts it may change; a `reword` holds at least one of its three.
+HOLDS = {"add": ("section", "title", "text"), "reword": (), "reverse": ("title", "text"),
+         "retire": ()}
+CHANGES = {"add": ("section", "title", "text"), "reword": ("section", "title", "text"),
+           "reverse": ("title", "text"), "retire": ()}
+DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+IDENT = re.compile(r"P[1-9][0-9]*\Z")
+REPLACES = re.compile(r"(?:user|tree):P[1-9][0-9]*\Z")
+# RFC 2119's keywords in capitals belong to the ledger's statements, never to a preference.
+# A keyword is bounded by a character that is not an ASCII letter or digit, so `_MUST_`,
+# `*SHOULD*` and `MUST_NOT` count, and `MUSTARD` does not.
+KEYWORD = re.compile(r"(?<![A-Za-z0-9])(?:MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)"
+                     r"(?![A-Za-z0-9])")
+EVEN_OVER = re.compile(r"\beven\s+over\b", re.IGNORECASE)
+# The warnings' bounds: words in a paragraph, preferences in force, bytes of the file.
+WORDS, COUNT, BYTES = 120, 15, 8192
+DONE_TO = {"reword": "reworded", "reverse": "reversed", "retire": "retired"}
+LINES = re.compile(r"[^\n]*\n|[^\n]+\Z")
+BREAK = re.compile(r"[ \t]*(?:\r\n|\r|\n)\s*")
+# The tool's own text under the heading, the design's three sentences on one line.
+PREAMBLE = ("Guidance for design work, not rules. A design may depart from a paragraph below "
+            "when its ADR names the paragraph in `departs-from` and gives the reason. What "
+            "binds is in `DECISIONS.md`.")
+
+# A paragraph in force; `revised` is the date of the last line that changed it.
+Preference = collections.namedtuple("Preference", "id section title text replaces revised")
+# The log folded: `live` {id: Preference}, `retired` a set of identifiers, `sections` the
+# names in the order the log first names them, `revised` the last line's date or None.
+State = collections.namedtuple("State", "live retired sections revised")
+
+
+class Unreadable(Refusal):
+    """A line of the log that is not a `prefer` object of a known kind; `lineno` from 1."""
+
+    def __init__(self, path, lineno, why):
+        Refusal.__init__(self, "%s:%d: %s" % (path, lineno, why))
+        self.lineno = lineno
+
+
+def read(path):
+    """The events of the log at `path`, in file order; a missing file is no events."""
+    if not os.path.exists(path):
+        return []
+    rows = read_text(path).split("\n")
+    if rows and rows[-1] == "":
+        rows.pop()
+    events = []
+    for lineno, row in enumerate(rows, 1):
+        try:
+            event = json.loads(row)
+        except ValueError as exc:
+            raise Unreadable(path, lineno, "not JSON: %s" % exc)
+        if not isinstance(event, dict):
+            raise Unreadable(path, lineno, "not a JSON object")
+        if event.get("event") != "prefer":
+            raise Unreadable(path, lineno, "the event is %r, not 'prefer'" % event.get("event"))
+        if event.get("kind") not in KINDS:
+            raise Unreadable(path, lineno, "the kind %r is none of %s"
+                             % (event.get("kind"), ", ".join(KINDS)))
+        events.append(event)
+    return events
+
+
+def line(event):
+    """The one text of `event` as a log line, without its newline: the keys in KEYS order,
+    an absent key or one whose value is None left out, compact separators, non-ASCII kept."""
+    unknown = sorted(set(event) - set(KEYS))
+    if unknown:
+        raise ValueError("a preferences line holds no key %s" % ", ".join(unknown))
+    ordered = [(key, event[key]) for key in KEYS if event.get(key) is not None]
+    return json.dumps(dict(ordered), ensure_ascii=False, separators=(",", ":"))
+
+
+def _given(event, key):
+    """True when `event` holds `key` as a string that is not blank."""
+    value = event.get(key)
+    return isinstance(value, str) and value.strip() != ""
+
+
+def _holds(event, key):
+    """True when `event` holds `key`; a section present in any form counts, since
+    `_bad_section` judges its value."""
+    return key in event if key == "section" else _given(event, key)
+
+
+def _section(name):
+    """A section name as stored and rendered: stripped, each run of blanks one blank."""
+    return " ".join(name.split())
+
+
+def _bad_section(event):
+    """The sentence refusing `event`'s section, or None: a section name is one line of
+    text that is not blank."""
+    if "section" not in event:
+        return None
+    name = event["section"]
+    if isinstance(name, str) and name.strip() and name.splitlines() == [name]:
+        return None
+    return "The section %r is not one line of text, which a section name is." % (name,)
+
+
+def _dated(event):
+    """True when `event`'s date is a calendar date written YYYY-MM-DD."""
+    if not _given(event, "date") or not DATE.match(event["date"]):
+        return False
+    try:
+        datetime.date(*(int(part) for part in event["date"].split("-")))
+    except ValueError:
+        return False
+    return True
+
+
+def _short(event):
+    """The sentence naming what `event`, of a known kind, lacks of what R2 says it holds,
+    or None."""
+    kind = event["kind"]
+    lacks = [key for key in ("id",) + HOLDS[kind] + ("source",) if not _holds(event, key)]
+    if not _dated(event):
+        lacks.append("a date written YYYY-MM-DD")
+    if kind == "reword" and not any(_holds(event, key) for key in CHANGES[kind]):
+        lacks.append("one of section, title and text")
+    if not lacks:
+        return None
+    named = lacks[0] if len(lacks) == 1 else ", ".join(lacks[:-1]) + " and " + lacks[-1]
+    return "This %s line lacks %s, which a line of its kind holds." % (kind, named)
+
+
+class _Fold:
+    """The log folded so far, one event at a time, so `check` and `lint` read each event
+    against the state before it without folding the log again."""
+
+    def __init__(self):
+        self.live, self.retired, self.issued, self.sections = {}, set(), set(), []
+        self.revised = None
+
+    def apply(self, event):
+        """Apply `event` when it can apply: an add of an identifier not yet issued, or a
+        reword, reverse or retire of one in force. Any other event changes only `revised`.
+        A part the event lacks is kept as it was; `check` refuses such a line."""
+        self.revised = event.get("date")
+        ident, kind = event.get("id"), event.get("kind")
+        if not isinstance(ident, str) or not IDENT.match(ident) or kind not in KINDS:
+            return
+        if kind == "add":
+            if ident in self.issued:
+                return
+            self.issued.add(ident)
+            self.live[ident] = {"section": None, "title": "", "text": "",
+                                "replaces": event["replaces"] if _given(event, "replaces")
+                                else None}
+        elif ident not in self.live:
+            return
+        elif kind == "retire":
+            del self.live[ident]
+            self.retired.add(ident)
+            return
+        paragraph = self.live[ident]
+        paragraph.update((key, _section(event[key]) if key == "section" else event[key])
+                         for key in CHANGES[kind] if _given(event, key))
+        paragraph["revised"] = event.get("date")
+        if paragraph["section"] and paragraph["section"] not in self.sections:
+            self.sections.append(paragraph["section"])
+
+    def state(self):
+        live = dict((ident, Preference(ident, p["section"], p["title"], p["text"],
+                                       p["replaces"], p["revised"]))
+                    for ident, p in self.live.items())
+        return State(live, set(self.retired), list(self.sections), self.revised)
+
+
+def _folded(events):
+    acc = _Fold()
+    for event in events:
+        acc.apply(event)
+    return acc
+
+
+def fold(events):
+    """The State of the log `events`. An event that cannot apply is passed over, as `lint`
+    names it: a second add of an identifier, or a change to one not in force."""
+    return _folded(events).state()
+
+
+def _number(ident):
+    return int(ident[1:])
+
+
+def _one_line(text):
+    return BREAK.sub(" ", text or "")
+
+
+def _rendered(state):
+    """The file of a log with at least one event, from its State."""
+    out = ["---", "revised: %s" % (state.revised or ""), "---", "# Preferences", "", PREAMBLE]
+    for section in state.sections:
+        idents = sorted((ident for ident, p in state.live.items() if p.section == section),
+                        key=_number)
+        if not idents:
+            continue
+        out += ["", "## %s" % section]
+        for ident in idents:
+            p = state.live[ident]
+            tail = " (in place of %s)" % p.replaces if p.replaces else ""
+            out += ["", "**%s. %s%s.** %s" % (ident, _one_line(p.title), tail,
+                                                _one_line(p.text))]
+    return "\n".join(out) + "\n"
+
+
+def render(events):
+    """The whole of PREFERENCES.md as the log `events` renders it; no events, no text.
+    Sections come in `fold`'s order, one with no paragraph in force is not written, and the
+    paragraphs of a section come by the number of their identifier, each on one line."""
+    if not events:
+        return ""
+    return _rendered(fold(events))
+
+
+def _refusals(acc, event):
+    """Each sentence refusing `event` against the log folded into `acc`, or []."""
+    if not isinstance(event, dict) or event.get("event") != "prefer":
+        found = event.get("event") if isinstance(event, dict) else event
+        return ["A preferences line is an object whose event is prefer, and this one's is %r."
+                % (found,)]
+    kind = event.get("kind")
+    if kind not in KINDS:
+        return ["The kind %r is none of add, reword, reverse and retire." % (kind,)]
+    refusals = []
+    unknown = sorted(str(key) for key in event if key not in KEYS)
+    if unknown:
+        refusals.append("A preferences line holds no key %s; its keys are %s."
+                        % (", ".join(unknown), ", ".join(KEYS)))
+    short = _short(event)
+    if short:
+        refusals.append(short)
+    section = _bad_section(event)
+    if section:
+        refusals.append(section)
+    ident = event.get("id")
+    if _given(event, "id"):
+        if not IDENT.match(ident):
+            refusals.append("%s is not an identifier, which is P and a number from 1." % ident)
+        elif kind == "add" and ident in acc.issued:
+            refusals.append("%s was issued already%s, and an identifier is never issued twice."
+                            % (ident, " and is retired" if ident in acc.retired else ""))
+        elif kind != "add" and ident not in acc.live:
+            refusals.append("%s is not in force, so it cannot be %s." % (ident, DONE_TO[kind]))
+    for key in ("title", "text"):
+        if isinstance(event.get(key), str):
+            found = KEYWORD.search(QUOTED_SPAN.sub(" ", CODE_SPAN.sub(" ", event[key])))
+            if found:
+                refusals.append("The %s holds %s in capitals, a keyword of the ledger's "
+                                "statements that a preference does not use."
+                                % (key, " ".join(found.group(0).split())))
+    if "replaces" in event and not (isinstance(event["replaces"], str)
+                                    and REPLACES.match(event["replaces"])):
+        refusals.append("replaces %r names no preference of a file above, which is written "
+                        "user:P<n> or tree:P<n>." % (event["replaces"],))
+    return refusals
+
+
+def _warnings(acc, event):
+    """Each sentence warning of the log folded into `acc`, `event` applied last."""
+    warnings = []
+    ident = event["id"]
+    if event["kind"] != "retire":
+        p = acc.live[ident]
+        words = len(("%s %s" % (p["title"], p["text"])).split())
+        if words > WORDS:
+            warnings.append("%s is %d words, past %d: shorten it or split it."
+                            % (ident, words, WORDS))
+        if not EVEN_OVER.search(p["text"]):
+            warnings.append("%s lacks the words \"even over\", so it names no choice it is "
+                            "preferred over." % ident)
+    if len(acc.live) > COUNT:
+        warnings.append("%d preferences are in force, past %d: merge or retire one."
+                        % (len(acc.live), COUNT))
+    size = len(_rendered(acc.state()).encode("utf-8"))
+    if size > BYTES:
+        warnings.append("The file renders to {:,} bytes, past {:,}: merge or retire a "
+                        "preference.".format(size, BYTES))
+    return warnings
+
+
+def check(events, event, rules=None):
+    """(refusals, warnings) of `event` appended to the log `events`, each one sentence.
+    A refused event is not applied, so it has no warnings. `rules` is kept for a later
+    vocabulary check and not read here."""
+    acc = _folded(events)
+    refusals = _refusals(acc, event)
+    if refusals:
+        return refusals, []
+    acc.apply(event)
+    return [], _warnings(acc, event)
+
+
+def next_id(events):
+    """`P<n>`, one past the highest number the log `events` has issued; `P1` on none."""
+    return "P%d" % (max([_number(ident) for ident in _folded(events).issued] or [0]) + 1)
+
+
+def lint(file_text, events):
+    """The problems of PREFERENCES.md's text `file_text` against the log `events`: none when
+    the file equals its render (I6), else one naming the first line that differs; then one
+    per event that `check` would have refused when it was appended, in log order."""
+    problems = []
+    want = render(events)
+    if file_text != want:
+        have, wanted = LINES.findall(file_text), LINES.findall(want)
+        first = next((n for n, (a, b) in enumerate(zip(have, wanted)) if a != b),
+                     min(len(have), len(wanted)))
+        problems.append("PREFERENCES.md differs from its render from the log at line %d, and "
+                        "the next render overwrites a hand edit." % (first + 1))
+    acc = _Fold()
+    for number, event in enumerate(events, 1):
+        refusals = _refusals(acc, event)
+        if refusals:
+            problems.append("The log line %d (%s, %s) would have been refused: %s"
+                            % (number, event.get("id"), event.get("kind"), " ".join(refusals)))
+        acc.apply(event)
+    return problems
+
+
+def append(path, event):
+    """Append `event`'s line and a newline to the log at `path`; onto a log whose last line
+    lacks its newline, a newline first, so that line stays one event."""
+    data = (line(event) + "\n").encode("utf-8")
+    with open(path, "ab+") as handle:
+        handle.seek(0, os.SEEK_END)
+        if handle.tell():
+            handle.seek(-1, os.SEEK_END)
+            if handle.read(1) != b"\n":
+                data = b"\n" + data
+        handle.write(data)

@@ -29,12 +29,12 @@ import os
 import re
 import shlex
 
-from .common import Refusal, git_top, read_text, records_of
+from .common import VERSION, Refusal, git_top, read_text, records_of
 from . import questions
 
 __all__ = ["Entry", "Area", "Ledger", "parse", "load", "locate", "where", "in_the_way", "display",
            "check_entry", "lint", "repeats", "sentences", "dropped", "unclosed",
-           "final_parenthetical",
+           "final_parenthetical", "format_of", "format_guard", "FormatRefusal", "READ_FORMAT",
            "bold_title", "NAME", "IN_FORCE", "is_every", "is_tree", "ordered", "TITLES",
            "PROPOSED", "SUPERSEDED", "EVERY_SESSION", "TREE_SESSION", "IN_FORCE_CAP", "LEGACY"]
 
@@ -285,6 +285,76 @@ def check_entry(section, number, rest, problems, n):
     return title[:-1] if title.endswith(".") else title
 
 
+# d45: the one ledger format this version reads; a front matter's `format:` names another
+READ_FORMAT = "1"
+FORMAT_KEY = re.compile(r"format[ \t]*:(.*)$")
+
+
+class FormatRefusal(Refusal):
+    """d45 R2: a ledger whose front matter names a format this version does not read."""
+
+
+def format_of(text):
+    """d45 R1: the ledger's format, as text, from the front matter `parse` recognises: "1"
+    with no front matter, an unclosed one, no `format` key, or the value 1; else the first
+    `format:` line's value stripped of blanks and of one pair of quotes, "(empty)" when none
+    is left. One leading byte-order mark does not hide the front matter (F2); `parse`
+    keeps not seeing it, as at main."""
+    lines = text.splitlines()
+    if lines and lines[0].startswith("﻿"):
+        lines[0] = lines[0][1:]
+    if not lines or lines[0].strip() != "---":
+        return READ_FORMAT
+    close = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+    if close is None:
+        return READ_FORMAT  # an unclosed front matter is `parse`'s problem to report
+    for line in lines[1:close]:
+        found = FORMAT_KEY.match(line)
+        if found:
+            return scalar(found.group(1)) or "(empty)"
+    return READ_FORMAT
+
+
+COMMENT = re.compile(r"(?:^|[ \t])#")
+
+
+def scalar(raw):
+    """d45 F1: `raw` read as YAML reads a plain or quoted scalar: a quoted value up to its
+    closing quote, `#` inside it kept; else the text before a ` #` comment, stripped of
+    blanks and of one pair of quotes."""
+    text = raw.strip()
+    if text[:1] in ("\"", "'"):
+        close = text.find(text[0], 1)
+        rest = text[close + 1:] if close > 0 else None
+        if rest is not None and (not rest.strip() or COMMENT.match(rest)):
+            return text[1:close].strip()
+    cut = COMMENT.search(raw)
+    text = (raw[:cut.start()] if cut else raw).strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
+        text = text[1:-1].strip()
+    return text
+
+
+def refuse_format(path, text, cwd=None):
+    """d45 R2: a FormatRefusal naming `path` when `text` is a format this version does not
+    read; nothing otherwise."""
+    value = format_of(text)
+    if value != READ_FORMAT:
+        raise FormatRefusal("%s: format %s is not read by agentik-decisions %s; install a "
+                            "version that reads it" % (display(path, cwd), value, VERSION))
+
+
+def format_guard(path, cwd=None):
+    """d45 R3: `path`, once its front matter names the format this version reads; a file
+    that cannot be read passes, and the read that follows reports it as before."""
+    try:
+        text = read_text(path)
+    except Refusal:
+        return path
+    refuse_format(path, text, cwd)
+    return path
+
+
 def parse(text, path=NAME):
     """The Ledger of `text`; `path` names it in the problems."""
     lines = text.splitlines()
@@ -446,7 +516,7 @@ def locate(ledger=None, cwd=None):
         # dc1 R5: the refusal names the next act
         raise Refusal("no ledger at %s; `agentik decisions init%s` makes one"
                       % (path, " --ledger %s" % shlex.quote(ledger) if ledger else ""))
-    return path
+    return format_guard(path, cwd)  # d45 R3: each caller of `locate` reads past the guard
 
 
 def display(path, cwd=None):
@@ -463,8 +533,11 @@ def display(path, cwd=None):
 
 
 def load(path, cwd=None):
-    """The Ledger at `path`, its problems naming it as `display` does."""
-    return parse(read_text(path), display(path, cwd))
+    """The Ledger at `path`, its problems naming it as `display` does; a FormatRefusal for a
+    format this version does not read (d45 R3)."""
+    text = read_text(path)
+    refuse_format(path, text, cwd)
+    return parse(text, display(path, cwd))
 
 
 def lint(path, cwd=None):

@@ -1,0 +1,452 @@
+"""The decision log of format 2 (design d44 section 4): `decisions/log.jsonl`, one JSON
+object per event, beside the ADR files it accepts or rejects.
+
+`read`, `line` and `append` are the log's one reader and one writer. A library: `append`
+is its only write.
+"""
+
+import json
+import os
+import re
+
+from . import adr
+
+__all__ = ["Unreadable", "State", "LOG", "EVENTS", "ORDER", "read", "line", "append", "record",
+           "fold", "resolve", "check_accept", "lint"]
+
+LOG = "log.jsonl"
+EVENTS = ("accept", "reject")
+# R5: a line's keys in this order; any other key follows them, sorted.
+ORDER = ("event", "adr", "date", "digest", "adds", "retires", "source")
+# R6: the ADR files of a folder, `[0-9]*.md` directly in it.
+ADR_FILE = re.compile(r"^[0-9][^/]*\.md$")
+WHOLE_ADR = re.compile(r"^[1-9][0-9]*$")
+PROPOSED = "proposed"
+# F2: json's short escapes (`\n`, `\t`, ...), an even run of backslashes before them, and
+# the characters `str.splitlines` breaks on that json keeps raw with `ensure_ascii=False`.
+SHORT_ESCAPE = re.compile(r"(?<!\\)((?:\\\\)*)\\([bfnrt])")
+SHORT = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
+RAW_BREAK = re.compile("[\x00-\x1f\x85\u2028\u2029]")
+
+
+class Unreadable(ValueError):
+    """A log line that is not an event this library knows (`line` 1-based), or an ADR file
+    that cannot be read or decoded (`line` None)."""
+
+    def __init__(self, path, line, message):
+        self.path, self.line, self.message = path, line, message
+        super().__init__("%s:%d: %s" % (path, line, message) if line is not None
+                         else "%s: %s" % (path, message))
+
+
+def read(path):
+    """The events of the log at `path`, in file order; a missing file is none. A blank
+    line, a line that is not a JSON object, or one whose `event` is unknown is
+    `Unreadable`, so an event's index plus one is its line number."""
+    if not os.path.exists(path):
+        return []
+    with open(path, "rb") as handle:
+        parts = handle.read().split(b"\n")
+    if parts[-1] == b"":
+        parts.pop()
+    events = []
+    for number, data in enumerate(parts, 1):
+        try:
+            raw = data.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise Unreadable(path, number, "not UTF-8 (%s)" % exc)
+        events.append(_event(path, number, raw))
+    return events
+
+
+def _event(path, number, raw):
+    if not raw.strip():
+        raise Unreadable(path, number, "a blank line")
+    try:
+        event = json.loads(raw, object_pairs_hook=_unique)
+    except _Twice as exc:
+        raise Unreadable(path, number, "the key %r is given twice" % exc.args[0])
+    except ValueError as exc:
+        raise Unreadable(path, number, "not JSON (%s)" % exc)
+    if not isinstance(event, dict):
+        raise Unreadable(path, number, "not a JSON object")
+    if event.get("event") not in EVENTS:
+        raise Unreadable(path, number, "the event %r is not one of %s"
+                         % (event.get("event"), ", ".join(EVENTS)))
+    number_of = event.get("adr")
+    if isinstance(number_of, bool) or not isinstance(number_of, int) or number_of < 1:
+        raise Unreadable(path, number, "adr must be an integer from 1, not %r" % (number_of,))
+    if not isinstance(event.get("digest"), str) or not event["digest"].startswith("sha256:"):
+        raise Unreadable(path, number, "an %s line needs a `sha256:` digest" % event["event"])
+    for key in ("adds", "retires"):
+        value = event.get(key, [])
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            raise Unreadable(path, number, "%s must be a list of statement identifiers" % key)
+    return event
+
+
+class _Twice(Exception):
+    """A JSON object that gives one key twice (N7)."""
+
+
+def _unique(pairs):
+    found = {}
+    for key, value in pairs:
+        if key in found:
+            raise _Twice(key)
+        found[key] = value
+    return found
+
+
+def line(event):
+    """The one text of `event` as a log line: keys in `ORDER`, then any other key sorted,
+    compact separators, non-ASCII kept, but every C0 control character and every
+    character `str.splitlines` breaks on written as a `\\uXXXX` escape, so the line holds
+    no line break of any kind."""
+    keys = [key for key in ORDER if key in event]
+    keys += sorted(key for key in event if key not in ORDER)
+    text = json.dumps({key: event[key] for key in keys}, ensure_ascii=False,
+                      separators=(",", ":"))
+    text = SHORT_ESCAPE.sub(lambda m: "%s\\u%04x" % (m.group(1), ord(SHORT[m.group(2)])),
+                            text)
+    return RAW_BREAK.sub(lambda m: "\\u%04x" % ord(m.group(0)), text)
+
+
+def append(path, event):
+    """Append `event`'s line and a newline to the log at `path`; a last line that lacks
+    its newline gets one first, so two events never share a line."""
+    text = line(event) + "\n"
+    if os.path.exists(path) and os.path.getsize(path):
+        with open(path, "rb") as handle:
+            handle.seek(-1, os.SEEK_END)
+            if handle.read(1) != b"\n":
+                text = "\n" + text
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+def record(kind, parsed, text, date, source=None):
+    """The `kind` event (`accept` or `reject`) of the ADR `parsed` from `text`. An accept
+    line lists the statements it adds and, under `retires`, every statement it removes,
+    whatever the kind: the kind is read from the file. A reject line lists neither."""
+    if kind not in EVENTS:
+        raise ValueError("the event %r is not one of %s" % (kind, ", ".join(EVENTS)))
+    event = {"event": kind, "adr": parsed.number, "date": date, "digest": adr.digest(text)}
+    if kind == "accept":
+        event["adds"] = list(parsed.adds)
+        event["retires"] = list(parsed.removes)
+    if source is not None:
+        event["source"] = source
+    return event
+
+
+class State:
+    """The fold of one decisions folder (R6).
+
+    `adrs` {N: Adr} of every ADR file directly in the folder; `events` the log's events in
+    file order and `logged` {N: [(line, event)]}; `live` {id: (sentence, N, area)} of the
+    statements in force; `removed` {id: (kind, adding_id_or_None, removing_N)};
+    `reworded` {old_id: {new_id}}."""
+
+    def __init__(self, adrs, events, live, removed, reworded):
+        self.adrs, self.events = adrs, events
+        self.live, self.removed, self.reworded = live, removed, reworded
+        self.logged = {}
+        for number, event in enumerate(events, 1):
+            self.logged.setdefault(event["adr"], []).append((number, event))
+
+    def status(self, number):
+        """`rejected` from a reject line; `superseded` when ADR `number` added a statement
+        and none is in force; else `accepted`. A number with no log line, an unlogged
+        file's among them, raises KeyError: no event decides its status."""
+        kinds = {event["event"] for _, event in self.logged[number]}
+        if "reject" in kinds:
+            return "rejected"
+        parsed = self.adrs.get(number)
+        if parsed is not None and parsed.adds and not any(i in self.live for i in parsed.adds):
+            return "superseded"
+        return "accepted"
+
+
+def fold(folder):
+    """The `State` of `folder`: its `log.jsonl` and each `[0-9]*.md` directly in it, never
+    `proposed/` or `archive/`. Only an ADR with an accept line and no reject line counts.
+    `Unreadable` for the log or a file that cannot be read or decoded, and `adr.Malformed`
+    for a file, are raised; a folder that does not exist is empty; two files of one number
+    keep the first by name, and a statement removed twice keeps the removal of the
+    lowest ADR number, so the result never depends on the order of files or lines; `lint`
+    names each of these faults."""
+    events = read(os.path.join(folder, LOG))
+    adrs = {}
+    for name, _data, parsed in _files(folder):
+        if isinstance(parsed, (adr.Malformed, Unreadable)):
+            raise parsed
+        adrs.setdefault(parsed.number, parsed)
+    return _fold(adrs, events)
+
+
+def _files(folder):
+    """(name, bytes, Adr or Malformed) of each ADR file directly in `folder`, by name. A
+    file is read as bytes, with no newline translation, so its digest is over the bytes on
+    disk, and decoded as UTF-8 for `adr.parse`; a file that cannot be is `Unreadable`. A
+    folder that does not exist holds none."""
+    found = []
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
+        path = os.path.join(folder, name)
+        if not ADR_FILE.match(name) or not os.path.isfile(path):
+            continue
+        data = b""
+        try:
+            with open(path, "rb") as handle:
+                data = handle.read()
+            parsed = adr.parse(data.decode("utf-8"))
+        except OSError as exc:
+            parsed = Unreadable(path, None, "unreadable (%s)" % exc.strerror)
+        except UnicodeDecodeError as exc:
+            parsed = Unreadable(path, None, "not UTF-8 (%s)" % exc)
+        except adr.Malformed as exc:
+            parsed = exc.at(name)
+        found.append((name, data, parsed))
+    return found
+
+
+def _fold(adrs, events):
+    """The `State` of the parsed `adrs` and the log's `events`."""
+    verdicts = {}
+    for event in events:
+        verdicts.setdefault(event["adr"], set()).add(event["event"])
+    accepted = sorted(n for n, kinds in verdicts.items()
+                      if n in adrs and "accept" in kinds and "reject" not in kinds)
+    added, removals = {}, {}
+    for number in accepted:
+        parsed = adrs[number]
+        for ident, sentence in parsed.adds.items():
+            added[ident] = (sentence, number, parsed.area)
+        for old, (kind, by) in parsed.removes.items():
+            removals.setdefault(old, []).append((number, kind, by))
+    removed, reworded = {}, {}
+    for old, items in removals.items():
+        number, kind, by = min(items, key=lambda item: item[0])
+        removed[old] = (kind, by, number)
+        if kind == "rewords":
+            reworded.setdefault(old, set()).add(by)
+    live = {ident: value for ident, value in added.items() if ident not in removed}
+    return State(adrs, events, live, removed, reworded)
+
+
+def resolve(ident, state):
+    """The statements in force that a citation `ident` stands for (R7): `N.K` is itself
+    while in force, the statements that reworded it, followed to the end, and nothing once
+    replaced or retired; `N` is the union over every statement ADR N added. `ident` is a
+    str or an int; anything else, a bool or a float among them, raises TypeError."""
+    if isinstance(ident, bool) or not isinstance(ident, (str, int)):
+        raise TypeError("a citation is a str or an int, not %s" % type(ident).__name__)
+    text = str(ident).strip()
+    if WHOLE_ADR.match(text):
+        parsed = state.adrs.get(int(text))
+        found = set()
+        for added in (parsed.adds if parsed else ()):
+            found |= _follow(added, state, set())
+        return found
+    if not adr.IDENT.match(text):
+        raise ValueError("%r is not a citation: N or N.K" % (ident,))
+    return _follow(text, state, set())
+
+
+def _follow(ident, state, seen):
+    if ident in seen:
+        return set()
+    seen.add(ident)
+    if ident in state.live:
+        return {ident}
+    found = set()
+    for new in sorted(state.reworded.get(ident, ())):
+        found |= _follow(new, state, seen)
+    return found
+
+
+def check_accept(state, parsed, rules=None):
+    """Why ADR `parsed` cannot be accepted onto `state` (R8), one sentence each, empty when
+    it can. An ADR the log names already, or whose number a file in the folder holds, logged
+    or not, gets that refusal alone. `rules` is `vocab.load_vocabulary`'s result, for `adr.precise`."""
+    number = parsed.number
+    if number in state.logged:
+        return ["ADR %d is in the log already." % number]
+    if number in state.adrs:
+        return ["ADR %d's number is held already by a file in the folder." % number]
+    refusals = []
+    for old in parsed.removes:
+        if old.split(".")[0] == str(number):
+            refusals.append("ADR %d removes its own statement %s." % (number, old))
+        elif old not in state.live:
+            refusals.append("ADR %d removes %s, which is not in force." % (number, old))
+    for ident, sentence in parsed.adds.items():
+        refused = adr.precise(sentence, rules)[0]
+        if refused:
+            refusals.append("Statement %s is refused: %s." % (ident, "; ".join(refused)))
+    if not parsed.adds and not parsed.removes:
+        refusals.append("ADR %d adds no statement and removes none." % number)
+    return refusals
+
+
+def lint(folder):
+    """The problems of `folder` (R9), one line each, `ADR N: ...` or `log.jsonl:L: ...`,
+    sorted by number; empty when sound. I1 one digest line per ADR, matching its file, and a
+    line's `adds` and `retires` are what its file adds and removes (N6); I2
+    a line for each file and a file for each line, named `NNNN-slug.md`; I3 a number names
+    one file across the folder and `proposed/`, a statement is added once; I4 a statement
+    is removed at most once, by another ADR, after the accept line of the ADR that added it.
+    A `status:` line is checked against the fold once the log and the files agree, and
+    `proposed` outside `proposed/` is a problem."""
+    try:
+        events = read(os.path.join(folder, LOG))
+    except Unreadable as exc:
+        return ["%s:%d: %s" % (LOG, exc.line, exc.message)]
+    problems, adrs, texts, numbered, owners = [], {}, {}, {}, {}
+    broken = set()
+    for name, text, parsed in _files(folder):
+        if isinstance(parsed, (adr.Malformed, Unreadable)):
+            number = int(re.match(r"[0-9]+", name).group(0))
+            broken.add(number)
+            problems.append("ADR %d: %s" % (number, parsed) if isinstance(parsed, adr.Malformed)
+                            else "ADR %d: %s: %s" % (number, name, parsed.message))
+            continue
+        number = parsed.number
+        numbered.setdefault(number, []).append(name)
+        for ident in parsed.adds:
+            owners.setdefault(ident, []).append(name)
+        if number in adrs:
+            continue
+        adrs[number], texts[number] = parsed, text
+        if not name.startswith("%04d-" % number):
+            problems.append("ADR %d: the file %s must be named %04d-<slug>.md"
+                            % (number, name, number))
+    problems += _against_the_log(adrs, texts, events, broken)
+    agree = not problems
+    problems += _numbers(folder, numbered, owners)
+    state = _fold(adrs, events)
+    problems += _removals(adrs, events)
+    for number, parsed in sorted(adrs.items()):
+        if parsed.status == "proposed":
+            problems.append("ADR %d: status: proposed, outside proposed/" % number)
+        elif agree and number in state.logged and parsed.status != state.status(number):
+            problems.append("ADR %d: status: %s, where the log makes it %s"
+                            % (number, parsed.status, state.status(number)))
+    return sorted(problems, key=_order)
+
+
+def _against_the_log(adrs, texts, events, broken):
+    """I1 and I2: one digest line per ADR, its file's digest, a file for each line and a
+    line for each file."""
+    problems, lines = [], {}
+    for number, event in enumerate(events, 1):
+        lines.setdefault(event["adr"], []).append(number)
+    for number, at in sorted(lines.items()):
+        for extra in at[1:]:
+            problems.append("%s:%d: a second digest line for ADR %d, whose first is line %d"
+                            % (LOG, extra, number, at[0]))
+        if number in broken:
+            continue
+        if number not in adrs:
+            problems.append("ADR %d: logged at %s:%d, and no file holds it" % (number, LOG, at[0]))
+        elif len(at) == 1 and adr.digest(texts[number]) != events[at[0] - 1]["digest"]:
+            problems.append("ADR %d: its file differs from the digest logged at %s:%d"
+                            % (number, LOG, at[0]))
+    for number in sorted(set(adrs) - set(lines)):
+        problems.append("ADR %d: its file has no line in %s" % (number, LOG))
+    for at, event in enumerate(events, 1):
+        problem = _listed(event, adrs.get(event["adr"]), at)
+        if problem:
+            problems.append(problem)
+    return problems
+
+
+def _listed(event, parsed, at):
+    """N6: the problem of a log line whose `adds` and `retires` differ, as sets, from what
+    its ADR file adds and removes, or None. A reject line is checked for the keys it has."""
+    if parsed is None:
+        return None
+    pairs = [(key, set(event.get(key, [])), set(want))
+             for key, want in (("adds", parsed.adds), ("retires", parsed.removes))
+             if event["event"] == "accept" or key in event]
+    if all(listed == want for _, listed, want in pairs):
+        return None
+    return "ADR %d: %s:%d lists %s, where its file has %s" % (
+        parsed.number, LOG, at,
+        "; ".join("%s %s" % (key, _ids(listed)) for key, listed, _ in pairs),
+        "; ".join("%s %s" % (key, _ids(want)) for key, _, want in pairs))
+
+
+def _ids(found):
+    return "[%s]" % ", ".join(sorted(found)) if found else "none"
+
+
+def _numbers(folder, numbered, owners):
+    """I3: a number names one file across `folder` and its `proposed/`; a statement is
+    added by one file."""
+    problems = []
+    drafts = os.path.join(folder, PROPOSED)
+    for name in sorted(os.listdir(drafts)) if os.path.isdir(drafts) else ():
+        path = os.path.join(drafts, name)
+        if not ADR_FILE.match(name) or not os.path.isfile(path):
+            continue
+        try:
+            with open(path, "rb") as handle:
+                number = adr.parse(handle.read().decode("utf-8")).number
+        except (OSError, UnicodeDecodeError, adr.Malformed):
+            number = int(re.match(r"[0-9]+", name).group(0))
+        numbered.setdefault(number, []).append("%s/%s" % (PROPOSED, name))
+    for number, names in sorted(numbered.items()):
+        if len(names) > 1:
+            problems.append("ADR %d: one number names %s" % (number, ", ".join(names)))
+    for ident, names in sorted(owners.items()):
+        if len(names) > 1:
+            problems.append("ADR %s: statement %s is added by %s"
+                            % (ident.split(".")[0], ident, ", ".join(names)))
+    return problems
+
+
+def _removals(adrs, events):
+    """I4: a statement is removed at most once, by another ADR, and the accept line of the
+    ADR that added it comes before the line of the ADR that removes it."""
+    accepted, rejected = {}, set()
+    for number, event in enumerate(events, 1):
+        if event["event"] == "reject":
+            rejected.add(event["adr"])
+        elif event["adr"] in adrs:
+            accepted.setdefault(event["adr"], number)
+    for number in rejected:
+        accepted.pop(number, None)
+    added = {ident for number in accepted for ident in adrs[number].adds}
+    removers = {}
+    for number, at in accepted.items():
+        for old in adrs[number].removes:
+            removers.setdefault(old, []).append((at, number))
+    problems, early = [], {}
+    for old, items in sorted(removers.items()):
+        items.sort()
+        for _, number in items[1:]:
+            problems.append("ADR %d: removes %s, which ADR %d removes already"
+                            % (number, old, items[0][1]))
+        owner = int(old.split(".")[0])
+        for at, number in items:
+            if owner == number:
+                problems.append("ADR %d: removes its own statement %s" % (number, old))
+            elif old not in added:
+                problems.append("ADR %d: removes %s, which no accepted ADR adds" % (number, old))
+            elif accepted[owner] > at:
+                early.setdefault((number, owner), []).append(old)
+    for (number, owner), olds in sorted(early.items()):
+        problems.append("ADR %d: its line %s:%d comes before ADR %d's accept line %s:%d, yet "
+                        "it removes %s" % (number, LOG, accepted[number], owner, LOG,
+                                           accepted[owner], ", ".join(olds)))
+    return problems
+
+
+def _order(problem):
+    """`ADR N` problems by N, then `log.jsonl:L` problems by L, each then by text."""
+    match = re.match(r"ADR ([0-9]+)", problem)
+    if match:
+        return (0, int(match.group(1)), problem)
+    match = re.match(re.escape(LOG) + r":([0-9]+):", problem)
+    return (1, int(match.group(1)) if match else 0, problem)

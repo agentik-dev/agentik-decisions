@@ -148,8 +148,10 @@ def _below(path, folder):
     return any(p.startswith(f.rstrip(os.sep) + os.sep) for p, f in pairs)
 
 
-def _gate_line(target):
-    """(list, line) for `target` by `list_gate`'s layers, or None for an exempt file."""
+def _gate_line(target, base=None):
+    """(list, line) for `target` by `list_gate`'s layers, or None for an exempt file. d48
+    R8: in the folder layer, `base`, a folder above `target`, holds the list and the line
+    is `target` relative to it."""
     home = os.path.expanduser("~").rstrip(os.sep)
     spelled = os.path.abspath(target)
     # d39 R7: the owner's folders are tested on the spelled path first, so the owner's file
@@ -174,6 +176,10 @@ def _gate_line(target):
     if GATE_EXEMPT.intersection(target.split(os.sep)[:-1]):
         return None
     if not _owners(target) and _below(folder, home):
+        anchor = os.path.abspath(base) if base is not None else None
+        if anchor is not None and _below(target, anchor):
+            return os.path.join(anchor, ".claude", GATES), "/".join(
+                os.path.relpath(target, anchor).split(os.sep))
         return os.path.join(folder, ".claude", GATES), os.path.basename(target)
     return os.path.join(_owner_folder(), GATES), (
         "~/" + target[len(home) + 1:] if target.startswith(home + os.sep) else target)
@@ -191,18 +197,20 @@ def _spelled(path):
     return display(real)
 
 
-def list_gate(target, err=None, verb="render"):
+def list_gate(target, err=None, verb="render", base=None):
     """g2b, d38: name `target` once in its layer's edit-gates list, so the session plugin's
     gate refuses an edit of it: a file in a checkout (found from its real path) in that
     checkout's `.claude/edit-gates`, relative to its top level; else a file under the owner's
     config folder (or `~/.claude`) in the owner's list, as `~/` under the home folder; else
     a file whose folder is below the home folder (a tree folder's) in that folder's
     `.claude/edit-gates`, by its name; else the owner's list, absolute. Never a file under a
-    `tests`, `testdata` or `fixtures` folder. Never raises: a list it cannot write is one
-    warning on `err` (r1 F2). Returns the list written, or None."""
+    `tests`, `testdata` or `fixtures` folder. d48 R8: with `base`, the folder layer's file
+    is listed in `base`'s list, relative to `base`; `target` may be a glob, written as
+    spelled. Never raises: a list it cannot write is one warning on `err` (r1 F2). Returns
+    the list written, or None."""
     gates = None
     try:
-        found = _gate_line(target)
+        found = _gate_line(target, base)
         if found is None:
             return None
         gates, line = found
@@ -476,17 +484,22 @@ def block(ledger, path, target, tails=False):
         command += " --into %s" % os.path.basename(target)
     pieces = ["Generated from `%s` by `%s`; edit the ledger and rerun it, never this block."
               % (source, command)]
-    in_force = [e for e in ledger.entries if e.section == IN_FORCE]
-    # d36: the Every session entries in the ten titles' order; the tree's section is the
-    # folder's file's, never this block's, so its entries and titles both stay out
-    every = [e.text if tails else short_tail(e.text)
-             for e in ordered([e for e in in_force if is_every(e)])]
-    others = ["- %d %s (%s)" % (e.number, e.title, e.area) for e in in_force
-              if not is_every(e) and not is_tree(e)]
+    lines = getattr(ledger, "block_lines", None)  # d47 R4: a format-2 ledger passes its own
+    if lines is not None:
+        every, others, lead = lines
+    else:
+        in_force = [e for e in ledger.entries if e.section == IN_FORCE]
+        # d36: the Every session entries in the ten titles' order; the tree's section is the
+        # folder's file's, never this block's, so its entries and titles both stay out
+        every = [e.text if tails else short_tail(e.text)
+                 for e in ordered([e for e in in_force if is_every(e)])]
+        others = ["- %d %s (%s)" % (e.number, e.title, e.area) for e in in_force
+                  if not is_every(e) and not is_tree(e)]
+        lead = "The other entries in force, one line each; `%s` reads one."
     if every:
         pieces.append("\n".join(every))
     if others:
-        pieces.append("The other entries in force, one line each; `%s` reads one." % show)
+        pieces.append(lead % show)
         pieces.append("\n".join(others))
     return "%s\n%s\n%s\n" % (BEGIN, "\n\n".join(pieces), END)
 
@@ -720,6 +733,12 @@ def cmd_render(args, path, out, err):
         for name, line, message in problems:
             out.write("%s:%d: %s\n" % (name, line, message))
         return 1
+    return render_block(args, ledger, path, out, err)
+
+
+def render_block(args, ledger, path, out, err):
+    """`render` past the lint: the block for `ledger`, the ledger at `path`; d47 R4 passes a
+    format-2 ledger's lines in through `ledger`."""
     ceiling = getattr(args, "ceiling", False)
     if ceiling and not (args.check or args.lint):
         raise Refusal("render: --ceiling goes with --check or --lint; nothing written")

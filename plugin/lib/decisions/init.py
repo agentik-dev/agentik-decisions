@@ -14,9 +14,9 @@ import os
 from .common import Refusal, commit_texts, disk_text, keeps_crlf, read_text
 from .ledger import (IN_FORCE, PROPOSED, SUPERSEDED, display, in_the_way, lint, parse,
                      where)
-from .render import (AGENTS_TARGET, TARGET, apply, block, gate_said, growth, hand_said,
-                     holds_markers, is_ledger, list_gate, one_block, refuse_another,
-                     seed_agents_text)
+from .render import (AGENTS_TARGET, TARGET, _checkout_top, apply, block, gate_said, growth,
+                     hand_said, holds_markers, is_ledger, list_gate, one_block,
+                     refuse_another, seed_agents_text)
 
 __all__ = ["cmd_init", "EMPTY"]
 
@@ -24,6 +24,8 @@ EMPTY = "# Decisions\n\n## %s\n\n## %s\n\n## %s\n" % (IN_FORCE, PROPOSED, SUPERS
 
 
 def cmd_init(args, out, err):
+    if getattr(args, "format", None) == "2":
+        return init_format2(args, out, err)
     path = where(getattr(args, "ledger", None), os.getcwd())
     if os.path.lexists(path):
         way = in_the_way(path)  # dc1 r1 F4, F5: a folder or a link to nothing is said
@@ -68,6 +70,82 @@ def cmd_init(args, out, err):
     gate_said(out, "init", listed)
     hand_said(out, "init", target, old)  # dc3 R2
     next_act(out, target)
+    return 0
+
+
+# d48 R1: a format-2 ledger's front matter; the rest of DECISIONS.md is its render
+FRONT2 = "---\nformat: 2\n---\n"
+
+
+def init_format2(args, out, err):
+    """d48 R1: where format 1's `init` writes its ledger, `DECISIONS.md` with `format: 2` and
+    the empty live view, `decisions/proposed/`, an empty `decisions/log.jsonl` and the block
+    as format 1 writes it; in a checkout, `decisions/log.jsonl merge=union` once in the
+    `.gitattributes` beside the ledger. All or none; a ledger already there is refused."""
+    from . import adrlog, format2
+    path = where(getattr(args, "ledger", None), os.getcwd())
+    if os.path.lexists(path):
+        way = in_the_way(path)
+        raise Refusal("init: %s; nothing written" % way if way else
+                      "init: a ledger is already at %s; nothing written" % path)
+    folder = os.path.dirname(path)
+    if not os.path.isdir(folder):
+        raise Refusal("init: %s is no folder; nothing written" % folder)
+    target = os.path.join(folder, TARGET)
+    if os.path.basename(path).casefold() == TARGET.casefold() or is_ledger(target, path):
+        raise Refusal("init: the ledger %s would be its own CLAUDE.md; nothing written"
+                      % display(path))
+    adrs = format2.folder_of(path)
+    if os.path.lexists(adrs):
+        raise Refusal("init: %s is already there; nothing written" % display(adrs))
+    state = adrlog._fold({}, [])
+    view = format2.live_view(FRONT2, state)
+    texts = [(path, view), (os.path.join(adrs, adrlog.LOG), "")]
+    said = []
+    for dest in [target] + ([os.path.join(folder, AGENTS_TARGET)]
+                            if getattr(args, "agents_md", False) else []):
+        if dest != target and is_ledger(dest, path):
+            continue
+        old = read_text(dest) if os.path.exists(dest) else ""
+        apply(old, "", display(dest))
+        base = old if old or dest == target else seed_agents_text(texts[2][1])
+        refuse_another(base, dest, path, "init")
+        new = apply(base, block(format2.View(view, state), path, dest), display(dest))
+        one_block(new, display(dest), "init")
+        texts.append((dest, new))
+        said.append((dest, disk_text(dest), new, keeps_crlf(dest), old))
+    attributes = os.path.join(folder, ".gitattributes")
+    union = None
+    if _checkout_top(os.path.abspath(path)) is not None:
+        old = read_text(attributes) if os.path.exists(attributes) else ""
+        if format2.UNION not in (line.strip() for line in old.splitlines()):
+            union = old + ("\n" if old and not old.endswith("\n") else "") + format2.UNION + "\n"
+            texts.append((attributes, union))
+    made = [p for p in (adrs, os.path.join(adrs, format2.DRAFTS)) if not os.path.isdir(p)]
+    for place in made:
+        os.mkdir(place)
+    try:
+        commit_texts(texts)  # all or none
+    except Refusal:
+        for place in reversed(made):
+            os.rmdir(place)
+        raise
+    out.write("init: wrote %s: format 2, the live view of no ADR\n" % display(path))
+    out.write("init: wrote %s, empty, and %s/ for drafts\n" % (
+        display(os.path.join(adrs, adrlog.LOG)), display(os.path.join(adrs, format2.DRAFTS))))
+    for dest, was, new, crlf, _old in said:
+        out.write("init: wrote %s: %s\n" % (display(dest), growth(was, new, crlf)))
+    if union is not None:
+        out.write("init: wrote %s: `%s`, so two clones' log lines merge\n"
+                  % (display(attributes), format2.UNION))
+    listed = format2.list_gates(path, err, "init") + [
+        (dest, list_gate(dest, err, "init")) for dest, *_rest in said]
+    gate_said(out, "init", listed)
+    for dest, _was, _new, _crlf, old in said:
+        hand_said(out, "init", dest, old)
+    out.write("init: next, `agentik decisions propose --title T --area A` writes a draft ADR, "
+              "and `agentik decisions accept N --source S` records it and reaches %s\n"
+              % display(target))
     return 0
 
 

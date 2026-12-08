@@ -20,7 +20,7 @@ __all__ = ["Refusal", "bounded", "bounded_err", "git_top", "read_text", "write_t
 
 # This package's version, one with the three manifests; `agentik-decisions --version`
 # prints it and `doctor` compares the tool on PATH with it.
-VERSION = "0.25.0"
+VERSION = "0.27.1"
 
 # Every child this tool starts is bounded (ADV6-6): a hang is a Refusal or a
 # warn, never a wait. The tests lower it.
@@ -391,13 +391,17 @@ def commit_texts(texts, as_read=False):
     line end in CRLF; a new file, or one in LF, gets LF (F4). With `as_read`,
     every text is written with its line ends as it holds them, none changed
     (`reply`, in5a review 1 F2: a text read with `disk_text` keeps a file of
-    mixed line ends as it was). Every text goes
+    mixed line ends as it was). An entry `(path, text, True)` is written as
+    read on its own, inside the same all-or-none step (d48 review 1 F1: a
+    frozen ADR marked superseded). Every text goes
     to a temp file beside the file it replaces first; then the temps replace
     their files in order. On any failure the temps go, every file already
     replaced gets its original bytes back (a file that did not exist is
     removed), and the write is refused."""
     targets, originals = [], []
-    for path, text in texts:
+    for entry in texts:
+        path, text = entry[0], entry[1]
+        kept = as_read or (len(entry) > 2 and entry[2])
         real = os.path.realpath(path)
         try:
             with open(real, "rb") as handle:
@@ -406,7 +410,7 @@ def commit_texts(texts, as_read=False):
             original = None
         except OSError as exc:
             raise Refusal("%s: unreadable: %s" % (path, exc))
-        if not as_read and original is not None and line_end(original) == "\r\n":
+        if not kept and original is not None and line_end(original) == "\r\n":
             text = re.sub(r"\r?\n", "\r\n", text)
         originals.append(original)
         targets.append((path, real, text))

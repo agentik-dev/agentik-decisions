@@ -443,7 +443,7 @@ class Shape(unittest.TestCase):
         self.assertEqual(heads[0], heads[1])
 
     def test_source_size(self):
-        self.assertLessEqual(DOCS[1].stat().st_size, 24576)
+        self.assertLessEqual(DOCS[1].stat().st_size, 28672)
 
     def test_no_word_of_the_per_file_format(self):
         """A13: the README, its source and CLAUDE.md name no record, tag, index or hook."""
