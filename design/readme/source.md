@@ -57,7 +57,7 @@ Front matter, a title and prose may come first; then three sections, in this ord
 
 ## Install
 
-The tool and the `agentik` front door, from a checkout:
+The tool and the `agentik` CLI entrypoint, from a checkout:
 
 ```
 make install
@@ -142,7 +142,7 @@ It puts the other open blocks through respeak's renderer once, with a contract t
 It writes the rendered blocks back under `.new.lock`, both files or neither, keeping any block that lost a label, emptied a part, gained prose outside its parts, or was edited during the render, and refreshes each Proposed line.
 It prints one call per four questions: header `Decision N`, question from where things stand and the choice, and each option's label and effect.
 With respeak absent, a failed render, or an unwritable directory, the text stays, stderr warns once, and exit is 0; a failed render names the first error line.
-A sitting without AskUserQuestion runs `ask` for the render alone; the owner answers on the **Your answer:** line.
+A session without AskUserQuestion runs `ask` for the render alone; the owner answers on the **Your answer:** line.
 
 `answer` takes the owner's answer to question N: `--pick` a label, ignoring case and ` (Recommended)`, or `--other` the owner's text restated.
 `answer` reads the owner's text on the **Your answer:** line and under it: text that names an option takes only `--pick` of it; other text, a line no part of the block takes and a line its base line (`new` and `ask` write it) lacks refuse `--pick` and stay in the Answered line under `--other`, as `Other: X; the owner's line: T`, never in the ledger; a block with none or two is all the owner's; `ask` skips it.
