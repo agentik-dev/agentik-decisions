@@ -8,6 +8,7 @@ holds every earlier wording and a hand edit of the file is found. No verb calls 
 module yet; `append` is its one write.
 """
 
+import collections
 import datetime
 import json
 import os
@@ -15,7 +16,7 @@ import re
 
 from .common import Refusal, read_text
 
-__all__ = ["Unreadable", "KINDS", "read", "line", "append"]
+__all__ = ["Unreadable", "Preference", "State", "KINDS", "read", "line", "append", "fold"]
 
 KINDS = ("add", "reword", "reverse", "retire")
 # The one order of a line's keys; `line` leaves an absent key out.
@@ -27,6 +28,13 @@ HOLDS = {"add": ("section", "title", "text"), "reword": (), "reverse": ("title",
 CHANGES = {"add": ("section", "title", "text"), "reword": ("section", "title", "text"),
            "reverse": ("title", "text"), "retire": ()}
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+IDENT = re.compile(r"P[1-9][0-9]*\Z")
+
+# A paragraph in force; `revised` is the date of the last line that changed it.
+Preference = collections.namedtuple("Preference", "id section title text replaces revised")
+# The log folded: `live` {id: Preference}, `retired` a set of identifiers, `sections` the
+# names in the order the log first names them, `revised` the last line's date or None.
+State = collections.namedtuple("State", "live retired sections revised")
 
 
 class Unreadable(Refusal):
@@ -101,6 +109,61 @@ def _short(event):
         return None
     named = lacks[0] if len(lacks) == 1 else ", ".join(lacks[:-1]) + " and " + lacks[-1]
     return "This %s line lacks %s, which a line of its kind holds." % (kind, named)
+
+
+class _Fold:
+    """The log folded so far, one event at a time, so `check` and `lint` read each event
+    against the state before it without folding the log again."""
+
+    def __init__(self):
+        self.live, self.retired, self.issued, self.sections = {}, set(), set(), []
+        self.revised = None
+
+    def apply(self, event):
+        """Apply `event` when it can apply: an add of an identifier not yet issued, or a
+        reword, reverse or retire of one in force. Any other event changes only `revised`.
+        A part the event lacks is kept as it was; `check` refuses such a line."""
+        self.revised = event.get("date")
+        ident, kind = event.get("id"), event.get("kind")
+        if not isinstance(ident, str) or not IDENT.match(ident) or kind not in KINDS:
+            return
+        if kind == "add":
+            if ident in self.issued:
+                return
+            self.issued.add(ident)
+            self.live[ident] = {"section": None, "title": "", "text": "",
+                                "replaces": event["replaces"] if _given(event, "replaces")
+                                else None}
+        elif ident not in self.live:
+            return
+        elif kind == "retire":
+            del self.live[ident]
+            self.retired.add(ident)
+            return
+        paragraph = self.live[ident]
+        paragraph.update((key, event[key]) for key in CHANGES[kind] if _given(event, key))
+        paragraph["revised"] = event.get("date")
+        if paragraph["section"] and paragraph["section"] not in self.sections:
+            self.sections.append(paragraph["section"])
+
+    def state(self):
+        live = dict((ident, Preference(ident, p["section"], p["title"], p["text"],
+                                       p["replaces"], p["revised"]))
+                    for ident, p in self.live.items())
+        return State(live, set(self.retired), list(self.sections), self.revised)
+
+
+def _folded(events):
+    acc = _Fold()
+    for event in events:
+        acc.apply(event)
+    return acc
+
+
+def fold(events):
+    """The State of the log `events`. An event that cannot apply is passed over, as `lint`
+    names it: a second add of an identifier, or a change to one not in force."""
+    return _folded(events).state()
 
 
 def append(path, event):
