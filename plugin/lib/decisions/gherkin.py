@@ -177,3 +177,41 @@ def tests(path, text):
                                   tuple(sorted(set(one["tags"] + table["tags"]))),
                                   tuple(table["rows"])))
     return found
+
+
+def _inside(top, path):
+    """Whether the resolved `path` lies inside the resolved folder `top`."""
+    real = os.path.realpath(path)
+    return real == top or real.startswith(top.rstrip(os.sep) + os.sep)
+
+
+def read_folder(folder):
+    """(tests, problems) of every `*.feature` file below `folder`, sorted by path. A file
+    that cannot be read or is refused is one `path:line: sentence` problem, and the other
+    files are still read. A linked folder is not entered, and a linked file that resolves
+    outside `folder` is not read. Each file is split on `\\n` alone, as the official parser
+    splits it, so `common.read_text`'s newline translation is not used here."""
+    top = os.path.realpath(folder)
+    paths = []
+    for here, _, names in os.walk(folder):
+        paths += [os.path.join(here, name) for name in names
+                  if name.endswith(".feature") and _inside(top, os.path.join(here, name))]
+    found, problems = [], []
+    for path in sorted(paths):
+        try:
+            with open(path, "rb") as handle:
+                raw = handle.read()
+        except OSError as exc:
+            problems.append("%s:1: The file cannot be read: %s." % (path, exc.strerror or exc))
+            continue
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            line = raw[:exc.start].count(b"\n") + 1
+            problems.append("%s:%d: The file is not UTF-8 text." % (path, line))
+            continue
+        try:
+            found += tests(path, text)
+        except NotSubset as exc:
+            problems.append(exc.problem())
+    return found, problems
