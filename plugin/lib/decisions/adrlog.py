@@ -262,7 +262,8 @@ def check_accept(state, parsed, rules=None):
 
 def lint(folder):
     """The problems of `folder` (R9), one line each, `ADR N: ...` or `log.jsonl:L: ...`,
-    sorted by number; empty when sound. I1 one digest line per ADR, matching its file; I2
+    sorted by number; empty when sound. I1 one digest line per ADR, matching its file, and a
+    line's `adds` and `retires` are what its file adds and removes (N6); I2
     a line for each file and a file for each line, named `NNNN-slug.md`; I3 a number names
     one file across the folder and `proposed/`, a statement is added once; I4 a statement
     is removed at most once, by another ADR, after the accept line of the ADR that added it.
@@ -323,7 +324,31 @@ def _against_the_log(adrs, texts, events, broken):
                             % (number, LOG, at[0]))
     for number in sorted(set(adrs) - set(lines)):
         problems.append("ADR %d: its file has no line in %s" % (number, LOG))
+    for at, event in enumerate(events, 1):
+        problem = _listed(event, adrs.get(event["adr"]), at)
+        if problem:
+            problems.append(problem)
     return problems
+
+
+def _listed(event, parsed, at):
+    """N6: the problem of a log line whose `adds` and `retires` differ, as sets, from what
+    its ADR file adds and removes, or None. A reject line is checked for the keys it has."""
+    if parsed is None:
+        return None
+    pairs = [(key, set(event.get(key, [])), set(want))
+             for key, want in (("adds", parsed.adds), ("retires", parsed.removes))
+             if event["event"] == "accept" or key in event]
+    if all(listed == want for _, listed, want in pairs):
+        return None
+    return "ADR %d: %s:%d lists %s, where its file has %s" % (
+        parsed.number, LOG, at,
+        "; ".join("%s %s" % (key, _ids(listed)) for key, listed, _ in pairs),
+        "; ".join("%s %s" % (key, _ids(want)) for key, _, want in pairs))
+
+
+def _ids(found):
+    return "[%s]" % ", ".join(sorted(found)) if found else "none"
 
 
 def _numbers(folder, numbered, owners):
