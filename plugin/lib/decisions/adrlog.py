@@ -150,18 +150,21 @@ def fold(folder):
 
 
 def _files(folder):
-    """(name, text, Adr or Malformed) of each ADR file directly in `folder`, by name."""
+    """(name, bytes, Adr or Malformed) of each ADR file directly in `folder`, by name. A
+    file is read as bytes, with no newline translation, so its digest is over the bytes on
+    disk, and decoded as UTF-8 for `adr.parse`."""
     found = []
     for name in sorted(os.listdir(folder)):
         path = os.path.join(folder, name)
         if not ADR_FILE.match(name) or not os.path.isfile(path):
             continue
-        text = read_text(path)
+        with open(path, "rb") as handle:
+            data = handle.read()
         try:
-            parsed = adr.parse(text)
+            parsed = adr.parse(data.decode("utf-8"))
         except adr.Malformed as exc:
             parsed = exc.at(name)
-        found.append((name, text, parsed))
+        found.append((name, data, parsed))
     return found
 
 

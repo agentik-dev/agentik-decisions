@@ -24,6 +24,7 @@ SECTIONS = ("Context", "Decision", "Consequences")
 KINDS = ("adds", "rewords", "replaces", "retires", "unbuilt")
 
 FENCE = "---"
+BLANKS = " \t"
 KEY = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(.*))?$")
 NUMBER = re.compile(r"^[1-9][0-9]*$")
 DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
@@ -84,8 +85,10 @@ class Adr:
 
 
 def parse(text):
-    """The `Adr` of one file's `text`, or `Malformed` naming the first line at fault."""
-    lines = text.splitlines()
+    """The `Adr` of one file's `text`, or `Malformed` naming the first line at fault. A line
+    ends at `\n` and nowhere else, a `\r` before it belonging to the ending, as in `digest`
+    and `with_status`."""
+    lines = [_bare(line) for line in _lines(text)]
     keys, body = _front_matter(lines)
     expected = "# ADR %s: %s" % (keys["adr"], keys["title"])
     at = _next_text(lines, body)
@@ -99,11 +102,11 @@ def parse(text):
 
 def _front_matter(lines):
     """(keys, index of the first line after the closing `---`)."""
-    if not lines or lines[0].rstrip() != FENCE:
+    if not lines or lines[0] != FENCE:
         raise Malformed(1, "the file must open with a `---` line of front matter")
     keys, lines_of = {}, {}
     for index in range(1, len(lines)):
-        raw = lines[index].rstrip()
+        raw = lines[index]
         if raw == FENCE:
             break
         if not raw:
@@ -111,7 +114,7 @@ def _front_matter(lines):
         match = KEY.match(raw)
         if not match:
             raise Malformed(index + 1, "front matter holds `key: value` lines only")
-        key, value = match.group(1), (match.group(2) or "").strip()
+        key, value = match.group(1), (match.group(2) or "").strip(BLANKS)
         if key in keys:
             raise Malformed(index + 1, "the key %r is given twice" % key)
         keys[key], lines_of[key] = value, index + 1
@@ -311,14 +314,26 @@ def _lines(text):
     return [part + newline for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
 
 
+def _bare(line):
+    """`line` (str or bytes) without its `\n`, a `\r` before it, and trailing blanks."""
+    newline, ret, blanks = ("\n", "\r", BLANKS) if isinstance(line, str) else (
+        b"\n", b"\r", BLANKS.encode())
+    if line.endswith(newline):
+        line = line[:-1]
+    if line.endswith(ret):
+        line = line[:-1]
+    return line.rstrip(blanks)
+
+
 def _status_index(lines):
-    """The index of the front matter's first `status:` line in `lines`, or None."""
+    """The index of the front matter's first `status:` line in `lines`, or None: the one
+    line `parse` reads the status from, since it refuses a second."""
     fence, key = (FENCE, "status:") if lines and isinstance(lines[0], str) else (b"---",
                                                                                   b"status:")
-    if not lines or lines[0].rstrip() != fence:
+    if not lines or _bare(lines[0]) != fence:
         return None
     for index in range(1, len(lines)):
-        if lines[index].rstrip() == fence:
+        if _bare(lines[index]) == fence:
             return None
         if lines[index].startswith(key):
             return index
