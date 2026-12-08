@@ -23,7 +23,7 @@ hand-written lines. The block between the GENERATED markers is the ledger's text
   find needs a ledger to move into. If `agentik` is not found, `/decisions:install-cli`.
 - If the file is outside this repo, go as far as step 4 and write nothing.
 
-## The walk
+## The steps
 
 1. **Measure.** Run `agentik decisions render --lint`, with `--into <file>` when the
    file is not the `CLAUDE.md` beside the ledger. Keep its line that says what the file

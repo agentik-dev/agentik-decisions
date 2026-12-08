@@ -149,7 +149,7 @@ agentik decisions show --area relay     # the whole Relay area
 agentik decisions find interpreter      # the title line of each entry that names it
 agentik decisions new --title "Pin the interpreter" --stands "It runs under 3.12." --choice "Pin 3.12, or follow the newest?" --option "Pin: Keeps one interpreter." --option "Follow: Tracks releases." --recommend "Pin 3.12."
 agentik decisions ask                   # the open questions as AskUserQuestion calls
-agentik decisions answer 9 --pick pin --source "the sitting" --text "Pin 3.12." --area build
+agentik decisions answer 9 --pick pin --source "this session" --text "Pin 3.12." --area build
 agentik decisions render                # write the block into the CLAUDE.md beside the ledger
 agentik decisions render --check        # exit 1 and the diff when the block is stale
 agentik decisions backlog               # this repository's backlog against its build order
@@ -234,7 +234,7 @@ Exit codes:
 
 ## The plugin
 
-The plugin carries manners and no data; a repository owns its ledger. Only the owner types a command; the model runs the tool.
+The plugin carries conventions and no data; a repository owns its ledger. Only the owner types a command; the model runs the tool.
 
 | part | name | what it does |
 |---|---|---|
@@ -300,7 +300,7 @@ Each file runs alone in seconds:
 | `tests/test_makefile.py` | the harness `make test` runs, and the `decisions` step |
 | `tests/test_hermetic.py` | the suite reads no live state |
 | `tests/test_gates.py` | a skip is a gate that did not run, never a pass |
-| `tests/test_bounded.py` | the exits, the lock, the wall and the load breaker of `scripts/bounded` |
+| `tests/test_bounded.py` | the exits, the lock, the wall-clock limit and the load breaker of `scripts/bounded` |
 | `tests/test_hygiene.py` | `scripts/hygiene` |
 | `tests/test_doclint.py` | `scripts/doclint` |
 | `tests/test_readme.py` | this README: the icon, the render path, the status line and the shape |
@@ -318,7 +318,7 @@ make check
 `scripts/{hygiene,bounded,agentik}` come from agentik-commons via `scripts/vendored.sha256`; `scripts/doclint` is pinned in the Makefile.
 `scripts/hygiene` keeps generic patterns; private ones live in `$AGENTIK_HYGIENE_PRIVATE` or `~/.config/agentik/hygiene-private.tsv` (`group<TAB>regex`).
 Without it the scan warns once and runs the generic groups; `--require-private` exits 2.
-`scripts/bounded` holds `make check` to one run per tree, a 30 min wall, no start above a load of 4 per core.
+`scripts/bounded` holds `make check` to one run per tree, a 30 min wall-clock limit, no start above a load of 4 per core.
 Each README is rendered from its source, and the sidecar `design/readme/rendered.sha256` holds the two hashes `make check` reads.
 
 | id | range | role |
@@ -354,7 +354,7 @@ plugin/respeak-include.md  respeak's include file: how to write here; CLAUDE.md 
 src/decisions.py           the runner
 plugin/lib/decisions/     the package, each module under a thousand lines
 design/                    the current design, its packet and this README's source
-scripts/                   readme-render, hygiene, doclint, bounded, the agentik door
+scripts/                   readme-render, hygiene, doclint, bounded, the agentik entrypoint
 tests/                     unittest suites and the sample ledger
 history/                   the old designs and packets, and one charter per session
 ```

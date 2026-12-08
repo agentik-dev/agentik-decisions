@@ -9,7 +9,7 @@ allowed-tools: Bash(agentik-decisions *)
 # Decisions
 
 A repo keeps its decisions in one `DECISIONS.md` at its root. This skill
-carries the manners for reading and drafting them with the `agentik-decisions` tool,
+holds the conventions for reading and drafting them with the `agentik-decisions` tool,
 and it carries no data.
 
 ## 1. The ledger
