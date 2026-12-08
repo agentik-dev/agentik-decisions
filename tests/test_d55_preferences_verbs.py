@@ -8,7 +8,6 @@ import os
 from unittest import mock
 
 from decisions import preferences
-from decisions.common import Refusal
 from tests.test_d45_format_guard import snapshot
 from tests.test_d48_format2_writes import TODAY, Base, git
 from tests.test_d50_preferences_log import DESIGN_LINE, P1_TEXT, P2_TEXT, REVERSED, \
