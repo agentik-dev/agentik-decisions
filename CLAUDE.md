@@ -19,4 +19,11 @@ A Claude Code plugin, `decisions@agentik`, and a stdlib Python tool, `agentik-de
 
 <!-- BEGIN GENERATED: decisions -->
 Generated from `DECISIONS.md` by `agentik decisions render`; edit the ledger and rerun it, never this block.
+
+The other ADRs in force, one line each; `agentik decisions show N` reads one.
+
+- 1 A format-2 ledger is a generated live view (Ledger format)
+- 2 What accept refuses (Acceptance)
+- 3 The lint proves each ADR against its logged digest (Lint)
+- 4 The tool reads acceptance tests and never runs them (Acceptance tests)
 <!-- END GENERATED: decisions -->

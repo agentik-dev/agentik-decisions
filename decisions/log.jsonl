@@ -1,0 +1,4 @@
+{"event":"accept","adr":1,"date":"2026-12-08","digest":"sha256:f461fde4fa541ba2262d5c9298572c40eab4648a22f21114623ba10cbbcfef20","adds":["1.1","1.2"],"retires":[]}
+{"event":"accept","adr":2,"date":"2026-12-08","digest":"sha256:f3e140ad16fa3e4ac755da3647767e89400adf9c3ac1d247c2665fe9997675f4","adds":["2.1","2.2"],"retires":[]}
+{"event":"accept","adr":3,"date":"2026-12-08","digest":"sha256:d4c3138e277d4b816d1a423cc7f57ff5855e775357f9b5877a08d5981c32d3bf","adds":["3.1"],"retires":[]}
+{"event":"accept","adr":4,"date":"2026-12-08","digest":"sha256:c69b4ec40e4e87ad5b48a88f885c6b748cd75c69179cd902b2ee555bc1a2150a","adds":["4.1","4.2"],"retires":[]}
