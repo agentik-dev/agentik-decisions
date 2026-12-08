@@ -17,6 +17,7 @@ import os
 
 from agentik_term import term
 
+from . import format2
 from .common import VERSION, Refusal, git_top
 from .doctor import PLUGIN
 from .ledger import IN_FORCE_CAP, FormatRefusal, locate
@@ -51,6 +52,8 @@ SUMMARIES = {
     "rows.root": "The folder `rows` reads each build row's records from.",
     "expire.days": "The age, in days, past which `expire` takes an S4 item on no open step out "
                    "of the list.",
+    "format": "The ledger's format, from its front matter; format 2 keeps its decisions as ADRs "
+              "in decisions/ and has no cap on statements in force.",
     "cap.in_force": "How many entries a ledger may hold in force before the lint refuses it.",
     "ceiling.global": "The bytes a user's global CLAUDE.md may load before `render --ceiling` "
                       "fails it.",
@@ -117,10 +120,13 @@ def _top(cwd):
 
 def settings(cwd, env):
     """The nine settings of R5, in their order, as they stand in `cwd` under `env`."""
+    form = None
     try:
         found = locate(None, cwd)
     except FormatRefusal:
-        raise  # d45 R4: the contract's failure object, as for any other refusal
+        found = form = format2.located(None, cwd)  # d47 R10: format 2 is read
+        if found is None:
+            raise  # d45 R4: the contract's failure object, as for any other refusal
     except Refusal:
         found = None
     home = env.get("HOME") or os.path.expanduser("~")
@@ -146,10 +152,13 @@ def settings(cwd, env):
                      command="agentik decisions rows --root VALUE", note=FLAG),
             _setting("expire.days", "launch", days, days,
                      command="agentik decisions expire --days VALUE", note=FLAG),
-            _setting("cap.in_force", "fixed", IN_FORCE_CAP, IN_FORCE_CAP)]
+            _setting("cap.in_force", "fixed", None if form else IN_FORCE_CAP, IN_FORCE_CAP)]
     for name in ("global", "tree", "hq", "repo"):
         figure = CEILINGS[name][0]
         rows.append(_setting("ceiling." + name, "fixed", figure, figure))
+    if form:
+        # d47 R10: a format-2 ledger says so; a format-1 ledger keeps the nine settings
+        rows.append(_setting("format", "fixed", int(format2.FORMAT), 1))
     return rows
 
 

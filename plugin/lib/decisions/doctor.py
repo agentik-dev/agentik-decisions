@@ -41,6 +41,7 @@ import time
 
 from agentik_term import term
 
+from . import format2
 from .common import VERSION, Refusal, bounded, git_top
 from .ledger import FormatRefusal, lint, locate
 from .speak import respeak_source
@@ -325,6 +326,10 @@ def check_ledger(ledger, cwd):
     try:
         path = locate(ledger, cwd)
     except Refusal as exc:
+        if isinstance(exc, FormatRefusal):
+            found = format2.located(ledger, cwd)  # d47 R10: a format-2 ledger has its check
+            if found is not None:
+                return format2.doctor_line(found, cwd)
         if ledger or isinstance(exc, FormatRefusal):  # d45 R4: a format it cannot read fails
             return "fail", str(exc)
         try:

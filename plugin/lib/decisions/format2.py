@@ -418,3 +418,18 @@ def cmd_log(args, path, out, err):
         raise Refusal("log: %r is neither an ADR number N nor a statement N.K" % target)
     out.writelines(line + "\n" for line in lines)
     return 0
+
+
+def doctor_line(path, cwd=None):
+    """R10: doctor's ledger check on a format-2 ledger: ok with its counts, or fail with the
+    lint's first problem."""
+    folder = folder_of(path)
+    try:
+        problems = problems_of(path, folder, cwd)
+    except Refusal as exc:
+        return "fail", str(exc)
+    if problems:
+        return "fail", "%s: %s" % (display(path, cwd), problems[0])
+    state = adrlog.fold(folder)
+    return "ok", "%s: format 2: %d ADRs, %d statements in force" % (
+        display(path, cwd), len(state.adrs), len(state.live))
