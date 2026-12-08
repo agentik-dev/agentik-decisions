@@ -2,7 +2,7 @@
 
 <img src="assets/icon.svg" alt="" width="56" align="left">
 
-agentik-decisions is a Claude Code plugin that keeps what a repository has settled in one short `DECISIONS.md`, and copies the few rules every session must follow into `CLAUDE.md`.
+agentik-decisions is a Claude Code plugin that keeps what a repository has settled in one short `DECISIONS.md`. It copies the few rules every session must follow into `CLAUDE.md`.
 Use it when sessions keep deciding again what you already ruled.
 
 Install it in a terminal, then type the second line in a new Claude Code session, in your repository:
@@ -24,7 +24,7 @@ Agents draft questions; only the owner moves an entry into force.
 ## The ledger
 
 `DECISIONS.md` sits at the repository root.
-`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; other verbs exit 2. Any other but `1` makes each verb exit 2, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`.
+`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files. `render` writes it. `show`, `find`, `log` read them. `propose`, `accept`, `reject` write them. Other verbs exit 2. Any other but `1` makes each verb exit 2, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`.
 Front matter, a title and prose may come first; then three sections, in this order:
 
 ```
@@ -63,13 +63,13 @@ The tool and the `agentik` CLI entrypoint, from a checkout:
 make install
 ```
 
-Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, the first line of `.python-version`; `make venv` creates it, and `make doctor` checks the machine and the repository.
+Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, the first line of `.python-version`. `make venv` creates it, and `make doctor` checks the machine and the repository.
 
 ## The tool
 
 `decisions@agentik` runs `agentik-decisions`, stdlib Python.
 
-`agentik decisions [--ledger PATH] <verb>` (`decisions` is an alias until 2026-12-31); the ledger is `--ledger PATH`, before or after the verb, else `DECISIONS.md` at the git top level of the working directory.
+`agentik decisions [--ledger PATH] <verb>` (`decisions` is an alias until 2026-12-31). The ledger is `--ledger PATH`, before or after the verb, else `DECISIONS.md` at the git top level of the working directory.
 
 | verb | what it does |
 |---|---|
@@ -90,9 +90,30 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.26.0`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.27.0`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
+
+The verbs that write a format-2 ledger:
+
+| verb | what it does |
+|---|---|
+| `init --format 2` | `DECISIONS.md` with `format: 2`, `decisions/proposed/`, an empty `decisions/log.jsonl`, the block, and `decisions/log.jsonl merge=union` in `.gitattributes` |
+| `propose --title T --area A` | a draft ADR in `decisions/proposed/` under the next free number; `--renumber N` gives draft N a free one |
+| `accept N... --source S [--preview]` | the drafts, all or none: each moves to `decisions/` with one log line and its digest, and `DECISIONS.md` and the block are rendered; `--preview` prints the batch and the diffs and writes nothing |
+| `reject N --reason R` | draft N frozen as rejected and logged; its number stays taken |
+
+`accept`, `reject` and `propose --renumber` run only in the main working tree, on the branch the front matter's `branch:` names (`main` by default). `accept 9 10 --preview` prints:
+
+```
+Accept: 2 ADRs, 3 statements.
+ADR 9  Diagnostics go through the admin socket (Transport)
+  9.1  `spoold` MUST serve `Diag.Dump` only on the Unix socket `admin.sock`, …
+  retires 3.1 (a reversal is owed at the next milestone); retires 3.2 (unbuilt)
+ADR 10 A full queue has its own exit status (CLI)
+  10.1 `spool submit` MUST exit 3 when `spoold` answers `queue_full`.
+  10.2 The client SHOULD print the queue's length on that exit.  [no identifier]
+```
 
 One example per verb:
 
@@ -129,53 +150,53 @@ agentik decisions audit --edits HEAD~20  # instruction text changed outside the 
 ```
 
 An optional **Report.** paragraph comes before the answer line.
-`new` also appends the Proposed line for N, the recommendation's first sentence, which runs past `e.g.`, `i.e.`, `etc.` and `vs.`, and creates `## Proposed` before `## Superseded` when it is absent.
+`new` also appends the Proposed line for N, the recommendation's first sentence, which runs past `e.g.`, `i.e.`, `etc.` and `vs.`. It creates `## Proposed` before `## Superseded` when it is absent.
 N is one more than the highest number in the ledger and in `OPEN-QUESTIONS.md`, so an answered question keeps its number as an entry.
 When `OPEN-QUESTIONS.md` is absent, `new` creates it with a `# Decisions for the owner` heading and an empty `## Decided without asking`.
-The read, the number and both writes run under `.new.lock` beside the ledger, so parallel runs take distinct numbers, and both files are written or neither is.
-An empty part, or a title the ledger's lint cannot take, exits 2 and writes nothing; a title may hold a single `*`, as in a backticked `*.md`, but not `**`.
-So does an option count outside 2 to 4, a label over five words or holding `(Recommended)`, a choice that does not end in `?`, or a sixth open question.
-The first label holds at most four words, since ` (Recommended)` follows it, and no label is `Other` in any case, since AskUserQuestion adds that option itself.
+The read, the number and both writes run under `.new.lock` beside the ledger, so parallel runs take distinct numbers. Both files are written or neither is.
+An empty part, or a title the ledger's lint cannot take, exits 2 and writes nothing. A title may hold a single `*`, as in a backticked `*.md`, but not `**`.
+So does an option count outside 2 to 4, or a label over five words or holding `(Recommended)`. So does a choice that does not end in `?`, or a sixth open question.
+The first label holds at most four words, since ` (Recommended)` follows it. No label is `Other` in any case, since AskUserQuestion adds that option itself.
 
-`ask` skips, with one warning each, a block with text on or under its **Your answer:** line, which `answer N` enters first, and a block the lint refuses.
-It puts the other open blocks through respeak's renderer once, with a contract that keeps headings, numbers, bold labels, option labels and ` (Recommended)` and rewrites only prose.
-It writes the rendered blocks back under `.new.lock`, both files or neither, keeping any block that lost a label, emptied a part, gained prose outside its parts, or was edited during the render, and refreshes each Proposed line.
+`ask` skips, with one warning each, a block with text on or under its **Your answer:** line, which `answer N` enters first. It also skips a block the lint refuses.
+It puts the other open blocks through respeak's renderer once, with a contract that keeps headings, numbers, bold labels, option labels and ` (Recommended)`. The contract rewrites only prose.
+It writes the rendered blocks back under `.new.lock`, both files or neither. It keeps any block that lost a label, emptied a part, gained prose outside its parts, or was edited during the render. It refreshes each Proposed line.
 It prints one call per four questions: header `Decision N`, question from where things stand and the choice, and each option's label and effect.
-With respeak absent, a failed render, or an unwritable directory, the text stays, stderr warns once, and exit is 0; a failed render names the first error line.
+With respeak absent, a failed render, or an unwritable directory, the text stays, stderr warns once, and exit is 0. A failed render names the first error line.
 A session without AskUserQuestion runs `ask` for the render alone; the owner answers on the **Your answer:** line.
 
 `answer` takes the owner's answer to question N: `--pick` a label, ignoring case and ` (Recommended)`, or `--other` the owner's text restated.
-`answer` reads the owner's text on the **Your answer:** line and under it: text that names an option takes only `--pick` of it; other text, a line no part of the block takes and a line its base line (`new` and `ask` write it) lacks refuse `--pick` and stay in the Answered line under `--other`, as `Other: X; the owner's line: T`, never in the ledger; a block with none or two is all the owner's; `ask` skips it.
+`answer` reads the owner's text on the **Your answer:** line and under it: text that names an option takes only `--pick` of it. Other text, a line no part of the block takes and a line its base line (`new` and `ask` write it) lacks, refuse `--pick` and stay in the Answered line under `--other`, as `Other: X; the owner's line: T`, never in the ledger. A block with none or two is all the owner's. `ask` skips it.
 One of `--area`, `--amends` and `--no-entry` is required.
-It writes entry N under the `###` area `--area` names, as `N. **Title.** P (DATE; the owner's answer to decision N, S)`, with no period after a title ending in `?` or `!`.
-`--area` resolves as `show --area` does, a unique prefix included, and the output names the heading matched; two matches exit 2, and an unmatched name makes a new area.
-`--amends M` replaces entry M's paragraph and writes its tail in form T2, `(FIRST; amended K times, A to B; amended DATE, source)`; the tail it cut prints as `tail was:`, and git keeps the whole tail. It exits 2 when M's tail is missing or does not open with a date; `--no-entry` changes no entry.
+It writes entry N under the `###` area `--area` names, as `N. **Title.** P (DATE; the owner's answer to decision N, S)`. It uses no period after a title ending in `?` or `!`.
+`--area` resolves as `show --area` does, a unique prefix included, and the output names the heading matched. Two matches exit 2, and an unmatched name makes a new area.
+`--amends M` replaces entry M's paragraph and writes its tail in form T2, `(FIRST; amended K times, A to B; amended DATE, source)`. The tail it cut prints as `tail was:`, and git keeps the whole tail. It exits 2 when M's tail is missing or does not open with a date. `--no-entry` changes no entry.
 `--text` is the body only: `answer` writes the bold title and the tail, and a `--text` holding either exits 2.
-With `--amends M`, `--text` is the whole paragraph in force after the answer; the old one prints as `replaced:`, and a `--text` that drops a sentence of it exits 2 unless `--shorter`; `--add S` in its place appends S to the paragraph as it stands. `--title T` retitles M and prints the old title as `retitled:`.
-The block is loaded on every turn: `answer` and `render` name its growth, `X B to Y B, +D B`, and an answer that makes it larger under `Every session` exits 2 and writes nothing, naming the tail note's share when that grows; an entry outside `Every session`, listed by title only, or `--every-turn` lets it through.
-`--move-to A` with `--amends M` moves the amended entry under A; the tree's section answers to its whole name, and growth of the tree's file needs `--every-turn`.
+With `--amends M`, `--text` is the whole paragraph in force after the answer. The old one prints as `replaced:`, and a `--text` that drops a sentence of it exits 2 unless `--shorter`. `--add S` in its place appends S to the paragraph as it stands. `--title T` retitles M and prints the old title as `retitled:`.
+The block is loaded on every turn: `answer` and `render` name its growth, `X B to Y B, +D B`. An answer that makes it larger under `Every session` exits 2 and writes nothing, naming the tail note's share when that grows; an entry outside `Every session`, listed by title only, or `--every-turn` lets it through.
+`--move-to A` with `--amends M` moves the amended entry under A. The tree's section answers to its whole name, and growth of the tree's file needs `--every-turn`.
 At 25 entries in force, `--area` exits 2 first and names the ways out: a line under `## Superseded`, `--amends M` or `--no-entry`.
-Every run removes question N and its Proposed line and adds `- N. Title: LABEL (DATE; S)` under `## Answered`, under `.new.lock`, both files or neither; it then rewrites the `CLAUDE.md` block when that file holds the markers.
+Every run removes question N and its Proposed line and adds `- N. Title: LABEL (DATE; S)` under `## Answered`, under `.new.lock`, both files or neither. It then rewrites the `CLAUDE.md` block when that file holds the markers.
 A `--into` target that is the ledger itself exits 2 before anything is written.
-Once both files are written the answer stands: when the block cannot be written, one warning on stderr names the `agentik decisions render` command, with the `--ledger` and `--into` the answer used, and the exit is 0.
+Once both files are written the answer stands: when the block cannot be written, one warning on stderr names the `agentik decisions render` command, with the `--ledger` and `--into` the answer used. The exit is 0.
 
 `render` lints first in every mode: the section shape, the entry shape, unique numbers and the cap.
-An entry's tail opens with its date and names a source after it, where `amended DATE` and `amended K times, A to B` name none; its body is more than its tail; its bold title and its tail each appear once; a Proposed line's tail names `OPEN-QUESTIONS.md`; and a Superseded line holds a date and names its fate.
+An entry's tail opens with its date and names a source after it, where `amended DATE` and `amended K times, A to B` name none. Its body is more than its tail. Its bold title and its tail each appear once. A Proposed line's tail names `OPEN-QUESTIONS.md`. A Superseded line holds a date and names its fate.
 After an unknown `## ` heading no entry belongs to the section or the area before it.
-When an `OPEN-QUESTIONS.md` sits beside the ledger, its first heading starts `# Decisions for the owner`, at most five questions are open, each block holds the four labels in order, 2 to 4 options with the first alone recommended and no two labels equal ignoring case, and an answer line, no two blocks share a number, and each question has its Proposed line; front matter and a `## ` line inside a code fence are skipped.
+When an `OPEN-QUESTIONS.md` sits beside the ledger, its first heading starts `# Decisions for the owner`, at most five questions are open, each block holds the four labels in order, 2 to 4 options with the first alone recommended and no two labels equal ignoring case, and an answer line, no two blocks share a number, and each question has its Proposed line. Front matter and a `## ` line inside a code fence are skipped.
 Lines under `## Decided without asking` are `- ` bullets after an optional paragraph, and each line under `## Answered` ends in `(DATE; source)`.
 Each problem prints `file:line: message`, and the exit is 1.
-Otherwise it rewrites the block between `<!-- BEGIN GENERATED: decisions -->` and `<!-- END GENERATED: decisions -->` in place; a file without them gets nothing, exit 2, and `init` adds it.
+Otherwise it rewrites the block between `<!-- BEGIN GENERATED: decisions -->` and `<!-- END GENERATED: decisions -->` in place. A file without them gets nothing, exit 2, and `init` adds it.
 `--check` writes nothing: it prints a unified diff and exits 1 when the block is stale, 0 when it is fresh.
-`--check` and `--lint` print the file's loaded bytes, comments aside and imports included, beside its ceiling; `--ceiling` exits 1 over it.
-`--lint` warns, its exit unchanged, on an `Every session` title outside the ten behaviours and on a hand-written line holding `never`, `always`, `must` or `only`.
-The block holds a line naming its source and the command that regenerates it, the `Every session` entries word for word, in the ten behaviours' order, but each tail cut to its first date and a count of its amendments, and one line per other entry in force, `- N Title (area)`, under a sentence naming `show N`.
+`--check` and `--lint` print the file's loaded bytes, comments aside and imports included, beside its ceiling. `--ceiling` exits 1 over it.
+`--lint` warns, its exit unchanged, on an `Every session` title outside the ten behaviours. It also warns on a hand-written line holding `never`, `always`, `must` or `only`.
+The block holds a line naming its source and the command that regenerates it. It holds the `Every session` entries word for word, in the ten behaviours' order. Each tail is cut to its first date and a count of its amendments. It holds one line per other entry in force, `- N Title (area)`, under a sentence naming `show N`.
 Proposed, Superseded and tree entries stay out.
-`render --scope tree` writes `### Every session of the tree` alone, the whole file, into the `CLAUDE.md` of the folder that holds the repo's main checkout; `--check` fails when it is absent or stale.
+`render --scope tree` writes `### Every session of the tree` alone, the whole file, into the `CLAUDE.md` of the folder that holds the repo's main checkout. `--check` fails when it is absent or stale.
 `render` refuses a target whose block came from another ledger, and `--scope tree` a file it did not write.
 Away from a ledger, as in `~/.claude/CLAUDE.md`, the block names the ledger whole and carries `--ledger`.
 A target that is the ledger itself (path, link, hard link or case) exits 2 and writes nothing.
-Writes keep CRLF or LF and follow symlinks; a broken target directory exits 2.
+Writes keep CRLF or LF and follow symlinks. A broken target directory exits 2.
 
 Exit codes:
 
@@ -187,7 +208,7 @@ Exit codes:
 
 ## The plugin
 
-The plugin carries manners and no data; a repository owns its ledger. Only the owner types a command; the model runs the tool.
+The plugin carries manners and no data. A repository owns its ledger. Only the owner types a command; the model runs the tool.
 
 | part | name | what it does |
 |---|---|---|
@@ -264,13 +285,13 @@ make check
 ```
 
 `make check` runs under `scripts/bounded`, in order: `gates`, `test`, `lint`, `doclint`, `hygiene`, `validate`, `decisions` (`render --check` when the repository keeps a `DECISIONS.md`), then the README's freshness by its sidecar.
-`tests/skips.allow` lists the skips allowed, none; any other skip exits 1.
+`tests/skips.allow` lists the skips allowed, none. Any other skip exits 1.
 
 ## Conventions shared with the sibling plugins
 
-`scripts/{hygiene,bounded,agentik}` come from agentik-commons via `scripts/vendored.sha256`; `scripts/doclint` is pinned in the Makefile.
-`scripts/hygiene` keeps generic patterns; private ones live in `$AGENTIK_HYGIENE_PRIVATE` or `~/.config/agentik/hygiene-private.tsv` (`group<TAB>regex`).
-Without it the scan warns once and runs the generic groups; `--require-private` exits 2.
+`scripts/{hygiene,bounded,agentik}` come from agentik-commons via `scripts/vendored.sha256`. `scripts/doclint` is pinned in the Makefile.
+`scripts/hygiene` keeps generic patterns. Private ones live in `$AGENTIK_HYGIENE_PRIVATE` or `~/.config/agentik/hygiene-private.tsv` (`group<TAB>regex`).
+Without it the scan warns once and runs the generic groups. `--require-private` exits 2.
 `scripts/bounded` holds `make check` to one run per tree, a 30 min wall, no start above a load of 4 per core.
 Each README is rendered from its source, and the sidecar `design/readme/rendered.sha256` holds the two hashes `make check` reads.
 
@@ -281,7 +302,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.26.0`, rendered `2026-12-07`, `1255` unittest cases.
+Status: version `0.27.0`, rendered `2026-12-08`, `1283` unittest cases.
 
 | Surface | State |
 |---|---|
@@ -312,8 +333,8 @@ tests/                     unittest suites and the sample ledger
 history/                   the old designs and packets, and one charter per session
 ```
 
-`make readme` renders this README from `design/readme/source.md` in technical mode; `make check` refuses a README older than its source.
+`make readme` renders this README from `design/readme/source.md` in technical mode. `make check` refuses a README older than its source.
 
 ## License
 
-[MIT](/LICENSE); LICENSE holds the copyright line.
+[MIT](/LICENSE). LICENSE holds the copyright line.
