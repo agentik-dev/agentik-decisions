@@ -248,6 +248,51 @@ class Report(unittest.TestCase):
                     results.read_cucumber_json(text)
                 one_sentence(self, caught.exception)
 
+    def test_r4_every_shape_the_reader_does_not_expect_is_unreadable(self):
+        """Review 1, finding 1: no exception but Unreadable leaves the reader for text."""
+        def report(**element):
+            return json.dumps([{"uri": URI, "elements": [dict({"line": 3}, **element)]}])
+        shapes = {
+            "steps not a list": report(steps=5),
+            "before not a list": report(steps=[], before=True),
+            "after not a list": report(steps=[], after={"result": {}}),
+            "a step not an object": report(steps=[5]),
+            "a hook not an object": report(steps=[step("passed")], after=["passed"]),
+            "a step's hooks not a list": report(steps=[dict(step("passed"), before=1)]),
+            "a step's hook not an object": report(steps=[dict(step("passed"), after=[None])]),
+            "a result not an object": report(steps=[{"keyword": "Given ", "result": "passed"}]),
+            "a status not a string": report(steps=[{"result": {"status": 1}}]),
+            "a uri not a string": json.dumps([{"uri": 7, "elements": [{"line": 3}]}]),
+            "nested past the parser's depth": "[" * 100000 + "]" * 100000,
+        }
+        for name, text in shapes.items():
+            with self.subTest(shape=name):
+                with self.assertRaises(results.Unreadable) as caught:
+                    results.read_cucumber_json(text)
+                one_sentence(self, caught.exception)
+
+    def test_r4_a_failed_background_fails_the_next_element(self):
+        """The coordinator's ruling on review 1, note 11, in the shape Cucumber.js writes."""
+        report = json.dumps([{"uri": URI, "elements": [
+            {"type": "background", "line": 2, "steps": [step("failed")]},
+            {"type": "scenario", "line": 4, "steps": [step("skipped"), step("skipped")]},
+            {"type": "scenario", "line": 9, "steps": [step("passed")]},
+            {"type": "background", "line": 2, "steps": [step("passed"), step("skipped")]},
+            {"type": "scenario", "line": 12, "steps": [step("passed")]},
+            {"type": "background", "line": 2, "steps": [step("passed")],
+             "after": [hook("ambiguous")]},
+        ]}, {"uri": "features/next.feature", "elements": [
+            {"type": "scenario", "line": 3, "steps": [step("passed")]},
+        ]}])
+        self.assertEqual([(r.line, r.status) for r in results.read_cucumber_json(report)],
+                         [(4, "failed"), (9, "passed"), (12, "passed"), (3, "passed")])
+
+    def test_r4_a_null_line_is_read_from_the_location(self):
+        """Review 1, note 5: `"line": null` reads as a line that is absent."""
+        report = json.dumps([{"elements": [{"line": None, "location": URI + ":3",
+                                            "steps": [step("passed")]}]}])
+        self.assertEqual(results.read_cucumber_json(report), [results.Result(URI, 3, "passed")])
+
     def test_r5_a_plain_scenario_passed_failed_and_absent(self):
         first = read_diag()[0]
         for found, want in (([results.Result("features/diag.feature", 7, "passed")], "passed"),
@@ -326,6 +371,28 @@ class Folder(unittest.TestCase):
         found, problems = gherkin.read_folder(self.folder)
         self.assertEqual([os.path.basename(t.path) for t in found], ["diag.feature"] * 2)
         self.assertEqual(problems, [])
+
+    def test_r6_a_subfolder_that_cannot_be_listed_is_one_problem(self):
+        """Review 1, finding 2: the files beside it are still read."""
+        shutil.copy(DIAG, os.path.join(self.folder, "diag.feature"))
+        locked = os.path.join(self.folder, "deep")
+        self.put("deep/limits.feature", LIMITS)
+        os.chmod(locked, 0)
+        self.addCleanup(os.chmod, locked, 0o700)
+        found, problems = gherkin.read_folder(self.folder)
+        self.assertEqual([os.path.basename(t.path) for t in found], ["diag.feature"] * 2)
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith(locked + ":1: "), problems[0])
+
+    def test_r6_a_folder_absent_or_not_a_folder_is_one_problem(self):
+        """The coordinator's ruling on review 1, note 10."""
+        plain = self.put("diag.feature", "Feature: f\n")
+        for folder in (os.path.join(self.top, "absent"), plain):
+            with self.subTest(folder=folder):
+                found, problems = gherkin.read_folder(folder)
+                self.assertEqual(found, [])
+                self.assertEqual(len(problems), 1)
+                self.assertTrue(problems[0].startswith(folder + ":1: "), problems[0])
 
     def test_r6_an_unreadable_file_names_its_line(self):
         path = os.path.join(self.folder, "latin.feature")
