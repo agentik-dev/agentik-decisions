@@ -10,9 +10,14 @@ renderer in technical mode, under the notes in design/readme/contract.txt:
   1. the status line, the first line under `## Status`, is rewritten in the
      source: the manifest's version, today's date, the suite's collected count;
   2. respeak-render.sh writes a temp file in the repo as a marked helper (RESPEAK_DEPTH=1, CLAUDE_SESSION_DEPTH=d+1, CLAUDE_SESSION_HELPER=1, its `claude -p` with --max-turns; a set RESPEAK_DEPTH or d+1 over 2 refuses);
-  3. the line under `## Status` becomes the source's again;
+  3. the line under `## Status` becomes the source's again; then (packet d51)
+     3a. with as many fenced code blocks as the source, each block of the render
+         becomes the source's byte for byte, and
+     3b. when the source's last non-blank line occurs in the render, the lines
+         after its last occurrence are cut and the file ends as the source ends;
   4. respeak-verify-edit.py source temp must pass, else README.md is untouched
-     and the refused render is kept as .readme-refused.md, named on stderr;
+     and the refused render is kept as .readme-refused.md as step 3 left it,
+     before 3a and 3b, named on stderr;
      no other failure keeps a temp file;
   5. the temp file moves over README.md, and the sidecar
      design/readme/rendered.sha256 gets its two lines (source, README).
@@ -126,6 +131,71 @@ def restore_status(out, line):
     out.write_text("".join(lines), encoding="utf-8")
 
 
+OPEN_FENCE = re.compile(r" {0,3}(`{3,}(?!.*`)|~{3,})")
+
+
+def fenced_blocks(lines):
+    """The fenced code blocks of `lines` as (first, last) indices, fence lines
+    included (CommonMark: a fence of three or more backticks or tildes, indented
+    at most three spaces; one left open runs to the end)."""
+    blocks, i = [], 0
+    while i < len(lines):
+        opened = OPEN_FENCE.match(lines[i].rstrip("\r\n"))
+        if not opened:
+            i += 1
+            continue
+        fence = opened.group(1)
+        close = re.compile(r" {0,3}%s{%d,}[ \t]*$" % (re.escape(fence[0]), len(fence)))
+        j = i + 1
+        while j < len(lines) and not close.match(lines[j].rstrip("\r\n")):
+            j += 1
+        blocks.append((i, min(j, len(lines) - 1)))
+        i = j + 1
+    return blocks
+
+
+def restore_fences(source, render):
+    """R1 (packet d51): when the render holds as many fenced code blocks as the
+    source, each of its blocks, fence lines included, becomes the source's byte
+    for byte; with another count nothing is restored. Returns (text, k), k the
+    blocks that changed."""
+    src = source.splitlines(keepends=True)
+    out = render.splitlines(keepends=True)
+    theirs, ours = fenced_blocks(src), fenced_blocks(out)
+    if len(theirs) != len(ours):
+        return render, 0
+    k = 0
+    for (a, b), (c, d) in reversed(list(zip(theirs, ours))):
+        block = src[a:b + 1]
+        if block and not block[-1].endswith("\n") and d + 1 < len(out):
+            block[-1] += "\n"  # the source's last line, now followed by more
+        if out[c:d + 1] != block:
+            out[c:d + 1] = block
+            k += 1
+    return "".join(out), k
+
+
+def cut_after_end(source, render):
+    """R2 (packet d51): when the source's last non-blank line occurs in the render,
+    every line after its last occurrence is cut and the text ends as the source
+    ends; when it does not occur nothing is cut. Returns (text, n), n the lines
+    cut beyond the source's own trailing ones."""
+    src = source.splitlines(keepends=True)
+    out = render.splitlines(keepends=True)
+    ends = [i for i, line in enumerate(src) if line.strip()]
+    if not ends:
+        return render, 0
+    last = src[ends[-1]].rstrip("\r\n")
+    seen = [i for i, line in enumerate(out) if line.rstrip("\r\n") == last]
+    if not seen:
+        return render, 0
+    tail = source[len("".join(src[:ends[-1]])) + len(last):]
+    text = "".join(out[:seen[-1]]) + last + tail
+    if text == render:
+        return render, 0
+    return text, max(len(out) - seen[-1] - len(src) + ends[-1], 0)
+
+
 def helper_depth():
     """d + 1, d being CLAUDE_SESSION_DEPTH (unset or empty: 0); refused past depth 2."""
     raw = os.environ.get("CLAUDE_SESSION_DEPTH", "")
@@ -189,6 +259,26 @@ def drop_refused(repo):
                       % (REFUSED, exc.strerror or exc))
 
 
+def repair(repo, out):
+    """Steps 3a and 3b (packet d51 R1 to R3): the render's fenced code blocks become
+    the source's, then what it appended after the document's end is cut; the
+    verifier then reads the result. Returns the render as it was before them."""
+    raw = out.read_text(encoding="utf-8")
+    source = (repo / SOURCE).read_text(encoding="utf-8")
+    fixed, k = restore_fences(source, raw)
+    if k:  # R4: one line per repair, only when it changed something
+        print("readme-render: restored %d fenced code blocks from the source" % k,
+              file=sys.stderr)
+    cut, n = cut_after_end(source, fixed)
+    if cut != fixed:
+        print("readme-render: cut %d lines the render added after the document's end" % n,
+              file=sys.stderr)
+    fixed = cut
+    if fixed != raw:
+        out.write_text(fixed, encoding="utf-8")
+    return raw
+
+
 def stamp_and_render(repo, root, python, max_rounds, depth, max_turns):
     """Steps 0 to 5; the caller restores the source on any failure."""
     drop_refused(repo)
@@ -215,10 +305,12 @@ def stamp_and_render(repo, root, python, max_rounds, depth, max_turns):
         if run.returncode != 0:
             raise Refused("the renderer exited %d" % run.returncode)
         restore_status(out, line)
+        raw = repair(repo, out)
         check = subprocess.run([python, str(Path(root) / VERIFY), SOURCE, str(out)],
                                cwd=repo, env=env, timeout=VERIFY_WALL)
         if check.returncode != 0:
             try:
+                out.write_text(raw, encoding="utf-8")  # R5: the render before R1 and R2
                 os.replace(out, repo / REFUSED)
             except OSError as exc:
                 raise Refused("the verifier refused the render (exit %d), and it cannot be "
