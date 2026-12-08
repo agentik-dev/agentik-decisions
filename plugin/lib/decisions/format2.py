@@ -14,7 +14,7 @@ import re
 
 from . import adr, adrlog, questions
 from .ask import LOCK, NEW_WAIT
-from .common import Refusal, commit_texts, disk_text, held, keeps_crlf, read_text, records_of
+from .common import Refusal, commit_texts, held, read_text, records_of
 from .ledger import EVERY_SESSION, TREE_SESSION, display, format_of, scalar, where
 
 __all__ = ["FOLDER", "folder_of", "located", "front_matter", "front_value", "live_view",
@@ -188,6 +188,14 @@ def cmd_render(args, path, out, err):
         return _render(args, path, out, err)
 
 
+def file_bytes(path):
+    """The bytes of the file at `path` as it is on disk, 0 when there is none."""
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return 0
+
+
 def _render(args, path, out, err):
     from . import render  # render imports nothing of this module; read late all the same
     folder = folder_of(path)
@@ -215,9 +223,12 @@ def _render(args, path, out, err):
     elif text == view:
         out.write("render: %s is fresh\n" % display(path))
     else:
-        was, crlf = disk_text(path), keeps_crlf(path)
+        # review r1 F1: DECISIONS.md has no block, so its line states the file's own bytes
+        before = file_bytes(path)
         commit_texts([(path, view)])
-        out.write("render: wrote %s: %s\n" % (display(path), render.growth(was, view, crlf)))
+        after = file_bytes(path)
+        out.write("render: wrote %s: %d B to %d B, %+d B\n"
+                  % (display(path), before, after, after - before))
     code = render.render_block(args, View(text, state), path, out, err)
     return 1 if stale or code else code
 

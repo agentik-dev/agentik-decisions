@@ -407,3 +407,26 @@ class Doctor(Base):
         self.assertEqual(settings["format"]["value"], 2)
         self.assertIsNone(settings["cap.in_force"]["value"])
         self.assertTrue(settings["ledger"]["value"].endswith("DECISIONS.md"))
+
+
+class ReviewR1(Base):
+    """The findings of the round-1 review: F1 the size `render` states for DECISIONS.md, F2
+    `show --area` on two areas that fold alike, F3 a tree area whose statements all left
+    force."""
+
+    def test_f1_render_states_the_files_real_size(self):
+        repo = self.repo()
+        path = os.path.join(repo, "DECISIONS.md")
+        before = os.path.getsize(path)
+        out = self.ok("render")
+        after = os.path.getsize(path)
+        self.assertGreater(after, before)
+        self.assertIn("render: wrote DECISIONS.md: %d B to %d B, %+d B\n"
+                      % (before, after, after - before), out)
+        self.assertEqual([l for l in out.splitlines() if "DECISIONS.md" in l and "turn" in l], [])
+        self.assertIn("render: wrote CLAUDE.md: ", out)
+        self.assertIn("; the block is loaded on every turn\n", out)
+
+    def test_f1_a_missing_file_counts_0_bytes(self):
+        from decisions import format2
+        self.assertEqual(format2.file_bytes(os.path.join(self.tmp, "absent.md")), 0)
