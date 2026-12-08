@@ -318,3 +318,39 @@ def cmd_show(args, path, out, err):
                       "## Consequences", parsed.sections["Consequences"]]
     out.write("\n".join(lines) + "\n")
     return 0
+
+
+def _files(folder):
+    """R8: every regular file of `folder`, then of its `proposed/` and `archive/`, by name."""
+    for place in (folder, os.path.join(folder, DRAFTS), os.path.join(folder, ARCHIVE)):
+        for name in sorted(os.listdir(place)) if os.path.isdir(place) else ():
+            path = os.path.join(place, name)
+            if os.path.isfile(path):
+                yield path
+
+
+def cmd_find(args, path, out, err):
+    """R8: each statement in force holding the word, or whose ADR's title does, as
+    `N.K (area) sentence`; `--log` every line of the folder's files that holds it."""
+    word = args.word.strip().lower()
+    if not word:
+        raise Refusal("find: name a word")
+    folder = folder_of(path)
+    if args.in_log:
+        for found in _files(folder):
+            try:
+                with open(found, "rb") as handle:
+                    text = handle.read().decode("utf-8", "replace")
+            except OSError:
+                continue
+            for number, line in enumerate(text.split("\n"), 1):
+                line = line.rstrip("\r")
+                if word in line.lower():
+                    out.write("%s:%d: %s\n" % (display(found), number, line))
+        return 0
+    state = _state(folder, "find")
+    for ident in sorted(state.live, key=ident_key):
+        sentence, number, area = state.live[ident]
+        if word in sentence.lower() or word in state.adrs[number].title.lower():
+            out.write("%s (%s) %s\n" % (ident, area, sentence))
+    return 0

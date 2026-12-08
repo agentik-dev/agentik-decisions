@@ -962,4 +962,4 @@ VERBS = {"show": cmd_show, "find": cmd_find, "new": cmd_new, "ask": cmd_ask,
          "analyze": cmd_analyze, "audit": cmd_audit,
          "rows": cmd_rows, "describe": cmd_describe, "install-cli": cmd_install_cli}
 # d47 R1: the verbs of a format-2 ledger; `log` is theirs alone, so it is in no help list
-VERBS2 = {"show": format2.cmd_show, "render": format2.cmd_render, "reply": cmd_reply}
+VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.cmd_render, "reply": cmd_reply}
