@@ -94,7 +94,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
-A format-2 ledger has four verbs that write:
+The verbs that write a format-2 ledger:
 
 | verb | what it does |
 |---|---|
