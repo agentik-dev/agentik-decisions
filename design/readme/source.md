@@ -102,8 +102,25 @@ The verbs that write a format-2 ledger:
 | `propose --title T --area A` | a draft ADR in `decisions/proposed/` under the next free number; `--renumber N` gives draft N a free one |
 | `accept N... --source S [--preview]` | the drafts, all or none: each moves to `decisions/` with one log line and its digest, and `DECISIONS.md` and the block are rendered; `--preview` prints the batch and the diffs and writes nothing |
 | `reject N --reason R` | draft N frozen as rejected and logged; its number stays taken |
+| `new ... [--area A --statement S ... [--retires A.B] ...]` | question N in `OPEN-QUESTIONS.md`, as format 1 writes it, under the next free number, and no line in `DECISIONS.md`; with `--area`, also draft ADR N, the question's number, holding the recommended option's statements, checked as `accept` checks them |
+| `answer N (--pick L \| --other T) --source S [--area A \| --no-entry] [--preview]` | the owner's answer; question N leaves. A pick of the first option over draft N accepts the draft as `accept` does. Any other pick appends `- N. Title: LABEL (DATE; S)` to `decisions/answered.md` and leaves draft N, its statements moved into its context, for the next batch; with no draft, `--area A` writes one. `--no-entry` writes the answered line alone |
 
-`accept`, `reject` and `propose --renumber` run only in the main working tree, on the branch the front matter's `branch:` names (`main` by default). `accept 9 10 --preview` prints:
+`accept`, `reject`, `answer`, `new --area` and `propose --renumber` run only in the main working tree, on the branch the front matter's `branch:` names (`main` by default). `answer` refuses format 1's `--amends`, `--text`, `--add`, `--shorter`, `--title`, `--move-to`, `--every-turn` and `--into`, since on a format-2 ledger the decision is draft ADR N's statements.
+
+A question whose recommended option records two statements, and its answer:
+
+```
+$ agentik decisions new --title 'Diagnostics socket' --stands '`spoold` serves `Diag.Dump` on TCP port `7070` to any peer.' --choice 'Which socket should serve `Diag.Dump`?' --option 'Admin socket: `Diag.Dump` moves to `admin.sock`, for admin peers only' --option 'Keep TCP: `Diag.Dump` stays on port `7070`' --recommend 'Admin socket, since the TCP listener checks no peer.' --area Transport --statement '`spoold` MUST serve `Diag.Dump` only on the Unix socket `admin.sock`.' --statement '`spoold` SHOULD log each dump to `admin.log`.' --retires 3.1
+new: 4, `## 4. Diagnostics socket` in OPEN-QUESTIONS.md; draft ADR 4 at decisions/proposed/0004-diagnostics-socket.md
+$ agentik decisions answer 4 --pick "Admin socket" --source 2027-01-02
+answer: 4, Admin socket; ADR 4 accepted
+Recorded: ADR 4.
+  4.1 added: `spoold` MUST serve `Diag.Dump` only on the Unix socket `admin.sock`.
+  4.2 added: `spoold` SHOULD log each dump to `admin.log`.
+  3.1 removed: retired by ADR 4
+```
+
+`accept 9 10 --preview` on another ledger prints:
 
 ```
 Accept: 2 ADRs, 3 statements.

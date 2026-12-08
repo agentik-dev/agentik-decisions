@@ -1,6 +1,6 @@
 ---
 description: Enter the owner's answer to open question N in the ledger
-argument-hint: "N (--pick L | --other T) --source S [--text P | --add S] (--area A | --amends M [--shorter] [--title T] [--move-to A] | --no-entry) [--into PATH] [--every-turn] [--preview]"
+argument-hint: "N (--pick L | --other T) --source S [--text P | --add S] (--area A | --amends M [--shorter] [--title T] [--move-to A] | --no-entry) [--into PATH] [--every-turn] [--preview]; format 2: N (--pick L | --other T) --source S [--area A | --no-entry] [--preview]"
 allowed-tools: Bash(agentik-decisions *)
 disable-model-invocation: true
 ---
@@ -27,3 +27,4 @@ it is not the one beside the ledger; pass the same `--into` that
 `agentik-decisions render` uses. The block is loaded on every turn: its line
 names its growth, and growth under `Every session`, or of the tree's file under `Every session of the tree`, is refused, exit 2, unless `--every-turn`, passed
 only on the owner's word. `--preview` makes every check, prints the entry, each file's diff and its bytes beside the ceiling, and writes nothing.
+On a format-2 ledger the decision is draft ADR N's statements, so `--amends`, `--text`, `--add`, `--shorter`, `--title`, `--move-to`, `--every-turn` and `--into` are refused. A pick of the first option over draft N accepts the draft as `accept` does, with `--source` after the question's number. Any other pick appends the answered line to `decisions/answered.md` and leaves draft N for the next batch, or, with no draft, writes one under `--area A`. `--no-entry` writes the answered line alone, and is refused beside a draft: `reject N --reason R` first.
