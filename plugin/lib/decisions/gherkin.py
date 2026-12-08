@@ -188,15 +188,24 @@ def _inside(top, path):
 def read_folder(folder):
     """(tests, problems) of every `*.feature` file below `folder`, sorted by path. A file
     that cannot be read or is refused is one `path:line: sentence` problem, and the other
-    files are still read. A linked folder is not entered, and a linked file that resolves
-    outside `folder` is not read. Each file is split on `\\n` alone, as the official parser
-    splits it, so `common.read_text`'s newline translation is not used here."""
+    files are still read; a subfolder that cannot be listed, and a `folder` that is absent
+    or no folder, is one problem too. A linked folder is not entered, and a linked file that
+    resolves outside `folder` is not read. Each file is split on `\\n` alone, as the official
+    parser splits it, so `common.read_text`'s newline translation is not used here."""
+    if not os.path.isdir(folder):
+        why = "is not a folder" if os.path.lexists(folder) else "does not exist"
+        return [], ["%s:1: The folder %s." % (folder, why)]
     top = os.path.realpath(folder)
-    paths = []
-    for here, _, names in os.walk(folder):
+    paths, problems = [], []
+
+    def unlisted(exc):
+        why = exc.strerror or exc
+        problems.append("%s:1: The folder cannot be read: %s." % (exc.filename, why))
+
+    for here, _, names in os.walk(folder, onerror=unlisted):
         paths += [os.path.join(here, name) for name in names
                   if name.endswith(".feature") and _inside(top, os.path.join(here, name))]
-    found, problems = [], []
+    found = []
     for path in sorted(paths):
         try:
             with open(path, "rb") as handle:
