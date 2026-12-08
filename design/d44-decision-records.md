@@ -296,9 +296,9 @@ Exit statuses, error codes and messages are stated in the steps, which keeps eac
 Without a result file, `proven` and `contradicted` both read `cited`. A test is `anchored` when a citation of it resolves to a statement in force or it reverses a removed one; `stale` when a citation resolves to nothing in force and the test does not reverse it; `free` when it cites nothing.
 
 ```
-9.1   proven     features/diag.feature:7, :16
+9.1   proven     features/diag.feature:7, :15
 4.1   uncited
-3.1   retired by ADR 9; reversed by features/diag.feature:16
+3.1   retired by ADR 9; reversed by features/diag.feature:15
 stale: features/dumps.feature:4 cites 3.1
 ```
 
