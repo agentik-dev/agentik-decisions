@@ -10,7 +10,9 @@ import collections
 import datetime
 import re
 
-__all__ = ["Adr", "Malformed", "Operation", "parse", "STATUSES", "REQUIRED", "SECTIONS",
+from . import ledger, vocab
+
+__all__ = ["Adr", "Malformed", "Operation", "parse", "precise", "STATUSES", "REQUIRED", "SECTIONS",
            "KINDS"]
 
 STATUSES = ("proposed", "accepted", "superseded", "rejected", "imported")
@@ -28,6 +30,11 @@ CODE_FENCE = re.compile(r"^\s*(```|~~~)")
 IDENT = re.compile(r"^([1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 ADD = re.compile(r"^- ([0-9]+\.[0-9]+) (.+?)(?: \((rewords|replaces) ([^()]+)\))?$")
 RETIRE = re.compile(r"^- retires ([^ ()]+)( \(unbuilt\))?$")
+# R3: `MUST NOT` and `SHOULD NOT` are one keyword each, tried before `MUST` and `SHOULD`.
+KEYWORD = re.compile(r"\b(?:MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)\b")
+VERIFIED = re.compile(r"\bverified(?:\s+by\b|\s*:)", re.IGNORECASE)
+TEST_SHAPED = re.compile(r"\b(?:Test[A-Z][A-Za-z0-9_]*|test_[A-Za-z0-9_]+)\b")
+A_DATE = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b")
 
 
 class Malformed(ValueError):
@@ -217,4 +224,53 @@ def _operations(number, lines, span):
                 raise Malformed(line, "statement %s is removed twice" % old)
             removed.add(old)
         found.append(op)
+    return found
+
+
+def precise(sentence, rules=None):
+    """(refusals, warnings) of one statement's `sentence` (R3). Code spans and double-quoted
+    text are set aside first, as `vocab` sets them aside; `rules` is
+    `vocab.load_vocabulary`'s result. `parse` never runs it: a draft may be imprecise."""
+    bare = _set_aside(sentence)
+    refusals, warnings = [], []
+    keywords = [" ".join(word.split()) for word in KEYWORD.findall(bare)]
+    if not keywords:
+        refusals.append("no RFC 2119 keyword (MUST, MUST NOT, SHOULD, SHOULD NOT or MAY, "
+                        "in capitals)")
+    elif len(keywords) > 1:
+        refusals.append("%d RFC 2119 keywords (%s), where one is allowed"
+                        % (len(keywords), ", ".join(keywords)))
+    if VERIFIED.search(bare):
+        refusals.append("a `verified by` clause: the test names its statement, not the "
+                        "reverse")
+    refusals.extend("the retired term %r (%s)" % (term, fix)
+                    for term, fix in _retired(bare, rules or ()))
+    if not vocab.CODE_SPAN.search(sentence):
+        warnings.append("no code span naming an identifier")
+    for date in A_DATE.findall(bare):
+        warnings.append("the date %s: history belongs in `## Context`" % date)
+    for name in sorted(set(TEST_SHAPED.findall(sentence))):
+        warnings.append("%s is shaped like a test name" % name)
+    count = len(ledger.sentences(sentence))
+    if count > 1:
+        warnings.append("%d sentences, where a statement is one" % count)
+    return refusals, warnings
+
+
+def _set_aside(text):
+    """`text` with its code spans, then its double-quoted text, each one space."""
+    return vocab.QUOTED_SPAN.sub(" ", vocab.CODE_SPAN.sub(" ", text))
+
+
+def _retired(bare, rules):
+    """(term, fix) of each match of `rules` in `bare`, an exception in the sentence around
+    a match clearing it, as `vocab.check_new_question` scans a part."""
+    found = []
+    for pattern, _label, fix, exceptions in rules:
+        for match in pattern.finditer(bare):
+            if exceptions:
+                window = vocab._sentence_around(bare, match.start(), match.end())
+                if any(exception.search(window) for exception in exceptions):
+                    continue
+            found.append((match.group(0), fix))
     return found
