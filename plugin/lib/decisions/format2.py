@@ -8,6 +8,7 @@ folder and lints it; this module reads them and writes only `DECISIONS.md` and t
 """
 
 import collections
+import difflib
 import os
 import re
 
@@ -197,10 +198,34 @@ def _render(args, path, out, err):
     text = read_text(path)
     state = adrlog.fold(folder)
     view = live_view(text, state)
-    if text == view:
+    stale = 0
+    if args.lint:
+        # R6: an area past AREA_LIMIT bytes, a warning on stderr
+        render.warn(err, ["the area %s of %s is %s B, past %s B" % (
+            area, display(path), "{:,}".format(size), "{:,}".format(AREA_LIMIT))
+            for area, size in area_sizes(state) if size > AREA_LIMIT])
+    elif args.check:
+        # R6, I5: the live view as rendered, a unified diff as for a block
+        if text != view:
+            name = display(path)
+            out.writelines(difflib.unified_diff(text.splitlines(keepends=True),
+                                                view.splitlines(keepends=True),
+                                                name, name + " (rendered)"))
+            stale = 1
+    elif text == view:
         out.write("render: %s is fresh\n" % display(path))
-    elif not (args.check or args.lint):
+    else:
         was, crlf = disk_text(path), keeps_crlf(path)
         commit_texts([(path, view)])
         out.write("render: wrote %s: %s\n" % (display(path), render.growth(was, view, crlf)))
-    return render.render_block(args, View(text, state), path, out, err)
+    code = render.render_block(args, View(text, state), path, out, err)
+    return 1 if stale or code else code
+
+
+# R6: the bytes past which `render --lint` warns on an area of the live view
+AREA_LIMIT = 4096
+
+
+def area_sizes(state):
+    """[(area, bytes of its part of the live view, heading included)]."""
+    return [(area, len(area_text(area, items).encode("utf-8"))) for area, items in areas(state)]
