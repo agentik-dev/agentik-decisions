@@ -233,3 +233,28 @@ class FormatOne(Base):
                 self.assertEqual(code, 0, out + err)
                 with open(path, encoding="utf-8") as handle:
                     self.assertTrue(handle.read().startswith(head + "# Decisions"))
+
+
+class ReviewOne(Base):
+    """Fix round 1 of review 1: F1 (a YAML comment after the value) and F2 (a byte-order
+    mark before the opening `---`)."""
+
+    def test_f1_comment_after_the_value(self):
+        cases = [("format: 1 # note", "1"), ('format: "1" # c', "1"), ("format: 2 # note", "2"),
+                 ("format: '1'\t# c", "1"), ('format: "2 # x"', "2 # x"),
+                 ("format: # only a comment", "(empty)"), ("format: 2#x", "2#x")]
+        for line, want in cases:
+            with self.subTest(line=line):
+                self.assertEqual(ledger.format_of("---\n%s\n---\n# Decisions\n" % line), want)
+
+    def test_f1_commented_format_1_is_read(self):
+        repo = self.repo("orchard", None)
+        os.remove(os.path.join(repo, "OPEN-QUESTIONS.md"))
+        os.remove(os.path.join(repo, "CLAUDE.md"))
+        self.assertEqual(self.run_cli("init")[0], 0)
+        path = os.path.join(repo, "DECISIONS.md")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        self.write(path, "---\nformat: 1 # the sample\n---\n" + text)
+        code, out, err = self.run_cli(*NEW)
+        self.assertEqual(code, 0, out + err)

@@ -308,11 +308,28 @@ def format_of(text):
     for line in lines[1:close]:
         found = FORMAT_KEY.match(line)
         if found:
-            value = found.group(1).strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-                value = value[1:-1].strip()
-            return value or "(empty)"
+            return scalar(found.group(1)) or "(empty)"
     return READ_FORMAT
+
+
+COMMENT = re.compile(r"(?:^|[ \t])#")
+
+
+def scalar(raw):
+    """d45 F1: `raw` read as YAML reads a plain or quoted scalar: a quoted value up to its
+    closing quote, `#` inside it kept; else the text before a ` #` comment, stripped of
+    blanks and of one pair of quotes."""
+    text = raw.strip()
+    if text[:1] in ("\"", "'"):
+        close = text.find(text[0], 1)
+        rest = text[close + 1:] if close > 0 else None
+        if rest is not None and (not rest.strip() or COMMENT.match(rest)):
+            return text[1:close].strip()
+    cut = COMMENT.search(raw)
+    text = (raw[:cut.start()] if cut else raw).strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
+        text = text[1:-1].strip()
+    return text
 
 
 def refuse_format(path, text, cwd=None):
