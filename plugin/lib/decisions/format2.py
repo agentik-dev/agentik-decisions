@@ -148,13 +148,32 @@ def block_lines(ledger_text, state):
     return _every(found, EVERY_SESSION), others, LEAD
 
 
+def tree_area(state):
+    """The area name of the lowest accepted ADR of `Every session of the tree`, or None
+    when no ADR of that area was ever accepted (one with an accept line and no reject
+    line, its statements in force or not)."""
+    for number in sorted(state.adrs):
+        kinds = {event["event"] for _, event in state.logged.get(number, ())}
+        area = state.adrs[number].area or ""
+        if area.casefold() == TREE_SESSION.casefold() and "accept" in kinds \
+                and "reject" not in kinds:
+            return area
+    return None
+
+
 class View:
     """What format 1's `render.render_block` reads of a Ledger, for a format-2 ledger: the
     live view's `areas` by name, no entries (so `title_warnings` finds nothing), and the
-    lines of the block and of the tree's file (R4)."""
+    lines of the block and of the tree's file (R4). The tree's area stays listed once an
+    ADR of it was accepted, as format 1 keeps an emptied section's heading, so its file is
+    rewritten with no statement and an hq keeps its ceiling (review r1 F3)."""
 
     def __init__(self, ledger_text, state):
         self.areas = [Named(name) for name, _ in areas(state)]
+        tree = tree_area(state)
+        if tree is not None and not any(a.name.casefold() == TREE_SESSION.casefold()
+                                         for a in self.areas):
+            self.areas.append(Named(tree))
         self.entries = []
         self.block_lines = block_lines(ledger_text, state)
         self.tree_lines = _every(areas(state), TREE_SESSION)

@@ -409,6 +409,8 @@ class Doctor(Base):
         self.assertTrue(settings["ledger"]["value"].endswith("DECISIONS.md"))
 
 
+TREE_ADR = make(2, ["- 2.1 Every session MUST use plain words."],
+                area="Every session of the tree", title="Plain words")
 JOBS = "- 20.1 `spoold` MUST log each job to `jobs.log`."
 
 
@@ -444,3 +446,51 @@ class ReviewR1(Base):
         self.assertEqual(self.ok("show", "--area", "QUEUE"), queue + "\n" + lower)
         code, out, err = self.run_cli("show", "--area", "Printing")
         self.assertEqual(code, 2, out + err)
+
+    def tree_repo(self):
+        folder = os.path.join(self.tmp, "suite")
+        os.makedirs(folder)
+        repo = self.repo("suite-hq", folder=folder, adrs=FIXTURE + [(2, TREE_ADR)])
+        return repo, os.path.join(folder, "CLAUDE.md")
+
+    def test_f3_an_emptied_tree_area_still_renders(self):
+        repo, target = self.tree_repo()
+        self.ok("render")
+        self.ok("render", "--scope", "tree")
+        self.assertIn("- 2.1 Every session MUST use plain words.\n", self.read(target))
+        self.add(4, make(4, ["- retires 2.1"], title="No plain-words rule"))
+        self.write(os.path.join(self.decisions, name(2)),
+                   TREE_ADR.replace("status: accepted", "status: superseded"))
+        self.ok("render")
+        code, out, err = self.run_cli("render", "--check", "--scope", "tree")
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("-- 2.1 Every session MUST use plain words.\n", out)
+        out = self.ok("render", "--scope", "tree")
+        self.assertIn("render: wrote", out)
+        text = self.read(target)
+        self.assertNotIn("2.1", text)
+        self.assertIn("## Rules for every session in this tree\n", text)
+        code, out, err = self.run_cli("render", "--check", "--scope", "tree")
+        self.assertEqual(code, 0, out + err)
+
+    def test_f3_an_emptied_tree_area_keeps_the_hq_ceiling(self):
+        from decisions import format2, tree
+        repo, _ = self.tree_repo()
+        self.add(4, make(4, ["- retires 2.1"], title="No plain-words rule"))
+        state = adrlog.fold(self.decisions)
+        self.assertNotIn("2.1", state.live)
+        view = format2.View(self.read(os.path.join(repo, "DECISIONS.md")), state)
+        self.assertEqual(tree.ceiling_for(os.path.join(repo, "CLAUDE.md"), view, False),
+                         tree.CEILINGS["hq"])
+
+    def test_f3_a_tree_area_never_accepted_is_refused(self):
+        folder = os.path.join(self.tmp, "suite")
+        os.makedirs(folder)
+        self.repo("suite-hq", folder=folder)
+        self.write(os.path.join(self.decisions, "proposed", "0002-draft.md"),
+                   make(2, ["- 2.1 Every session MUST use plain words."], status="proposed",
+                        area="Every session of the tree", title="Plain words"))
+        code, out, err = self.run_cli("render", "--scope", "tree")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("holds no `### Every session of the tree`", out + err)
+        self.assertFalse(os.path.exists(os.path.join(folder, "CLAUDE.md")))
