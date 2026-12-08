@@ -180,7 +180,9 @@ def tree_text(ledger, path, short_tail, begin, end):
     target = os.path.join(folder, "CLAUDE.md")
     repo, tree = os.path.basename(main), os.path.basename(folder)
     source = "%s/%s" % (repo, rel.replace(os.sep, "/"))
-    entries = [short_tail(e.text) for e in ordered([e for e in ledger.entries if is_tree(e)])]
+    entries = getattr(ledger, "tree_lines", None)  # d47 R4: a format-2 ledger passes its own
+    if entries is None:
+        entries = [short_tail(e.text) for e in ordered([e for e in ledger.entries if is_tree(e)])]
     text = (
         "<!-- %s: loaded by every session started in a repo of this folder or in a worktree "
         "under one, and by their helpers.\n"

@@ -119,3 +119,41 @@ def live_view(ledger_text, state):
     parts = [front_matter(ledger_text) + "# Decisions\n", COMMENT + "\n", "## In force\n"]
     parts += [area_text(area, items) for area, items in areas(state)]
     return "\n".join(parts)
+
+
+# R4: the lead line before the block's second part, with format 1's `show N` command
+LEAD = "The other ADRs in force, one line each; `%s` reads one."
+LEAD_AREAS = "The other areas in force, one line each, with their ADRs; `%s` reads one ADR."
+Named = collections.namedtuple("Named", "name")
+
+
+def _every(found, area):
+    return [line for name, items in found if name.casefold() == area.casefold()
+            for line in ("- %s %s" % item for item in items)]
+
+
+def block_lines(ledger_text, state):
+    """R4: (the Every session statements verbatim, one line per other ADR in force or, with
+    `block: areas` in the front matter, per other area, the lead line) for `render.block`.
+    The tree's area is the folder file's, never the block's."""
+    found = areas(state)
+    rest = [(name, items) for name, items in found if area_key(name)[0] == 2]
+    if front_value(ledger_text, "block") == "areas":
+        others = ["- %s: ADRs %s" % (name, ", ".join(str(n) for n in sorted(
+            {state.live[ident][1] for ident, _ in items}))) for name, items in rest]
+        return _every(found, EVERY_SESSION), others, LEAD_AREAS
+    numbers = sorted({state.live[ident][1] for _, items in rest for ident, _ in items})
+    others = ["- %d %s (%s)" % (n, state.adrs[n].title, state.adrs[n].area) for n in numbers]
+    return _every(found, EVERY_SESSION), others, LEAD
+
+
+class View:
+    """What format 1's `render.render_block` reads of a Ledger, for a format-2 ledger: the
+    live view's `areas` by name, no entries (so `title_warnings` finds nothing), and the
+    lines of the block and of the tree's file (R4)."""
+
+    def __init__(self, ledger_text, state):
+        self.areas = [Named(name) for name, _ in areas(state)]
+        self.entries = []
+        self.block_lines = block_lines(ledger_text, state)
+        self.tree_lines = _every(areas(state), TREE_SESSION)
