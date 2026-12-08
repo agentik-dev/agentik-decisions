@@ -18,7 +18,7 @@ from .common import Refusal, read_text
 from .vocab import CODE_SPAN, QUOTED_SPAN
 
 __all__ = ["Unreadable", "Preference", "State", "KINDS", "read", "line", "append", "fold",
-           "render", "check", "next_id", "PREAMBLE"]
+           "render", "check", "next_id", "lint", "PREAMBLE"]
 
 KINDS = ("add", "reword", "reverse", "retire")
 # The one order of a line's keys; `line` leaves an absent key out.
@@ -38,6 +38,7 @@ EVEN_OVER = re.compile(r"\beven\s+over\b", re.IGNORECASE)
 # The warnings' bounds: words in a paragraph, preferences in force, bytes of the file.
 WORDS, COUNT, BYTES = 120, 15, 8192
 DONE_TO = {"reword": "reworded", "reverse": "reversed", "retire": "retired"}
+LINES = re.compile(r"[^\n]*\n|[^\n]+\Z")
 BREAK = re.compile(r"[ \t]*(?:\r\n|\r|\n)\s*")
 # The tool's own text under the heading, the design's three sentences on one line.
 PREAMBLE = ("Guidance for design work, not rules. A design may depart from a paragraph below "
@@ -288,6 +289,28 @@ def check(events, event, rules=None):
 def next_id(events):
     """`P<n>`, one past the highest number the log `events` has issued; `P1` on none."""
     return "P%d" % (max([_number(ident) for ident in _folded(events).issued] or [0]) + 1)
+
+
+def lint(file_text, events):
+    """The problems of PREFERENCES.md's text `file_text` against the log `events`: none when
+    the file equals its render (I6), else one naming the first line that differs; then one
+    per event that `check` would have refused when it was appended, in log order."""
+    problems = []
+    want = render(events)
+    if file_text != want:
+        have, wanted = LINES.findall(file_text), LINES.findall(want)
+        first = next((n for n, (a, b) in enumerate(zip(have, wanted)) if a != b),
+                     min(len(have), len(wanted)))
+        problems.append("PREFERENCES.md differs from its render from the log at line %d, and "
+                        "the next render overwrites a hand edit." % (first + 1))
+    acc = _Fold()
+    for number, event in enumerate(events, 1):
+        refusals = _refusals(acc, event)
+        if refusals:
+            problems.append("The log line %d (%s, %s) would have been refused: %s"
+                            % (number, event.get("id"), event.get("kind"), " ".join(refusals)))
+        acc.apply(event)
+    return problems
 
 
 def append(path, event):
