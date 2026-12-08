@@ -319,6 +319,19 @@ class ReviewOne(unittest.TestCase):
             self.assertEqual(preferences.check([], dict(ADD1, text=text + ", even over z")),
                              ([], []), text)
 
+    def test_r1_append_onto_a_last_line_without_its_newline_writes_one_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "log.jsonl")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(preferences.line(ADD1))
+            self.assertEqual(len(preferences.read(path)), 1)
+            preferences.append(path, ADD2)
+            self.assertEqual(preferences.read(path), [ADD1, ADD2])
+            open(path, "w").close()
+            preferences.append(path, ADD1)
+            with open(path, encoding="utf-8") as handle:
+                self.assertEqual(handle.read(), preferences.line(ADD1) + "\n")
+
 
 class Replaces(unittest.TestCase):
 

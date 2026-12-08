@@ -343,7 +343,13 @@ def lint(file_text, events):
 
 
 def append(path, event):
-    """Append `event`'s line and a newline to the log at `path`."""
-    text = line(event) + "\n"
-    with open(path, "a", encoding="utf-8") as handle:
-        handle.write(text)
+    """Append `event`'s line and a newline to the log at `path`; onto a log whose last line
+    lacks its newline, a newline first, so that line stays one event."""
+    data = (line(event) + "\n").encode("utf-8")
+    with open(path, "ab+") as handle:
+        handle.seek(0, os.SEEK_END)
+        if handle.tell():
+            handle.seek(-1, os.SEEK_END)
+            if handle.read(1) != b"\n":
+                data = b"\n" + data
+        handle.write(data)
