@@ -57,3 +57,7 @@ meaning first, and zero `U+2014` em-dashes.
 5. A session without AskUserQuestion, such as a relay child, runs `agentik-decisions ask` at close for the
    render alone. The owner answers on the **Your answer:** line, and the next attended session enters that
    answer with `agentik-decisions answer`.
+6. On a format-2 ledger, whose `DECISIONS.md` opens with `format: 2`, steps 1, 2, 4 and 5 hold; `ask` writes OPEN-QUESTIONS.md alone. The batch is `ask`'s output passed as it stands: the open questions, then one `Accept` question listing the drafts ready to accept.
+   Enter a question's answer with `agentik-decisions answer N (--pick LABEL | --other TEXT) --source S [--area A | --no-entry]`; no other flag of step 3 applies. Then state to the owner, verbatim, the `Recorded:` lines it prints, or the draft it leaves.
+   Enter `Accept all` with `agentik-decisions accept N... --source S` for the drafts listed. Enter `Accept all but` with the same and one `--except N.K` for each statement the owner named in the answer's note or free text; with none named, record nothing. `Discuss first` records nothing.
+   State the `Recorded:` and `Left in draft ADR M:` lines verbatim. A draft not recorded enters the next session's batch and is not asked again in this one.
