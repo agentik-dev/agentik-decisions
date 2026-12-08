@@ -13,7 +13,7 @@ from . import adr
 from .common import read_text
 
 __all__ = ["Unreadable", "State", "LOG", "EVENTS", "ORDER", "read", "line", "append", "record",
-           "fold"]
+           "fold", "resolve"]
 
 LOG = "log.jsonl"
 EVENTS = ("accept", "reject")
@@ -21,6 +21,7 @@ EVENTS = ("accept", "reject")
 ORDER = ("event", "adr", "date", "digest", "adds", "retires", "source")
 # R6: the ADR files of a folder, `[0-9]*.md` directly in it.
 ADR_FILE = re.compile(r"^[0-9][^/]*\.md$")
+WHOLE_ADR = re.compile(r"^[1-9][0-9]*$")
 
 
 class Unreadable(ValueError):
@@ -185,3 +186,31 @@ def _fold(adrs, events):
             reworded.setdefault(old, set()).add(by)
     live = {ident: value for ident, value in added.items() if ident not in removed}
     return State(adrs, events, live, removed, reworded)
+
+
+def resolve(ident, state):
+    """The statements in force that a citation `ident` stands for (R7): `N.K` is itself
+    while in force, the statements that reworded it, followed to the end, and nothing once
+    replaced or retired; `N` (str or int) is the union over every statement ADR N added."""
+    text = str(ident).strip()
+    if WHOLE_ADR.match(text):
+        parsed = state.adrs.get(int(text))
+        found = set()
+        for added in (parsed.adds if parsed else ()):
+            found |= _follow(added, state, set())
+        return found
+    if not adr.IDENT.match(text):
+        raise ValueError("%r is not a citation: N or N.K" % (ident,))
+    return _follow(text, state, set())
+
+
+def _follow(ident, state, seen):
+    if ident in seen:
+        return set()
+    seen.add(ident)
+    if ident in state.live:
+        return {ident}
+    found = set()
+    for new in sorted(state.reworded.get(ident, ())):
+        found |= _follow(new, state, seen)
+    return found
