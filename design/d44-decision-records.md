@@ -62,7 +62,7 @@ features/*.feature              Gherkin, in a repo with acceptance tests; owned 
 
 ## 3. The ADR and its statements (group B)
 
-An ADR has flat `key: value` front matter and four sections. The statuses are `proposed`, `accepted`, `superseded`, `rejected`, and `imported` (section 9).
+An ADR has flat `key: value` front matter, a title line and three sections: `## Context`, `## Decision` and `## Consequences`. The statuses are `proposed`, `accepted`, `superseded`, `rejected`, and `imported` (section 9).
 
 ```markdown
 ---
