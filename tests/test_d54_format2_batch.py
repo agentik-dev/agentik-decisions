@@ -180,6 +180,25 @@ class R2(Ask):
         self.assertEqual(err, "ask: draft ADR 21 is not asked: its 15 statements would take "
                               "the acceptance part past 30; it enters the next batch\n")
 
+    def test_r2_ready_first_draft_whatever_its_size(self):
+        self.made(drafts={20: many(20, 31)}, accept=(), question=False)
+        asked, err = self.ask()
+        self.assertEqual(len(asked), 1)
+        self.assertTrue(asked[0]["question"].startswith("Accept: 1 ADR, 31 statements.\n"))
+        self.assertEqual(err, "")
+
+    def test_r2_ready_large_first_then_one(self):
+        self.made(drafts={20: many(20, 31), 21: many(21, 1)}, accept=(), question=False)
+        asked, err = self.ask()
+        self.assertTrue(asked[0]["question"].startswith("Accept: 1 ADR, 31 statements.\n"))
+        self.assertNotIn("ADR 21", asked[0]["question"])
+        self.assertEqual(err, "ask: draft ADR 21 is not asked: its 1 statement would take "
+                              "the acceptance part past 30; it enters the next batch\n")
+        asked, err = self.ask("20")
+        self.assertEqual(len(asked), 1)
+        self.assertTrue(asked[0]["question"].startswith("Accept: 1 ADR, 31 statements.\n"))
+        self.assertEqual(err, "")
+
     def test_r2_ready_ask_n_takes_a_draft_number(self):
         self.made()
         asked, _err = self.ask("9")

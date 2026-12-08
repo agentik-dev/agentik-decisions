@@ -9,8 +9,9 @@ byte of it changes and no Proposed line is looked for.
 
 Then the acceptance part: the drafts in `decisions/proposed/` whose number is no open
 question's, checked in number order by `format2.Batch`, each against the state the ones
-before it leave, up to `LIMIT` statements. A draft the check refuses, and each draft from
-the first past `LIMIT` on, gets one stderr line naming it and why; a draft whose question
+before it leave: the first ready draft whatever its size, then drafts up to `LIMIT`
+statements. A draft the check refuses, and each draft from the first that would take the
+part past `LIMIT` on, gets one stderr line naming it and why; a draft whose question
 is open gets none. With one draft or more ready, the payload's last question asks them, its
 text the batch as `accept --preview` prints it. Each N goes to its part, an open
 question's or a draft's; an N that is neither exits 2. With no N, both parts are whole.
@@ -45,7 +46,8 @@ def draft_numbers(folder):
 
 def ready(path, numbers, err):
     """The `format2.Batch` of drafts `numbers` that are ready, or None when none is: each
-    checked in number order against the state the ones before it leave, the part closed at
+    checked in number order against the state the ones before it leave; the first ready one
+    is taken whatever its size, and the part closes before a draft that would take it past
     `LIMIT` statements. Every draft left out gets one line on `err`."""
     problems = format2.problems_of(path, format2.folder_of(path))
     if problems:
@@ -67,7 +69,7 @@ def ready(path, numbers, err):
                 trial.refusals)))
             continue
         adds = len(trial.items[-1][3].adds)
-        if full or count + adds > LIMIT:
+        if full or (taken and count + adds > LIMIT):    # d54 F3: the first is taken whole
             full = True
             err.write("ask: draft ADR %d is not asked: its %d statement%s would take the "
                       "acceptance part past %d; it enters the next batch\n"
