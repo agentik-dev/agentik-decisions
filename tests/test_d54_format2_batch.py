@@ -99,6 +99,21 @@ class R1(Ask):
         self.assertEqual(asked, [selector.question_of(now)])
         self.assertEqual(self.read(self.ledger), ledger)
 
+    def test_r1_rendered_write_fails_exits_2(self):
+        repo = self.made(drafts={}, accept=())
+        old = self.block(1)
+        reworded = old.text.replace("to any peer", "to every peer")
+        before = snapshot(repo)
+
+        def failing(src, dst):
+            raise OSError(28, "No space left on device")
+        with mock.patch.object(selector, "render", return_value=(reworded + "\n", None)), \
+                mock.patch.object(common.os, "replace", failing):
+            code, out, err = self.run_cli("ask")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("OPEN-QUESTIONS.md: unwritable:", " ".join((out + err).split()))
+        self.assertEqual(snapshot(repo), before)
+
 
 class R2(Ask):
 

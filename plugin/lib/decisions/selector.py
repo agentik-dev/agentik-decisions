@@ -185,8 +185,10 @@ def write_back(path, path_q, asked, rendered, err, ledger=True):
                     (questions.MARK,) if done else ()):
                 continue
             written = questions.stamped(written, mark=done)
-            if new is not None and ledger:
-                l_text, rewrote = refresh_proposed(l_text, new), True
+            if new is not None:
+                rewrote = True       # d54 F2: a rendered block's failed write exits 2
+                if ledger:
+                    l_text = refresh_proposed(l_text, new)
             q_text = questions.replace_block(q_text, now, written)
             changed = True
         if changed:
