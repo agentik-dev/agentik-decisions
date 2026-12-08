@@ -18,7 +18,7 @@ from .common import Refusal, read_text
 from .vocab import CODE_SPAN, QUOTED_SPAN
 
 __all__ = ["Unreadable", "Preference", "State", "KINDS", "read", "line", "append", "fold",
-           "render", "check", "PREAMBLE"]
+           "render", "check", "next_id", "PREAMBLE"]
 
 KINDS = ("add", "reword", "reverse", "retire")
 # The one order of a line's keys; `line` leaves an absent key out.
@@ -283,6 +283,11 @@ def check(events, event, rules=None):
         return refusals, []
     acc.apply(event)
     return [], _warnings(acc, event)
+
+
+def next_id(events):
+    """`P<n>`, one past the highest number the log `events` has issued; `P1` on none."""
+    return "P%d" % (max([_number(ident) for ident in _folded(events).issued] or [0]) + 1)
 
 
 def append(path, event):
