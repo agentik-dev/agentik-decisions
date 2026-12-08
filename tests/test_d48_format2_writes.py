@@ -476,3 +476,24 @@ class Gates(Base):
         self.assertFalse(os.path.exists(os.path.join(folder, "decisions", ".claude")))
         self.assertTrue(gated(lines, "decisions/0009-x.md"))
         self.assertFalse(gated(lines, "decisions/proposed/0012-x.md"))
+
+
+class ReviewR1(Base):
+    """Review round 1 of d48: F1, F2, F4, N1 and N2, each with its reproduction."""
+
+    def test_f1_superseded_keeps_line_ends(self):
+        mixed = ADR3.replace("\n", "\r\n", 1)
+        for name, text in (("mixed", mixed), ("crlf", ADR3.replace("\n", "\r\n"))):
+            with self.subTest(line_ends=name):
+                self.repo(name=name, drafts={3: text, 9: ADR9})
+                self.ok("accept", "3", "--source", "s")
+                with open(self.placed(3), "rb") as handle:
+                    accepted = handle.read()
+                self.ok("accept", "9", "--source", "s")
+                with open(self.placed(3), "rb") as handle:
+                    superseded = handle.read()
+                self.assertEqual(superseded, accepted.replace(b"status: accepted",
+                                                              b"status: superseded"))
+                self.assertEqual(adr.parse(superseded.decode("utf-8")).status, "superseded")
+                self.assertEqual(adr.digest(superseded), self.log()[0]["digest"])
+                self.ok("render", "--check")

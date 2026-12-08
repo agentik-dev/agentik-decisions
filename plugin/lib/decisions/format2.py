@@ -839,7 +839,7 @@ def cmd_accept(args, path, out, err):
             if number in batch.before.logged and parsed.status == "accepted" and \
                     state.status(number) == "superseded":
                 texts.append((os.path.join(folder, name),
-                              adr.with_status(data.decode("utf-8"), "superseded")))
+                              adr.with_status(data.decode("utf-8"), "superseded"), True))
         texts.append(_log_text(folder, events))
         staged = _stage(path, read_text(path), state, "accept")
         commit_texts(texts + [(dest, new) for dest, _old, new in staged])
