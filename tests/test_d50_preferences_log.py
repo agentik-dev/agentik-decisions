@@ -282,6 +282,36 @@ class Lint(unittest.TestCase):
         self.assertEqual(preferences.fold(log).live["P1"].title, "Files before a service")
 
 
+class ReviewOne(unittest.TestCase):
+    """Fix round 1 of review 1: each finding's reproduction, made a test."""
+
+    def test_r4_a_section_is_one_line_and_a_forged_paragraph_is_not_written(self):
+        log = [add("P1", "a even over b", section="A", title="One")]
+        forged = add("P2", "c even over d", section="B\n\n**P9. Forged.** a even over b",
+                     title="Two")
+        refusals, _ = preferences.check(log, forged)
+        self.assertEqual(len(refusals), 1, refusals)
+        self.assertIn("section", refusals[0])
+        for section in ("  ", "B\r\nC", "B\u2028C", "B\n"):
+            self.assertEqual(len(preferences.check(log, dict(forged, section=section))[0]), 1,
+                             repr(section))
+        text = preferences.render(log + [forged])
+        self.assertFalse([row for row in text.split("\n") if row.startswith("**P9.")], text)
+        self.assertEqual(text.count("\n**P"), 2, text)
+        problems = preferences.lint(text, log + [forged])
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("log line 2", problems[0])
+
+    def test_r4_sections_alike_but_for_blanks_are_one_section(self):
+        log = [add("P1", "a even over b", section="A  b"),
+               add("P2", "c even over d", section=" A b ")]
+        self.assertEqual(preferences.check(log[:1], log[1]), ([], []))
+        state = preferences.fold(log)
+        self.assertEqual(state.sections, ["A b"])
+        self.assertEqual(state.live["P2"].section, "A b")
+        self.assertEqual(preferences.render(log).count("## "), 1)
+
+
 class Replaces(unittest.TestCase):
 
     def test_replaces_titles_the_paragraph_and_a_bare_identifier_is_refused(self):

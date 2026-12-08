@@ -100,6 +100,28 @@ def _given(event, key):
     return isinstance(value, str) and value.strip() != ""
 
 
+def _holds(event, key):
+    """True when `event` holds `key`; a section present in any form counts, since
+    `_bad_section` judges its value."""
+    return key in event if key == "section" else _given(event, key)
+
+
+def _section(name):
+    """A section name as stored and rendered: stripped, each run of blanks one blank."""
+    return " ".join(name.split())
+
+
+def _bad_section(event):
+    """The sentence refusing `event`'s section, or None: a section name is one line of
+    text that is not blank."""
+    if "section" not in event:
+        return None
+    name = event["section"]
+    if isinstance(name, str) and name.strip() and name.splitlines() == [name]:
+        return None
+    return "The section %r is not one line of text, which a section name is." % (name,)
+
+
 def _dated(event):
     """True when `event`'s date is a calendar date written YYYY-MM-DD."""
     if not _given(event, "date") or not DATE.match(event["date"]):
@@ -115,10 +137,10 @@ def _short(event):
     """The sentence naming what `event`, of a known kind, lacks of what R2 says it holds,
     or None."""
     kind = event["kind"]
-    lacks = [key for key in ("id",) + HOLDS[kind] + ("source",) if not _given(event, key)]
+    lacks = [key for key in ("id",) + HOLDS[kind] + ("source",) if not _holds(event, key)]
     if not _dated(event):
         lacks.append("a date written YYYY-MM-DD")
-    if kind == "reword" and not any(_given(event, key) for key in CHANGES[kind]):
+    if kind == "reword" and not any(_holds(event, key) for key in CHANGES[kind]):
         lacks.append("one of section, title and text")
     if not lacks:
         return None
@@ -156,7 +178,8 @@ class _Fold:
             self.retired.add(ident)
             return
         paragraph = self.live[ident]
-        paragraph.update((key, event[key]) for key in CHANGES[kind] if _given(event, key))
+        paragraph.update((key, _section(event[key]) if key == "section" else event[key])
+                         for key in CHANGES[kind] if _given(event, key))
         paragraph["revised"] = event.get("date")
         if paragraph["section"] and paragraph["section"] not in self.sections:
             self.sections.append(paragraph["section"])
@@ -228,6 +251,9 @@ def _refusals(acc, event):
     short = _short(event)
     if short:
         refusals.append(short)
+    section = _bad_section(event)
+    if section:
+        refusals.append(section)
     ident = event.get("id")
     if _given(event, "id"):
         if not IDENT.match(ident):
