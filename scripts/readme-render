@@ -126,6 +126,50 @@ def restore_status(out, line):
     out.write_text("".join(lines), encoding="utf-8")
 
 
+OPEN_FENCE = re.compile(r" {0,3}(`{3,}(?!.*`)|~{3,})")
+
+
+def fenced_blocks(lines):
+    """The fenced code blocks of `lines` as (first, last) indices, fence lines
+    included (CommonMark: a fence of three or more backticks or tildes, indented
+    at most three spaces; one left open runs to the end)."""
+    blocks, i = [], 0
+    while i < len(lines):
+        opened = OPEN_FENCE.match(lines[i].rstrip("\r\n"))
+        if not opened:
+            i += 1
+            continue
+        fence = opened.group(1)
+        close = re.compile(r" {0,3}%s{%d,}[ \t]*$" % (re.escape(fence[0]), len(fence)))
+        j = i + 1
+        while j < len(lines) and not close.match(lines[j].rstrip("\r\n")):
+            j += 1
+        blocks.append((i, min(j, len(lines) - 1)))
+        i = j + 1
+    return blocks
+
+
+def restore_fences(source, render):
+    """R1 (packet d51): when the render holds as many fenced code blocks as the
+    source, each of its blocks, fence lines included, becomes the source's byte
+    for byte; with another count nothing is restored. Returns (text, k), k the
+    blocks that changed."""
+    src = source.splitlines(keepends=True)
+    out = render.splitlines(keepends=True)
+    theirs, ours = fenced_blocks(src), fenced_blocks(out)
+    if len(theirs) != len(ours):
+        return render, 0
+    k = 0
+    for (a, b), (c, d) in reversed(list(zip(theirs, ours))):
+        block = src[a:b + 1]
+        if block and not block[-1].endswith("\n") and d + 1 < len(out):
+            block[-1] += "\n"  # the source's last line, now followed by more
+        if out[c:d + 1] != block:
+            out[c:d + 1] = block
+            k += 1
+    return "".join(out), k
+
+
 def helper_depth():
     """d + 1, d being CLAUDE_SESSION_DEPTH (unset or empty: 0); refused past depth 2."""
     raw = os.environ.get("CLAUDE_SESSION_DEPTH", "")

@@ -116,7 +116,7 @@ class Repairs(unittest.TestCase):
         render = SOURCE.replace("icon.svg   ", "icon.svg    ").replace(
             "```\nmake check\n```\n\n", "")
         self.assertEqual(self.m.restore_fences(SOURCE, render), (render, 0))
-        more = render + "\n```\nextra\n```\n"
+        more = SOURCE.replace("icon.svg   ", "icon.svg    ") + "\n```\nextra\n```\n"
         self.assertEqual(self.m.restore_fences(SOURCE, more), (more, 0))
 
     def test_prose_outside_the_blocks_is_left(self):
