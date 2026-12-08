@@ -311,6 +311,14 @@ class ReviewOne(unittest.TestCase):
         self.assertEqual(state.live["P2"].section, "A b")
         self.assertEqual(preferences.render(log).count("## "), 1)
 
+    def test_r5_a_keyword_is_bounded_by_what_is_not_an_ascii_letter_or_digit(self):
+        for text in ("x _MUST_ y", "x __MAY__ y", "x MUST_NOT y", "x *SHOULD* y", "MUST."):
+            refusals, _ = preferences.check([], dict(ADD1, text=text + " even over z"))
+            self.assertEqual(len(refusals), 1, text)
+        for text in ("MUSTARD and MAYBE", "a `_MUST_` span", "a \"*MAY*\" quote", "MUST2x"):
+            self.assertEqual(preferences.check([], dict(ADD1, text=text + ", even over z")),
+                             ([], []), text)
+
 
 class Replaces(unittest.TestCase):
 

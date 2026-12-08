@@ -33,7 +33,10 @@ DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 IDENT = re.compile(r"P[1-9][0-9]*\Z")
 REPLACES = re.compile(r"(?:user|tree):P[1-9][0-9]*\Z")
 # RFC 2119's keywords in capitals belong to the ledger's statements, never to a preference.
-KEYWORD = re.compile(r"\b(?:MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)\b")
+# A keyword is bounded by a character that is not an ASCII letter or digit, so `_MUST_`,
+# `*SHOULD*` and `MUST_NOT` count, and `MUSTARD` does not.
+KEYWORD = re.compile(r"(?<![A-Za-z0-9])(?:MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)"
+                     r"(?![A-Za-z0-9])")
 EVEN_OVER = re.compile(r"\beven\s+over\b", re.IGNORECASE)
 # The warnings' bounds: words in a paragraph, preferences in force, bytes of the file.
 WORDS, COUNT, BYTES = 120, 15, 8192
