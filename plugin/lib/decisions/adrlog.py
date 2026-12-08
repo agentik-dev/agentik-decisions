@@ -13,7 +13,7 @@ from . import adr
 from .common import read_text
 
 __all__ = ["Unreadable", "State", "LOG", "EVENTS", "ORDER", "read", "line", "append", "record",
-           "fold", "resolve"]
+           "fold", "resolve", "check_accept"]
 
 LOG = "log.jsonl"
 EVENTS = ("accept", "reject")
@@ -214,3 +214,25 @@ def _follow(ident, state, seen):
     for new in sorted(state.reworded.get(ident, ())):
         found |= _follow(new, state, seen)
     return found
+
+
+def check_accept(state, parsed, rules=None):
+    """Why ADR `parsed` cannot be accepted onto `state` (R8), one sentence each, empty when
+    it can. An ADR the log names already gets that refusal alone, since its removals are in
+    `state` already. `rules` is `vocab.load_vocabulary`'s result, for `adr.precise`."""
+    number = parsed.number
+    if number in state.logged:
+        return ["ADR %d is in the log already." % number]
+    refusals = []
+    for old in parsed.removes:
+        if old.split(".")[0] == str(number):
+            refusals.append("ADR %d removes its own statement %s." % (number, old))
+        elif old not in state.live:
+            refusals.append("ADR %d removes %s, which is not in force." % (number, old))
+    for ident, sentence in parsed.adds.items():
+        refused = adr.precise(sentence, rules)[0]
+        if refused:
+            refusals.append("Statement %s is refused: %s." % (ident, "; ".join(refused)))
+    if not parsed.adds and not parsed.removes:
+        refusals.append("ADR %d adds no statement and removes none." % number)
+    return refusals
