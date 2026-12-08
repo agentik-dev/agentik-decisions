@@ -1,0 +1,409 @@
+"""d47 (design/packets/d47-format2-reads.md): a ledger whose front matter says `format: 2`
+is dispatched to its own verbs, `show`, `find`, `render`, `log` and `reply`. The fixture is a
+temp repo made by `git init`: DECISIONS.md with `format: 2`, a CLAUDE.md holding a block, and
+`decisions/` holding ADRs 1, 3, 5, 9 and 11 with their log lines and a draft ADR 14. The
+project is the made-up print daemon `spoold`. Rows r1 to r10 are the packet's."""
+
+import fcntl
+import io
+import json
+import os
+import re
+import subprocess
+import tempfile
+import threading
+import time
+from unittest import mock
+
+import decisions
+from decisions import adr, adrlog, doctor
+from decisions.common import VERSION
+from tests.hermetic import Hermetic
+from tests.test_d45_format_guard import BLOCK, NEW, snapshot
+from tests.test_d46_adr_log import ADR9, S91, make
+
+S11 = "Every change MUST pass `make check` before it lands."
+S12 = "A commit SHOULD name its paths with `git add`."
+S111 = "`spoold` MUST hold no more than `max_jobs` queued jobs."
+ADR1 = make(1, ["- 1.1 " + S11, "- 1.2 " + S12], area="Every session", title="Working rules")
+ADR3 = make(3, ["- 3.1 `spoold` MUST serve `Diag.Dump` on TCP port `7070`.",
+                "- 3.2 `spoold` SHOULD log each dump to `dumps.log`."],
+            status="superseded", title="Dumps over TCP")
+ADR5 = make(5, ["- 5.1 `spoold` MUST keep at most `max_jobs` jobs queued."],
+            status="superseded", area="Queue", title="A bounded queue")
+ADR11 = make(11, ["- 11.1 %s (rewords 5.1)" % S111], area="Queue", title="Queue bound reworded")
+DRAFT = make(14, ["- 14.1 `spoold` MUST drop dumps.", "- retires 9.1"], status="proposed",
+             title="Drop dumps")
+FIXTURE = [(1, ADR1), (3, ADR3), (5, ADR5), (9, ADR9), (11, ADR11)]
+FRONT = "---\nformat: 2\nstatus: current\n---\n"
+VIEW = (FRONT + "# Decisions\n\n"
+        "<!-- Generated from decisions/ by `agentik decisions render`; never edit this file. -->"
+        "\n\n## In force\n\n"
+        "### Every session\n- 1.1 %s\n- 1.2 %s\n\n"
+        "### Queue\n- 11.1 %s\n\n"
+        "### Transport\n- 9.1 %s\n" % (S11, S12, S111, S91))
+R1 = re.compile(r"DECISIONS\.md: (\S+) is not built for a format-2 ledger in "
+                r"agentik-decisions %s" % re.escape(VERSION))
+
+
+def name(number):
+    return "%04d-decision.md" % number
+
+
+class Base(Hermetic):
+
+    def setUp(self):
+        super().setUp()
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="decisions-d47-"))
+        self.addCleanup(subprocess.run, ["rm", "-rf", self.tmp])
+        self.addCleanup(os.chdir, os.getcwd())
+
+    def write(self, path, text):
+        with open(path, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+
+    def read(self, path):
+        with open(path, encoding="utf-8", newline="") as handle:
+            return handle.read()
+
+    def repo(self, name="spoold", front=FRONT, folder=None, adrs=FIXTURE):
+        """A git repo holding the format-2 fixture; cwd moves in."""
+        repo = os.path.join(folder or self.tmp, name)
+        os.makedirs(os.path.join(repo, "decisions", "proposed"))
+        os.makedirs(os.path.join(repo, "decisions", "archive"))
+        subprocess.run(["git", "-C", repo, "init", "-q"], check=True)
+        self.write(os.path.join(repo, "DECISIONS.md"), front + "# Decisions\n")
+        self.write(os.path.join(repo, "CLAUDE.md"), "# spoold\n\n" + BLOCK)
+        self.decisions = os.path.join(repo, "decisions")
+        for number, text in adrs:
+            self.add(number, text)
+        self.write(os.path.join(self.decisions, "proposed", "0014-draft.md"), DRAFT)
+        os.chdir(repo)
+        return repo
+
+    def add(self, number, text, event="accept"):
+        parsed = adr.parse(text)
+        with open(os.path.join(self.decisions, name(number)), "wb") as handle:
+            handle.write(text.encode("utf-8"))
+        adrlog.append(os.path.join(self.decisions, adrlog.LOG),
+                      adrlog.record(event, parsed, text, parsed.date))
+
+    def run_cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        code = decisions.main(["--no-input"] + list(argv), out=out, err=err)
+        return code, out.getvalue(), err.getvalue()
+
+    def ok(self, *argv):
+        code, out, err = self.run_cli(*argv)
+        self.assertEqual(code, 0, out + err)
+        return out
+
+    def block(self, repo):
+        text = self.read(os.path.join(repo, "CLAUDE.md"))
+        return text.split("<!-- BEGIN GENERATED: decisions -->\n")[1].split("<!-- END")[0]
+
+
+class Dispatch(Base):
+
+    def test_r1_the_read_verbs_run(self):
+        repo = self.repo()
+        for argv in (["show", "9"], ["find", "admin"], ["render", "--check"], ["log"]):
+            code, out, err = self.run_cli(*argv)
+            with self.subTest(argv=argv):
+                self.assertIn(code, (0, 1), out + err)
+                self.assertNotIn("is not read by", out + err)
+        self.assertTrue(os.path.isdir(repo))
+
+    def test_r1_other_verbs_are_refused(self):
+        repo = self.repo()
+        verbs = [NEW, ["ask"], ["answer", "14", "--pick", "Both", "--source", "me",
+                                "--no-entry"], ["audit"]]
+        for argv in verbs:
+            before = snapshot(repo, os.environ["HOME"])
+            code, out, err = self.run_cli(*argv)
+            said = " ".join((out + err).split())
+            with self.subTest(argv=argv):
+                self.assertEqual(code, 2, said)
+                self.assertEqual(R1.search(said).group(1), argv[0])
+                self.assertEqual(snapshot(repo, os.environ["HOME"]), before)
+
+    def test_r1_render_flags_refused(self):
+        repo = self.repo()
+        draft = os.path.join(self.tmp, "draft.md")
+        self.write(draft, "# draft\n")
+        for argv in (["render", "--fold-tails"], ["render", "--lint", "--draft", draft]):
+            before = snapshot(repo)
+            code, out, err = self.run_cli(*argv)
+            with self.subTest(argv=argv):
+                self.assertEqual(code, 2, out + err)
+                self.assertIn("format-2", " ".join((out + err).split()))
+                self.assertEqual(snapshot(repo), before)
+
+    def test_r1_log_on_format_1(self):
+        repo = os.path.join(self.tmp, "plain")
+        os.makedirs(repo)
+        subprocess.run(["git", "-C", repo, "init", "-q"], check=True)
+        os.chdir(repo)
+        self.ok("init")
+        code, out, err = self.run_cli("log")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("DECISIONS.md: log reads a format-2 ledger; this one is format 1",
+                      " ".join((out + err).split()))
+
+    def test_r1_format_3_keeps_d45(self):
+        self.repo(front="---\nformat: 3\n---\n")
+        code, out, err = self.run_cli("show", "9")
+        self.assertEqual(code, 2)
+        self.assertIn("format 3 is not read by agentik-decisions %s" % VERSION,
+                      " ".join((out + err).split()))
+
+
+class LiveView(Base):
+
+    def test_r3_render_writes_the_live_view(self):
+        repo = self.repo()
+        out = self.ok("render")
+        self.assertIn("render: wrote DECISIONS.md", out)
+        text = self.read(os.path.join(repo, "DECISIONS.md"))
+        self.assertEqual(text, VIEW)
+        self.assertNotIn("5.1", text)
+        self.assertNotIn("3.1", text)
+        self.assertNotIn("7070", text)
+        before = snapshot(repo, os.environ["HOME"])
+        out = self.ok("render")
+        self.assertIn("render: DECISIONS.md is fresh", out)
+        self.assertIn("render: CLAUDE.md is fresh", out)
+        self.assertEqual(snapshot(repo, os.environ["HOME"]), before)
+
+
+class Block(Base):
+
+    def test_r4_the_block(self):
+        repo = self.repo()
+        self.ok("render")
+        lines = self.block(repo).splitlines()
+        self.assertIn("- 1.1 " + S11, lines)
+        self.assertIn("- 1.2 " + S12, lines)
+        self.assertLess(lines.index("- 1.2 " + S12),
+                        lines.index("- 9 Diagnostics go through the admin socket (Transport)"))
+        self.assertIn("- 11 Queue bound reworded (Queue)", lines)
+        self.assertFalse([l for l in lines if l.startswith(("- 3 ", "- 5 ", "- 1 "))], lines)
+
+    def test_r4_block_areas(self):
+        repo = self.repo(front="---\nformat: 2\nblock: areas\n---\n")
+        self.ok("render")
+        lines = self.block(repo).splitlines()
+        self.assertIn("- 1.1 " + S11, lines)
+        self.assertIn("- Queue: ADRs 11", lines)
+        self.assertIn("- Transport: ADRs 9", lines)
+        self.assertNotIn("- 9 Diagnostics go through the admin socket (Transport)", lines)
+
+    def test_r4_scope_tree(self):
+        folder = os.path.join(self.tmp, "suite")
+        os.makedirs(folder)
+        tree = make(2, ["- 2.1 Every session MUST use plain words."], area="Every session of the tree",
+                    title="Plain words")
+        self.repo("suite-hq", folder=folder, adrs=FIXTURE + [(2, tree)])
+        out = self.ok("render", "--scope", "tree")
+        self.assertIn("render: wrote", out)
+        text = self.read(os.path.join(folder, "CLAUDE.md"))
+        self.assertIn("- 2.1 Every session MUST use plain words.\n", text)
+        self.assertNotIn(S11, text)
+
+
+class RenderWrites(Base):
+
+    def test_r5_an_edited_adr(self):
+        repo = self.repo()
+        with open(os.path.join(self.decisions, name(9)), "ab") as handle:
+            handle.write(b"More.\n")
+        before = snapshot(repo, os.environ["HOME"])
+        code, out, err = self.run_cli("render")
+        self.assertEqual(code, 1, out + err)
+        self.assertEqual(out.splitlines(), ["ADR 9: its file differs from the digest logged at "
+                                            "log.jsonl:4"])
+        self.assertEqual(snapshot(repo, os.environ["HOME"]), before)
+
+    def test_r5_a_hand_edit_is_overwritten(self):
+        repo = self.repo()
+        self.ok("render")
+        path = os.path.join(repo, "DECISIONS.md")
+        self.write(path, VIEW + "- 9.2 A line by hand.\n")
+        self.ok("render")
+        self.assertEqual(self.read(path), VIEW)
+
+    def test_r5_render_waits_on_the_lock(self):
+        repo = self.repo()
+        lock = os.path.join(repo, ".new.lock")
+        fd = os.open(lock, os.O_CREAT | os.O_RDWR, 0o644)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+
+        def release():
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
+        timer = threading.Timer(0.4, release)
+        start = time.monotonic()
+        timer.start()
+        self.addCleanup(timer.cancel)
+        self.ok("render")
+        self.assertGreaterEqual(time.monotonic() - start, 0.4)
+        self.assertEqual(self.read(os.path.join(repo, "DECISIONS.md")), VIEW)
+
+    def test_r5_a_held_lock_refuses(self):
+        repo = self.repo()
+        fd = os.open(os.path.join(repo, ".new.lock"), os.O_CREAT | os.O_RDWR, 0o644)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        self.addCleanup(os.close, fd)
+        before = snapshot(repo)
+        with mock.patch("decisions.format2.WAIT", 0.2):
+            code, out, err = self.run_cli("render")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("is held by", " ".join((out + err).split()))
+        self.assertEqual(snapshot(repo), before)
+
+
+class Check(Base):
+
+    def check(self, repo, want):
+        before = snapshot(repo, os.environ["HOME"])
+        code, out, err = self.run_cli("render", "--check")
+        self.assertEqual(code, want, out + err)
+        self.assertEqual(snapshot(repo, os.environ["HOME"]), before)
+        return out
+
+    def test_r6_fresh(self):
+        repo = self.repo()
+        self.ok("render")
+        self.check(repo, 0)
+
+    def test_r6_a_hand_edit(self):
+        repo = self.repo()
+        self.ok("render")
+        self.write(os.path.join(repo, "DECISIONS.md"), VIEW + "- 9.2 A line by hand.\n")
+        out = self.check(repo, 1)
+        self.assertIn("+++ DECISIONS.md (rendered)\n", out)
+        self.assertIn("-- 9.2 A line by hand.\n", out)
+
+    def test_r6_a_deleted_adr(self):
+        repo = self.repo()
+        self.ok("render")
+        os.remove(os.path.join(self.decisions, name(11)))
+        out = self.check(repo, 1)
+        self.assertTrue(out.startswith("ADR 11: "), out)
+
+    def test_r6_a_stale_block(self):
+        repo = self.repo()
+        self.ok("render")
+        path = os.path.join(repo, "CLAUDE.md")
+        self.write(path, self.read(path).replace("- 1.2 ", "- 1.2 Not "))
+        out = self.check(repo, 1)
+        self.assertIn("+++ CLAUDE.md (rendered)", out)
+
+    def test_r6_lint_warns_on_a_large_area(self):
+        repo = self.repo()
+        many = ["- 20.%d `spoold` MUST keep the spool file number %d under `spool_dir`, written "
+                "once and renamed into place, so a reader never sees half a job." % (k, k)
+                for k in range(1, 40)]
+        self.add(20, make(20, many, title="Spool files"))
+        code, out, err = self.run_cli("render", "--lint")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("render: warning: the area Transport of DECISIONS.md is", err)
+        self.assertIn("past 4,096 B", err)
+        self.assertNotIn("Queue", err)
+        self.assertIn("render: the block for CLAUDE.md is", out)
+
+
+class Show(Base):
+
+    def test_r7_show(self):
+        self.repo()
+        self.assertEqual(self.ok("show", "9"),
+                         "ADR 9: Diagnostics go through the admin socket (Transport; accepted)\n"
+                         "9.1 %s\n" % S91)
+        self.assertEqual(self.ok("show", "5"),
+                         "ADR 5: A bounded queue (Queue; superseded)\n"
+                         "5.1 reworded as 11.1: %s\n" % S111)
+        self.assertEqual(self.ok("show", "3"),
+                         "ADR 3: Dumps over TCP (Transport; superseded)\n"
+                         "3.1 retired by ADR 9\n3.2 retired by ADR 9\n")
+        full = self.ok("show", "9", "--full")
+        self.assertIn("\n## Context\nADR 3 allowed an unauthenticated TCP listener", full)
+        self.assertIn("\n## Consequences\nAn operator on another host", full)
+        self.assertTrue(self.ok("show", "14").startswith("ADR 14: Drop dumps (Transport; "
+                                                        "proposed)\n14.1 "))
+        self.assertEqual(self.ok("show", "--area", "transport"),
+                         "### Transport\n- 9.1 %s\n" % S91)
+        self.assertIn("### Every session\n", self.ok("show"))
+        for argv in (["show", "99"], ["show", "--area", "Printing"]):
+            code, out, err = self.run_cli(*argv)
+            with self.subTest(argv=argv):
+                self.assertEqual(code, 2, out + err)
+
+    def test_r7_replaced(self):
+        self.repo()
+        self.add(12, make(12, ["- 12.1 `spoold` MUST queue at most `max_jobs` jobs per user. "
+                               "(replaces 11.1)"], area="Queue", title="Per-user queues"))
+        self.assertEqual(self.ok("show", "11").splitlines()[1], "11.1 replaced by 12.1")
+        self.assertEqual(self.ok("show", "5").splitlines()[1],
+                         "5.1 reworded as 11.1, which is no longer in force")
+
+
+class Find(Base):
+
+    def test_r8_find(self):
+        self.ok_repo = self.repo()
+        self.assertEqual(self.ok("find", "ADMIN.SOCK"), "9.1 (Transport) %s\n" % S91)
+        self.assertEqual(self.ok("find", "reworded"), "11.1 (Queue) %s\n" % S111)
+        self.assertEqual(self.ok("find", "7070"), "")
+        at = ADR3.splitlines().index("- 3.1 `spoold` MUST serve `Diag.Dump` on TCP port `7070`.")
+        self.assertEqual(self.ok("find", "--log", "7070"),
+                         "decisions/0003-decision.md:%d: - 3.1 `spoold` MUST serve `Diag.Dump` "
+                         "on TCP port `7070`.\n" % (at + 1))
+        self.assertIn("decisions/proposed/0014-draft.md:", self.ok("find", "--log", "drop dumps"))
+
+
+class Log(Base):
+
+    def test_r9_log(self):
+        self.repo()
+        lines = self.ok("log").splitlines()
+        self.assertEqual(lines, [
+            "2027-01-01 accept ADR 1 Working rules: adds 1.1, 1.2",
+            "2027-01-03 accept ADR 3 Dumps over TCP: adds 3.1, 3.2",
+            "2027-01-05 accept ADR 5 A bounded queue: adds 5.1",
+            "2027-02-14 accept ADR 9 Diagnostics go through the admin socket: adds 9.1; "
+            "removes 3.1, 3.2",
+            "2027-01-11 accept ADR 11 Queue bound reworded: adds 11.1; removes 5.1"])
+        self.assertEqual(len(self.ok("log", "3").splitlines()), 2)
+        story = self.ok("log", "3.1")
+        self.assertIn("accept ADR 3 Dumps over TCP", story)
+        self.assertIn("\n  Why 3.\n", story)
+        self.assertIn("accept ADR 9 Diagnostics", story)
+        self.assertIn("\n  ADR 3 allowed an unauthenticated TCP listener", story)
+        self.assertEqual(len(self.ok("log", "--area", "queue").splitlines()), 2)
+        self.assertEqual(self.ok("log", "14"), "")
+        for argv in (["log", "99"], ["log", "9.7"], ["log", "--area", "Printing"]):
+            code, out, err = self.run_cli(*argv)
+            with self.subTest(argv=argv):
+                self.assertEqual(code, 2, out + err)
+
+
+class Doctor(Base):
+
+    def test_r10_doctor(self):
+        repo = self.repo()
+        self.assertEqual(doctor.check_ledger(None, repo),
+                         ("ok", "DECISIONS.md: format 2: 5 ADRs, 4 statements in force"))
+        os.remove(os.path.join(self.decisions, name(11)))
+        status, detail = doctor.check_ledger(None, repo)
+        self.assertEqual(status, "fail")
+        self.assertIn("ADR 11: logged at log.jsonl:5, and no file holds it", detail)
+
+    def test_r10_describe_config(self):
+        self.repo()
+        got = json.loads(self.ok("describe", "config", "--json"))
+        settings = {s["key"]: s for s in got["settings"]}
+        self.assertEqual(settings["format"]["value"], 2)
+        self.assertIsNone(settings["cap.in_force"]["value"])
+        self.assertTrue(settings["ledger"]["value"].endswith("DECISIONS.md"))
