@@ -10,9 +10,14 @@ renderer in technical mode, under the notes in design/readme/contract.txt:
   1. the status line, the first line under `## Status`, is rewritten in the
      source: the manifest's version, today's date, the suite's collected count;
   2. respeak-render.sh writes a temp file in the repo as a marked helper (RESPEAK_DEPTH=1, CLAUDE_SESSION_DEPTH=d+1, CLAUDE_SESSION_HELPER=1, its `claude -p` with --max-turns; a set RESPEAK_DEPTH or d+1 over 2 refuses);
-  3. the line under `## Status` becomes the source's again;
+  3. the line under `## Status` becomes the source's again; then (packet d51)
+     3a. with as many fenced code blocks as the source, each block of the render
+         becomes the source's byte for byte, and
+     3b. when the source's last non-blank line occurs in the render, the lines
+         after its last occurrence are cut and the file ends as the source ends;
   4. respeak-verify-edit.py source temp must pass, else README.md is untouched
-     and the refused render is kept as .readme-refused.md, named on stderr;
+     and the refused render is kept as .readme-refused.md as step 3 left it,
+     before 3a and 3b, named on stderr;
      no other failure keeps a temp file;
   5. the temp file moves over README.md, and the sidecar
      design/readme/rendered.sha256 gets its two lines (source, README).
@@ -254,6 +259,19 @@ def drop_refused(repo):
                       % (REFUSED, exc.strerror or exc))
 
 
+def repair(repo, out):
+    """Steps 3a and 3b (packet d51 R1 to R3): the render's fenced code blocks become
+    the source's, then what it appended after the document's end is cut; the
+    verifier then reads the result. Returns the render as it was before them."""
+    raw = out.read_text(encoding="utf-8")
+    source = (repo / SOURCE).read_text(encoding="utf-8")
+    fixed, _ = restore_fences(source, raw)
+    fixed, _ = cut_after_end(source, fixed)
+    if fixed != raw:
+        out.write_text(fixed, encoding="utf-8")
+    return raw
+
+
 def stamp_and_render(repo, root, python, max_rounds, depth, max_turns):
     """Steps 0 to 5; the caller restores the source on any failure."""
     drop_refused(repo)
@@ -280,10 +298,12 @@ def stamp_and_render(repo, root, python, max_rounds, depth, max_turns):
         if run.returncode != 0:
             raise Refused("the renderer exited %d" % run.returncode)
         restore_status(out, line)
+        raw = repair(repo, out)
         check = subprocess.run([python, str(Path(root) / VERIFY), SOURCE, str(out)],
                                cwd=repo, env=env, timeout=VERIFY_WALL)
         if check.returncode != 0:
             try:
+                out.write_text(raw, encoding="utf-8")  # R5: the render before R1 and R2
                 os.replace(out, repo / REFUSED)
             except OSError as exc:
                 raise Refused("the verifier refused the render (exit %d), and it cannot be "
