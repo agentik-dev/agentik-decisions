@@ -33,6 +33,8 @@ CODE_FENCE = re.compile(r"^\s*(```|~~~)")
 IDENT = re.compile(r"^([1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 ADD = re.compile(r"^- ([0-9]+\.[0-9]+) (.+?)(?: \((rewords|replaces) ([^()]+)\))?$")
 RETIRE = re.compile(r"^- retires ([^ ()]+)( \(unbuilt\))?$")
+# N3: a `(rewords` or `(replaces` parenthetical, any case, left in a sentence by `ADD`.
+STRAY = re.compile(r"\((?:rewords|replaces)\b", re.IGNORECASE)
 # R3: `MUST NOT` and `SHOULD NOT` are one keyword each, tried before `MUST` and `SHOULD`.
 KEYWORD = re.compile(r"\b(?:MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)\b")
 VERIFIED = re.compile(r"\bverified(?:\s+by\b|\s*:)", re.IGNORECASE)
@@ -215,6 +217,10 @@ def _operations(number, lines, span):
         elif add:
             ident, sentence, kind, olds = add.groups()
             ident = _ident(ident, line, number)
+            if STRAY.search(sentence):
+                raise Malformed(line, "a `(rewords A.B)` or `(replaces A.B)` parenthetical "
+                                "is lower case, closes the line after a sentence, and is "
+                                "given once")
             if ident in added:
                 raise Malformed(line, "statement %s is added twice" % ident)
             added.add(ident)
