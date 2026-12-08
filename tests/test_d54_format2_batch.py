@@ -361,6 +361,9 @@ class Skills(Base):
                        "`agentik-decisions answer N (--pick LABEL | --other TEXT) --source S "
                        "[--area A | --no-entry]`",
                        "`agentik-decisions accept N... --source S`", "`--except N.K`",
+                       "so the commit holds that file alone",
+                       "an answer to a question with no draft N, `--other` included, names "
+                       "`--area A` or `--no-entry`",
                        "the `Recorded:` lines", "`Accept all but`", "`Discuss first` records "
                        "nothing", "is not asked again in this one"):
             self.assertIn(needed, text, needed)
