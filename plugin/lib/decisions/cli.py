@@ -83,11 +83,14 @@ find WORD
     "new": """\
 new --title T --stands S --choice C --option "L: E" ... --recommend R [--report P]
     the four-part question in OPEN-QUESTIONS.md, 2 to 4 options the first recommended, and
-    its Proposed line in the ledger""",
+    its Proposed line in the ledger; on a format-2 ledger, the question alone under the next
+    free number, and with --area A --statement S also draft ADR N holding its statements""",
     "ask": """\
 ask [N...] [--format claude|agy]
     the open questions, rendered once through respeak and written back, as
-    AskUserQuestion calls (default) or Antigravity ask_question calls (--format agy)""",
+    AskUserQuestion calls (default) or Antigravity ask_question calls (--format agy); on a
+    format-2 ledger, the question file alone is written, and a last `Accept` question asks
+    the drafts ready to accept, as `accept --preview` prints them""",
     "answer": """\
 answer N (--pick L | --other T) --source S [--text P | --add S]
     (--area A | --amends M [--shorter] [--title T] [--move-to A] | --no-entry)
@@ -96,7 +99,9 @@ answer N (--pick L | --other T) --source S [--text P | --add S]
     line stays; A resolves as `show --area` does, or is new; --title replaces M's bold
     title; --move-to moves the amended entry under A; --every-turn lets it grow the
     block under Every session, or the tree's file; --preview prints the entry, each diff
-    and the bytes and writes nothing""",
+    and the bytes and writes nothing; on a format-2 ledger, (--area A | --no-entry) alone:
+    a pick of the first option accepts draft N, and any other pick leaves it and appends
+    the answered line to decisions/answered.md""",
     "render": """\
 render [--scope tree] [--into PATH] [--check | --lint | --fold-tails] [--ceiling]
     the lint, then the generated block in the CLAUDE.md beside the ledger, or in PATH;

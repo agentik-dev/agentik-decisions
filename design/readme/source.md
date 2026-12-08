@@ -24,7 +24,7 @@ Agents draft questions; only the owner moves an entry into force.
 ## The ledger
 
 `DECISIONS.md` sits at the repository root.
-`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; `propose`, `accept`, `reject` write them; other verbs exit 2. Any other but `1` makes each verb exit 2, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`.
+`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; `propose`, `accept`, `reject`, `new`, `answer` write them; `ask` asks; other verbs exit 2. Any other but `1` makes each verb exit 2, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`.
 Front matter, a title and prose may come first; then three sections, in this order:
 
 ```
@@ -100,10 +100,11 @@ The verbs that write a format-2 ledger:
 |---|---|
 | `init --format 2` | `DECISIONS.md` with `format: 2`, `decisions/proposed/`, an empty `decisions/log.jsonl`, the block, and `decisions/log.jsonl merge=union` in `.gitattributes` |
 | `propose --title T --area A` | a draft ADR in `decisions/proposed/` under the next free number; `--renumber N` gives draft N a free one |
-| `accept N... --source S [--preview]` | the drafts, all or none: each moves to `decisions/` with one log line and its digest, and `DECISIONS.md` and the block are rendered; `--preview` prints the batch and the diffs and writes nothing |
+| `accept N... --source S [--preview]` | the drafts, all or none: each moves to `decisions/` with one log line and its digest, and `DECISIONS.md` and the block are rendered; `--preview` prints the batch and the diffs and writes nothing; each `--except N.K` leaves that statement out, and the statements left out of one ADR go to one new draft under the next free number |
 | `reject N --reason R` | draft N frozen as rejected and logged; its number stays taken |
 | `new ... [--area A --statement S ... [--retires A.B] ...]` | question N in `OPEN-QUESTIONS.md`, as format 1 writes it, under the next free number, and no line in `DECISIONS.md`; with `--area`, also draft ADR N, the question's number, holding the recommended option's statements, checked as `accept` checks them |
 | `answer N (--pick L \| --other T) --source S [--area A \| --no-entry] [--preview]` | the owner's answer; question N leaves. A pick of the first option over draft N accepts the draft as `accept` does. Any other pick appends `- N. Title: LABEL (DATE; S)` to `decisions/answered.md` and leaves draft N, its statements moved into its context, for the next batch; with no draft, `--area A` writes one. `--no-entry` writes the answered line alone |
+| `ask [N...]` | the open questions, writing `OPEN-QUESTIONS.md` alone, then an `Accept` question over the drafts ready to accept, up to 30 statements |
 
 `accept`, `reject`, `answer`, `new --area` and `propose --renumber` run only in the main working tree, on the branch the front matter's `branch:` names (`main` by default). `answer` refuses format 1's `--amends`, `--text`, `--add`, `--shorter`, `--title`, `--move-to`, `--every-turn` and `--into`, since on a format-2 ledger the decision is draft ADR N's statements.
 
@@ -130,6 +131,14 @@ ADR 9  Diagnostics go through the admin socket (Transport)
 ADR 10 A full queue has its own exit status (CLI)
   10.1 `spool submit` MUST exit 3 when `spoold` answers `queue_full`.
   10.2 The client SHOULD print the queue's length on that exit.  [no identifier]
+```
+
+`ask` puts this batch last, as the `Accept` question. "All but 10.2" is `accept 9 10 --except 10.2 --source S`:
+
+```
+Recorded: ADR 9, ADR 10.
+  …
+Left in draft ADR 12: 12.1 (was 10.2) The client SHOULD print the queue's length on that exit.
 ```
 
 One example per verb:
