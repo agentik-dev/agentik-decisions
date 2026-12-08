@@ -34,7 +34,7 @@ from . import questions
 
 __all__ = ["Entry", "Area", "Ledger", "parse", "load", "locate", "where", "in_the_way", "display",
            "check_entry", "lint", "repeats", "sentences", "dropped", "unclosed",
-           "final_parenthetical",
+           "final_parenthetical", "format_of", "READ_FORMAT",
            "bold_title", "NAME", "IN_FORCE", "is_every", "is_tree", "ordered", "TITLES",
            "PROPOSED", "SUPERSEDED", "EVERY_SESSION", "TREE_SESSION", "IN_FORCE_CAP", "LEGACY"]
 
@@ -283,6 +283,32 @@ def check_entry(section, number, rest, problems, n):
     for part in repeats(between):
         problems.append((n, "entry %s: its %s appears twice" % (number, REPEATED[part])))
     return title[:-1] if title.endswith(".") else title
+
+
+# d45: the one ledger format this version reads; a front matter's `format:` names another
+READ_FORMAT = "1"
+FORMAT_KEY = re.compile(r"format[ \t]*:(.*)$")
+
+
+def format_of(text):
+    """d45 R1: the ledger's format, as text, from the front matter `parse` recognises: "1"
+    with no front matter, an unclosed one, no `format` key, or the value 1; else the first
+    `format:` line's value stripped of blanks and of one pair of quotes, "(empty)" when none
+    is left."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return READ_FORMAT
+    close = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+    if close is None:
+        return READ_FORMAT  # an unclosed front matter is `parse`'s problem to report
+    for line in lines[1:close]:
+        found = FORMAT_KEY.match(line)
+        if found:
+            value = found.group(1).strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1].strip()
+            return value or "(empty)"
+    return READ_FORMAT
 
 
 def parse(text, path=NAME):
