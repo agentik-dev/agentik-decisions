@@ -90,7 +90,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.35.2`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.36.2`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -166,6 +166,8 @@ At a count of two, `ask` puts a `Preference` question on `P1` between the open q
 A session keeps `preferences/candidates.md` by hand, one line per preference inferred from one choice; no verb reads or writes it, and `prefs --lint` does not look at it.
 
 `prefs --axes` prints the design axes file in effect, twelve design choices that a preferences survey asks about, and names on stderr its path, or `the plugin` for the shipped file. An `axes.md` in `preferences/` beside the question file of the repo's, the tree's or the user's ledger replaces the plugin's file whole, the nearest first; that file is beside the ledger unless the repo keeps it outside its clone. A file with a problem exits 2 and prints each as `<path>:<line>: <sentence>`.
+
+First capture: `init` writes no preferences file, and the skill `/decisions:preferences`, which only a person starts by typing its name, builds the first one in about 15 minutes. It reads the ADRs and answered questions for choices between alternatives, then runs a survey of the axes left open, with no option marked as recommended. It runs each drafted paragraph through `prefer add --preview`, and the person confirms the draft once: keep, reword, too strong or drop. A kept or reworded paragraph is written with `prefer add`; a too strong one becomes a line of `preferences/candidates.md`.
 
 ### Acceptance tests
 
@@ -366,7 +368,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.35.2`, rendered `2026-12-08`, `1476` unittest cases.
+Status: version `0.36.2`, rendered `2026-12-08`, `1495` unittest cases.
 
 | Surface | State |
 |---|---|
