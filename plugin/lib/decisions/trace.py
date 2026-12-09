@@ -1,0 +1,354 @@
+"""`trace` (packet d60, design d44 section 6): which statements of a format-2 ledger the
+`.feature` tests of its repo cite.
+
+A test's tags link it to statements: `@adr-N.K` and `@adr-N` cite, `@reverses-adr-N.K` and
+`@reverses-adr-N` name removed statements, `@milestone-M`, `@pending` and `@manual` mark
+it. The ledger's front matter may rename each tag and name the folders read. `trace` reads
+each test's tags with `gherkin.read_folder` and the log with `adrlog.fold`, prints, and
+stores nothing: it writes no file and starts no process (ADRs 4.1 and 4.2).
+
+    cmd_trace(args, path, out, err) -> exit code
+"""
+
+import argparse
+import os
+import re
+from typing import NamedTuple
+
+from . import adr, adrlog, gherkin
+from .common import Refusal, read_text
+from .format2 import front_value, ident_key
+from .ledger import display
+
+# R1: the key naming the folders read, and its default
+FEATURES = "features"
+# R1: (key, role, default name) of each tag
+TAG_KEYS = (("tag-adr", "adr", "adr"), ("tag-reverses", "reverses", "reverses-adr"),
+            ("tag-milestone", "milestone", "milestone"), ("tag-pending", "pending", "pending"),
+            ("tag-manual", "manual", "manual"))
+TAG_NAME = re.compile(r"[a-z][a-z0-9-]*\Z")
+# R2: the tail of a citing or reversing tag, N or N.K, and of a milestone tag; r1 B2: at
+# most 9 digits a number, so a longer one is a malformed tail and never reaches int(); r1
+# N2: a milestone is an integer from 0, since an existing product starts at milestone 0
+CITATION = re.compile(r"[1-9][0-9]{0,8}(?:\.(?:0|[1-9][0-9]{0,8}))?\Z")
+MILESTONE = re.compile(r"(?:0|[1-9][0-9]{0,8})\Z")
+DIGITS = re.compile(r"[0-9]+\Z")
+# R3: how a removal reads in its line
+REMOVED = {"replaces": "replaced", "retires": "retired"}
+
+
+class Settings(NamedTuple):
+    """R1: `folders` [(path, named)] read in order, `named` False for the default alone;
+    `tags` {role: tag name}."""
+
+    folders: tuple
+    tags: dict
+
+
+def settings(text, base):
+    """R1: the `Settings` of the ledger `text` whose folder is `base`; a Refusal naming the
+    key whose value has another form, or both keys that hold one tag name."""
+    raw = front_value(text, FEATURES)
+    if raw is None:
+        folders = ((os.path.join(base, FEATURES), False),)
+    else:
+        parts = raw.split(", ")
+        if not raw or any(not part or part != part.strip() or "," in part
+                          or os.path.isabs(part) for part in parts):
+            raise Refusal("trace: the key features holds %r; it names one or more folders "
+                          "relative to the ledger's folder, separated by a comma and a space"
+                          % raw)
+        folders = tuple((os.path.normpath(os.path.join(base, part)), True) for part in parts)
+        # r1 N4: a folder named twice would be read twice
+        for index, (folder, _) in enumerate(folders):
+            if folder in [earlier for earlier, _ in folders[:index]]:
+                raise Refusal("trace: the key features names %s twice" % parts[index])
+    tags, owner = {}, {}
+    for key, role, default in TAG_KEYS:
+        value = front_value(text, key)
+        value = default if value is None else value
+        if not TAG_NAME.match(value):
+            raise Refusal("trace: the key %s holds %r; a tag name matches [a-z][a-z0-9-]*"
+                          % (key, value))
+        if value in owner:
+            raise Refusal("trace: the keys %s and %s both name the tag %s; each needs its own"
+                          % (owner[value], key, value))
+        tags[role], owner[value] = value, key
+    # r1 N3: a bare tag that starts with a prefix tag's name and `-` would be read as both
+    for bare in ("pending", "manual"):
+        for prefix in ("adr", "reverses", "milestone"):
+            if tags[bare].startswith(tags[prefix] + "-"):
+                raise Refusal("trace: the keys %s and %s overlap: the tag @%s would read as "
+                              "both; name it so that it does not start with %s-"
+                              % (owner[tags[prefix]], owner[tags[bare]], tags[bare],
+                                 tags[prefix]))
+    return Settings(folders, tags)
+
+
+def milestone_number(text):
+    """r1 N2: `--milestone M` as an integer from 0; argparse's usage error otherwise."""
+    try:
+        if DIGITS.match(text):
+            return int(text)
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("%r is no milestone number, an integer from 0" % text)
+
+
+class Tags(NamedTuple):
+    """R2: what a test's tags say: the tails of its citing and reversing tags, its
+    milestones, whether it is pending or manual, and (tag, sentence) for each tag of a
+    known name whose tail has another form."""
+
+    cites: tuple
+    reverses: tuple
+    milestones: tuple
+    pending: bool
+    manual: bool
+    bad: tuple
+
+
+def read_tags(tags, names):
+    """R2: the `Tags` of `tags`, each with its `@`, under the tag `names` {role: name}. A
+    tag matches the longest name it starts with, then a `-`; any other tag is ignored."""
+    cites, reverses, milestones, bad = [], [], [], []
+    roles = sorted(((names[role], role) for role in ("adr", "reverses", "milestone")),
+                   key=lambda item: -len(item[0]))
+    for tag in tags:
+        for name, role in roles:
+            if not tag.startswith("@%s-" % name):
+                continue
+            tail = tag[len(name) + 2:]
+            if role == "milestone":
+                if MILESTONE.match(tail):
+                    milestones.append(int(tail))
+                else:
+                    bad.append((tag, "The tag `%s` holds no milestone number, an integer "
+                                "from 0 of at most 9 digits." % tag))
+            elif CITATION.match(tail):
+                (cites if role == "adr" else reverses).append(tail)
+            else:
+                bad.append((tag, "The tag `%s` names no ADR N or statement N.K." % tag))
+            break
+    return Tags(tuple(cites), tuple(reverses), tuple(milestones),
+                "@" + names["pending"] in tags, "@" + names["manual"] in tags, tuple(bad))
+
+
+class Link(NamedTuple):
+    """R2: one test and what it links to: `cited` the statements in force its citations
+    resolve to, `reversed` the removed statements it reverses, `stale` the statements the
+    log knows that a citation of it names and that resolve to nothing in force, less those
+    it reverses."""
+
+    test: gherkin.Test
+    tags: Tags
+    cited: frozenset
+    reversed: frozenset
+    stale: tuple
+
+    @property
+    def state(self):
+        """`stale` when a citation is stale, else `anchored` when it cites a statement in
+        force or reverses a removed one, else `free`."""
+        return "stale" if self.stale else "anchored" if self.cited or self.reversed else "free"
+
+
+def accepted(state):
+    """The numbers of the ADRs `state` holds as accepted or superseded."""
+    return {number for number in state.logged
+            if number in state.adrs and state.status(number) != "rejected"}
+
+
+def named(tail, state, numbers):
+    """The statements the accepted ADRs `numbers` added that `tail`, N or N.K, names."""
+    number = int(tail.split(".")[0])
+    if number not in numbers:
+        return set()
+    adds = state.adrs[number].adds
+    return ({tail} & set(adds)) if "." in tail else set(adds)
+
+
+def link(test, names, state, numbers):
+    """R2: the `Link` of `test` under the tag `names`, against the fold `state` whose
+    accepted ADRs are `numbers`."""
+    tags = read_tags(test.tags, names)
+    reverses = set()
+    for tail in tags.reverses:
+        # r1 N1: a reworded statement's meaning is in force under its new identifier, so
+        # reversing it is no reversal
+        reverses |= {ident for ident in named(tail, state, numbers)
+                     if ident in state.removed and not adrlog.resolve(ident, state)}
+    cited, stale = set(), []
+    for tail in tags.cites:
+        found = adrlog.resolve(tail, state)
+        cited |= found
+        if not found:
+            stale += [ident for ident in sorted(named(tail, state, numbers), key=ident_key)
+                      if ident not in reverses and ident not in stale]
+    return Link(test, tags, frozenset(cited), frozenset(reverses), tuple(stale))
+
+
+def read_tests(folders):
+    """([gherkin.Test], [problem line]) of `folders`, each a (path, named) pair: a default
+    folder that does not exist gives nothing, and a named one a Refusal naming the key."""
+    found, problems = [], []
+    for folder, given in folders:
+        if not os.path.isdir(folder):
+            if given:
+                raise Refusal("trace: the key features names %s, which is not a folder"
+                              % display(folder))
+            continue
+        tests, faults = gherkin.read_folder(folder)
+        found += tests
+        problems += faults
+    return found, problems
+
+
+def relative(line, base):
+    """`line`, a path or a `path:line: sentence`, with `base/` cut from its start."""
+    head = base.rstrip(os.sep) + os.sep
+    return line[len(head):] if line.startswith(head) else line
+
+
+def places(tests, base):
+    """R3: `path:line, :line, path:line` of `tests` by path and line, each path relative to
+    `base` and written once."""
+    parts, last = [], None
+    for path, line in sorted({(display(test.path, base), test.line) for test in tests}):
+        parts.append(":%d" % line if path == last else "%s:%d" % (path, line))
+        last = path
+    return ", ".join(parts)
+
+
+def statement_line(ident, links, base):
+    """R3: `<id>   <state>   <places>` of the statement in force `ident`, from every link."""
+    citing = [found for found in links if ident in found.cited]
+    if not citing:
+        return "%s   uncited" % ident
+    word = "pending" if all(found.tags.pending for found in citing) else "cited"
+    return "%s   %s   %s" % (ident, word, places([found.test for found in citing], base))
+
+
+def statements(state, links, base):
+    """R3: the lines of the statements view: each statement in force, the uncited ones of
+    an ADR that holds `proof: none` apart, each removal but an unbuilt one, each stale
+    test and statement."""
+    lines, apart = [], []
+    for ident in sorted(state.live, key=ident_key):
+        line = statement_line(ident, links, base)
+        none = state.adrs[state.live[ident][1]].proof == "none"
+        (apart if none and not any(ident in found.cited for found in links)
+         else lines).append(line)
+    if apart:
+        lines += ["no proof expected:"] + apart
+    numbers = accepted(state)
+    known = {ident for number in numbers for ident in state.adrs[number].adds}
+    for ident in sorted(state.removed, key=ident_key):
+        kind, _by, number = state.removed[ident]
+        # r1 N1: a rewording keeps the meaning and owes no reversing test
+        if kind in ("unbuilt", "rewords") or ident not in known:
+            continue
+        reversing = [found.test for found in links if ident in found.reversed]
+        lines.append("%s   %s by ADR %d; %s" % (
+            ident, REMOVED[kind], number,
+            "reversed by " + places(reversing, base) if reversing else "no reversing test"))
+    for found in sorted(links, key=lambda found: (found.test.path, found.test.line)):
+        lines += ["stale: %s:%d cites %s" % (display(found.test.path, base), found.test.line,
+                                             ident) for ident in found.stale]
+    return lines
+
+
+def milestone(number, names, links, base, out):
+    """R4: the tests tagged as milestone `number`, each as `<path>:<line> <name>`, then the
+    statements they cite, each as R3 prints it; with none, one line that says so."""
+    tagged = sorted((found for found in links if number in found.tags.milestones),
+                    key=lambda found: (found.test.path, found.test.line))
+    if not tagged:
+        out.write("trace: no test is tagged @%s-%d\n" % (names["milestone"], number))
+        return 0
+    for found in tagged:
+        out.write("%s:%d %s\n" % (display(found.test.path, base), found.test.line,
+                                   found.test.name))
+    for ident in sorted(set().union(*(found.cited for found in tagged)), key=ident_key):
+        out.write(statement_line(ident, links, base) + "\n")
+    return 0
+
+
+def tag_problems(tags, names, state, numbers):
+    """R5: (tag, sentence) for each citing or reversing tag that names no accepted ADR or no
+    statement one added, and each reversing tag whose statements are all in force."""
+    for role, tails in (("adr", tags.cites), ("reverses", tags.reverses)):
+        for tail in tails:
+            tag, number = "@%s-%s" % (names[role], tail), int(tail.split(".")[0])
+            found = named(tail, state, numbers)
+            if number not in numbers:
+                yield tag, "The tag `%s` names no accepted ADR." % tag
+            elif not found:
+                yield tag, "The tag `%s` names no statement ADR %d added." % (tag, number)
+            elif role == "reverses" and all(adrlog.resolve(ident, state) for ident in found):
+                yield tag, _in_force(tag, tail, number, state)
+
+
+def _in_force(tag, tail, number, state):
+    """R5's sentence for a reversing tag whose statements are in force, a reworded one
+    under the identifier that reworded it (r1 N1)."""
+    if "." not in tail:
+        return "The tag `%s` names ADR %d, whose statements are all still in force." % (
+            tag, number)
+    if tail in state.live:
+        return "The tag `%s` names %s, which is still in force." % (tag, tail)
+    return "The tag `%s` names %s, whose meaning is still in force as %s." % (
+        tag, tail, ", ".join(sorted(adrlog.resolve(tail, state), key=ident_key)))
+
+
+def lint(problems, links, names, state, base, out, err):
+    """R5: each problem of the files read and of their tags as `<path>:<line>: <sentence>`
+    on `out`, a tag once per file at the first test that carries it, exit 1; each stale
+    test one warning on `err`; clean is silent, exit 0."""
+    lines, seen = [relative(problem, base) for problem in problems], set()
+    numbers = accepted(state)
+    for found in sorted(links, key=lambda found: (found.test.path, found.test.line)):
+        where = "%s:%d" % (display(found.test.path, base), found.test.line)
+        for tag, sentence in found.tags.bad + tuple(tag_problems(found.tags, names, state,
+                                                                  numbers)):
+            if (found.test.path, tag) not in seen:
+                seen.add((found.test.path, tag))
+                lines.append("%s: %s" % (where, sentence))
+        if found.stale:
+            err.write("%s: warning: the test is stale: it cites %s, which resolves to no "
+                      "statement in force\n" % (where, ", ".join(found.stale)))
+    for line in lines:
+        out.write(line + "\n")
+    return 1 if lines else 0
+
+
+def fold(path):
+    """The fold of the ADR folder beside the ledger at `path`, or a Refusal naming the file
+    it cannot read."""
+    try:
+        return adrlog.fold(os.path.join(os.path.dirname(os.path.abspath(path)), "decisions"))
+    except (adrlog.Unreadable, adr.Malformed) as exc:
+        raise Refusal("trace: %s; `agentik decisions render --check` lints the folder" % exc)
+
+
+def cmd_trace(args, path, out, err):
+    """R3: the statements view of the ledger at `path`; see the module docstring."""
+    base = os.path.dirname(os.path.abspath(path))
+    found = settings(read_text(path), base)
+    state = fold(path)
+    numbers = accepted(state)
+    target = getattr(args, "lint", None)
+    if target:
+        tests, problems = gherkin.read_folder(os.path.abspath(target))
+    else:
+        tests, problems = read_tests(found.folders)
+    links = [link(test, found.tags, state, numbers) for test in tests]
+    if target is not None:
+        return lint(problems, links, found.tags, state, base, out, err)
+    for problem in problems:
+        err.write(relative(problem, base) + "\n")
+    if getattr(args, "milestone", None) is not None:
+        return milestone(args.milestone, found.tags, links, base, out)
+    for line in statements(state, links, base):
+        out.write(line + "\n")
+    return 0

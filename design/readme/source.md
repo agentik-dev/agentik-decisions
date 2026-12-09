@@ -90,7 +90,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.34.0`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.35.2`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -166,6 +166,18 @@ At a count of two, `ask` puts a `Preference` question on `P1` between the open q
 A session keeps `preferences/candidates.md` by hand, one line per preference inferred from one choice; no verb reads or writes it, and `prefs --lint` does not look at it.
 
 `prefs --axes` prints the design axes file in effect, twelve design choices that a preferences survey asks about, and names on stderr its path, or `the plugin` for the shipped file. An `axes.md` in `preferences/` beside the question file of the repo's, the tree's or the user's ledger replaces the plugin's file whole, the nearest first; that file is beside the ledger unless the repo keeps it outside its clone. A file with a problem exits 2 and prints each as `<path>:<line>: <sentence>`.
+
+### Acceptance tests
+
+A test in a `.feature` file names the statements it proves with `@` names: `@adr-9.1` or `@adr-9` cites, `@reverses-adr-3.1` shows a removed statement gone, and `@milestone-2`, `@pending` and `@manual` mark the test. The ledger's front matter may name the folders read (`features: a, b`, default `features`) and rename each `@` name, as `trace --help` lists. `trace` prints each statement in force as `cited`, `pending` or `uncited`, the uncited ones of an ADR with `proof: none` apart, each removed statement with its reversing tests, and each stale test. `trace --milestone M` lists the tests marked `@milestone-M` and the statements they cite. `trace --lint [PATH]` prints each refused file and each `@` name that names no ADR or statement, or reverses one in force, as `path:line: sentence`, exit 1; a stale test is a warning. The tool reads only the keywords, names, `@` names and line numbers of a `.feature` file, and runs no test and no runner.
+
+```
+9.1   cited   features/diag.feature:7, :15
+no proof expected:
+4.1   uncited
+3.1   retired by ADR 9; reversed by features/diag.feature:15
+stale: features/dumps.feature:4 cites 3.1
+```
 
 One example per verb:
 
@@ -354,7 +366,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.34.0`, rendered `2026-12-08`, `1439` unittest cases.
+Status: version `0.35.2`, rendered `2026-12-08`, `1476` unittest cases.
 
 | Surface | State |
 |---|---|
