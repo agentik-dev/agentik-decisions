@@ -232,6 +232,22 @@ class Log(Base):
         self.assertEqual(self.one_problem(), "log.jsonl:7: the convert line of ADR 2 retires "
                          "[2.0], where a convert line retires 2.0 alone")
 
+    def test_r6_a_remover_of_2_2_before_the_convert_line(self):
+        # r1 B3a: the line that must come before a remover of 2.2 is ADR 2's convert line
+        self.converted_2()
+        code, out, err = self.run_cli("propose", "--title", "Limits as set", "--area", "Build")
+        self.assertEqual(code, 0, out + err)
+        name = os.listdir(self.path("decisions", "proposed"))[0]
+        self.write(os.path.join("decisions", "proposed", name), REWORDS)
+        code, out, err = self.run_cli("accept", "9", "--source", "the owner")
+        self.assertEqual(code, 0, out + err)
+        events = adrlog.read(self.path("decisions", adrlog.LOG))
+        self.assertEqual([e["event"] for e in events[6:]], ["convert", "accept"])
+        self.set_line(6, events[7])
+        self.set_line(7, events[6])
+        self.assertEqual(self.one_problem(), "ADR 9: its line log.jsonl:7 comes before ADR 2's "
+                         "convert line log.jsonl:8, yet it removes 2.2")
+
     def test_r6_record_refuses_an_unknown_event(self):
         with self.assertRaises(ValueError) as caught:
             adrlog.record("renumber", None, "", DATE)

@@ -643,12 +643,16 @@ def _removals(adrs, events):
                     problems.append("ADR %d: removes its own statement %s" % (number, old))
             elif old not in added:
                 problems.append("ADR %d: removes %s, which no accepted ADR adds" % (number, old))
-            elif accepted[owner] > at:
-                early.setdefault((number, owner), []).append(old)
-    for (number, owner), olds in sorted(early.items()):
-        problems.append("ADR %d: its line %s:%d comes before ADR %d's accept line %s:%d, yet "
-                        "it removes %s" % (number, LOG, accepted[number], owner, LOG,
-                                           accepted[owner], ", ".join(olds)))
+            else:
+                # d67b r1 B3a: N.K, K from 1, of a converted ADR N is added by its convert line
+                kind, before = ("convert", converts[owner]) \
+                    if owner in converts and old != "%d.0" % owner else ("accept", accepted[owner])
+                if before > at:
+                    early.setdefault((number, owner, kind, before), []).append(old)
+    for (number, owner, kind, before), olds in sorted(early.items()):
+        problems.append("ADR %d: its line %s:%d comes before ADR %d's %s line %s:%d, yet "
+                        "it removes %s" % (number, LOG, accepted[number], owner, kind, LOG,
+                                           before, ", ".join(olds)))
     return problems
 
 
