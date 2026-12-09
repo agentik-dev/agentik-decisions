@@ -152,13 +152,18 @@ prefs [ID...] [--lint] | --drawn ID | --departs ID | --axes
     unless its records are kept elsewhere), else the plugin's, and names its path or `the
     plugin` on stderr; writes nothing""",
     "trace": """\
-trace [--milestone M | --lint [PATH]]
+trace [--milestone M | --lint [PATH]] [--results FILE...]
     a format-2 ledger's statements beside the .feature tests that cite them, read from the
     folders of the front-matter key features (default features/): each statement in force
     as cited, pending or uncited with the tests' lines, each removed statement with its
     reversing tests, and each stale test; --milestone M lists the tests tagged @milestone-M
     and the statements they cite; --lint checks the tags of PATH or the folders, one
-    `path:line: sentence` each; runs no test and writes nothing; the front-matter keys
+    `path:line: sentence` each; --results FILE... reads the Cucumber JSON reports of one
+    run (godog --godog.format=cucumber, Cucumber.js --format json, pytest-bdd
+    --cucumberjson), and a statement reads proven when a citing test passed and none
+    failed, contradicted when one failed, each failed test's place followed by failed, a
+    @pending test's result unread, and a result that names no file or test one trace: line
+    on stderr; not with --lint; runs no test and writes nothing; the front-matter keys
     tag-adr, tag-reverses, tag-milestone, tag-pending and tag-manual rename the tags adr,
     reverses-adr, milestone, pending and manual""",
     "accept": """\
@@ -271,8 +276,9 @@ EXITS = {
                     "on stderr"),
               ("1", "`trace --lint`: a refused file or a tag that names no ADR, statement or "
                     "milestone, or reverses a statement in force"),
-              ("2", "usage, a format-1 ledger, a front-matter key of another form, an "
-                    "unreadable ADR folder")),
+              ("2", "usage, --results with --lint, a format-1 ledger, a front-matter key of "
+                    "another form, an unreadable ADR folder, a --results file that is no "
+                    "Cucumber JSON report or holds a uri that names several feature files")),
     "accept": (("0", "the answer"),
                ("2", "usage, a format-1 ledger, a refused ADR, a linked worktree or another "
                      "branch; nothing written")),

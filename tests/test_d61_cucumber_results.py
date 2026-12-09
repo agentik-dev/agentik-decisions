@@ -7,11 +7,15 @@ runner's documentation and source give them; no runner is installed or run. Rows
 are the packet's."""
 
 import ast
+import contextlib
+import io
 import json
 import os
 import subprocess
+import unittest
 from unittest import mock
 
+import decisions
 from decisions import cucumber, gherkin, trace
 from decisions.common import Refusal
 from decisions.cucumber import Result
@@ -606,3 +610,30 @@ class Unchanged(Fixture):
             with self.subTest(form=form):
                 self.assertIn("trace reads a format-2 ledger; this one is format 1",
                               self.refused(*form))
+
+
+class Readme(unittest.TestCase):
+    """R5: the help, the exits table and the README source name `--results`."""
+
+    def test_r5_the_help_names_results(self):
+        from decisions import cli
+        self.assertIn("[--results FILE...]", cli.DETAIL["trace"])
+        self.assertIn("--results with --lint", " ".join(text for _, text in
+                                                         cli.EXITS["trace"]))
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = decisions.main(["trace", "--help"], out=out, err=err)
+        self.assertEqual(code, 0)
+        self.assertIn("--results FILE [FILE ...]", out.getvalue() + err.getvalue())
+
+    def test_r5_the_readme_source_says_what_results_reads(self):
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "design", "readme", "source.md")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        part = text.split("### Acceptance tests\n", 1)[1].split("\n#", 1)[0]
+        added = part.split("runs no test and no runner. ", 1)[1].strip()
+        self.assertLessEqual(added.count(". "), 3)
+        for name in ("`trace --results FILE...`", "`--godog.format=cucumber`",
+                     "`--format json`", "`--cucumberjson`", "`proven`", "`contradicted`"):
+            self.assertIn(name, added)
