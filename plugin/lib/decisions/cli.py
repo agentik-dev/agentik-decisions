@@ -119,10 +119,11 @@ init
     an empty ledger at the git top, or at --ledger, and its block in the CLAUDE.md beside
     it; both go on the edit-gates list; refused where a ledger is""",
     "propose": """\
-propose --title T --area A | --renumber N
+propose --title T --area A [--drawn-from ID]... [--departs-from ID]... | --renumber N
     a format-2 ledger's draft ADR in decisions/proposed/, under the next free number, its
-    path printed; --renumber N gives draft N the next free number, in the main working tree
-    on the ledger's branch""",
+    path printed; --drawn-from and --departs-from write the front-matter keys drawn-from
+    and departs-from, each ID P<n>, user:P<n> or tree:P<n>; --renumber N gives draft N the
+    next free number, in the main working tree on the ledger's branch""",
     "prefer": """\
 prefer add --section S --title T --text X [--replaces user:P<n>|tree:P<n>] --source S
 prefer reword P<n> [--section S] [--title T] [--text X] --source S
@@ -130,14 +131,19 @@ prefer reverse P<n> --title T --text X --source S
 prefer retire P<n> --source S
     a format-2 ledger's preference, P<n>, added, reworded, reversed or retired: one line
     appended to preferences/log.jsonl and PREFERENCES.md rendered from it, both in the
-    folder of the question file; add issues the next P<n>; --preview prints the line, the
-    four-part checklist, each warning and the file's diff, and writes nothing""",
+    folder of the question file; add issues the next P<n>; --replaces names a preference in
+    force in the user's or the tree's file; reverse lists the statements in force drawn
+    from P<n>; --preview prints the line, the four-part checklist, each warning and the
+    file's diff, and writes nothing""",
     "prefs": """\
-prefs [P<n>...] [--lint]
+prefs [ID...] [--lint] | --drawn ID | --departs ID
     a format-2 ledger's preferences in force, in the file's order, or those named: one line
-    `P<n> Title (section)`, then the paragraph; --lint checks PREFERENCES.md against its
-    render from the log (I6) and the log's events, and prints each warning on stderr;
-    writes nothing""",
+    `P<n> Title (section)`, then the paragraph; with the user's or the tree's file above,
+    each file under one line, the user's first, its IDs user:P<n> or tree:P<n>; --lint
+    checks PREFERENCES.md against its render from the log (I6) and the log's events, and
+    prints each warning on stderr; --drawn ID lists the accepted ADRs drawn from ID and
+    their statements in force; --departs ID counts those that depart from ID since its last
+    change; writes nothing""",
     "accept": """\
 accept N... (--source S | --preview) [--except N.K]...
     a format-2 ledger's drafts N... accepted, all or none: each moves to decisions/, one log
@@ -235,12 +241,13 @@ EXITS = {
             ("2", "usage, a format-1 ledger, an unknown ADR, statement or area")),
     "propose": (("0", "the answer"), ("2", "usage, a format-1 ledger, a refusal")),
     "prefer": (("0", "the answer"),
-               ("2", "usage, a format-1 ledger, a refused event, a log line that cannot be "
-                     "read or a log holding a refused event; nothing written")),
+               ("2", "usage, a format-1 ledger, a refused event, a --replaces not in force "
+                     "above, a log line that cannot be read or a log holding a refused event; "
+                     "nothing written")),
     "prefs": (("0", "the answer; no preferences too"),
               ("1", "`prefs --lint`: a problem, such as PREFERENCES.md differing from its "
                     "render"),
-              ("2", "usage, a format-1 ledger, a P<n> not in force, a log line that cannot "
+              ("2", "usage, a format-1 ledger, an ID not in force, a log line that cannot "
                     "be read")),
     "accept": (("0", "the answer"),
                ("2", "usage, a format-1 ledger, a refused ADR, a linked worktree or another "
@@ -688,6 +695,14 @@ def build_parser(term_obj=None):
     propose.add_argument("--area", default=None, metavar="A")
     propose.add_argument("--renumber", type=int, default=None, metavar="N",
                          help="give draft N the next free number")
+    propose.add_argument("--drawn-from", action="append", default=None, metavar="ID",
+                         dest="drawn_from",
+                         help="a preference the draft draws on, P<n>, user:P<n> or tree:P<n>; "
+                         "repeatable")
+    propose.add_argument("--departs-from", action="append", default=None, metavar="ID",
+                         dest="departs_from",
+                         help="a preference the draft departs from, P<n>, user:P<n> or "
+                         "tree:P<n>; repeatable")
 
     prefer = add_verb("prefer", parents=[ledger],
                       help="a format-2 ledger's preference added, reworded, reversed or "
@@ -712,7 +727,13 @@ def build_parser(term_obj=None):
 
     prefs = add_verb("prefs", parents=[ledger],
                      help="a format-2 ledger's preferences in force; writes nothing")
-    prefs.add_argument("idents", nargs="*", metavar="P<n>")
+    prefs.add_argument("idents", nargs="*", metavar="P<n>",
+                       help="P<n> beside this ledger, user:P<n> or tree:P<n> above it")
+    prefs.add_argument("--drawn", default=None, metavar="ID",
+                       help="the accepted ADRs drawn from ID and their statements in force")
+    prefs.add_argument("--departs", default=None, metavar="ID",
+                       help="the accepted ADRs that depart from ID since its last change, "
+                       "and their count")
     prefs.add_argument("--lint", action="store_true",
                        help="PREFERENCES.md against its render from the log; exit 1 on a "
                        "problem")
