@@ -11,7 +11,7 @@ from unittest import mock
 
 from decisions import adr, format2, preferences
 from tests.test_d45_format_guard import snapshot
-from tests.test_d46_adr_log import ADR9 as DESIGN_ADR9, S91
+from tests.test_d46_adr_log import ADR9 as DESIGN_ADR9, S91, make
 from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR10, ADR12, FRONT, S101, S102, \
     TODAY, Base
 from tests.test_d50_preferences_log import P1_TEXT, P2_TEXT, STATE
@@ -289,6 +289,11 @@ class Keys(Fixture):
         reached.assert_not_called()
 
 
+def departing(number, title):
+    return keyed(make(number, ["- %d.1 `spoold` MAY keep `history.db` in SQLite." % number],
+                      status="proposed", area="Queue", title=title), "departs-from: P1")
+
+
 class Views(Fixture):
 
     def test_r5_drawn(self):
@@ -312,3 +317,30 @@ class Views(Fixture):
                          "prefs: no statement in force is drawn from P9\n")
         self.assertIn("--drawn takes P<n>", self.refused(repo, "prefs", "--drawn", "p1"))
         self.assertIn("one at a time", self.refused(repo, "prefs", "--drawn", "P1", "--lint"))
+
+    def test_r6_departs(self):
+        repo = self.made()
+        self.draft(12, departing(12, "History in SQLite"))
+        self.draft(13, departing(13, "History in SQLite again"))
+        self.draft(14, departing(14, "History in SQLite on the day"))
+        with mock.patch("decisions.ask.today", return_value="2099-01-05"):
+            self.ok("accept", "12", "--source", "q")
+        with mock.patch("decisions.ask.today", return_value="2099-01-10"):
+            self.ok("prefer", "reword", "P1", "--title", "Files before a database", "--source",
+                    "q")
+        with mock.patch("decisions.ask.today", return_value="2099-01-20"):
+            self.ok("accept", "13", "--source", "q")
+        self.assertEqual(self.ok("prefs", "--departs", "P1"),
+                         "ADR 13: History in SQLite again (2099-01-20)\n"
+                         "prefs: 1 since P1's last change on 2099-01-10\n")
+        with mock.patch("decisions.ask.today", return_value="2099-01-10"):
+            self.ok("accept", "14", "--source", "q")
+        self.assertEqual(self.ok("prefs", "--departs", "P1"),
+                         "ADR 13: History in SQLite again (2099-01-20)\n"
+                         "ADR 14: History in SQLite on the day (2099-01-10)\n"
+                         "prefs: 2 since P1's last change on 2099-01-10\n")
+        self.assertEqual(self.ok("prefs", "--departs", "user:P4"),
+                         "prefs: 0 since user:P4's last change on 2026-11-01\n")
+        self.assertIn("P9 is not in force", self.refused(repo, "prefs", "--departs", "P9"))
+        self.assertIn("user:P9 is not in force",
+                      self.refused(repo, "prefs", "--departs", "user:P9"))

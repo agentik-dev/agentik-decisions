@@ -404,20 +404,24 @@ def _unmatched(path, events):
 def cmd_prefs(args, path, out, err):
     """R4: the preferences in force, or those named; with `--lint`, the file against its
     render and the log's events, exit 1 on a problem. Writes nothing. d56: the set in force
-    across the three files (R2); `--drawn ID` (R5)."""
-    views = [flag for flag, value in (("--drawn", getattr(args, "drawn", None)),) if value]
+    across the three files (R2); `--drawn ID` (R5) and `--departs ID` (R6)."""
+    views = [flag for flag, value in (("--drawn", getattr(args, "drawn", None)),
+                                      ("--departs", getattr(args, "departs", None))) if value]
     if views:
         given = views + (["--lint"] if args.lint else []) + (["P<n>"] if args.idents else [])
         if len(given) > 1:
             raise Refusal("prefs: %s are used one at a time" % " and ".join(given))
-        ident = args.drawn
+        ident = args.drawn or args.departs
         if not QUALIFIED.match(ident):
             raise Refusal("prefs: %s takes P<n>, user:P<n> or tree:P<n>, not %s"
                           % (views[0], ident))
-        return _drawn(out, path, ident)
+        if args.drawn:
+            return _drawn(out, path, ident)
     home = home_of(path, "prefs")
     log = paths(home)[1] if home is not None else None
     events = events_of(log, "prefs", "") if log is not None else []
+    if views:
+        return _departs(out, err, path, events, ident)
     if args.lint:
         if args.idents:
             raise Refusal("prefs: --lint checks the whole file and takes no P<n>")
@@ -485,6 +489,24 @@ def _drawn(out, path, ident):
     if ":" in ident:
         lines.append(ONE_LEDGER % ident)
     out.writelines(line + "\n" for line in lines)
+    return 0
+
+
+def _departs(out, err, path, events, ident):
+    """d56 R6: `prefs --departs ID`: each accepted ADR whose `departs-from` holds `ident`
+    and whose date is on or after the date of `ident`'s last log line, then their count;
+    a Refusal when `ident` is not in force in its file."""
+    hierarchy = Hierarchy(path, events, "prefs", ":" in ident)
+    err.writelines("prefs: warning: %s\n" % note for note in hierarchy.notes)
+    found = hierarchy.get(ident)
+    if found is None:
+        raise Refusal("prefs: %s is not in force in the file it names" % ident)
+    since = found.revised
+    adrs = [(number, parsed) for number, parsed in _accepted(path, "prefs")[0]
+            if ident in parsed.departs_from and parsed.date >= since]
+    out.writelines("ADR %d: %s (%s)\n" % (number, parsed.title, parsed.date)
+                   for number, parsed in adrs)
+    out.write("prefs: %d since %s's last change on %s\n" % (len(adrs), ident, since))
     return 0
 
 

@@ -725,6 +725,9 @@ def build_parser(term_obj=None):
                        help="P<n> beside this ledger, user:P<n> or tree:P<n> above it")
     prefs.add_argument("--drawn", default=None, metavar="ID",
                        help="the accepted ADRs drawn from ID and their statements in force")
+    prefs.add_argument("--departs", default=None, metavar="ID",
+                       help="the accepted ADRs that depart from ID since its last change, "
+                       "and their count")
     prefs.add_argument("--lint", action="store_true",
                        help="PREFERENCES.md against its render from the log; exit 1 on a "
                        "problem")
