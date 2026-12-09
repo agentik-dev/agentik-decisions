@@ -427,7 +427,7 @@ def lint(folder):
                             % (number, name, number))
     problems += _against_the_log(adrs, texts, events, broken)
     agree = not problems
-    problems += _numbers(folder, numbered, owners)
+    problems += _numbers(folder, numbered, owners, adrs)
     state = _fold(adrs, events)
     problems += _removals(adrs, events)
     problems += _milestones(events)
@@ -487,9 +487,10 @@ def _ids(found):
     return "[%s]" % ", ".join(sorted(found)) if found else "none"
 
 
-def _numbers(folder, numbered, owners):
+def _numbers(folder, numbered, owners, adrs):
     """I3: a number names one file across `folder` and its `proposed/`; a statement is
-    added by one file."""
+    added by one file. d67a R2: an imported ADR's number also names its one conversion
+    draft in `proposed/`."""
     problems = []
     drafts = os.path.join(folder, PROPOSED)
     for name in sorted(os.listdir(drafts)) if os.path.isdir(drafts) else ():
@@ -503,6 +504,10 @@ def _numbers(folder, numbered, owners):
             number = int(re.match(r"[0-9]+", name).group(0))
         numbered.setdefault(number, []).append("%s/%s" % (PROPOSED, name))
     for number, names in sorted(numbered.items()):
+        drafts_of = [name for name in names if name.startswith(PROPOSED + "/")]
+        if len(names) == 2 and len(drafts_of) == 1 and number in adrs \
+                and adrs[number].status == "imported":
+            continue
         if len(names) > 1:
             problems.append("ADR %d: one number names %s" % (number, ", ".join(names)))
     for ident, names in sorted(owners.items()):

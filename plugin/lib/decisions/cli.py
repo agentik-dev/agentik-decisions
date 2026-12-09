@@ -30,7 +30,7 @@ from .selector import cmd_ask
 from .common import VERSION, Refusal, records_reset
 from .doctor import cmd_doctor
 from .init import cmd_init
-from . import format2, format2_ask, format2_prefs, format2_questions, migrate, milestone, trace
+from . import convert, format2, format2_ask, format2_prefs, format2_questions, migrate, milestone, trace
 from .ledger import FormatRefusal, display, locate
 from .lookup import cmd_find, cmd_show
 from .plug import answer_failure, cmd_describe
@@ -141,6 +141,14 @@ migrate --plan [N] | --import [--into PATH] [--preview]
     decisions/ folder already present, an entry numbered 0, an entry whose tail holds no
     date, or an --into file with no block; --into names the file that holds the block;
     --preview writes nothing; commits nothing""",
+    "convert": """\
+convert N --draft
+    a format-2 ledger's imported ADR N as a conversion draft in decisions/proposed/, under
+    its file's name: its front matter with status: proposed, its context, the placeholder
+    line in ## Decision, and a ## Coverage section of one `- ?: <sentence>` row per
+    sentence of N.0; in any checkout, under the write lock; refused, with nothing written,
+    without --draft, on a format-1 ledger, with no ADR N, an ADR N that is not imported, or
+    a draft of N present; commits nothing""",
     "init": """\
 init
     an empty ledger at the git top, or at --ledger, and its block in the CLAUDE.md beside
@@ -349,6 +357,10 @@ EXITS = {
                       "a decisions/ folder present, an entry numbered 0, a tail with no "
                       "date, an --into file with no block, a failed check, a failed write; "
                       "nothing written")),
+    "convert": (("0", "`convert N --draft`: the draft, written"),
+                ("2", "usage, `convert N` without --draft, a format-1 ledger, no ADR N, an "
+                      "ADR N that is not imported, a draft of N present, an unreadable "
+                      "ledger, a failed write; nothing written")),
     "doctor": (("0", "the answer; a `warn` or `note` never changes the exit"),
                ("1", "a failed check (a `--ledger` naming an absent file fails)"),
                ("2", "usage"),
@@ -796,6 +808,14 @@ def build_parser(term_obj=None):
                            help="with --import: the file that holds the block")
     migrate_p.add_argument("--preview", action="store_true",
                            help="with --import: what it would write; writes nothing")
+
+    # d67a R2, R2a: `convert N --draft` alone; d67c adds the conversion itself
+    convert_p = add_verb("convert", parents=[ledger],
+                         help="N --draft: the conversion draft of imported ADR N, one coverage "
+                         "row a sentence; format 2")
+    convert_p.add_argument("number", type=int, metavar="N")
+    convert_p.add_argument("--draft", action="store_true",
+                           help="write the conversion draft in decisions/proposed/")
 
     init_p = add_verb("init", parents=[ledger],
                       help="an empty ledger and its block in the CLAUDE.md beside it; "
@@ -1280,6 +1300,11 @@ def dispatch2(args, path, out, err):
 
 def format1_only(args, path):
     """d47 R1: `log`, `show --full` and `find --log` read a format-2 ledger alone."""
+    if args.verb == "convert":
+        # d67a R2: only an import makes an ADR that converts
+        raise Refusal("%s: convert drafts the conversion of an imported ADR, which only a "
+                      "format-2 ledger holds; this one is format 1, and `agentik decisions "
+                      "migrate --plan` shows its import" % display(path, os.getcwd()))
     if args.verb == "new" and (args.area is not None or args.statements or args.retires):
         raise Refusal("%s: new --area, --statement and --retires draft an ADR, which only a "
                       "format-2 ledger holds; this one is format 1; nothing written"
@@ -1326,7 +1351,7 @@ VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.
           "new": format2_questions.cmd_new, "answer": format2_questions.cmd_answer,
           "ask": format2_ask.cmd_ask, "prefer": format2_prefs.cmd_prefer,
           "prefs": format2_prefs.cmd_prefs, "trace": trace.cmd_trace,
-          "milestone": milestone.cmd_milestone}
+          "milestone": milestone.cmd_milestone, "convert": convert.cmd_convert}
 # d53 R1: format 1's `answer` names where its entry lands, as argparse once required
 LANDS_REQUIRED = "one of the arguments --area --amends --no-entry is required"
 # d48: the verbs that write a format-2 ledger, in no help list as `log` is in none

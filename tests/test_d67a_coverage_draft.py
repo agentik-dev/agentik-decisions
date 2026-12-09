@@ -122,3 +122,62 @@ class Coverage(Base):
         self.assertNotEqual(adr.digest(D2), adr.digest(D2.replace("Each limit", "Each limiT")))
         self.assertNotEqual(adr.digest(D2), adr.digest(D2.replace("(restates", "(restate")))
 
+
+class Draft(Base):
+    """R2: the conversion draft and `convert N --draft`."""
+
+    def test_r2_the_draft_of_adr_2(self):
+        self.converted_setup()
+        code, out, err = self.run_cli("convert", "2", "--draft")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(os.listdir(self.path("decisions", "proposed")), [D2_NAME])
+        self.assertIn("decisions/proposed/%s" % D2_NAME, out)
+        text = self.read("decisions", "proposed", D2_NAME).decode("utf-8")
+        self.assertEqual(text, SKELETON)
+        parsed_rows = [line[len("- ?: "):] for line in text.split("## Coverage\n")[1]
+                       .splitlines()]
+        imported = adr.parse(self.adr_file(2)).adds["2.0"]
+        self.assertEqual(" ".join(parsed_rows), " ".join(imported.split()))
+        self.check(0)
+        self.write_d2()
+        self.check(0)
+
+    def test_r2_in_a_linked_worktree(self):
+        self.converted_setup()
+        linked = os.path.join(self.tmp, "linked")
+        git(self.repo, "worktree", "add", "-q", "-b", "other", linked)
+        os.chdir(linked)
+        code, out, err = self.run_cli("--ledger", "DECISIONS.md", "convert", "2", "--draft")
+        self.assertEqual(code, 0, out + err)
+        with open(os.path.join(linked, "decisions", "proposed", D2_NAME), encoding="utf-8") as h:
+            self.assertEqual(h.read(), SKELETON)
+
+    def test_r2_refusals(self):
+        self.converted_setup()
+        self.assertEqual(self.run_cli("convert", "2", "--draft")[0], 0)
+        said = self.refused("convert", "2", "--draft")
+        self.assertIn("a draft of ADR 2 is already at decisions/proposed/%s" % D2_NAME, said)
+        said = self.refused("convert", "6", "--draft")
+        self.assertIn("ADR 6 is superseded, and only an imported ADR converts", said)
+        said = self.refused("convert", "99", "--draft")
+        self.assertIn("no ADR 99 is in decisions", said)
+
+    def test_r2_a_draft_under_an_accepted_number_is_still_a_problem(self):
+        self.converted_setup()
+        code, out, err = self.run_cli("propose", "--title", "Limits as set", "--area", "Build")
+        self.assertEqual(code, 0, out + err)
+        name = os.listdir(self.path("decisions", "proposed"))[0]
+        self.write(os.path.join("decisions", "proposed", name), OWN % "")
+        code, out, err = self.run_cli("accept", "9", "--source", "the owner")
+        self.assertEqual(code, 0, out + err)
+        self.write(os.path.join("decisions", "proposed", "0009-x.md"), OWN % "")
+        lines = self.check(1)
+        self.assertTrue(any("ADR 9: one number names" in line for line in lines), lines)
+
+    def test_r2_two_drafts_of_an_imported_number_are_a_problem(self):
+        self.converted_setup()
+        self.write_d2()
+        self.write(os.path.join("decisions", "proposed", "0002-x.md"), D2)
+        lines = self.check(1)
+        self.assertTrue(any("ADR 2: one number names" in line for line in lines), lines)
+
