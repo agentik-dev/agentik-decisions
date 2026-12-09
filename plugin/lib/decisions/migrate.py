@@ -437,7 +437,11 @@ class Import:
         self.next = max((n for n, _place in taken), default=0) + 1
         # R6: the archive, and the question file's Answered lines where it sits beside
         archived, self.left, self.said_q = [(LEDGER_NAME, raw, old)], None, None
-        if asked is not None and os.path.realpath(home) == os.path.realpath(place):
+        # r1 N1: the file itself, its links followed, must sit inside the ledger's folder
+        real_place = os.path.realpath(place)
+        beside = asked is not None and os.path.realpath(home) == real_place
+        inside = beside and os.path.realpath(asked).startswith(real_place.rstrip(os.sep) + os.sep)
+        if inside:
             moved, left = answered_move(asked_text)
             if moved:
                 archived.append((format2.ANSWERED, moved.encode("utf-8"), moved))
@@ -446,6 +450,9 @@ class Import:
                 self.said_q = "migrate: wrote %s: %d Answered %s moved to %s" % (
                     name, count, "line" if count == 1 else "lines",
                     ledger.display(os.path.join(archive, format2.ANSWERED), cwd))
+        elif beside:
+            self.said_q = ("migrate: %s is a link to a file outside the ledger's folder and is "
+                           "not touched; its Answered lines stay there" % name)
         elif asked is not None:
             self.said_q = ("migrate: %s is outside this checkout and is not touched; its "
                            "Answered lines stay there" % name)

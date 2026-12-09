@@ -493,3 +493,21 @@ class Review1(Base):
             self.assertIn("%s/ cannot be made" % "/".join(which), err)
             self.assertEqual(snapshot(self.repo), before)
             self.assertFalse(os.path.exists(self.path("decisions")))
+
+    def test_n1_a_question_file_linked_to_a_file_outside(self):
+        self.build(questions=None)
+        away = os.path.join(self.tmp, "private")
+        os.makedirs(away)
+        target = os.path.join(away, "OPEN-QUESTIONS.md")
+        with open(target, "w", encoding="utf-8") as handle:
+            handle.write(QUESTIONS)
+        os.symlink(target, self.path("OPEN-QUESTIONS.md"))
+        before = snapshot(away)
+        out = self.imported()
+        self.assertEqual(snapshot(away), before)
+        self.assertFalse(os.path.exists(self.path("decisions", "archive", "answered.md")))
+        self.assertIn("migrate: OPEN-QUESTIONS.md is a link to a file outside the ledger's "
+                      "folder and is not touched; its Answered lines stay there",
+                      out.splitlines())
+        self.assertNotIn("OPEN-QUESTIONS.md", out.splitlines()[-1])
+        self.assertEqual(list(self.log()[0]["archive"]), ["DECISIONS.md"])
