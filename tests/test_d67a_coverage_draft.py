@@ -5,6 +5,7 @@ d67c's test modules import it with `Base`. Rows r1, r2 and r2a are the packet's.
 
 import os
 import shutil
+import time
 
 from decisions import adr, cli
 from tests.test_d64_migrate_plan import git
@@ -239,6 +240,26 @@ class Fixes(Base):
                 if text is not None:
                     self.write_d2(text)
                 self.assertEqual(self.run_cli("ask"), plain)
+
+    def test_n5_a_range_costs_no_time_that_grows_with_its_end(self):
+        # bounds generous for a loaded machine; at b218691 these took hours
+        for row in ("- 2.1 to 2.99999999999: x", "- 2.1 to 2.%s: x" % ("9" * 5000)):
+            with self.subTest(row=row[:30]):
+                start = time.monotonic()
+                with self.assertRaises(adr.Malformed) as caught:
+                    adr.parse(D2 + row + "\n")
+                self.assertLess(time.monotonic() - start, 1.0)
+                self.assertEqual(caught.exception.line, 24)
+                self.assertIn("coverage row", caught.exception.message)
+        start = time.monotonic()
+        rows = adr.parse(D2 + "- 2.%s: x\n" % ("9" * 5000)).coverage
+        self.assertLess(time.monotonic() - start, 1.0)
+        self.assertEqual(rows[-1].statements, ("2.%s" % ("9" * 5000),))
+        self.converted_setup()
+        self.write_d2(D2 + "- 2.1 to 2.99999999999: x\n")
+        start = time.monotonic()
+        self.check(0)
+        self.assertLess(time.monotonic() - start, 5.0)
 
     def test_b1_the_pins_line(self):
         self.converted_setup()

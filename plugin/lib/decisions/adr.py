@@ -233,13 +233,22 @@ def _coverage(lines, span):
             continue
         match = ROW.match(raw)
         statements = ()
-        if match and match.group(3):
-            first = IDENT.match(match.group(3))
-            last = IDENT.match(match.group(4)) if match.group(4) else first
-            if first and last and first.group(1) == last.group(1) and (
-                    not match.group(4) or int(last.group(2)) > int(first.group(2))):
-                statements = tuple("%s.%d" % (first.group(1), k) for k in range(
-                    int(first.group(2)), int(last.group(2)) + 1))
+        if match and match.group(3) and not match.group(4):
+            statements = (match.group(3),) if IDENT.match(match.group(3)) else ()
+        elif match and match.group(3):
+            first, last = IDENT.match(match.group(3)), IDENT.match(match.group(4))
+            if first and last and first.group(1) == last.group(1):
+                # r1 N5: each statement is a line, so a range ends at most at the count of
+                # the file's lines; the length test keeps `int` off a long run of digits
+                low, high = first.group(2), last.group(2)
+                if len(high) > len(str(len(lines))) or int(high) > len(lines):
+                    if len(high) > len(low) or (len(high) == len(low) and high > low):
+                        raise Malformed(index + 1, "the coverage row's range %s names more "
+                                        "statements than the file's %d lines can hold"
+                                        % (match.group(1), len(lines)))
+                elif int(high) > int(low):
+                    statements = tuple("%s.%d" % (first.group(1), k)
+                                       for k in range(int(low), int(high) + 1))
         if not match or (match.group(3) and not statements):
             raise Malformed(index + 1, "not a coverage row: `- <target>: <text>`, the target "
                             "N.K, N.K to N.M with M above K, context, preference, "
