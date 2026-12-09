@@ -243,20 +243,29 @@ def _failed(verb, said, cwd, base):
                    % (ACCEPT, verb, display(cwd, base), told))
 
 
-def _repo(folder, base):
-    """(top, commit) of the git repo that holds `folder`: (None, None) where git cannot
-    start or says no repo holds it; commit None where HEAD names no commit. Any other
-    failure of git is a Refusal (r1 B4)."""
+def _top(folder, base):
+    """The top folder of the git repo nearest above `folder`, or None where git cannot
+    start or says no repo holds it. Any other failure of git is a Refusal (r1 B4)."""
     said = _git(["rev-parse", "--show-toplevel"], folder)
     if said is None or (said[0] != 0 and NO_REPO in said[2]):
-        return None, None
+        return None
     if said[0] != 0 or not said[1].strip("\n"):
         raise _failed("rev-parse", said, folder, base)
+    return os.path.realpath(said[1].strip("\n"))
+
+
+def _repo(folder, base):
+    """(top, commit) of the git repo that holds `folder`: (None, None) where `_top` is
+    None; commit None where HEAD names no commit. Any other failure of git is a Refusal
+    (r1 B4)."""
+    top = _top(folder, base)
+    if top is None:
+        return None, None
     head = _git(["rev-parse", "--verify", "-q", "HEAD"], folder)
     if head is None or (head[0] != 0 and (head[0] != 1 or head[2].strip())):
         raise _failed("rev-parse", head or (1, "", ""), folder, base)
     commit = head[1].strip() if head[0] == 0 else ""
-    return os.path.realpath(said[1].strip("\n")), commit or None
+    return top, commit or None
 
 
 def _identity(path):
@@ -311,6 +320,27 @@ def _word(file, changed):
     """r1 B1: what `changed` says of `file`: the word of the entry that is the file or the
     nearest folder above it, or None."""
     return next((changed[each] for each in _above(file) if each in changed), None)
+
+
+class Owners:
+    """r1 B3: what the nearest repo above each file read says of it, where that repo is
+    not the folder's; each folder and each repo is asked once."""
+
+    def __init__(self, base):
+        self.base, self.tops, self.changed = base, {}, {}
+
+    def word(self, file, top):
+        """The word the repo nearest above `file` says of it, or None where that repo is
+        `top`, the folder's, or no repo holds the file."""
+        here = os.path.dirname(file)
+        if here not in self.tops:
+            self.tops[here] = _top(here, self.base)
+        own = self.tops[here]
+        if own is None or (top is not None and _identity(own) == _identity(top)):
+            return None
+        if own not in self.changed:
+            self.changed[own] = _changed(own, own, self.base)
+        return _word(file, self.changed[own])
 
 
 def _digest(texts):
@@ -387,14 +417,13 @@ class Acceptance:
                 self.reasons.append("%s %s by ADR %d; no reversing test passed"
                                     % (ident, trace.REMOVED[kind], by))
         # reason 7: each file read that git reports as modified, staged or untracked
-        commits = {}
+        # in the folder's repo and, r1 B3, in the file's own repo where that is another
+        commits, owners = {}, Owners(base)
         for folder, name in folders:
             top, commits[name] = _repo(folder, base)
-            if top is None:
-                continue
-            changed = _changed(top, folder, base)
+            changed = _changed(top, folder, base) if top is not None else {}
             for file in gherkin.feature_paths(folder):
-                word = _word(file, changed)
+                word = owners.word(file, top) or _word(file, changed)
                 if word:
                     self.reasons.append("%s is %s" % (display(file, base), word))
         if self.reasons:

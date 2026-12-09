@@ -493,3 +493,47 @@ class Identity(Base):
         git(nested, "-c", "user.name=t", "-c", "user.email=t", "commit", "-q", "-m", "lib")
         event = self.accepted("--results", self.report())
         self.assertEqual(event["commits"], {"features": head(self.repo)})
+
+
+class Nested(Base):
+    """Review 1 B3: each file read is checked in its own repo as well as in the folder's."""
+
+    def submodule(self):
+        lib = os.path.join(self.tmp, "lib")
+        os.makedirs(lib, exist_ok=True)
+        if not os.path.isdir(os.path.join(lib, ".git")):
+            with open(os.path.join(lib, "sub.feature"), "w", encoding="utf-8") as handle:
+                handle.write(EXTRA)
+            git(lib, "init", "-q", "-b", "main")
+            git(lib, "add", "sub.feature")
+            git(lib, "-c", "user.name=t", "-c", "user.email=t", "commit", "-q", "-m", "lib")
+        git(self.repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", lib,
+            "features/lib")
+        self.committed()
+
+    def test_b3_a_submodule_clean_then_edited(self):
+        self.build_d()
+        self.submodule()
+        event = self.accepted("--no-results")
+        self.assertEqual(event["commits"], {"features": head(self.repo)})
+        self.build_d()
+        self.submodule()
+        with open(os.path.join(self.repo, "features", "lib", "sub.feature"), "a",
+                  encoding="utf-8") as handle:
+            handle.write("    And one more step\n")
+        self.write("features/lib/new.feature", EXTRA)
+        self.assertEqual(self.reasons("--no-results"),
+                         ["features/lib/new.feature is untracked",
+                          "features/lib/sub.feature is modified"])
+
+    def test_b3_a_nested_repo_recorded_as_a_gitlink(self):
+        self.build_d()
+        nested = os.path.join(self.repo, "features", "lib")
+        self.write("features/lib/sub.feature", EXTRA)
+        git(nested, "init", "-q", "-b", "main")
+        git(nested, "add", "sub.feature")
+        git(nested, "-c", "user.name=t", "-c", "user.email=t", "commit", "-q", "-m", "lib")
+        self.committed()
+        self.write("features/lib/sub.feature", EXTRA + "    And one more step\n")
+        self.assertEqual(self.reasons("--results", self.report()),
+                         ["features/lib/sub.feature is modified"])
