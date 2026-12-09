@@ -267,8 +267,35 @@ class Statements(Base):
             "no proof expected:\n"
             "4.1   uncited\n"
             "3.1   retired by ADR 9; reversed by features/diag.feature:15\n"
-            "5.1   reworded by ADR 11; no reversing test\n"
             "stale: features/dumps.feature:4 cites 3.1\n"))
+        self.assertNotIn("reworded", self.ok("trace"))
+
+    def test_r3_a_reversal_of_a_reworded_statement(self):
+        """r1 N1: a rewording owes no reversal; reversing it is no reversal, and --lint says
+        its meaning is still in force."""
+        self.fixture(adrs=((3, ADR3), (4, ADR4), (5, ADR5), (9, ADR9), (11, ADR11)))
+        self.write("features/queue.feature", "Feature: Queue\n\n  @reverses-adr-5.1\n"
+                   "  Scenario: A full queue\n    Then it refuses\n\n  @reverses-adr-5\n"
+                   "  Scenario: The old bound\n    Then it refuses\n")
+        self.assertNotIn("5.1", self.ok("trace"))
+        state = adrlog.fold(os.path.join(self.repo, "decisions"))
+        tests, _ = gherkin.read_folder(os.path.join(self.repo, "features"))
+        for test in tests:
+            if test.path.endswith("queue.feature"):
+                self.assertEqual(trace.link(test, Tags.NAMES, state,
+                                            trace.accepted(state)).reversed, frozenset())
+        code, out, err = self.run_cli("trace", "--lint")
+        self.assertEqual((code, out), (1, (
+            "features/queue.feature:4: The tag `@reverses-adr-5.1` names 5.1, whose meaning "
+            "is still in force as 11.1.\n"
+            "features/queue.feature:8: The tag `@reverses-adr-5` names ADR 5, whose "
+            "statements are all still in force.\n")), err)
+
+    def test_r3_a_replaced_statement_owes_a_reversal(self):
+        adr12 = make(12, ["- 12.1 Only a maintainer MAY push a release tag of `spoold`. "
+                          "(replaces 4.1)"], area="Release")
+        self.fixture(adrs=((3, ADR3), (4, ADR4), (9, ADR9), (12, adr12)))
+        self.assertIn("4.1   replaced by ADR 12; no reversing test\n", self.ok("trace"))
 
     def test_r3_a_non_english_file_is_one_line(self):
         self.fixture()

@@ -31,7 +31,7 @@ TAG_NAME = re.compile(r"[a-z][a-z0-9-]*\Z")
 CITATION = re.compile(r"[1-9][0-9]{0,8}(?:\.(?:0|[1-9][0-9]{0,8}))?\Z")
 MILESTONE = re.compile(r"[1-9][0-9]{0,8}\Z")
 # R3: how a removal reads in its line
-REMOVED = {"rewords": "reworded", "replaces": "replaced", "retires": "retired"}
+REMOVED = {"replaces": "replaced", "retires": "retired"}
 
 
 class Settings(NamedTuple):
@@ -148,7 +148,10 @@ def link(test, names, state, numbers):
     tags = read_tags(test.tags, names)
     reverses = set()
     for tail in tags.reverses:
-        reverses |= {ident for ident in named(tail, state, numbers) if ident in state.removed}
+        # r1 N1: a reworded statement's meaning is in force under its new identifier, so
+        # reversing it is no reversal
+        reverses |= {ident for ident in named(tail, state, numbers)
+                     if ident in state.removed and not adrlog.resolve(ident, state)}
     cited, stale = set(), []
     for tail in tags.cites:
         found = adrlog.resolve(tail, state)
@@ -216,7 +219,8 @@ def statements(state, links, base):
     known = {ident for number in numbers for ident in state.adrs[number].adds}
     for ident in sorted(state.removed, key=ident_key):
         kind, _by, number = state.removed[ident]
-        if kind == "unbuilt" or ident not in known:
+        # r1 N1: a rewording keeps the meaning and owes no reversing test
+        if kind in ("unbuilt", "rewords") or ident not in known:
             continue
         reversing = [found.test for found in links if ident in found.reversed]
         lines.append("%s   %s by ADR %d; %s" % (
@@ -255,10 +259,20 @@ def tag_problems(tags, names, state, numbers):
                 yield tag, "The tag `%s` names no accepted ADR." % tag
             elif not found:
                 yield tag, "The tag `%s` names no statement ADR %d added." % (tag, number)
-            elif role == "reverses" and found <= set(state.live):
-                yield tag, ("The tag `%s` names %s, which is still in force." % (tag, tail)
-                            if "." in tail else "The tag `%s` names ADR %d, whose statements "
-                            "are all still in force." % (tag, number))
+            elif role == "reverses" and all(adrlog.resolve(ident, state) for ident in found):
+                yield tag, _in_force(tag, tail, number, state)
+
+
+def _in_force(tag, tail, number, state):
+    """R5's sentence for a reversing tag whose statements are in force, a reworded one
+    under the identifier that reworded it (r1 N1)."""
+    if "." not in tail:
+        return "The tag `%s` names ADR %d, whose statements are all still in force." % (
+            tag, number)
+    if tail in state.live:
+        return "The tag `%s` names %s, which is still in force." % (tag, tail)
+    return "The tag `%s` names %s, whose meaning is still in force as %s." % (
+        tag, tail, ", ".join(sorted(adrlog.resolve(tail, state), key=ident_key)))
 
 
 def lint(problems, links, names, state, base, out, err):
