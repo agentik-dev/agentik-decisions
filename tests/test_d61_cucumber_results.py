@@ -681,3 +681,14 @@ class FixRound1(Fixture):
                 self.assertEqual(err.count("\n"), 1, err)
                 self.assertIn("names no feature file read\n", err)
                 self.assertNotIn("Traceback", out + err)
+
+    def test_b3_a_uri_that_is_a_number_of_any_length_is_refused(self):
+        self.fixture()
+        for digits in (30, 31, 5000):
+            with self.subTest(digits=digits):
+                given = self.report("long.json", b'[{"uri": ' + b"7" * digits
+                                    + b', "elements": [{"line": 7}]}]')
+                said = self.refused("trace", "--results", given)
+                self.assertIn(given + ": feature 1 holds no string uri", said)
+                with self.assertRaises(Refusal):
+                    cucumber.read(given)

@@ -90,7 +90,7 @@ def read(path):
         if not isinstance(feature, dict):
             raise Refusal("trace: %s: %s is no object" % (path, where))
         uri, elements = feature.get("uri"), feature.get("elements")
-        if not isinstance(uri, str):
+        if type(uri) is not str:  # a _Long is a number kept as text
             raise Refusal("trace: %s: %s holds no string uri" % (path, where))
         if not isinstance(elements, list):
             raise Refusal("trace: %s: %s holds no list elements" % (path, where))
