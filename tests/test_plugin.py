@@ -106,7 +106,7 @@ class StructureTest(unittest.TestCase):
         # d37: and `instruct`, whose command only the owner types; dc3: and
         # `audit-claude-md`, which only the owner starts
         self.assertEqual(sorted(os.listdir(os.path.join(PLUGIN, "skills"))),
-                         ["ask", "audit-claude-md", "decisions", "instruct"])
+                         ["ask", "audit-claude-md", "decisions", "instruct", "preferences"])
         front, body = split_frontmatter(read(ASK))
         self.assertIn("name: ask", front)
         self.assertIn("allowed-tools: Bash(agentik-decisions *), AskUserQuestion", front)
