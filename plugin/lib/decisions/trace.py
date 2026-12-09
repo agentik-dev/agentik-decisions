@@ -26,9 +26,10 @@ TAG_KEYS = (("tag-adr", "adr", "adr"), ("tag-reverses", "reverses", "reverses-ad
             ("tag-milestone", "milestone", "milestone"), ("tag-pending", "pending", "pending"),
             ("tag-manual", "manual", "manual"))
 TAG_NAME = re.compile(r"[a-z][a-z0-9-]*\Z")
-# R2: the tail of a citing or reversing tag, N or N.K, and of a milestone tag
-CITATION = re.compile(r"[1-9][0-9]*(?:\.(?:0|[1-9][0-9]*))?\Z")
-MILESTONE = re.compile(r"[1-9][0-9]*\Z")
+# R2: the tail of a citing or reversing tag, N or N.K, and of a milestone tag; r1 B2: at
+# most 9 digits a number, so a longer one is a malformed tail and never reaches int()
+CITATION = re.compile(r"[1-9][0-9]{0,8}(?:\.(?:0|[1-9][0-9]{0,8}))?\Z")
+MILESTONE = re.compile(r"[1-9][0-9]{0,8}\Z")
 # R3: how a removal reads in its line
 REMOVED = {"rewords": "reworded", "replaces": "replaced", "retires": "retired"}
 

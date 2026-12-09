@@ -361,6 +361,27 @@ class Lint(Base):
         self.assertEqual((code, out), (1, "nowhere:1: The folder does not exist.\n"))
 
 
+class LongNumbers(Base):
+    """r1 B2: a number of more than 9 digits is a malformed tail, never a traceback."""
+
+    def test_r5_a_long_number_is_a_malformed_tail(self):
+        self.fixture()
+        long = "9" * 4301
+        self.write("features/long.feature", "Feature: Long\n\n  @adr-%s @reverses-adr-%s.1\n"
+                   "  @milestone-%s @adr-9.%s @milestone-1234567890\n"
+                   "  Scenario: Long numbers\n    Then nothing\n" % (long, long, long, long))
+        self.assertEqual(self.run_cli("trace"), (0, OUTPUT, ""))
+        self.assertEqual(self.run_cli("trace", "--milestone", "2")[0], 0)
+        code, out, _err = self.run_cli("trace", "--lint")
+        self.assertEqual(code, 1, out)
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 5, out)
+        for line in lines:
+            self.assertTrue(line.startswith("features/long.feature:5: The tag `@"), line)
+        self.assertEqual(sum("names no ADR N or statement N.K" in line for line in lines), 3)
+        self.assertEqual(sum("no milestone number" in line for line in lines), 2)
+
+
 class Unchanged(Base):
     """Row 6."""
 
