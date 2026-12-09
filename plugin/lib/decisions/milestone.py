@@ -112,12 +112,23 @@ def opened(state, number):
     return title, line[1]
 
 
+def _ours(call, *args):
+    """`call(*args)`, a `trace` reader, whose Refusal names this verb, not `trace` (r1 N4)."""
+    try:
+        return call(*args)
+    except Refusal as exc:
+        said = str(exc)
+        if said.startswith("trace: "):
+            raise Refusal("%s: %s" % (VERB, said[len("trace: "):])) from None
+        raise
+
+
 def read(path):
     """(base, `trace.Settings`, tests, problems) of the ledger at `path`: everything the
     view reads that can be refused, so `--title` reads it before the lock (r1 B2)."""
     base = os.path.dirname(os.path.abspath(path))
-    found = trace.settings(read_text(path), base)
-    tests, problems = trace.read_tests(found.folders)
+    found = _ours(trace.settings, read_text(path), base)
+    tests, problems = _ours(trace.read_tests, found.folders)
     return base, found, tests, problems
 
 
@@ -147,7 +158,7 @@ def skeleton(path, state, number):
     for each removed statement, each with its tag."""
     title, _event = opened(state, number)
     base = os.path.dirname(os.path.abspath(path))
-    names = trace.settings(read_text(path), base).tags
+    names = _ours(trace.settings, read_text(path), base).tags
     owed = Owed(state)
     lines = ["@%s-%d" % (names["milestone"], number), "Feature: %s" % title]
     for ident in owed.added:

@@ -433,6 +433,28 @@ class Rewording(Base):
         self.assertEqual(view[1:], ["added since milestone 1's acceptance:", "15.1   uncited"])
 
 
+class Leads(Base):
+    """r1 N4: each form's refusal of a front-matter key names the verb milestone open."""
+
+    def test_r5_a_key_refusal_names_milestone_open(self):
+        for key, said in (("tag-adr: Adr", "the key tag-adr holds 'Adr'; a tag name matches "
+                                           "[a-z][a-z0-9-]*"),
+                          ("features: missing", "the key features names missing, which is "
+                                                "not a folder")):
+            with self.subTest(key=key):
+                self.build(True)
+                self.ok("milestone", "open", "2", "--title", "Diagnostics for operators")
+                self.front(key)
+                # the skeleton reads the tag names and no test, so no folder
+                forms = (("3", "--title", "T"), ("2",)) + ((("2", "--skeleton"),)
+                                                           if "tag" in key else ())
+                for argv in forms:
+                    found = self.refused("milestone", "open", *argv)
+                    self.assertIn("milestone open: " + said, found)
+                    self.assertNotIn("trace:", found)
+                self.assertIn("trace: " + said, self.refused("trace"))
+
+
 class Skeleton(Base):
     """Row 6."""
 
