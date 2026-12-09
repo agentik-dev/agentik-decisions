@@ -148,7 +148,7 @@ A preference is one paragraph of `PREFERENCES.md`: the choice the owner prefers,
 | verb | what it does |
 |---|---|
 | `prefer add --section S --title T --text X [--replaces user:P<n>\|tree:P<n>]`, `prefer reword P<n> [--section S] [--title T] [--text X]`, `prefer reverse P<n> --title T --text X`, `prefer retire P<n>`; each `--source S [--preview]` | one line on `preferences/log.jsonl`, and `PREFERENCES.md` rendered from it, beside the question file; `add` issues the next `P<n>`; a reused `P<n>` or a capital RFC 2119 keyword is refused; `--preview` prints the line, the checklist, each warning and the diff |
-| `prefs [ID...] [--lint]`, `prefs --drawn ID`, `prefs --departs ID` | `P<n> Title (section)` and its paragraph, each in force or named; `--lint`: each problem, exit 1; `--drawn` and `--departs`: below |
+| `prefs [ID...] [--lint]`, `prefs --drawn ID`, `prefs --departs ID`, `prefs --axes` | `P<n> Title (section)` and its paragraph, each in force or named; `--lint`: each problem, exit 1; `--drawn`, `--departs` and `--axes`: below |
 
 ```
 $ agentik decisions prefer add --section 'State and moving parts' --title 'Files before a service' --text '`spoold` keeps its state in plain files under one directory, even over an embedded database or a second daemon, because an operator can read, back up and repair a file with tools already on the host. This covers queue state, job metadata and history. It yields when several hosts write one queue at once.' --source 'survey item 1'
@@ -161,7 +161,7 @@ Three files may hold preferences. The user's file sits beside the ledger that th
 
 An ADR names preferences in two front-matter keys, which `propose --drawn-from ID` and `--departs-from ID` write; the design's ADR 9 carries `drawn-from: P1`. `prefs --drawn P1` lists this ledger's accepted ADRs drawn from `P1` and their statements in force, and `prefer reverse P1` prints the same list. `prefs --departs P1` counts the accepted ADRs that depart from `P1` since its last change.
 
-`prefs --axes` prints the design axes file in effect, twelve design choices that a preferences survey asks about, and names its path on stderr. A `preferences/axes.md` beside the repo's, the tree's or the user's ledger replaces the plugin's file whole, the nearest first; a file with a problem exits 2.
+`prefs --axes` prints the design axes file in effect, twelve design choices that a preferences survey asks about, and names on stderr its path, or `the plugin` for the shipped file. An `axes.md` in `preferences/` beside the question file of the repo's, the tree's or the user's ledger replaces the plugin's file whole, the nearest first; that file is beside the ledger unless the repo keeps it outside its clone. A file with a problem exits 2 and prints each as `<path>:<line>: <sentence>`.
 
 One example per verb:
 

@@ -144,8 +144,9 @@ prefs [ID...] [--lint] | --drawn ID | --departs ID | --axes
     prints each warning on stderr; --drawn ID lists the accepted ADRs drawn from ID and
     their statements in force; --departs ID counts those that depart from ID since its last
     change; --axes prints the design axes file in effect, the nearest preferences/axes.md
-    beside the repo's, the tree's or the user's ledger, else the plugin's, and names it on
-    stderr; writes nothing""",
+    in the records folder of the repo's, the tree's or the user's ledger (beside the ledger
+    unless its records are kept elsewhere), else the plugin's, and names its path or `the
+    plugin` on stderr; writes nothing""",
     "accept": """\
 accept N... (--source S | --preview) [--except N.K]...
     a format-2 ledger's drafts N... accepted, all or none: each moves to decisions/, one log

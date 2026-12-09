@@ -1,6 +1,6 @@
 # Design axes
 
-The design choices a preferences survey asks about, one part per axis: the two or three designs a person chooses between, one sentence each, and where the choice comes up. No design is marked as the better one. A file `preferences/axes.md` beside a repo's, a tree's or the user's ledger replaces this one whole, and `agentik decisions prefs --axes` prints the file in effect.
+The design choices a preferences survey asks about, one part per axis: the two or three designs a person chooses between, one sentence each, and where the choice comes up. No design is marked as the better one. A file `preferences/axes.md` in the records folder of a repo's, a tree's or the user's ledger replaces this one whole, and `agentik decisions prefs --axes` prints the file in effect.
 
 ## 1. Files or a service
 - Keep the state in plain files under one directory.

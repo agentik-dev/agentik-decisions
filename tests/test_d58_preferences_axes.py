@@ -147,6 +147,26 @@ class ReviewOne(unittest.TestCase):
         self.assertEqual(axes.problems(split), [])
         self.assertEqual(axes.parse(SMALL.replace("\n", "\r\n")), axes.parse(SMALL))
 
+class Words(unittest.TestCase):
+
+    def test_r4_n8_the_usage_row_and_the_records_folder(self):
+        from decisions.cli import DETAIL
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "design", "readme", "source.md"), encoding="utf-8") as fh:
+            source = fh.read()
+        row = next(line for line in source.splitlines() if line.startswith("| `prefs ["))
+        self.assertIn("`prefs --axes`", row)
+        part = source[source.index("`prefs --axes` prints"):]
+        part = part[:part.index("\n\n")]
+        self.assertEqual(part.count(". "), 2, part)
+        self.assertIn("`the plugin`", part)
+        # A13: the README names no record, so it names the question file's folder
+        for text, folder in ((part, "beside the question file"),
+                             (" ".join(DETAIL["prefs"].split()), "in the records folder")):
+            self.assertIn(folder, text)
+            self.assertNotIn("beside the repo's", text)
+
+
 THIRTEEN = "# Design axes\n\nToo many.\n\n" + "".join(axis(n) for n in range(1, 14))
 
 
