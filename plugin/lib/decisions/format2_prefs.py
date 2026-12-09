@@ -424,7 +424,11 @@ def _unmatched(path, events):
 def cmd_prefs(args, path, out, err):
     """R4: the preferences in force, or those named; with `--lint`, the file against its
     render and the log's events, exit 1 on a problem. Writes nothing. d56: the set in force
-    across the three files (R2); `--drawn ID` (R5) and `--departs ID` (R6)."""
+    across the three files (R2); `--drawn ID` (R5) and `--departs ID` (R6). d58 R3: `--axes`,
+    the axes file in effect (`axes.cmd_axes`)."""
+    if getattr(args, "axes", False):
+        from .axes import cmd_axes
+        return cmd_axes(args, path, out, err)
     views = [flag for flag, value in (("--drawn", getattr(args, "drawn", None)),
                                       ("--departs", getattr(args, "departs", None)))
              if value is not None]  # review r1 N5: an empty value is a malformed identifier
