@@ -163,7 +163,7 @@ An ADR names preferences in two front-matter keys, which `propose --drawn-from I
 
 `prefs --axes` prints the design axes file in effect, twelve design choices that a preferences survey asks about, and names on stderr its path, or `the plugin` for the shipped file. An `axes.md` in `preferences/` beside the question file of the repo's, the tree's or the user's ledger replaces the plugin's file whole, the nearest first; that file is beside the ledger unless the repo keeps it outside its clone. A file with a problem exits 2 and prints each as `<path>:<line>: <sentence>`.
 
-First capture: `init` writes no preferences file, and the skill `/decisions:preferences`, which only a person starts by typing its name, builds the first one in about 15 minutes. It reads the records for choices between alternatives, then puts a survey of the axes left open, with no option marked as recommended. It runs each drafted paragraph through `prefer add --preview`, and the person confirms the whole draft once: keep, reword, too strong or drop. A kept or reworded paragraph is written with `prefer add`; a too strong one becomes a line of `preferences/candidates.md`.
+First capture: `init` writes no preferences file, and the skill `/decisions:preferences`, which only a person starts by typing its name, builds the first one in about 15 minutes. It reads the ADRs and answered questions for choices between alternatives, then puts a survey of the axes left open, with no option marked as recommended. It runs each drafted paragraph through `prefer add --preview`, and the person confirms the draft once: keep, reword, too strong or drop. A kept or reworded paragraph is written with `prefer add`; a too strong one becomes a line of `preferences/candidates.md`.
 
 One example per verb:
 
