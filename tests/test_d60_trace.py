@@ -11,7 +11,8 @@ import subprocess
 import tempfile
 
 import decisions
-from decisions import adr, adrlog
+from decisions import adr, adrlog, trace
+from decisions.common import Refusal
 from tests.hermetic import Hermetic
 from tests.test_d45_format_guard import snapshot
 from tests.test_d46_adr_log import S91, make
@@ -116,6 +117,56 @@ class Base(Hermetic):
         text = self.read("DECISIONS.md")
         self.write("DECISIONS.md", text.replace("format: 2\n", "format: 2\n%s\n"
                                                 % "\n".join(lines), 1))
+
+
+class Settings(Base):
+    """Row 1."""
+
+    def base(self):
+        self.fixture(features=False)
+        return self.repo
+
+    def test_r1_defaults(self):
+        base = self.base()
+        found = trace.settings(self.read("DECISIONS.md"), base)
+        self.assertEqual(found.folders, ((os.path.join(base, "features"), False),))
+        self.assertEqual(found.tags, {"adr": "adr", "reverses": "reverses-adr",
+                                      "milestone": "milestone", "pending": "pending",
+                                      "manual": "manual"})
+
+    def test_r1_two_folders(self):
+        base = self.base()
+        self.front("features: tests/features, more")
+        found = trace.settings(self.read("DECISIONS.md"), base)
+        self.assertEqual(found.folders, ((os.path.join(base, "tests/features"), True),
+                                         (os.path.join(base, "more"), True)))
+
+    def test_r1_refusals_name_the_key(self):
+        cases = (("tag-adr: Adr", "tag-adr"), ("features:", "features"),
+                 ("features: a,b", "features"), ("features: /abs", "features"),
+                 ("tag-pending: hold\ntag-manual: hold", "tag-pending and tag-manual"),
+                 ("tag-milestone: adr", "tag-adr and tag-milestone"))
+        for line, key in cases:
+            with self.subTest(line=line):
+                self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="decisions-d60-"))
+                self.addCleanup(subprocess.run, ["rm", "-rf", self.tmp])
+                self.base()
+                self.front(line)
+                with self.assertRaises(Refusal) as caught:
+                    trace.settings(self.read("DECISIONS.md"), self.repo)
+                self.assertIn("the key%s %s " % ("s" if " and " in key else "", key),
+                              str(caught.exception))
+                self.assertIn(key, self.refused("trace"))
+
+    def test_r1_a_named_folder_that_is_absent_is_refused(self):
+        self.base()
+        self.front("features: tests/features")
+        self.assertIn("the key features names tests/features, which is not a folder",
+                      self.refused("trace"))
+
+    def test_r1_an_absent_default_folder_prints_nothing(self):
+        self.base()
+        self.assertEqual(self.run_cli("trace")[0], 0)
 
 
 class Proof(Hermetic):

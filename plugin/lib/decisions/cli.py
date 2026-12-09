@@ -30,7 +30,7 @@ from .selector import cmd_ask
 from .common import VERSION, Refusal, records_reset
 from .doctor import cmd_doctor
 from .init import cmd_init
-from . import format2, format2_ask, format2_prefs, format2_questions
+from . import format2, format2_ask, format2_prefs, format2_questions, trace
 from .ledger import FormatRefusal, display, locate
 from .lookup import cmd_find, cmd_show
 from .plug import answer_failure, cmd_describe
@@ -144,6 +144,14 @@ prefs [ID...] [--lint] | --drawn ID | --departs ID
     prints each warning on stderr; --drawn ID lists the accepted ADRs drawn from ID and
     their statements in force; --departs ID counts those that depart from ID since its last
     change; writes nothing""",
+    "trace": """\
+trace [--milestone M | --lint [PATH]]
+    a format-2 ledger's statements beside the .feature tests that cite them, read from the
+    folders of the front-matter key features (default features/): each statement in force
+    as cited, pending or uncited with the tests' lines, each removed statement with its
+    reversing tests, and each stale test; --milestone M lists the tests tagged @milestone-M
+    and the statements they cite; --lint checks the tags of PATH or the folders, one
+    `path:line: sentence` each; runs no test and writes nothing""",
     "accept": """\
 accept N... (--source S | --preview) [--except N.K]...
     a format-2 ledger's drafts N... accepted, all or none: each moves to decisions/, one log
@@ -249,6 +257,12 @@ EXITS = {
                     "render"),
               ("2", "usage, a format-1 ledger, an ID not in force, a log line that cannot "
                     "be read")),
+    "trace": (("0", "the answer; with --lint, no problem or only stale tests, each a warning "
+                    "on stderr"),
+              ("1", "`trace --lint`: a refused file or a tag that names no ADR, statement or "
+                    "milestone, or reverses a statement in force"),
+              ("2", "usage, a format-1 ledger, a front-matter key of another form, an "
+                    "unreadable ADR folder")),
     "accept": (("0", "the answer"),
                ("2", "usage, a format-1 ledger, a refused ADR, a linked worktree or another "
                      "branch; nothing written")),
@@ -738,6 +752,16 @@ def build_parser(term_obj=None):
                        help="PREFERENCES.md against its render from the log; exit 1 on a "
                        "problem")
 
+    trace_p = add_verb("trace", parents=[ledger],
+                       help="a format-2 ledger's statements beside the tests that cite them; "
+                       "writes nothing")
+    traced = trace_p.add_mutually_exclusive_group()
+    traced.add_argument("--milestone", type=int, default=None, metavar="M",
+                        help="the tests tagged @milestone-M and the statements they cite")
+    traced.add_argument("--lint", nargs="?", const="", default=None, metavar="PATH",
+                        help="the tags of PATH, a folder, or of the features folders; exit 1 "
+                        "on a problem")
+
     accept = add_verb("accept", parents=[ledger],
                       help="a format-2 ledger's drafts accepted, all or none")
     accept.add_argument("numbers", nargs="+", type=int, metavar="N")
@@ -1139,7 +1163,7 @@ VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.
           "accept": format2.cmd_accept, "reject": format2.cmd_reject,
           "new": format2_questions.cmd_new, "answer": format2_questions.cmd_answer,
           "ask": format2_ask.cmd_ask, "prefer": format2_prefs.cmd_prefer,
-          "prefs": format2_prefs.cmd_prefs}
+          "prefs": format2_prefs.cmd_prefs, "trace": trace.cmd_trace}
 # d53 R1: format 1's `answer` names where its entry lands, as argparse once required
 LANDS_REQUIRED = "one of the arguments --area --amends --no-entry is required"
 # d48: the verbs that write a format-2 ledger, in no help list as `log` is in none
