@@ -217,6 +217,18 @@ class Fixes(Base):
                 self.assertEqual(adr.parse(text).coverage[-1].text, "x")
                 self.assertNotEqual(adr.digest(text), adr.digest(plain))
 
+    def test_n3_renumber_refuses_a_conversion_draft(self):
+        self.converted_setup()
+        self.assertEqual(self.run_cli("convert", "2", "--draft")[0], 0)
+        for text in (None, D2):
+            with self.subTest(d2=text is not None):
+                if text is not None:
+                    self.write_d2(text)
+                said = self.refused("propose", "--renumber", "2")
+                self.assertIn("propose --renumber: draft ADR 2 holds a `## Coverage` "
+                              "section, and a conversion draft keeps the number of the "
+                              "ADR it converts; nothing written", said)
+
     def test_b1_the_pins_line(self):
         self.converted_setup()
         self.put("0011-x.md", (OWN % "").replace("adr: 9", "adr: 3").replace(
