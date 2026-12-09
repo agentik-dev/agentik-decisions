@@ -536,17 +536,19 @@ def _departs(out, err, path, events, ident):
             if scope else paths(home_of(path, "prefs"))[1]
         raise Refusal("prefs: %s: the last line of %s holds no date YYYY-MM-DD, so --departs "
                       "has no day to count from" % (display(log), ident))
-    adrs = departing(_accepted(path, "prefs")[0], ident, since)
+    adrs = departing(_accepted(path, "prefs")[0], ident, since, found.confirmed)
     out.writelines(departure(number, parsed) + "\n" for number, parsed in adrs)
     out.write("prefs: %d since %s's last change on %s\n" % (len(adrs), ident, since))
     return 0
 
 
-def departing(adrs, ident, since):
+def departing(adrs, ident, since, confirmed=False):
     """d56 R6: of the accepted `adrs`, [(N, Adr)], those whose `departs-from` holds `ident`,
-    matched as written, dated on or after `since`."""
+    matched as written, dated on or after `since`; d57 review r1 B1: dated after it when
+    `ident`'s last log line is a `confirm`, which the owner answered on that day."""
     return [(number, parsed) for number, parsed in adrs
-            if ident in parsed.departs_from and parsed.date >= since]
+            if ident in parsed.departs_from
+            and (parsed.date > since if confirmed else parsed.date >= since)]
 
 
 def departure(number, parsed):
@@ -570,7 +572,8 @@ def departures(path, state, verb):
     for ident, p in state.live.items():
         since = p.revised if isinstance(p.revised, str) and preferences.DATE.match(p.revised) \
             else None
-        found[ident] = Departures(p, since, departing(adrs, ident, since) if since else [])
+        found[ident] = Departures(p, since, departing(adrs, ident, since, p.confirmed)
+                                  if since else [])
     return found
 
 

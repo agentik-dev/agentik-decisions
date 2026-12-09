@@ -396,3 +396,33 @@ class Skills(Fixture):
         self.assertIn("no verb reads or writes it, and `prefs --lint` does not look at it",
                       readme)
         self.assertIn("`prefer confirm P<n>`", readme)
+
+
+class ReviewOne(Fixture):
+
+    def test_r1_b1_confirm_on_the_departures_day_clears_them(self):
+        # review r1 B1: after a confirm, a departure counts only when dated after it
+        repo = self.departed()
+        code, out, err = self.confirm("P1", "--source", "question 20", date=LATER)
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.ok("prefs", "--departs", "P1"),
+                         "prefs: 0 since P1's last change on %s\n" % LATER)
+        self.ok(*new_argv())
+        self.assertNotIn("Preference", self.ok("ask"))
+        self.assertIn("P1 has 0 departures since", self.refused(repo, "ask", "P1"))
+        self.draft(14, departing(14, "History in SQLite 14"))
+        with mock.patch("decisions.ask.today", return_value="2099-01-06"):
+            self.ok("accept", "14", "--source", "q")
+        self.assertEqual(self.ok("prefs", "--departs", "P1"),
+                         "ADR 14: History in SQLite 14 (2099-01-06)\n"
+                         "prefs: 1 since P1's last change on %s\n" % LATER)
+
+    def test_r1_b1_reword_on_the_departures_day_still_counts(self):
+        # d56's rule, on or after, for a last line of any other kind
+        self.departed()
+        with mock.patch("decisions.ask.today", return_value=LATER):
+            self.ok("prefer", "reword", "P1", "--text", REWORDED, "--source", "q")
+        self.assertEqual(self.ok("prefs", "--departs", "P1"),
+                         "ADR 12: History in SQLite 12 (%s)\nADR 13: History in SQLite 13 (%s)\n"
+                         "prefs: 2 since P1's last change on %s\n" % (LATER, LATER, LATER))
+        self.assertIn("Preference", self.ok("ask", "P1"))

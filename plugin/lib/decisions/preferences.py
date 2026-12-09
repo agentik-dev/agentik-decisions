@@ -52,8 +52,10 @@ PREAMBLE = ("Guidance for design work, not rules. A design may depart from a par
             "when its ADR names the paragraph in `departs-from` and gives the reason. What "
             "binds is in `DECISIONS.md`.")
 
-# A paragraph in force; `revised` is the date of the last line that changed it.
-Preference = collections.namedtuple("Preference", "id section title text replaces revised")
+# A paragraph in force; `revised` is the date of the last line that changed it; d57 review
+# r1 B1: `confirmed` is True when that line is a `confirm`.
+Preference = collections.namedtuple("Preference", "id section title text replaces revised "
+                                    "confirmed", defaults=(False,))
 # The log folded: `live` {id: Preference}, `retired` a set of identifiers, `sections` the
 # names in the order the log first names them, `revised` the last line's date or None.
 State = collections.namedtuple("State", "live retired sections revised")
@@ -210,12 +212,13 @@ class _Fold:
         paragraph.update((key, _section(event[key]) if key == "section" else event[key])
                          for key in CHANGES[kind] if _given(event, key))
         paragraph["revised"] = event.get("date")
+        paragraph["confirmed"] = kind == "confirm"
         if paragraph["section"] and paragraph["section"] not in self.sections:
             self.sections.append(paragraph["section"])
 
     def state(self):
         live = dict((ident, Preference(ident, p["section"], p["title"], p["text"],
-                                       p["replaces"], p["revised"]))
+                                       p["replaces"], p["revised"], p["confirmed"]))
                     for ident, p in self.live.items())
         return State(live, set(self.retired), list(self.sections), self.revised)
 
