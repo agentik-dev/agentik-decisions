@@ -112,11 +112,13 @@ render [--scope tree] [--into PATH] [--check | --lint | --fold-tails] [--ceiling
     file's loaded bytes beside its ceiling, and --ceiling fails a file over it;
     --fold-tails first writes each tail in force in form T2, once HEAD holds the ledger""",
     "log": """\
-log [N | N.K | --area A]
+log [N | N.K | --area A | --milestone M]
     a format-2 ledger's events from decisions/log.jsonl, oldest first, one line each: all,
     those naming ADR N or a statement of it, statement N.K's adding and removing events
     each with its ADR's context, or the ADRs of area A; a milestone's open and accept
-    lines print in the first form alone; writes nothing""",
+    lines print in the first form alone; --milestone M prints M's lines and, once M is
+    accepted, each statement in force at its acceptance as proven or in force; writes
+    nothing""",
     "init": """\
 init
     an empty ledger at the git top, or at --ledger, and its block in the CLAUDE.md beside
@@ -175,7 +177,17 @@ milestone open M [--title T | --skeleton]
     acceptance: each statement added and each removed by replaces or retires, as trace
     prints them, and each stale test; --skeleton prints a feature tagged @milestone-M with
     one tagged Rule for each statement added, but those of a proof: none ADR, and for each
-    reversal owed; only --title writes, and no form runs a test""",
+    reversal owed; only --title writes, and no form runs a test
+milestone accept M --source S (--results FILE... | --no-results) [--manual WHO]
+    in the main working tree on the ledger's branch, reads every folder the features key
+    names and the Cucumber JSON reports of one run, and appends M's accept line to
+    decisions/log.jsonl: the date, S, each folder's commit, one digest over the .feature
+    files read, the log's length and the statements proven. It refuses, printing every
+    reason, while a test of M that is not @pending did not pass, any test is stale, a
+    statement removed since the last acceptance has no reversing test that passed, or a
+    .feature file read is modified or untracked in git. --manual WHO counts each @manual
+    test as passed; --no-results accepts on a person's word, each test of M and each
+    reversing test that is not @pending counted as passed. It runs no test""",
     "accept": """\
 accept N... (--source S | --preview) [--except N.K]...
     a format-2 ledger's drafts N... accepted, all or none: each moves to decisions/, one log
@@ -271,7 +283,8 @@ EXITS = {
                      "or under --ceiling a file over its ceiling"),
                ("2", "usage, an unreadable ledger, a target that is the ledger itself")),
     "log": (("0", "the answer; nothing to print for an ADR that exists too"),
-            ("2", "usage, a format-1 ledger, an unknown ADR, statement or area")),
+            ("2", "usage, a format-1 ledger, an unknown ADR, statement or area, a milestone "
+                  "no line opens, --milestone beside N, N.K or --area")),
     "propose": (("0", "the answer"), ("2", "usage, a format-1 ledger, a refusal")),
     "prefer": (("0", "the answer"),
                ("2", "usage, a format-1 ledger, a refused event, a --replaces not in force "
@@ -293,7 +306,10 @@ EXITS = {
                   ("2", "usage, --skeleton with --title, a format-1 ledger; with --title a "
                         "lint problem, a milestone opened already or not above the log's, a "
                         "linked worktree or another branch; without it a milestone no line "
-                        "opens or one accepted; nothing written")),
+                        "opens or one accepted; milestone accept: neither or both of "
+                        "--results and --no-results, no --source, a lint problem, a linked "
+                        "worktree or another branch, a result file that is no Cucumber JSON "
+                        "report, or a reason that refuses, each printed; nothing written")),
     "accept": (("0", "the answer"),
                ("2", "usage, a format-1 ledger, a refused ADR, a linked worktree or another "
                      "branch; nothing written")),
@@ -805,8 +821,9 @@ def build_parser(term_obj=None):
                          "reads proven or contradicted; not with --lint")
 
     mile = add_verb("milestone", parents=[ledger],
-                    help="milestone open M [--title T | --skeleton]: a format-2 ledger's "
-                    "milestone opened, and what it owes")
+                    help="milestone open M [--title T | --skeleton] | milestone accept M "
+                    "--source S (--results FILE... | --no-results) [--manual WHO]: a "
+                    "format-2 ledger's milestone opened, what it owes, and its acceptance")
     mile.add_argument("action", choices=("open", "accept"), metavar="open | accept")
     mile.add_argument("number", type=milestone.number, metavar="M")
     opening = mile.add_mutually_exclusive_group()

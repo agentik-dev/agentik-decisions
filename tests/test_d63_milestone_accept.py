@@ -340,6 +340,30 @@ class Logged(Base):
         self.assertIn("9.1   retired by ADR 10; no reversing test", out)
 
 
+class Named(Base):
+    """R7: the help, the exits table and the README source name the two forms."""
+
+    def test_r7_the_help_and_the_readme_name_accept_and_log_milestone(self):
+        from decisions import cli
+        self.assertIn("milestone accept M --source S (--results FILE... | --no-results) "
+                      "[--manual WHO]", cli.DETAIL["milestone"])
+        self.assertIn("--milestone M", cli.DETAIL["log"])
+        self.assertIn("milestone accept", " ".join(cli.EXITS["milestone"][1]))
+        self.assertIn("--milestone", " ".join(cli.EXITS["log"][1]))
+        self.assertIn("--no-results", self.ok("milestone", "--help"))
+        self.assertIn("--milestone M", self.ok("log", "--help"))
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "design", "readme", "source.md")
+        with open(source, encoding="utf-8") as handle:
+            text = handle.read()
+        part = text.split("### Milestones\n", 1)[1].split("\n#", 1)[0]
+        mine = part.split("on every format-2 verb. ", 1)[1].split("\n\n", 1)[0]
+        self.assertLessEqual(mine.count(". ") + 1, 5)
+        for name in ("`milestone accept M", "`--manual WHO`", "`--no-results`",
+                     "`log --milestone M`"):
+            self.assertIn(name, mine)
+
+
 class Unchanged(Base):
     """Row 7."""
 
