@@ -368,3 +368,32 @@ class Archive(Base):
             self.imported()
             lines = self.read(".gitattributes").decode("utf-8").splitlines()
             self.assertEqual(lines.count(format2.UNION), 1, name)
+
+
+class Check(Base):
+    """R7: the check, then one write."""
+
+    def test_r7_a_failed_write_leaves_nothing(self):
+        self.build()
+        before = snapshot(self.repo)
+
+        def fail(texts, as_read=False):
+            raise Refusal("x: unwritable: no room")
+        with mock.patch.object(migrate, "commit_texts", fail):
+            code, out, err = self.run_cli("migrate", "--import")
+        self.assertEqual(code, 2, out + err)
+        self.assertEqual(snapshot(self.repo), before)
+        self.assertFalse(os.path.exists(self.path("decisions")))
+
+    def test_r7_a_failed_check_names_the_entry(self):
+        self.build()
+        real = migrate.entry_text
+
+        def dropped(entry, date):
+            text = real(entry, date)
+            return text.replace("printer per job", "printer perjob") if entry.number == 2 \
+                else text
+        with mock.patch.object(migrate, "entry_text", dropped):
+            said = self.refused("migrate", "--import")
+        self.assertIn("entry 2", said)
+        self.assertFalse(os.path.exists(self.path("decisions")))

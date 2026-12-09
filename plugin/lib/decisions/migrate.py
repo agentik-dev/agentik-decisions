@@ -17,6 +17,7 @@ import hashlib
 import os
 import re
 import shutil
+import tempfile
 
 from . import adr, adrlog, format2, ledger, questions, vocab
 from .common import Refusal, commit_texts, disk_text, read_text, records_of
@@ -492,6 +493,65 @@ class Import:
                                                               else [])
         self.commit = "migrate: commits nothing; commit %s in one commit" % ", ".join(
             ledger.display(p, cwd) + ("/" if p == self.folder else "") for p in paths)
+        self.check(taken)
+
+    def check(self, taken):
+        """R7: the check on the built texts; a Refusal naming the entry, or the place, at
+        fault."""
+        def fail(what):
+            raise Refusal("migrate: the check fails: %s; nothing written" % what)
+        want = {}
+        for entry in self.in_force:
+            number, (text, tail) = entry.number, paragraph(entry)
+            built = self.adrs[number][1]
+            try:
+                parsed = adr.parse(built)
+            except adr.Malformed as exc:
+                fail("entry %d's ADR does not parse: %s" % (number, exc))
+            for part, found in (
+                    ("title", "\ntitle: %s\n" % entry.title in built
+                     and parsed.title == entry.title),
+                    ("paragraph", "\n- %d.0 %s\n" % (number, text) in built
+                     and parsed.adds == {"%d.0" % number: text}),
+                    ("tail", "\n(%s)\n" % tail in built
+                     and parsed.sections["Context"] == "(%s)" % tail),
+                    ("area", parsed.area == entry.area)):
+                if not found:
+                    fail("entry %d's %s is not found byte for byte in its ADR" % (number, part))
+            want["%d.0" % number] = (text, number, entry.area)
+        if self.state.live != want:
+            extra = sorted(set(self.state.live) ^ set(want), key=format2.ident_key)
+            fail("the statements in force are not one N.0 per entry in force%s"
+                 % (" (%s)" % ", ".join(extra) if extra else ""))
+        problems = self.lint()
+        if problems:
+            fail("the lint of the built folder says %s" % problems[0])
+        numbers = [n for n, _place in taken] + [
+            int(m.group(1)) for _n, _d, t in self.archived[1:]
+            for m in map(questions.ANSWERED_LINE.match, t.splitlines()) if m]
+        if numbers and self.next <= max(numbers):
+            fail("the next free number %d is not above %d" % (self.next, max(numbers)))
+        if self.left is not None and questions.parse(self.left).problems:
+            line, message = questions.parse(self.left).problems[0]
+            fail("the question file as the import leaves it has a problem at line %d: %s"
+                 % (line, message))
+
+    def lint(self):
+        """`adrlog.lint` of the built folder, written to a temp folder outside the checkout
+        and removed after."""
+        temp = tempfile.mkdtemp(prefix="decisions-migrate-")
+        try:
+            os.mkdir(os.path.join(temp, format2.ARCHIVE))
+            files = [(name, text.encode("utf-8")) for name, text in self.adrs.values()]
+            files.append((adrlog.LOG, "".join(adrlog.line(e) + "\n"
+                                              for e in self.events).encode("utf-8")))
+            files += [(os.path.join(format2.ARCHIVE, n), data) for n, data, _t in self.archived]
+            for name, data in files:
+                with open(os.path.join(temp, name), "wb") as handle:
+                    handle.write(data)
+            return adrlog.lint(temp)
+        finally:
+            shutil.rmtree(temp, ignore_errors=True)
 
     def write(self):
         """Every text in one `commit_texts`, the folders made first and removed when the
