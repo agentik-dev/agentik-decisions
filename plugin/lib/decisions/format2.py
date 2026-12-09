@@ -514,11 +514,13 @@ def legacy_area(folder, state, asked, refusal):
 
 
 def _files(folder):
-    """R8: every regular file of `folder`, then of its `proposed/` and `archive/`, by name."""
-    for place in (folder, os.path.join(folder, DRAFTS), os.path.join(folder, ARCHIVE)):
+    """R8: every regular file of `folder`, then of its `proposed/` and `archive/`, by name;
+    r1 N1: in `archive/`, no name that starts with `.`, as the lint passes over it."""
+    archive = os.path.join(folder, ARCHIVE)
+    for place in (folder, os.path.join(folder, DRAFTS), archive):
         for name in sorted(os.listdir(place)) if os.path.isdir(place) else ():
             path = os.path.join(place, name)
-            if os.path.isfile(path):
+            if os.path.isfile(path) and not (place == archive and name.startswith(".")):
                 yield path
 
 

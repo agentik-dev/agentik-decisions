@@ -260,3 +260,18 @@ class Lines(Base):
                          "%s:%d (Proposed): %s\n" % (ARCHIVED, at, text.rstrip("\r")))
         self.assertEqual(self.ok("find", "--log", "Retry count"),
                          "%s:%d: %s\n" % (ARCHIVED, at, text.rstrip("\r")))
+
+
+class DotFiles(Base):
+    """r1 N1: `find --log` passes over a name in `archive/` that starts with `.`, as the
+    lint does."""
+
+    def test_n1_a_dot_file_in_the_archive(self):
+        self.fixture()
+        with open(self.path("decisions", "archive", ".DS_Store"), "wb") as handle:
+            handle.write(b"\x00\x00\x00\x01Bud1 printed here\n\x00printed twice \xe2\x80\n")
+        out = self.ok("find", "--log", "printed")
+        self.assertNotIn(".DS_Store", out)
+        self.assertNotIn("\x00", out)
+        self.assertIn("%s:%d: %s\n" % (ARCHIVED, self.at(ARCHIVED, OLD_RULE), OLD_RULE), out)
+        self.ok("render", "--lint")
