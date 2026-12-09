@@ -264,6 +264,22 @@ class Lint(Base):
             self.assertIn(problem, out + err)
 
 
+class Order(Base):
+    """r1 N3: an accept line comes after a line that opens its milestone."""
+
+    def test_r3_an_accept_line_before_its_open_line(self):
+        self.build()
+        with open(self.log, "a", encoding="utf-8") as handle:
+            handle.write(ACCEPT1.replace('"milestone":1', '"milestone":2') + "\n"
+                         + OPEN2 + "\n")
+        problems = adrlog.lint(os.path.join(self.repo, "decisions"))
+        self.assertEqual(len(problems), 1, problems)
+        self.assertTrue(problems[0].startswith("log.jsonl:4: milestone 2 "), problems)
+        code, out, err = self.run_cli("render", "--check")
+        self.assertEqual(code, 1)
+        self.assertIn(problems[0], out + err)
+
+
 class Open(Base):
     """Row 4."""
 

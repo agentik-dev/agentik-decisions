@@ -515,10 +515,9 @@ def _removals(adrs, events):
 
 def _milestones(events):
     """d62 R3: a milestone opened twice or accepted twice, each at the later line; an accept
-    line whose milestone no line opens; an accept line whose `log` is not below its own line
-    number."""
-    problems, first = [], {}
-    opened = {event["milestone"] for event in events if event["event"] == "milestone-open"}
+    line whose milestone no earlier line opens (r1 N3); an accept line whose `log` is not
+    below its own line number."""
+    problems, first, opened = [], {}, set()
     for number, event in enumerate(events, 1):
         kind = event["event"]
         if kind not in MILESTONE_EVENTS:
@@ -530,9 +529,10 @@ def _milestones(events):
             problems.append("%s:%d: milestone %d is %s again; its first %s line is line %d"
                             % (LOG, number, milestone, verb, kind, earlier))
         if kind != "milestone-accept":
+            opened.add(milestone)
             continue
         if milestone not in opened:
-            problems.append("%s:%d: milestone %d is accepted, and no line opens it"
+            problems.append("%s:%d: milestone %d is accepted, and no earlier line opens it"
                             % (LOG, number, milestone))
         if event["log"] >= number:
             problems.append("%s:%d: the milestone-accept line names log %d, which is not "
