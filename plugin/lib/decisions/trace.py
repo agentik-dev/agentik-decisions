@@ -74,8 +74,8 @@ def settings(text, base):
     for bare in ("pending", "manual"):
         for prefix in ("adr", "reverses", "milestone"):
             if tags[bare].startswith(tags[prefix] + "-"):
-                raise Refusal("trace: the keys %s and %s overlap: the tag @%s also reads as "
-                              "@%s-<tail>; each needs a name the other does not start"
+                raise Refusal("trace: the keys %s and %s overlap: the tag @%s would read as "
+                              "both; name it so that it does not start with %s-"
                               % (owner[tags[prefix]], owner[tags[bare]], tags[bare],
                                  tags[prefix]))
     return Settings(folders, tags)
