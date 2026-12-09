@@ -26,4 +26,6 @@ The other ADRs in force, one line each; `agentik decisions show N` reads one.
 - 2 What accept refuses (Acceptance)
 - 3 The lint proves each ADR against its logged digest (Lint)
 - 4 The tool reads acceptance tests and never runs them (Acceptance tests)
+- 5 A pick of the first option accepts its draft (Questions)
+- 6 A preference guides a design and binds nothing (Preferences)
 <!-- END GENERATED: decisions -->

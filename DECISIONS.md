@@ -21,3 +21,13 @@ format: 2
 
 ### Lint
 - 3.1 `render --check` MUST exit 1 when an ADR named in `decisions/log.jsonl` is missing or its SHA-256 differs from the logged one.
+
+### Preferences
+- 6.1 `prefer` MUST refuse a paragraph that holds an RFC 2119 keyword in capitals.
+- 6.2 `render --check` MUST exit 1 when `PREFERENCES.md` differs from its render from `preferences/log.jsonl`.
+- 6.3 `accept` MUST NOT refuse an ADR for a preference that its `drawn-from` or `departs-from` key names.
+
+### Questions
+- 5.1 `answer N --pick L` MUST accept draft ADR N, as `accept` does, when L is the first option of question N.
+- 5.2 `answer N` MUST NOT accept draft ADR N on any other pick.
+- 5.3 `ask` MUST print the drafts ready to accept as one `Accept` question, after the open questions.

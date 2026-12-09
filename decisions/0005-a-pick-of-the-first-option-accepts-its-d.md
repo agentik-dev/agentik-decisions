@@ -1,9 +1,10 @@
 ---
 adr: 5
 title: A pick of the first option accepts its draft
-status: proposed
+status: accepted
 area: Questions
-date: 2026-12-08
+date: 2026-12-09
+source: 2026-12-09, the owner's acceptance of the second batch
 ---
 # ADR 5: A pick of the first option accepts its draft
 

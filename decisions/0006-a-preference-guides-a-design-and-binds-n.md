@@ -1,9 +1,10 @@
 ---
 adr: 6
 title: A preference guides a design and binds nothing
-status: proposed
+status: accepted
 area: Preferences
-date: 2026-12-08
+date: 2026-12-09
+source: 2026-12-09, the owner's acceptance of the second batch
 ---
 # ADR 6: A preference guides a design and binds nothing
 
