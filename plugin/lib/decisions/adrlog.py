@@ -353,8 +353,9 @@ def lint(folder):
     line's `adds` and `retires` are what its file adds and removes (N6); I2
     a line for each file and a file for each line, named `NNNN-slug.md`; I3 a number names
     one file across the folder and `proposed/`, a statement is added once; I4 a statement
-    is removed at most once, by another ADR, after the accept line of the ADR that added it.
-    A `status:` line is checked against the fold once the log and the files agree, and
+    is removed at most once, by another ADR, after the accept line of the ADR that added it;
+    d62 R3: a milestone is opened once and accepted once, after a line that opens it, with a
+    `log` below the accept line's number. A `status:` line is checked against the fold once the log and the files agree, and
     `proposed` outside `proposed/` is a problem."""
     try:
         events = read(os.path.join(folder, LOG))
@@ -384,6 +385,7 @@ def lint(folder):
     problems += _numbers(folder, numbered, owners)
     state = _fold(adrs, events)
     problems += _removals(adrs, events)
+    problems += _milestones(events)
     for number, parsed in sorted(adrs.items()):
         if parsed.status == "proposed":
             problems.append("ADR %d: status: proposed, outside proposed/" % number)
@@ -498,6 +500,34 @@ def _removals(adrs, events):
         problems.append("ADR %d: its line %s:%d comes before ADR %d's accept line %s:%d, yet "
                         "it removes %s" % (number, LOG, accepted[number], owner, LOG,
                                            accepted[owner], ", ".join(olds)))
+    return problems
+
+
+def _milestones(events):
+    """d62 R3: a milestone opened twice or accepted twice, each at the later line; an accept
+    line whose milestone no line opens; an accept line whose `log` is not below its own line
+    number."""
+    problems, first = [], {}
+    opened = {event["milestone"] for event in events if event["event"] == "milestone-open"}
+    for number, event in enumerate(events, 1):
+        kind = event["event"]
+        if kind not in MILESTONE_EVENTS:
+            continue
+        milestone = event["milestone"]
+        verb = "opened" if kind == "milestone-open" else "accepted"
+        earlier = first.setdefault((kind, milestone), number)
+        if earlier != number:
+            problems.append("%s:%d: milestone %d is %s again; its first %s line is line %d"
+                            % (LOG, number, milestone, verb, kind, earlier))
+        if kind != "milestone-accept":
+            continue
+        if milestone not in opened:
+            problems.append("%s:%d: milestone %d is accepted, and no line opens it"
+                            % (LOG, number, milestone))
+        if event["log"] >= number:
+            problems.append("%s:%d: the milestone-accept line names log %d, which is not "
+                            "below its own line number %d" % (LOG, number, event["log"],
+                                                              number))
     return problems
 
 
