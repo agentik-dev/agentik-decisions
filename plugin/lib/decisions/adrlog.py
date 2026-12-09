@@ -343,6 +343,9 @@ def check_accept(state, parsed, rules=None):
     if number in state.adrs:
         return ["ADR %d's number is held already by a file in the folder." % number]
     refusals = []
+    if "%d.0" % number in parsed.adds:
+        # d65 R3: only `migrate --import` writes a statement N.0
+        return ["ADR %d adds %d.0, which only `migrate --import` writes." % (number, number)]
     for old in parsed.removes:
         if old.split(".")[0] == str(number):
             refusals.append("ADR %d removes its own statement %s." % (number, old))

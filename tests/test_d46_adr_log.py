@@ -165,7 +165,6 @@ class Parse(Hermetic):
         first = 14  # the first line of make()'s Decision
         for lines, line in ((["We chose the socket."], first),
                             (["- 7.1 `a` MUST b.", "- 8.1 `a` MUST c."], first + 1),
-                            (["- 7.0 `a` MUST b."], first),
                             (["- 7.1 `a` MUST b.", "- 7.1 `a` MUST c."], first + 1)):
             with self.subTest(lines=lines):
                 self.malformed_at(make(7, lines), line)
