@@ -259,15 +259,38 @@ def _repo(folder, base):
     return os.path.realpath(said[1].strip("\n")), commit or None
 
 
+def _identity(path):
+    """r1 B2: (st_dev, st_ino) of the file or folder `path` names, links followed, or None
+    where it cannot be read."""
+    try:
+        found = os.stat(path)
+    except OSError:
+        return None
+    return found.st_dev, found.st_ino
+
+
+def _above(path):
+    """r1 B1: the identities of `path` and of each folder above it, nearest first."""
+    found, here = [], os.path.abspath(path)
+    while True:
+        identity = _identity(here)
+        if identity is not None:
+            found.append(identity)
+        up = os.path.dirname(here)
+        if up == here:
+            return found
+        here = up
+
+
 def _changed(top, folder, base):
-    """R3 reason 7: ({real path: "modified" | "untracked"}, [real folder]) of what git
-    reports below `folder` in the repo at `top`, staged changes among them; an ignored file
-    is untracked."""
+    """R3 reason 7: {identity: "modified" | "untracked"} of each file or folder git reports
+    below `folder` in the repo at `top`, staged changes among them; `??` and `!!` read
+    untracked (r1 B1)."""
     said = _git(["--no-optional-locks", "status", "--porcelain=v1", "-z",
                  "--untracked-files=all", "--ignored=matching", "--", "."], folder)
     if said is None or said[0] != 0:
         raise _failed("status", said or (1, "", ""), folder, base)
-    files, folders = {}, []
+    found = {}
     entries = said[1].split("\0")
     index = 0
     while index < len(entries):
@@ -278,12 +301,16 @@ def _changed(top, folder, base):
         code, rel = entry[:2], entry[3:]
         if code[0] in "RC":
             index += 1  # a rename's or copy's source path follows
-        real = os.path.realpath(os.path.join(top, rel))
-        if rel.endswith("/"):
-            folders.append(real)
-        else:
-            files[real] = "untracked" if code in ("??", "!!") else "modified"
-    return files, folders
+        identity = _identity(os.path.join(top, rel))
+        if identity is not None:
+            found.setdefault(identity, "untracked" if code in ("??", "!!") else "modified")
+    return found
+
+
+def _word(file, changed):
+    """r1 B1: what `changed` says of `file`: the word of the entry that is the file or the
+    nearest folder above it, or None."""
+    return next((changed[each] for each in _above(file) if each in changed), None)
 
 
 def _digest(texts):
@@ -365,11 +392,9 @@ class Acceptance:
             top, commits[name] = _repo(folder, base)
             if top is None:
                 continue
-            files, below = _changed(top, folder, base)
+            changed = _changed(top, folder, base)
             for file in gherkin.feature_paths(folder):
-                real = os.path.realpath(file)
-                word = files.get(real) or next(
-                    ("untracked" for under in below if real.startswith(under)), None)
+                word = _word(file, changed)
                 if word:
                     self.reasons.append("%s is %s" % (display(file, base), word))
         if self.reasons:

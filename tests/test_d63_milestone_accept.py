@@ -435,3 +435,61 @@ class Environment(Base):
         self.assertTrue(said[0].startswith("milestone accept: git rev-parse failed in "
                                            "features: "), err)
         self.assertTrue(said[0].endswith("; nothing written"), err)
+
+
+def one_file(first, second):
+    """True where the paths `first` and `second`, spelled differently, name one file."""
+    return os.path.exists(second) and os.path.samefile(first, second)
+
+
+class Identity(Base):
+    """Review 1 B1 and B2: a file read is matched to what git reports by file identity."""
+
+    def test_b2_a_folder_named_in_another_letter_case(self):
+        for name, argv in (("--no-results", lambda: ["--no-results"]),
+                           ("--results", lambda: ["--results",
+                                                  self.report(uri="Features/diag.feature")])):
+            with self.subTest(case=name):
+                self.build_d()
+                if not one_file(os.path.join(self.repo, "features"),
+                                os.path.join(self.repo, "Features")):
+                    self.skipTest("this file system tells letter case apart")
+                self.front("features: Features")
+                self.committed()
+                self.edit(DIAG, "the error", "the refusal", commit=False)
+                self.assertEqual(self.reasons(*argv()), ["Features/diag.feature is modified"])
+
+    def test_b2_a_feature_named_in_nfd(self):
+        self.build_d()
+        nfd, nfc = "café.feature", "café.feature"
+        self.write("features/" + nfd, EXTRA)
+        if not one_file(os.path.join(self.repo, "features", nfd),
+                        os.path.join(self.repo, "features", nfc)):
+            self.skipTest("this file system tells NFC and NFD names apart")
+        self.committed()
+        self.write("features/" + nfd, EXTRA + "    And one more step\n")
+        listed = [name for name in os.listdir(os.path.join(self.repo, "features"))
+                  if name.startswith("caf")]
+        self.assertEqual(self.reasons("--results", self.report()),
+                         ["features/%s is modified" % listed[0]])
+
+    def test_b1_an_ignored_folder_beside_a_file_its_name_starts(self):
+        self.build_d()
+        self.write(".gitignore", "features/out/\n")
+        self.write("features/outage.feature", EXTRA)
+        self.committed()
+        self.write("features/out/notes.txt", "scratch\n")
+        event = self.accepted("--results", self.report())
+        self.assertEqual(event["commits"], {"features": head(self.repo)})
+
+    def test_b1_an_untracked_nested_repo_beside_a_file_its_name_starts(self):
+        self.build_d()
+        self.write("features/lib.feature", EXTRA)
+        self.committed()
+        nested = os.path.join(self.repo, "features", "lib")
+        self.write("features/lib/notes.txt", "x\n")
+        git(nested, "init", "-q", "-b", "main")
+        git(nested, "add", "notes.txt")
+        git(nested, "-c", "user.name=t", "-c", "user.email=t", "commit", "-q", "-m", "lib")
+        event = self.accepted("--results", self.report())
+        self.assertEqual(event["commits"], {"features": head(self.repo)})
