@@ -14,7 +14,7 @@ import decisions
 from tests.hermetic import REPO, SAMPLE, Hermetic
 
 VERBS = ("show", "find", "new", "ask", "answer", "render", "init", "doctor", "backlog", "questions",
-         "reply", "expire", "analyze", "audit", "rows", "describe", "install-cli")
+         "reply", "expire", "analyze", "audit", "migrate", "rows", "describe", "install-cli")
 DROPPED = ("scope", "rule", "against", "supersede", "convert", "stats", "check",
            "index")
 

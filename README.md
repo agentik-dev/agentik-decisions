@@ -90,7 +90,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.39.2`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.40.1`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -184,6 +184,10 @@ stale: features/dumps.feature:4 cites 3.1
 ### Milestones
 
 `milestone open M --title T` logs milestone M in `decisions/log.jsonl`, then prints what it owes since the last milestone's acceptance: each statement added and each removed, as `trace` prints them, and each stale test. `milestone open M` prints that view again and writes nothing, and `milestone open M --skeleton` prints a `.feature` file with one tagged `Rule` for each statement owed. `trace --lint` also reports a `@milestone-M` that no line of the log opens. A log that holds a milestone line needs version 0.38.0 or later, since an older tool refuses the unknown event on every format-2 verb. `milestone accept M --source S --results FILE...` reads every folder of the `features` key and the Cucumber JSON reports of one run, then appends one line to `decisions/log.jsonl`. It prints each reason and writes nothing while a test of the milestone did not pass, unless it is `@pending`, while any test is stale, while a statement removed since the last acceptance has no reversing test that passed, or while a `.feature` file it read is modified or untracked in git. `--manual WHO` counts each `@manual` test as passed, and `--no-results` accepts on a person's word, with no report, once each reversing test exists and is not `@pending`. The line holds the date, the source, each folder's commit, one SHA-256 digest over the `.feature` files read, the log's length and the statements proven, and `log --milestone M` prints it with each statement in force at that point, as `proven` or `in force`.
+
+### Migration
+
+`migrate --plan` prints what an import of a format-1 ledger as format 2 would do: for each entry in force its bytes, sentences, clause markers, amendments and sentences by class, then what would not become an ADR with a statement, the next free number and the lint problems that block the import. It writes nothing and takes no lock, so it runs in any checkout, on any branch or outside git. A sentence is `evidence` when it holds a commit hash, a test's name or the word `verified`, `history` when it holds a date or a word such as `measured`, and `normative` otherwise. The import itself, `migrate --import`, is not built yet.
 
 ### Examples
 
@@ -374,7 +378,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.39.2`, rendered `2026-12-09`, `1592` unittest cases.
+Status: version `0.40.1`, rendered `2026-12-09`, `1618` unittest cases.
 
 | Surface | State |
 |---|---|

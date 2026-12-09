@@ -30,7 +30,7 @@ from .selector import cmd_ask
 from .common import VERSION, Refusal, records_reset
 from .doctor import cmd_doctor
 from .init import cmd_init
-from . import format2, format2_ask, format2_prefs, format2_questions, milestone, trace
+from . import format2, format2_ask, format2_prefs, format2_questions, migrate, milestone, trace
 from .ledger import FormatRefusal, display, locate
 from .lookup import cmd_find, cmd_show
 from .plug import answer_failure, cmd_describe
@@ -119,6 +119,14 @@ log [N | N.K | --area A | --milestone M]
     lines print in the first form alone; --milestone M prints M's lines and, once M is
     accepted, each statement in force at its acceptance as proven or in force; writes
     nothing""",
+    "migrate": """\
+migrate --plan [N]
+    what an import of this format-1 ledger as format 2 would do: a line of totals, then for
+    each entry in force its bytes, sentences, clause markers, amendments and sentences by
+    class (normative, history or evidence); what would not become an ADR with a statement;
+    the next free number; and the ledger's lint problems, which block the import; N prints
+    entry N's line and each of its sentences with its class; writes nothing, takes no lock,
+    and runs in any checkout or outside git; the import itself is not built yet""",
     "init": """\
 init
     an empty ledger at the git top, or at --ledger, and its block in the CLAUDE.md beside
@@ -317,6 +325,11 @@ EXITS = {
                ("2", "usage, a format-1 ledger, no such draft, a linked worktree or another "
                      "branch; nothing written")),
     "init": (("0", "the answer"), ("2", "usage, a refusal")),
+    "migrate": (("0", "`migrate --plan`: the plan"),
+                ("1", "`migrate --plan`: a plan that lists lint problems of the ledger, which "
+                      "block the import"),
+                ("2", "usage, `migrate` without --plan, a format-2 ledger, an N that names no "
+                      "entry in force, an unreadable ledger")),
     "doctor": (("0", "the answer; a `warn` or `note` never changes the exit"),
                ("1", "a failed check (a `--ledger` naming an absent file fails)"),
                ("2", "usage"),
@@ -357,7 +370,7 @@ PLAIN = re.compile(r"[A-Za-z0-9._-]+\Z")
 NEAR = 0.6  # difflib's cutoff, as the suite's (row sc4 R4)
 
 GROUPS = (
-    ("ledger", ("show", "find", "new", "ask", "answer", "render", "init"),
+    ("ledger", ("show", "find", "new", "ask", "answer", "render", "init", "migrate"),
      "read, ask, answer, and render DECISIONS.md"),
     ("records", ("backlog", "questions", "reply", "expire", "analyze", "audit", "rows"),
      "check and maintain repo records and build rows"),
@@ -746,6 +759,13 @@ def build_parser(term_obj=None):
     log.add_argument("--milestone", type=milestone.number, default=None, metavar="M",
                      help="milestone M's lines and, once accepted, what was in force then")
 
+    # d64 R1: `--plan` is required until d65 adds `--import`
+    migrate_p = add_verb("migrate", parents=[ledger],
+                         help="--plan [N]: what an import of this format-1 ledger would do; "
+                         "writes nothing")
+    migrate_p.add_argument("--plan", nargs="?", const=None, type=int, required=True,
+                           metavar="N", help="the plan; N: entry N's line and its sentences")
+
     init_p = add_verb("init", parents=[ledger],
                       help="an empty ledger and its block in the CLAUDE.md beside it; "
                       "where a ledger is, its block alone")
@@ -1041,7 +1061,9 @@ def _handle_builtin_version(rest, t):
 
 def _refusal_fix(msg, verb):
     if "name one with --ledger" in msg:
-        return "agentik decisions --ledger DECISIONS.md %s" % verb
+        # d64 r1 N8: `migrate` runs only with `--plan`
+        return "agentik decisions --ledger DECISIONS.md %s" % (
+            "migrate --plan" if verb == "migrate" else verb)
     if "`agentik decisions init` adds it" in msg:
         return "agentik decisions init"
     if "run it again with -y" in msg:
@@ -1172,6 +1194,9 @@ def main(argv=None, out=None, err=None):
             path = locate(named, os.getcwd())
         except FormatRefusal:
             # d47 R1: a format-2 ledger has its own verbs; any other format keeps d45's refusal
+            if args.verb == "migrate":
+                # d64 R1: one line says the ledger is format 2 already
+                migrate.refuse_format2(named, os.getcwd())
             path = format2.located(named, os.getcwd())
             if path is None:
                 raise
@@ -1260,7 +1285,7 @@ VERBS = {"show": cmd_show, "find": cmd_find, "new": cmd_new, "ask": cmd_ask,
          "answer": cmd_answer, "render": cmd_render, "init": cmd_init, "doctor": cmd_doctor,
          "backlog": cmd_backlog, "questions": cmd_questions, "reply": cmd_reply,
          "expire": cmd_expire,
-         "analyze": cmd_analyze, "audit": cmd_audit,
+         "analyze": cmd_analyze, "audit": cmd_audit, "migrate": migrate.cmd_migrate,
          "rows": cmd_rows, "describe": cmd_describe, "install-cli": cmd_install_cli}
 # d47 R1: the verbs of a format-2 ledger; `log` is theirs alone, so it is in no help list
 VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.cmd_render,
