@@ -248,6 +248,35 @@ class Log(Base):
         self.assertEqual(self.one_problem(), "ADR 9: its line log.jsonl:7 comes before ADR 2's "
                          "convert line log.jsonl:8, yet it removes 2.2")
 
+    def test_r6_a_convert_line_of_adr_6_imported_with_no_statement(self):
+        # r1 B3b: only an ADR whose import line adds N.0 alone converts
+        self.converted_setup()
+        text = self.adr_file(6)
+        self.assertEqual(dict(adr.parse(text).adds), {})
+        self.append(adrlog.record("convert", adr.parse(text), text, DATE, SOURCE))
+        self.assertEqual(self.one_problem(), "log.jsonl:7: a convert line for ADR 6, whose "
+                         "import line log.jsonl:6 adds none, not 6.0 alone")
+        state = adrlog.fold(self.path("decisions"))
+        self.assertEqual((state.converted, state.removed), ({}, {}))
+        code, out, err = self.run_cli("log", "6.0")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("no ADR in", err)
+
+    def test_r6_a_converted_adrs_import_line_that_adds_more_or_none(self):
+        # r1 B3b: one line names the convert line and its import line; no removal of 2.0
+        self.converted_2()
+        imported = adrlog.read(self.path("decisions", adrlog.LOG))[2]
+        self.assertEqual((imported["event"], imported["adr"]), ("import", 2))
+        for adds, said in ((["2.0", "7.7"], "[2.0, 7.7]"), ([], "none")):
+            self.set_line(2, dict(imported, adds=adds))
+            self.assertEqual(self.one_problem(), "log.jsonl:7: a convert line for ADR 2, whose "
+                             "import line log.jsonl:3 adds %s, not 2.0 alone" % said)
+            state = adrlog.fold(self.path("decisions"))
+            self.assertEqual(state.converted, {})
+            self.assertNotIn("2.0", state.removed)
+            code, out, err = self.run_cli("log", "2.0")
+            self.assertEqual(code, 2, out + err)
+
     def test_r6_record_refuses_an_unknown_event(self):
         with self.assertRaises(ValueError) as caught:
             adrlog.record("renumber", None, "", DATE)

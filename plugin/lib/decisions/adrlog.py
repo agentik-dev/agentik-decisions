@@ -228,15 +228,17 @@ def adr_events(events):
 
 def converted(events):
     """d67b R6: {N: line} of each ADR N converted: its first convert line, where an import
-    line of N comes before it. A later convert line, or a first one with no import line
-    before it, converts nothing; `lint` names each."""
-    found, imported, seen = {}, set(), set()
+    line of N comes before it. r1 B3b: the first such import line adds `N.0` alone. A later
+    convert line, or a first one with no such import line before it, converts nothing;
+    `lint` names each."""
+    found, imported, seen = {}, {}, set()
     for number, event in adr_events(events):
         if event["event"] == "import":
-            imported.add(event["adr"])
+            imported.setdefault(event["adr"], event)
         elif event["event"] == CONVERT and event["adr"] not in seen:
             seen.add(event["adr"])
-            if event["adr"] in imported:
+            if event["adr"] in imported and \
+                    imported[event["adr"]].get("adds") == ["%d.0" % event["adr"]]:
                 found[event["adr"]] = number
     return found
 
@@ -505,9 +507,11 @@ def _against_the_log(adrs, texts, events, broken):
                                ", ".join(sorted(adrs[number].removes))))
     for number in sorted(set(adrs) - set(lines)):
         problems.append("ADR %d: its file has no line in %s" % (number, LOG))
+    last = {event["adr"]: at for at, event in adr_events(events) if event["event"] == CONVERT}
     for at, event in adr_events(events):
-        if event["event"] == "import" and event["adr"] in converts:
-            # d67b R6: the file is the convert line's now, no longer the import line's
+        if event["event"] == "import" and last.get(event["adr"], 0) > at:
+            # d67b R6: the file is the convert line's now, no longer the import line's; r1
+            # B3b: `_convert_lines` names an import line that does not add N.0 alone
             continue
         problem = _listed(event, adrs.get(event["adr"]), at)
         if problem:
@@ -534,9 +538,17 @@ def _convert_lines(number, at, events, converts):
             in_force = None
             continue
         first = extra
-        if converts.get(number) != extra:
+        imports = [line for line in at if line < extra and events[line - 1]["event"] == "import"]
+        if not imports:
             problems.append("%s:%d: a convert line for ADR %d, and no import line of ADR %d "
                             "comes before it" % (LOG, extra, number, number))
+            in_force = None
+        elif converts.get(number) != extra:
+            # d67b r1 B3b: only an ADR imported as N.0 alone converts
+            problems.append("%s:%d: a convert line for ADR %d, whose import line %s:%d adds %s, "
+                            "not %d.0 alone" % (LOG, extra, number, LOG, imports[0],
+                                                _ids(set(events[imports[0] - 1].get("adds", []))),
+                                                number))
             in_force = None
         elif in_force is not None:
             in_force = extra
