@@ -347,6 +347,14 @@ class Lint(Base):
         self.assertEqual(self.run_cli("trace", "--lint", os.path.join(self.repo, "clean")),
                          (0, "", ""))
 
+    def test_r5_path_is_read_in_place_of_features(self):
+        self.fixture()
+        self.write("features/bad.feature", BAD)
+        self.write("other/bad.feature", "Feature: Other\n\n  @adr-12\n"
+                   "  Scenario: An ADR never accepted\n    Then nothing\n")
+        self.assertEqual(self.run_cli("trace", "--lint", "other"), (
+            1, "other/bad.feature:4: The tag `@adr-12` names no accepted ADR.\n", ""))
+
     def test_r5_an_absent_path_is_a_problem(self):
         self.fixture()
         code, out, _err = self.run_cli("trace", "--lint", "nowhere")
