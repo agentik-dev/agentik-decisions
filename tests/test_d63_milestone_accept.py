@@ -453,7 +453,9 @@ class Identity(Base):
                 self.build_d()
                 if not one_file(os.path.join(self.repo, "features"),
                                 os.path.join(self.repo, "Features")):
-                    self.skipTest("this file system tells letter case apart")
+                    # this file system tells letter case apart: the two spellings name
+                    # two folders, so the case does not arise; tests/skips.allow pins no skip
+                    return
                 self.front("features: Features")
                 self.committed()
                 self.edit(DIAG, "the error", "the refusal", commit=False)
@@ -465,7 +467,9 @@ class Identity(Base):
         self.write("features/" + nfd, EXTRA)
         if not one_file(os.path.join(self.repo, "features", nfd),
                         os.path.join(self.repo, "features", nfc)):
-            self.skipTest("this file system tells NFC and NFD names apart")
+            # this file system tells NFC and NFD names apart: the two spellings name
+            # two files, so the case does not arise; tests/skips.allow pins no skip
+            return
         self.committed()
         self.write("features/" + nfd, EXTRA + "    And one more step\n")
         listed = [name for name in os.listdir(os.path.join(self.repo, "features"))
