@@ -205,14 +205,15 @@ def record(kind, parsed, text, date, source=None):
     """The `kind` event (`accept` or `reject`) of the ADR `parsed` from `text`. An accept
     line lists the statements it adds and, under `retires`, every statement it removes,
     whatever the kind: the kind is read from the file. A reject line lists neither. d67b
-    R6: a convert line retires the ADR's own `N.0` first, then what its file removes."""
+    R6, r1 B2b: a convert line retires the ADR's own `N.0` alone, since a converted file
+    removes nothing."""
     if kind not in EVENTS:
         raise ValueError("the event %r is not one of %s" % (kind, ", ".join(EVENTS)))
     event = {"event": kind, "adr": parsed.number, "date": date, "digest": adr.digest(text)}
     if kind in ("accept", "import", CONVERT):
         event["adds"] = list(parsed.adds)
-        event["retires"] = (["%d.0" % parsed.number] if kind == CONVERT else []) \
-            + list(parsed.removes)
+        event["retires"] = ["%d.0" % parsed.number] if kind == CONVERT \
+            else list(parsed.removes)
     if source is not None:
         event["source"] = source
     return event
@@ -348,7 +349,9 @@ def _fold(adrs, events):
         for ident, sentence in parsed.adds.items():
             added[ident] = (sentence, number, parsed.area)
         for old, (kind, by) in parsed.removes.items():
-            removals.setdefault(old, []).append((number, kind, by))
+            if number not in converts:
+                # d67b r1 B2b: a converted file removes nothing; `lint` names one that does
+                removals.setdefault(old, []).append((number, kind, by))
         if number in converts:
             # d67b R6: a conversion rewords N.0 as every statement its file adds
             removals.setdefault("%d.0" % number, []).append((number, "rewords", None))
@@ -494,7 +497,12 @@ def _against_the_log(adrs, texts, events, broken):
                             % (number, LOG, in_force))
         elif number in converts and "%d.0" % number in adrs[number].adds:
             problems.append("ADR %d: %s:%d converts it, and its file still adds %d.0"
-                            % (number, LOG, in_force, number))
+                            % (number, LOG, converts[number], number))
+        if number in adrs and number in converts and adrs[number].removes:
+            # d67b r1 B2b: a converted file removes nothing; `_removals` passes over this
+            problems.append("ADR %d: %s:%d converts it, and its file removes %s"
+                            % (number, LOG, converts[number],
+                               ", ".join(sorted(adrs[number].removes))))
     for number in sorted(set(adrs) - set(lines)):
         problems.append("ADR %d: its file has no line in %s" % (number, LOG))
     for at, event in adr_events(events):
@@ -602,7 +610,8 @@ def _numbers(folder, numbered, owners, adrs):
 def _removals(adrs, events):
     """I4: a statement is removed at most once, by another ADR, and the accept line of the
     ADR that added it comes before the line of the ADR that removes it. d67b R6: the one
-    exception, a convert line's removal of its own ADR's `N.0`."""
+    exception, a convert line's removal of its own ADR's `N.0`. r1 B2b: a converted file's
+    own removals are passed over, since `_against_the_log` names them."""
     accepted, rejected = {}, set()
     for number, event in adr_events(events):
         if event["event"] == "reject":
@@ -612,11 +621,11 @@ def _removals(adrs, events):
     for number in rejected:
         accepted.pop(number, None)
     added = {ident for number in accepted for ident in adrs[number].adds}
-    removers, converts = {}, {}
+    removers, converts, lines = {}, {}, converted(events)
     for number, at in accepted.items():
-        for old in adrs[number].removes:
+        for old in adrs[number].removes if number not in lines else ():
             removers.setdefault(old, []).append((at, number))
-    for number, at in converted(events).items():
+    for number, at in lines.items():
         if number in accepted:
             converts[number] = at
             added.add("%d.0" % number)

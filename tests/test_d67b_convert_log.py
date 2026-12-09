@@ -9,7 +9,7 @@ import os
 
 from decisions import adr, adrlog
 from tests.test_d64_migrate_plan import git
-from tests.test_d67a_coverage_draft import D2_NAME, OWN, SENTENCE1, SENTENCE2, \
+from tests.test_d67a_coverage_draft import D2, D2_NAME, OWN, SENTENCE1, SENTENCE2, \
     Base as D67aBase
 
 DATE = "2026-12-09"
@@ -17,6 +17,8 @@ SOURCE = "the owner's conversion"
 # ADR 9 accepted by hand with a statement it also retires, which I4 refuses
 OWN_RETIRED = OWN.replace("from `spoold.conf`.\n", "from `spoold.conf`.\n"
                           "- 9.2 `spoold` MUST log each limit it reads.\n- retires 9.1\n") % ""
+# D2's last statement, which a converted file that removes a statement extends
+D2_TAIL = "- 2.3 `spoold` MUST drop a job older than a day, as `age_max` sets."
 # A later draft, ADR 9, that rewords 2.2 as any statement
 REWORDS = OWN.replace("- 9.1 `spoold` MUST read its limits from `spoold.conf`.",
                       "- 9.1 `spoold` MUST give a job at most one printer, as `spoold.conf` "
@@ -46,9 +48,10 @@ class Base(D67aBase):
         return next(n for n in sorted(os.listdir(self.path("decisions")))
                     if n.startswith("%04d-" % number))
 
-    def by_hand(self, number, draft=None):
+    def by_hand(self, number, draft=None, change=None, render=True):
         """Convert imported ADR `number` by hand from its draft in `proposed/` (or `draft`,
-        written there first); the convert line appended, as `adrlog.record` writes it."""
+        written there first); the convert line appended, as `adrlog.record` writes it, or as
+        `change` makes it from that, then `render` unless `render` is false."""
         name = self.name_of(number)
         place = os.path.join("decisions", "proposed", name)
         if draft is not None:
@@ -59,9 +62,12 @@ class Base(D67aBase):
         self.write(os.path.join("decisions", name), text)
         os.remove(self.path(place))
         event = adrlog.record("convert", adr.parse(text), text, DATE, SOURCE)
+        if change is not None:
+            event = change(event)
         adrlog.append(self.path("decisions", adrlog.LOG), event)
-        code, out, err = self.run_cli("render")
-        self.assertEqual(code, 0, out + err)
+        if render:
+            code, out, err = self.run_cli("render")
+            self.assertEqual(code, 0, out + err)
         return event
 
     def converted_2(self):
@@ -194,6 +200,37 @@ class Log(Base):
         self.set_line(-1, {key: value for key, value in event.items() if key != "adds"})
         self.assertEqual(self.one_problem(), "ADR 2: log.jsonl:7 lists adds none, where its "
                          "file has adds [2.1, 2.2, 2.3]")
+
+    def test_r6_a_converted_file_that_removes_a_statement_is_one_problem(self):
+        # r1 B2b: a converted file removes nothing; record's line retires N.0 alone
+        self.converted_setup()
+        event = self.by_hand(2, D2.replace(D2_TAIL, D2_TAIL + " (rewords 2.0)"), render=False)
+        self.assertEqual(event["retires"], ["2.0"])
+        self.assertEqual(adrlog.lint(self.path("decisions")),
+                         ["ADR 2: log.jsonl:7 converts it, and its file removes 2.0"])
+        state = adrlog.fold(self.path("decisions"))
+        self.assertEqual(state.removed["2.0"], ("rewords", None, 2))
+        self.assertEqual(adrlog.resolve("2.0", state), {"2.1", "2.2", "2.3"})
+
+    def test_r6_a_converted_file_that_replaces_another_adrs_statement(self):
+        # r1 B2b: the line retires 2.0 alone, the file replaces 1.0, ADR 1 set superseded
+        self.converted_setup()
+        self.by_hand(2, D2.replace(D2_TAIL, D2_TAIL + " (replaces 1.0)"),
+                     lambda event: dict(event, retires=["2.0"]), render=False)
+        name = self.name_of(1)
+        self.write(os.path.join("decisions", name),
+                   adr.with_status(self.adr_file(1), "superseded"))
+        self.assertEqual(adrlog.lint(self.path("decisions")),
+                         ["ADR 2: log.jsonl:7 converts it, and its file removes 1.0"])
+        self.assertIn("1.0", adrlog.fold(self.path("decisions")).live)
+
+    def test_r6_a_convert_line_that_retires_2_0_twice(self):
+        # r1 B2b: the line for a retires that is not ["N.0"] stays, one line
+        self.converted_2()
+        self.set_line(-1, dict(adrlog.read(self.path("decisions", adrlog.LOG))[-1],
+                               retires=["2.0", "2.0"]))
+        self.assertEqual(self.one_problem(), "log.jsonl:7: the convert line of ADR 2 retires "
+                         "[2.0], where a convert line retires 2.0 alone")
 
     def test_r6_record_refuses_an_unknown_event(self):
         with self.assertRaises(ValueError) as caught:
