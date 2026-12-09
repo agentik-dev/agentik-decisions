@@ -459,3 +459,9 @@ class ReviewOne(Fixture):
         self.assertIsNone(adr.PREFERENCE_ID.match("P1\n"))
         self.assertIn("is not P<n>", self.refused(repo, "propose", "--title", "T", "--area",
                                                   "Queue", "--drawn-from", "P1\n"))
+
+    def test_r1_n5_an_empty_view_identifier_is_malformed(self):
+        repo = self.made()
+        for flag in ("--drawn", "--departs"):
+            for value in ("", "P01"):
+                self.assertIn("%s takes P<n>" % flag, self.refused(repo, "prefs", flag, value))

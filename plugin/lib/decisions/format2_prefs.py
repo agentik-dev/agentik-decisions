@@ -426,16 +426,17 @@ def cmd_prefs(args, path, out, err):
     render and the log's events, exit 1 on a problem. Writes nothing. d56: the set in force
     across the three files (R2); `--drawn ID` (R5) and `--departs ID` (R6)."""
     views = [flag for flag, value in (("--drawn", getattr(args, "drawn", None)),
-                                      ("--departs", getattr(args, "departs", None))) if value]
+                                      ("--departs", getattr(args, "departs", None)))
+             if value is not None]  # review r1 N5: an empty value is a malformed identifier
     if views:
         given = views + (["--lint"] if args.lint else []) + (["P<n>"] if args.idents else [])
         if len(given) > 1:
             raise Refusal("prefs: %s are used one at a time" % " and ".join(given))
-        ident = args.drawn or args.departs
+        ident = args.drawn if args.drawn is not None else args.departs
         if not QUALIFIED.match(ident):
             raise Refusal("prefs: %s takes P<n>, user:P<n> or tree:P<n>, not %s"
                           % (views[0], ident))
-        if args.drawn:
+        if args.drawn is not None:
             return _drawn(out, path, ident)
     home = home_of(path, "prefs")
     log = paths(home)[1] if home is not None else None
