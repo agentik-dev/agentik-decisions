@@ -178,6 +178,17 @@ class Page(unittest.TestCase):
                       flat(found["Write"]))
 
 
+    def test_n4_the_one_file_edit_is_asked_for(self):
+        text = read(PAGE)
+        self.assertEqual(front_matter(text)["allowed-tools"],
+                         "Bash(agentik decisions *), Bash(agentik-decisions *), AskUserQuestion")
+        draft = parts(text)["3. Draft and confirm once"]
+        strong = [flat(b) for b in re.findall(r"(?m)^- (Too strong: .+(?:\n  .+)*)", draft)]
+        self.assertEqual(len(strong), 1, draft)
+        self.assertIn("`preferences/candidates.md`, with the date. That line is the session's "
+                      "one file edit, and the person is asked to allow it.", strong[0])
+
+
 class Lines(Fixture):
 
     def run_line(self, line):

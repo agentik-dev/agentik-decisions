@@ -71,7 +71,8 @@ candidate's question says where and when its occurrences were.
 - Reword: the paragraph is written in the person's wording. When `prefer` refuses that
   wording, ask about it once more, with the refusal.
 - Too strong: no preference is written; the paragraph becomes a line of
-  `preferences/candidates.md`, with the date.
+  `preferences/candidates.md`, with the date. That line is the session's one file edit, and
+  the person is asked to allow it.
 - Drop: nothing is written.
 
 ## Write
