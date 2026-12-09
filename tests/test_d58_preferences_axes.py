@@ -26,6 +26,15 @@ Shows in: a daemon that picks up new jobs.
 """
 
 
+# R2: the twelve titles, the design's four first
+TWELVE = ["Files or a service", "Flags or a configuration language", "Own code or a dependency",
+          "Stop on failure or continue degraded", "Refuse malformed input or repair it",
+          "The case at hand or a general mechanism", "Keep the old interface or change it once",
+          "Output for a person or for a program", "Measure before optimising or design for speed",
+          "Deny by default or allow inside the boundary", "One platform or every platform",
+          "A manual step with a check or an automated job"]
+
+
 def axis(number, title="Axis", designs=2, shows=True):
     """The text of one axis part."""
     return "## %d. %s %d\n%s%s\n" % (number, title, number,
@@ -84,6 +93,20 @@ class Form(unittest.TestCase):
                              "Wait for a signal from the writer (Recommended).")
         self.assertEqual(axes.problems(text), [(13, "a design of axis 2 holds (Recommended); "
                                                     "no design is marked as the better one")])
+
+    def test_r1_the_shipped_file(self):
+        with open(axes.SHIPPED, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertTrue(text.startswith("# Design axes\n\n"), text[:40])
+        self.assertEqual(axes.problems(text), [])
+        found = axes.parse(text)
+        self.assertEqual([a.title for a in found], TWELVE)
+        for a in found:
+            self.assertIn(len(a.designs), (2, 3), a)
+            self.assertTrue(a.shows, a)
+        self.assertEqual(len(found[0].designs), 3)
+        for design in (d for a in found for d in a.designs):
+            self.assertNotRegex(design.lower(), r"recommend|better|best|prefer|should")
 
     def test_r1_problems_come_by_line(self):
         text = SMALL.replace("## 2. Polling or a signal", "## 3. Queues or a lock").replace(
