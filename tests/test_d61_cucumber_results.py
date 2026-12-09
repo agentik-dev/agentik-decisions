@@ -692,3 +692,13 @@ class FixRound1(Fixture):
                 self.assertIn(given + ": feature 1 holds no string uri", said)
                 with self.assertRaises(Refusal):
                     cucumber.read(given)
+
+    def test_b4_results_given_twice_reads_both_files(self):
+        self.fixture()
+        failed = self.report("fail.json", godog({15: "failed"}))
+        passed = self.report("pass.json", godog())
+        for first, second in ((failed, passed), (passed, failed)):
+            with self.subTest(first=first):
+                code, out, err = self.run_cli("trace", "--results", first, "--results", second)
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn("9.1   contradicted   features/diag.feature:7, :15 failed\n", out)
