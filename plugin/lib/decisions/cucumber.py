@@ -120,6 +120,18 @@ def read(path):
     return results
 
 
+# N1: characters a uri is written with as `\uXXXX`, so that one note is one stderr line:
+# the C0 controls, U+007F, U+0085, the line and paragraph separators, and the surrogates
+_ESCAPED = frozenset(list(range(0x20)) + [0x7F, 0x85, 0x2028, 0x2029]
+                     + list(range(0xD800, 0xE000)))
+
+
+def _shown(uri):
+    """`uri` as a note or a refusal writes it, each character of `_ESCAPED` escaped."""
+    return "".join("\\u%04x" % ord(char) if ord(char) in _ESCAPED else char
+                   for char in uri)
+
+
 def _parts(uri):
     """The components of the relative `uri`, `\\` read as `/`, less empty ones and `.`."""
     return [part for part in uri.replace("\\", "/").split("/") if part not in ("", ".")]
@@ -156,7 +168,7 @@ def _named(uri, report, paths):
         folder = os.path.dirname(folder)
     raise Refusal("trace: %s: the uri %s names %d feature files read, and no folder above "
                   "the file holds one of them at that path: %s"
-                  % (report, uri, len(found),
+                  % (report, _shown(uri), len(found),
                      ", ".join(sorted(display(paths[real]) for real in found))))
 
 
@@ -189,7 +201,7 @@ def outcomes(tests, reports, read=()):
             if result.uri not in files:
                 files[result.uri] = _named(result.uri, report, paths)
             if not files[result.uri]:
-                note = "%s: %s names no feature file read" % (report, result.uri)
+                note = "%s: %s names no feature file read" % (report, _shown(result.uri))
             else:
                 named = places.get(files[result.uri][0], {}).get(result.line, [])
                 for key, part in named:
@@ -202,7 +214,7 @@ def outcomes(tests, reports, read=()):
                         held["rows"].add(part)
                 if named:
                     continue
-                note = "%s: %s:%d names no test" % (report, result.uri, result.line)
+                note = "%s: %s:%d names no test" % (report, _shown(result.uri), result.line)
             if note not in told:
                 told.add(note)
                 notes.append(note)

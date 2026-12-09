@@ -725,3 +725,22 @@ class FixRound1(Fixture):
                                       self.report("r.json", value))
         self.assertEqual(code, 0, out + err)
         return out, err
+
+    def test_n1_a_uri_is_written_on_one_line(self):
+        self.fixture()
+        for uri, shown in (("x\ntrace: forged line", "x\\u000atrace: forged line"),
+                           ("x\x1b[2Jy", "x\\u001b[2Jy"), ("a\x7f\x85b", "a\\u007f\\u0085b"),
+                           ("a b c\x00", "a\\u2028b\\u2029c\\u0000")):
+            with self.subTest(uri=uri):
+                _, err = self.trace_of([{"uri": uri, "elements": [{"line": 3}]}])
+                self.assertEqual(err, "trace: ../runs/r.json: %s names no feature file read\n"
+                                 % shown)
+        _, err = self.trace_of([{"uri": "features/diag.feature\r", "elements": []},
+                                {"uri": "features/diag.feature", "elements": [{"line": 8}]}])
+        self.assertEqual(err, "trace: ../runs/r.json: features/diag.feature:8 names no test\n")
+        self.write("app/features/e\x1b.feature", DIAG)
+        self.write("web/features/e\x1b.feature", DIAG)
+        self.front("features: app/features, web/features")
+        said = self.refused("trace", "--results", self.report("r.json", [
+            {"uri": "features/e\x1b.feature", "elements": [{"line": 7}]}]))
+        self.assertIn("the uri features/e\\u001b.feature names 2 feature files", said)
