@@ -122,12 +122,21 @@ def _parts(uri):
     return [part for part in uri.replace("\\", "/").split("/") if part not in ("", ".")]
 
 
+def _real(path):
+    """The real path of `path`, or None when no path of the file system can hold it, as
+    with a NUL or a lone surrogate."""
+    try:
+        return os.path.realpath(path)
+    except ValueError:
+        return None
+
+
 def _named(uri, report, paths):
     """R2: the real paths of the files read, keys of `paths` {real path: path}, that the
     `uri` of the result file `report` names: at most one, or a Refusal naming them all."""
     uri_path = uri.replace("\\", "/")
     if os.path.isabs(uri_path):
-        real = os.path.realpath(uri_path)
+        real = _real(uri_path)
         return [real] if real in paths else []
     parts = _parts(uri_path)
     found = [real for real in paths
@@ -136,7 +145,7 @@ def _named(uri, report, paths):
         return found
     folder = os.path.dirname(os.path.realpath(report))
     while True:
-        real = os.path.realpath(os.path.join(folder, *parts))
+        real = _real(os.path.join(folder, *parts))
         if real in found:
             return [real]
         if os.path.dirname(folder) == folder:

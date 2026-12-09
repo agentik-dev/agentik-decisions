@@ -667,3 +667,17 @@ class FixRound1(Fixture):
                 self.assertEqual(err.count("\n"), 2 if name == "no test" else 3, err)
                 os.chdir(self.tmp)
                 subprocess.run(["rm", "-rf", self.repo], check=True)
+
+    def test_b2_a_uri_no_path_can_hold_is_one_note(self):
+        self.fixture()
+        for name, uri in (("a NUL", "/srv/a\u0000b/diag.feature"),
+                          ("a lone surrogate", "/srv/\ud800/diag.feature"),
+                          ("a relative NUL", "features/a\u0000b.feature")):
+            with self.subTest(name):
+                given = self.report("odd.json", json.dumps([{"uri": uri, "elements": [
+                    {"line": 7, "steps": [step("Then ", "it holds", 8, PASSED)]}]}]).encode())
+                code, out, err = self.run_cli("trace", "--results", given)
+                self.assertEqual(code, 0, out + err)
+                self.assertEqual(err.count("\n"), 1, err)
+                self.assertIn("names no feature file read\n", err)
+                self.assertNotIn("Traceback", out + err)
