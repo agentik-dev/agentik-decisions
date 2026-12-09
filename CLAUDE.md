@@ -1,19 +1,17 @@
 ---
 status: current
-updated: 2026-11-11
+updated: 2026-12-09
 audience: agent
 ---
 # agentik-decisions: agent contract
 
-A Claude Code plugin, `decisions@agentik`, and a stdlib Python tool, `agentik-decisions` (run as `agentik decisions`), that serve one sectioned DECISIONS.md per repo with six verbs: `show`, `find`, `new`, `ask`, `answer` and `render`, plus `init`, `doctor`, `backlog`, `reply`, `expire`, `analyze` and `audit`; `reply` is the owner's at a terminal, never a session's. The current design is `design/d18-one-flow.md`; later packets are in `design/packets/`, older ones in `history/`.
+The plugin `decisions@agentik` and its stdlib Python tool, run as `agentik decisions`: one `DECISIONS.md` per repo. `README.md` lists the verbs.
 
-- **Read order:** `README.md`, then `design/d18-one-flow.md`, then the newest `history/sittings/*.md`.
-- **The ledger:** `## In force` (`### Every session` first, then `### <area>`), `## Proposed`, `## Superseded`. An entry in force is one line, `N. **Title.** paragraph (date; source)`. Numbers are unique and never reused. An hq's ledger may also hold `### Every session of the tree`, which `render --scope tree` writes into the folder's CLAUDE.md. `agentik decisions render --lint` checks the shape, the cap on entries in force and the OPEN-QUESTIONS.md beside the ledger; the line `<!-- decisions: legacy below -->` ends the parsed part of an older ledger.
-- **The tool:** stdlib Python under the pyenv virtualenv `agentik-decisions` (3.12.7, named in `.python-version`), one package in `plugin/lib/decisions/`, no dependencies, tested with `unittest`. Run it from the checkout as `PYTHONPATH=plugin/lib python -m decisions`; `make install` runs the launcher's `install-cli`, and the vendored `agentik` entrypoint beside it. The plugin comes from agentik-commons' `agentik` marketplace; this repo keeps none.
-- **The plugin** carries four skills, `decisions`, `ask`, `instruct` and `audit-claude-md`, the last started only by a person typing it, twelve commands, which only the owner types, and respeak's include file, and no data: a repo owns its ledger.
-- **How to write:** `plugin/respeak-include.md`, imported below, is rendered by respeak's `/respeak:include write --out plugin/respeak-include.md` and checked with `check --out`; never edit it by hand, since a hand edit is lost at the next render. respeak stays optional: users get the file without it.
-- **Checks:** `make check` runs gates, test, lint, doclint, hygiene, validate and the `decisions` step, then the README's freshness. Edit `design/readme/source.md`, never `README.md`; `make readme` renders it. `scripts/{agentik,hygiene,bounded}` are agentik-commons' copies, checked against `scripts/vendored.sha256`: refresh them with its `scripts/sync`, since a hand edit fails that check.
-- **Authority:** the suite's management ledger, entries 6 to 9, and this repo's format-2 `DECISIONS.md`.
+- **This repo's own ledger is format 2.** A rule is a statement `N.K` of an ADR file in `decisions/`; `DECISIONS.md` and the block below are generated from those files and `decisions/log.jsonl`. Read with `agentik decisions show N`, `find WORD` or `log N`. Change with `propose`, `accept N --preview`, then the owner's yes: the `decisions:instruct` skill has the steps.
+- **Read first:** `README.md`; `design/d44-decision-records.md` by sections (format 2); `design/d18-one-flow.md` (format 1). The charter, packets and backlog are outside this repo: `agentik session charter show`.
+- **Run and test:** the pyenv virtualenv `agentik-decisions` (3.12.7), `unittest`; `PYTHONPATH=plugin/lib python -m decisions` runs the checkout's tool; `make check` runs every check.
+- **Rendered, so edit the source:** `README.md` from `design/readme/source.md` (`make readme`); `plugin/respeak-include.md` from respeak; `scripts/{agentik,hygiene,bounded}` from agentik-commons.
+- **Authority:** the suite's ledger, entries 6 to 9; then this repo's ADRs.
 
 @plugin/respeak-include.md
 
