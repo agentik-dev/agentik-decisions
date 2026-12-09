@@ -104,7 +104,7 @@ def entry_line(entry):
     classes = ["%d %s" % (n, c) for c, n in ((c, sum(k == c for k, _s in said))
                                                for c in CLASSES) if n]
     line = "%d %s (%s): %s, %s, %s, %s" % (
-        entry.number, entry.title, entry.area, plural(len(entry.text.encode("utf-8")), "byte"),
+        entry.number, entry.title, entry.area or "no area", plural(len(entry.text.encode("utf-8")), "byte"),
         plural(len(said), "sentence"), markers(text), amended)
     return ", ".join([line] + classes), said
 
@@ -246,10 +246,12 @@ def plan(found, path, cwd, number=None):
                           "force" % (found.path, number))
         return [chosen[1]] + ["  %s: %s" % pair for pair in chosen[2]], 0
     said = [pair for row in rows for pair in row[2]]
+    # N9: the areas that hold an entry in force
+    areas = {e.area for e in in_force if e.area is not None}
     counts = ", ".join("%d %s" % (sum(c == k for c, _s in said), k) for k in CLASSES)
     keyword = sum(1 for _c, s in said if adr.KEYWORD.search(adr._set_aside(s)))
     head = "%s: %s in force in %s, %s: %s; %s with an RFC 2119 keyword" % (
-        found.path, plural(len(in_force), "entry", "entries"), plural(len(found.areas), "area"),
+        found.path, plural(len(in_force), "entry", "entries"), plural(len(areas), "area"),
         plural(len(said), "sentence"), counts, plural(keyword, "sentence"))
     lines = [head] + [row[1] for row in rows] + left_out(found, read_text(path))
     lines += numbers(found, path, cwd)

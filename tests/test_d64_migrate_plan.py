@@ -384,3 +384,14 @@ class ReviewOne(Base):
         self.assertEqual(fix, ["--ledger DECISIONS.md migrate --plan"], err)
         code, out, err = self.run_cli(*fix[0].split())
         self.assertEqual(code, 0, err)
+
+    def test_n9_no_area_and_the_areas_that_hold_an_entry(self):
+        text = "\n".join(["# Decisions for spoold", "", "## In force", "", E1, "",
+                          "### Build", "", E2, "", "### Print", "", "## Proposed", "", E5, ""])
+        self.build(text, questions=None)
+        # entry 1 outside a `###` subsection is a lint problem, so the plan exits 1
+        lines = self.plan(code=1)
+        self.assertTrue(lines[0].startswith("DECISIONS.md: 2 entries in force in 1 area, "),
+                        lines)
+        self.assertTrue(lines[1].startswith("1 Queue first (no area): "), lines)
+        self.assertTrue(lines[2].startswith("2 Three limits (Build): "), lines)
