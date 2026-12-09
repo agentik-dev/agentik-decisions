@@ -18,6 +18,7 @@ from tests.test_d56_preferences_hierarchy import Fixture
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILLS = os.path.join(ROOT, "plugin", "skills")
 PAGE = os.path.join(SKILLS, "preferences", "SKILL.md")
+README_SOURCE = os.path.join(ROOT, "design", "readme", "source.md")
 FIVE = ["ask", "audit-claude-md", "decisions", "instruct", "preferences"]
 ADD = 'agentik decisions prefer add --section S --title T --text X --source "survey item N"'
 # R1: each command line the page names, in the page's order, and the exit it gives there
@@ -187,6 +188,20 @@ class Page(unittest.TestCase):
         self.assertEqual(len(strong), 1, draft)
         self.assertIn("`preferences/candidates.md`, with the date. That line is the session's "
                       "one file edit, and the person is asked to allow it.", strong[0])
+
+
+    def test_n6_wording(self):
+        text = read(PAGE)
+        self.assertNotIn("steer", text)
+        self.assertIn("since a recommendation would bias the answer", flat(text))
+        description = front_matter(text)["description"]
+        self.assertIn("who started this skill", description)
+        self.assertNotIn("command", description)
+        found = [p for p in read(README_SOURCE).split("\n\n") if p.startswith("First capture: ")]
+        self.assertEqual(len(found), 1, found)
+        self.assertIn(" then runs a survey ", found[0])
+        self.assertNotIn("puts a survey", found[0])
+        self.assertLessEqual(len(found[0].encode("utf-8")), 600)
 
 
 class Lines(Fixture):

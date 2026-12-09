@@ -1,6 +1,6 @@
 ---
 name: preferences
-description: Build a ledger's first preferences file with the person who typed this command, from the records that exist, a survey of the design axes they leave open, and one confirmed draft.
+description: Build a ledger's first preferences file with the person who started this skill, from the records that exist, a survey of the design axes they leave open, and one confirmed draft.
 disable-model-invocation: true
 allowed-tools: Bash(agentik decisions *), Bash(agentik-decisions *), AskUserQuestion
 ---
@@ -11,7 +11,7 @@ Only the person starts this skill, by typing its name. It builds a first prefere
 in three steps, about 15 minutes of the person's time. The session is an interview, and the
 suite's ledger allows it two exceptions: it asks in several rounds, each built on the
 answers before it, and its survey items carry no recommended option, since a recommendation
-would steer the answer the survey is there to record.
+would bias the answer the survey is there to record.
 
 ## Before
 
