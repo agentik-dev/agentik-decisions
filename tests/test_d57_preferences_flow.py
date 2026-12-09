@@ -301,6 +301,13 @@ COMMANDS = {
          ["prefer", "reverse", "P2", "--title", "A file before flags", "--text",
           "a file, even over flags", "--source", "question {N}"]),
     ],
+    "instruct": [
+        ("agentik decisions prefs", ["prefs"]),
+        ("agentik decisions prefs --drawn P<n>", ["prefs", "--drawn", "P1"]),
+        ("agentik decisions propose --title T --area A --departs-from P<n>",
+         ["propose", "--title", "History in SQLite here", "--area", "Queue",
+          "--departs-from", "P1"]),
+    ],
 }
 
 
@@ -340,3 +347,21 @@ class Skills(Fixture):
             front = text[:text.index("\n---\n", 4) + 5]
             with self.subTest(skill=name):
                 self.assertEqual(hashlib.sha256(front.encode()).hexdigest()[:16], digest)
+
+    def test_r4_instruct_skill(self):
+        text = self.flat("instruct")
+        for needed in ("`preferences/candidates.md`", "`agentik decisions prefs --drawn P<n>`",
+                       "--departs-from P<n>`", "**Make it precise.**",
+                       "**It agrees with a preference.**", "**It refines one.**",
+                       "**It is new.**", "**It contradicts one.**"):
+            self.assertIn(needed, text, needed)
+        self.assertNotIn("note it in the session handoff and say so in one line, since no "
+                         "verb keeps a preference yet", text)
+        self.assertNotIn("is a soft remark: note it in the session handoff", text)
+        steps = [text.index(s) for s in ("Make it precise", "It agrees", "It refines",
+                                         "It is new", "It contradicts")]
+        self.assertEqual(steps, sorted(steps))
+        self.assertLess(steps[-1], text.index("1. **One session"))
+
+    def test_r4_instruct_commands_run(self):
+        self.runs("instruct")
