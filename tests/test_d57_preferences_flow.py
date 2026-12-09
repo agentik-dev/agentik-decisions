@@ -466,3 +466,15 @@ class ReviewOne(Fixture):
                          "ADR 12: History in SQLite 12 (%s)\nADR 13: History in SQLite 13 (%s)\n"
                          "prefs: 2 since P1's last change on %s\n" % (LATER, LATER, LATER))
         self.assertIn("Preference", self.ok("ask", "P1"))
+
+    def test_r1_n3_confirm_prints_no_paragraph_warning(self):
+        # review r1 N3: a confirm drafts no wording, so no paragraph warning
+        self.departed()
+        self.ok("prefer", "add", "--section", STATE, "--title", "Short", "--text",
+                "Keep it short.", "--source", "s")
+        for extra in ([], ["--preview"]):
+            with self.subTest(extra=extra):
+                code, out, err = self.confirm("P3", "--source", "s", *extra)
+                self.assertEqual(code, 0, out + err)
+                self.assertNotIn("even over", out + err)
+                self.assertNotIn("warning", out + err)

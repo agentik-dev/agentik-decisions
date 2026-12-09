@@ -334,7 +334,7 @@ def _warnings(acc, event):
     """Each sentence warning of the log folded into `acc`, `event` applied last."""
     warnings = []
     ident = event["id"]
-    if event["kind"] != "retire":
+    if event["kind"] not in ("retire", "confirm"):    # d57 review r1 N3: no wording drafted
         warnings += _paragraph_warnings(ident, acc.live[ident])
     return warnings + _set_warnings(acc)
 
