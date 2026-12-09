@@ -306,6 +306,40 @@ class Printed(Base):
         self.assertEqual(self.err.splitlines(), named)
 
 
+class Logged(Base):
+    """Row 6."""
+
+    def test_r6_log_and_log_milestone(self):
+        self.build_d()
+        self.accepted("--results", self.report())
+        accept = "%s milestone-accept 2 %s; log 6" % (TODAY, SOURCE)
+        self.assertEqual(self.lines("log")[-1], accept)
+        self.assertEqual(self.lines("log", "--milestone", "2"), [
+            "%s milestone-open 2 Diagnostics for operators" % TODAY, accept,
+            "in force at its acceptance:", "4.1   in force", "9.1   proven"])
+        self.assertIn("milestone 7", self.refused("log", "--milestone", "7"))
+        self.refused("log", "9", "--milestone", "2")
+        self.refused("log", "--area", "Release", "--milestone", "2")
+        self.refused("log", "--milestone", "1234567890")
+
+    def test_r6_log_milestone_before_its_acceptance(self):
+        self.build_d()
+        self.assertEqual(self.lines("log", "--milestone", "2"),
+                         ["%s milestone-open 2 Diagnostics for operators" % TODAY])
+
+    def test_r6_the_next_milestone_owes_from_this_acceptance(self):
+        self.build_d()
+        self.accepted("--results", self.report())
+        out = self.lines("milestone", "open", "3", "--title", "T")
+        self.assertEqual(out[0], "milestone 3: T, opened %s" % TODAY)
+        self.assertFalse([line for line in out if "since" in line or "   " in line], out)
+        self.accept(10, make(10, ["- 10.1 `spoold` MUST serve a dump on `admin.sock` alone.",
+                                  "- retires 9.1"], title="Dumps on the admin socket"))
+        out = self.lines("milestone", "open", "3")
+        self.assertIn("removed since milestone 2's acceptance:", out)
+        self.assertIn("9.1   retired by ADR 10; no reversing test", out)
+
+
 class Unchanged(Base):
     """Row 7."""
 

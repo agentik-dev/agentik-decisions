@@ -727,6 +727,8 @@ def build_parser(term_obj=None):
     log.add_argument("target", nargs="?", default=None, metavar="N | N.K",
                      help="ADR N, or statement N.K")
     log.add_argument("--area", default=None, metavar="A", help="the ADRs of area A")
+    log.add_argument("--milestone", type=milestone.number, default=None, metavar="M",
+                     help="milestone M's lines and, once accepted, what was in force then")
 
     init_p = add_verb("init", parents=[ledger],
                       help="an empty ledger and its block in the CLAUDE.md beside it; "
