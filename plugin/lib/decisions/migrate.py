@@ -388,13 +388,13 @@ def answered_move(text):
 
 class Import:
     """d65: the import of the format-1 ledger at `path`, built in memory. `texts` the
-    entries of one `commit_texts`; `staged` the renders `_said` prints; `first`, `said_q`
-    and `commit` the output's lines; `folders` the folders the write needs."""
+    entries of one `commit_texts`; `staged` the renders `_said` prints; `first` and `said_q`
+    the output's lines, `paths` what the last names; `folders` the folders the write needs."""
 
     def __init__(self, path, cwd, date, into=None):
         place = os.path.dirname(os.path.abspath(path))
         self.folder = format2.folder_of(path)
-        self.cwd = cwd
+        self.cwd, self.path = cwd, path
         archive = os.path.join(self.folder, format2.ARCHIVE)
         # R1: everything that refuses, in the ruling's order, before any text is built;
         # r1 B1: `ledger.load` refuses a ledger that cannot be opened or is not UTF-8 first
@@ -512,9 +512,23 @@ class Import:
         paths = [path, self.folder] + [dest for dest, _w, _n in self.staged if dest != path]
         paths += ([asked] if self.left is not None else []) + ([self.union] if self.union
                                                               else [])
-        self.commit = "migrate: commits nothing; commit %s in one commit" % ", ".join(
-            ledger.display(p, cwd) + ("/" if p == self.folder else "") for p in paths)
+        self.paths = paths
         self.check(taken)
+
+    def commit_line(self, gates=()):
+        """The output's last line: every path the run wrote in the checkout, the edit-gates
+        lists among `gates` that sit in it included (r1 N4)."""
+        from .render import _checkout_top
+        top = _checkout_top(os.path.abspath(self.path))
+        top = os.path.realpath(top) if top is not None else None
+        paths = list(self.paths)
+        for _target, listed in gates:
+            if listed is None or top is None or listed in paths:
+                continue
+            if os.path.realpath(listed).startswith(top.rstrip(os.sep) + os.sep):
+                paths.append(listed)
+        return "migrate: commits nothing; commit %s in one commit" % ", ".join(
+            ledger.display(p, self.cwd) + ("/" if p == self.folder else "") for p in paths)
 
     def check(self, taken):
         """R7: the check on the built texts; a Refusal naming the entry, or the place, at
@@ -619,6 +633,7 @@ def cmd_import(args, path, out, err):
                   % (ledger.display(built.union, cwd), format2.UNION))
     if built.said_q:
         out.write(built.said_q + "\n")
-    gate_said(out, "migrate", format2.list_gates(path, err, "migrate"))
-    out.write(built.commit + "\n")
+    gates = format2.list_gates(path, err, "migrate")
+    gate_said(out, "migrate", gates)
+    out.write(built.commit_line(gates) + "\n")
     return 0

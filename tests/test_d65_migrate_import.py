@@ -529,3 +529,17 @@ class Review1(Base):
         self.write("OTHER.md", "# other\n")
         for name in ("NOSUCH.md", "OTHER.md"):
             self.assertEqual(self.run_cli("render", "--into", name)[0], 2, name)
+
+    def test_n4_the_last_line_names_every_path_written(self):
+        import subprocess
+        self.build("---\nbranch: trunk\n---\n" + LEDGER, claude=True)
+        out = self.imported()
+        found = subprocess.run(["git", "-C", self.repo, "status", "--porcelain", "-uall"],
+                               capture_output=True, text=True, check=True)
+        changed = sorted(line[3:] for line in found.stdout.splitlines())
+        self.assertIn(".claude/edit-gates", changed)
+        last = out.splitlines()[-1]
+        self.assertTrue(last.startswith("migrate: commits nothing; commit "), last)
+        named = last[len("migrate: commits nothing; commit "):-len(" in one commit")].split(", ")
+        self.assertEqual([p for p in changed if not any(
+            p == n or (n.endswith("/") and p.startswith(n)) for n in named)], [])
