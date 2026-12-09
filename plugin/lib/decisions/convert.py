@@ -84,7 +84,10 @@ def cmd_convert(args, path, out, err):
             raise Refusal("%s: cannot make %s (%s); nothing written"
                           % (VERB, display(place), exc.strerror))
         commit_texts([(draft, text)])
-    out.write("%s: wrote %s, the conversion draft of ADR %d: %d coverage rows, one per "
-              "sentence of %d.0, each with the target `?`\n"
-              % (VERB, display(draft), number, text.count("\n- ?: "), number))
+    rows = text.count("\n- ?: ")
+    out.write("%s: wrote %s, the conversion draft of ADR %d: %s\n" % (
+        VERB, display(draft), number,
+        "1 coverage row, for the one sentence of %d.0, with the target `?`" % number
+        if rows == 1 else "%d coverage rows, one per sentence of %d.0, each with the "
+        "target `?`" % (rows, number)))
     return 0

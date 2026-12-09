@@ -8,7 +8,7 @@ import shutil
 import time
 
 from decisions import adr, cli
-from tests.test_d64_migrate_plan import git
+from tests.test_d64_migrate_plan import E2, LEDGER, git
 from tests.test_d65_migrate_import import Base as D65Base
 
 # ADR 2's statement 2.0, as d64's fixture writes entry 2, cut by `ledger.sentences`
@@ -297,6 +297,14 @@ class Fixes(Base):
         said = " ".join(err.split())
         self.assertIn("convert: decisions/proposed/%s is a folder already; nothing written"
                       % D2_NAME, said)
+
+    def test_n8_one_coverage_row(self):
+        self.build(text=LEDGER.replace(E2, "2. **Three limits.** Each limit is a setting. "
+                                           "(2026-01-03; the owner)"), claude=True)
+        self.imported()
+        self.assertEqual(self.run_cli("convert", "2", "--draft"), (
+            0, "convert: wrote decisions/proposed/%s, the conversion draft of ADR 2: 1 coverage "
+               "row, for the one sentence of 2.0, with the target `?`\n" % D2_NAME, ""))
 
     def test_b1_the_pins_line(self):
         self.converted_setup()
