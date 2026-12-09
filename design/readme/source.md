@@ -157,7 +157,7 @@ prefer: P1 add, Files before a service; PREFERENCES.md 594 B
 
 I6: `PREFERENCES.md`, where it exists, equals its render from the log; `render` writes it, and `render --check` names a hand edit's line.
 
-Three files may hold preferences: the user's, beside the ledger that the generated block of `~/.claude/CLAUDE.md` names; the tree's, beside the ledger that the block of the `CLAUDE.md` in the folder above the repo's checkout names; and the repo's. `prefs` prints the set in force, the user's file first, each as `user:P<n>`, `tree:P<n>` or `P<n>`. A repo's `add --replaces user:P4` leaves `user:P4` out of it. `render` reads no file above.
+Three files may hold preferences. The user's file sits beside the ledger that the generated block of `~/.claude/CLAUDE.md` names. The tree's file sits beside the ledger that the block of the `CLAUDE.md` in the folder above the repo's checkout names. The third is the repo's own file. `prefs` prints the set in force, the user's file first, each preference as `user:P<n>`, `tree:P<n>` or `P<n>`. A repo's `add --replaces user:P4` leaves `user:P4` out of that set. `render` reads no file above.
 
 An ADR names preferences in two front-matter keys, which `propose --drawn-from ID` and `--departs-from ID` write; the design's ADR 9 carries `drawn-from: P1`. `prefs --drawn P1` lists this ledger's accepted ADRs drawn from `P1` and their statements in force, and `prefer reverse P1` prints the same list. `prefs --departs P1` counts the accepted ADRs that depart from `P1` since its last change.
 
