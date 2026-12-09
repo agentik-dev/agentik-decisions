@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import tempfile
+from unittest import mock
 
 from decisions import adrlog
 from tests.test_d45_format_guard import snapshot
@@ -397,3 +398,40 @@ class Unchanged(Base):
         events[0].pop("commits")
         events[1].pop("commits")
         self.assertEqual(events[0], events[1])
+
+
+class Environment(Base):
+    """Review 1 B4: git runs without the variables that point it at a repo, and a failure
+    of git inside a repo refuses."""
+
+    def test_b4_a_relative_git_dir_still_finds_the_modified_file(self):
+        self.build_d()
+        self.edit(DIAG, "the error", "the refusal", commit=False)
+        report = self.report()
+        with mock.patch.dict(os.environ, {"GIT_DIR": ".git"}):
+            self.assertEqual(self.reasons("--results", report), [DIAG + " is modified"])
+
+    def test_b4_an_absolute_git_dir_on_a_clean_tree_accepts(self):
+        for name in ("GIT_DIR", "GIT_INDEX_FILE"):
+            with self.subTest(variable=name):
+                self.build_d()
+                report = self.report()
+                value = (os.path.join(self.repo, ".git") if name == "GIT_DIR"
+                         else os.path.join(self.tmp, "no-index"))
+                with mock.patch.dict(os.environ, {name: value}):
+                    event = self.accepted("--results", report)
+                self.assertEqual(event["commits"], {"features": head(self.repo)})
+
+    def test_b4_a_failure_of_git_inside_a_repo_refuses(self):
+        self.build_d()
+        self.write("features/.git", "gitdir: nowhere\n")
+        report = self.report()
+        before = snapshot(self.tmp)
+        code, out, err = self.accepting("--results", report)
+        self.assertEqual(code, 2, out + err)
+        self.assertEqual(snapshot(self.tmp), before)
+        said = [line.strip() for line in err.splitlines() if "git" in line]
+        self.assertEqual(len(said), 1, err)
+        self.assertTrue(said[0].startswith("milestone accept: git rev-parse failed in "
+                                           "features: "), err)
+        self.assertTrue(said[0].endswith("; nothing written"), err)

@@ -212,11 +212,23 @@ def _open(path, number, title, err):
         return _state(folder, VERB)
 
 
+# r1 B4: the variables that point git at a repo; each git call of the verb runs without
+# them, so the repo is found from the folder alone
+POINTERS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+            "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE",
+            "GIT_PREFIX")
+# r1 B4: what git prints, under LC_ALL=C, when no repo holds the folder
+NO_REPO = "not a git repository (or any "
+
+
 def _git(argv, cwd):
-    """(code, stdout) of `git argv` in `cwd`, or None where git cannot start; a Refusal past
-    GIT_TIMEOUT."""
+    """(code, stdout, stderr) of `git argv` in `cwd`, run without POINTERS and under
+    LC_ALL=C, or None where git cannot start; a Refusal past GIT_TIMEOUT."""
+    env = {name: value for name, value in os.environ.items()
+           if name not in POINTERS and name != "LANGUAGE"}
+    env["LC_ALL"] = "C"
     try:
-        return bounded(["git"] + argv, GIT_TIMEOUT, cwd=cwd)
+        return common.bounded_err(["git"] + argv, GIT_TIMEOUT, cwd=cwd, env=env)
     except OSError:
         return None
     except common.subprocess.TimeoutExpired:
@@ -224,25 +236,37 @@ def _git(argv, cwd):
                       % (ACCEPT, GIT_TIMEOUT, display(cwd))) from None
 
 
-def _repo(folder):
-    """(top, commit) of the git repo that holds `folder`: (None, None) outside git; commit
-    None where HEAD names no commit."""
+def _failed(verb, said, cwd, base):
+    """r1 B4: the Refusal for a git call that failed inside a repo."""
+    told = (said[2].strip().splitlines() or ["exit %d" % said[0]])[0]
+    return Refusal("%s: git %s failed in %s: %s; nothing written"
+                   % (ACCEPT, verb, display(cwd, base), told))
+
+
+def _repo(folder, base):
+    """(top, commit) of the git repo that holds `folder`: (None, None) where git cannot
+    start or says no repo holds it; commit None where HEAD names no commit. Any other
+    failure of git is a Refusal (r1 B4)."""
     said = _git(["rev-parse", "--show-toplevel"], folder)
-    if said is None or said[0] != 0 or not said[1].strip("\n"):
+    if said is None or (said[0] != 0 and NO_REPO in said[2]):
         return None, None
+    if said[0] != 0 or not said[1].strip("\n"):
+        raise _failed("rev-parse", said, folder, base)
     head = _git(["rev-parse", "--verify", "-q", "HEAD"], folder)
-    commit = head[1].strip() if head is not None and head[0] == 0 else ""
+    if head is None or (head[0] != 0 and (head[0] != 1 or head[2].strip())):
+        raise _failed("rev-parse", head or (1, "", ""), folder, base)
+    commit = head[1].strip() if head[0] == 0 else ""
     return os.path.realpath(said[1].strip("\n")), commit or None
 
 
-def _changed(top, folder):
+def _changed(top, folder, base):
     """R3 reason 7: ({real path: "modified" | "untracked"}, [real folder]) of what git
     reports below `folder` in the repo at `top`, staged changes among them; an ignored file
     is untracked."""
     said = _git(["--no-optional-locks", "status", "--porcelain=v1", "-z",
                  "--untracked-files=all", "--ignored=matching", "--", "."], folder)
     if said is None or said[0] != 0:
-        raise Refusal("%s: git status failed in %s; nothing written" % (ACCEPT, display(folder)))
+        raise _failed("status", said or (1, "", ""), folder, base)
     files, folders = {}, []
     entries = said[1].split("\0")
     index = 0
@@ -338,10 +362,10 @@ class Acceptance:
         # reason 7: each file read that git reports as modified, staged or untracked
         commits = {}
         for folder, name in folders:
-            top, commits[name] = _repo(folder)
+            top, commits[name] = _repo(folder, base)
             if top is None:
                 continue
-            files, below = _changed(top, folder)
+            files, below = _changed(top, folder, base)
             for file in gherkin.feature_paths(folder):
                 real = os.path.realpath(file)
                 word = files.get(real) or next(
