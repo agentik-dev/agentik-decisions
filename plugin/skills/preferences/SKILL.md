@@ -54,7 +54,9 @@ that difference as its yielding case, or left out.
 ## 3. Draft and confirm once
 
 Draft one paragraph per axis with a stable answer and one per candidate, grouped in three
-to five sections. A paragraph names the choice, what it wins "even over", the reason, and
+to five sections. The draft holds at most 15 paragraphs, the count past which the tool warns;
+with more, leave out the candidates with the fewest occurrences, and name them at the end.
+A paragraph names the choice, what it wins "even over", the reason, and
 its yielding case. Run each through
 `agentik decisions prefer add --section S --title T --text X --source "survey item N" --preview`
 first, where S is the section, T the title, X the paragraph and N the survey item's
@@ -78,5 +80,6 @@ For each paragraph kept or reworded, run
 `agentik decisions prefer add --section S --title T --text X --source "survey item N"`.
 For a candidate, `--source` is the pointer to its first occurrence, such as an ADR number,
 a question number or a date. Then run `agentik decisions prefs --lint` and
-`agentik decisions prefs`. State to the person each `prefer:` line the tool printed and
+`agentik decisions prefs`. When `prefs --lint` prints a warning, state it to the person.
+State to the person each `prefer:` line the tool printed and
 each paragraph left out, and end the session.

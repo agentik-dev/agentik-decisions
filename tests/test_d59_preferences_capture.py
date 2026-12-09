@@ -9,6 +9,7 @@ import re
 import shlex
 import unittest
 
+from decisions import preferences
 from tests.test_d45_format_guard import snapshot
 from tests.test_d48_format2_writes import git
 from tests.test_d53_format2_questions import S1, Fixture as Questions, new_argv
@@ -164,6 +165,17 @@ class Page(unittest.TestCase):
 
     def test_r1_the_page_names_these_command_lines(self):
         self.assertEqual(command_lines(read(PAGE)), [line for line, _ in LINES])
+
+
+    def test_n3_the_draft_stays_inside_the_tool_bound(self):
+        found = parts(read(PAGE))
+        self.assertEqual(preferences.COUNT, 15)
+        self.assertIn("The draft holds at most %d paragraphs, the count past which the tool "
+                      "warns; with more, leave out the candidates with the fewest occurrences, "
+                      "and name them at the end." % preferences.COUNT,
+                      flat(found["3. Draft and confirm once"]))
+        self.assertIn("When `prefs --lint` prints a warning, state it to the person.",
+                      flat(found["Write"]))
 
 
 class Lines(Fixture):
