@@ -77,7 +77,7 @@ class Base(TraceBase):
 
     def committed(self):
         git(self.repo, "add", ".")
-        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit",
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t", "commit",
             "-q", "-m", "fixture")
 
 
