@@ -427,3 +427,11 @@ class ReviewOne(Fixture):
         self.departs_refused("P1", "log.jsonl")
         self.undated(self.user_log(), "P4")
         self.departs_refused("user:P4", self.tilde(self.user_log()).lstrip("~"))
+
+    def test_r1_n1_a_named_bare_identifier_shows_what_it_replaces(self):
+        self.made()
+        self.ok(*REPLACING)
+        line = "P3 %s (in place of user:P4) (%s)\n%s\n" % (P3_TITLE, OPS, P3_TEXT)
+        self.assertEqual(self.ok("prefs", "P3"), line)
+        self.assertIn(line, self.ok("prefs"))
+        self.assertIn(line, self.ok("prefs", "P3", "user:P4"))

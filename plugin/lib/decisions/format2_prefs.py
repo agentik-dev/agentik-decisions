@@ -472,8 +472,8 @@ def cmd_prefs(args, path, out, err):
     elif not shown:
         out.write(NONE_IN_FORCE + "\n")
         return 0
-    out.write("\n".join("%s %s (%s)\n%s\n" % (p.id, _one_line(p.title), p.section,
-                                               _one_line(p.text)) for p in shown))
+    # review r1 N1: every path prints through `_entry`, `(in place of …)` included
+    out.write("\n".join(_entry(p.id, p) for p in shown))
     return 0
 
 
