@@ -133,8 +133,9 @@ migrate --plan [N] | --import [--into PATH] [--preview]
     beside it go to decisions/archive/; the log gets a migrate line and one import line per
     ADR; DECISIONS.md becomes the live view and the block is rendered; refused, with nothing
     written, on a format-2 ledger, a lint problem of the ledger or its question file, a
-    decisions/ folder already present, or an entry whose tail holds no date; --into names
-    the file that holds the block; --preview writes nothing; commits nothing""",
+    decisions/ folder already present, an entry numbered 0, an entry whose tail holds no
+    date, or an --into file with no block; --into names the file that holds the block;
+    --preview writes nothing; commits nothing""",
     "init": """\
 init
     an empty ledger at the git top, or at --ledger, and its block in the CLAUDE.md beside
@@ -340,8 +341,9 @@ EXITS = {
                 ("2", "usage, `migrate` without --plan or --import or with both, a format-2 "
                       "ledger, an N that names no entry in force, an unreadable ledger; "
                       "`migrate --import`: a lint problem of the ledger or its question file, "
-                      "a decisions/ folder present, a tail with no date, a failed check, a "
-                      "failed write; nothing written")),
+                      "a decisions/ folder present, an entry numbered 0, a tail with no "
+                      "date, an --into file with no block, a failed check, a failed write; "
+                      "nothing written")),
     "doctor": (("0", "the answer; a `warn` or `note` never changes the exit"),
                ("1", "a failed check (a `--ledger` naming an absent file fails)"),
                ("2", "usage"),
