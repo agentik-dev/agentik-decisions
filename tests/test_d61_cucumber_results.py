@@ -637,3 +637,33 @@ class Readme(unittest.TestCase):
         for name in ("`trace --results FILE...`", "`--godog.format=cucumber`",
                      "`--format json`", "`--cucumberjson`", "`proven`", "`contradicted`"):
             self.assertIn(name, added)
+
+
+class FixRound1(Fixture):
+    """Review 1's fix round: B1 to B5, N1, N2 and N6's byte order mark."""
+
+    WEB_REFUSED = ('Feature: Web only\n\n  Scenario: Open\n    Given a text\n'
+                   '      """\n      never closed\n')
+
+    def test_b1_a_feature_file_without_tests_is_named_by_its_uri(self):
+        for name, text in (("no test", "Feature: Web only\n"),
+                           ("refused by the reader", self.WEB_REFUSED)):
+            with self.subTest(name):
+                self.fixture(features=False)
+                self.front("features: app/features, web/features")
+                self.write("app/features/diag.feature", DIAG)
+                self.write("web/features/diag.feature", text)
+                self.write("web/r.json", json.dumps([{"uri": "features/diag.feature",
+                                                       "elements": [
+                    {"line": 7, "steps": [step("Then ", "it holds", 10, PASSED)]},
+                    {"line": 15, "steps": [step("Then ", "it exits", 17,
+                                                {"status": "failed"})]}]}]))
+                code, out, err = self.run_cli("trace", "--results", "web/r.json")
+                self.assertEqual(code, 0, out + err)
+                self.assertIn("9.1   cited   app/features/diag.feature:7, :15\n", out)
+                self.assertIn("trace: web/r.json: features/diag.feature:7 names no test\n"
+                              "trace: web/r.json: features/diag.feature:15 names no test\n",
+                              err)
+                self.assertEqual(err.count("\n"), 2 if name == "no test" else 3, err)
+                os.chdir(self.tmp)
+                subprocess.run(["rm", "-rf", self.repo], check=True)

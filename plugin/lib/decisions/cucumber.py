@@ -7,7 +7,7 @@ From a report the module reads only each feature's `uri`, each element's `line` 
 starts no process and writes no file (ADR 4.1).
 
     read(path) -> [Result]
-    outcomes(tests, reports) -> ({(path, line): "passed" | "failed"}, [note])
+    outcomes(tests, reports, read) -> ({(path, line): "passed" | "failed"}, [note])
 """
 
 import json
@@ -148,13 +148,16 @@ def _named(uri, report, paths):
                      ", ".join(sorted(display(paths[real]) for real in found))))
 
 
-def outcomes(tests, reports):
+def outcomes(tests, reports, read=()):
     """R2: ({(path, line): "passed" | "failed"}, [note]) of the `gherkin.Test`s `tests`
-    from `reports` [(file, [Result])], read as one set. A test absent from the mapping has
-    no result. A plain scenario's line names it, a row's line its table, an outline's
-    line each table of the outline; each `uri` that names no file read and each line
-    that names no test is one note."""
+    from `reports` [(file, [Result])], read as one set. A `uri` may name any file of
+    `read`, the paths of `gherkin.feature_paths`, or of `tests`. A test absent from the
+    mapping has no result. A plain scenario's line names it, a row's line its table, an
+    outline's line each table of the outline; each `uri` that names no file read and each
+    line that names no test is one note."""
     paths, places, seen = {}, {}, {}
+    for path in read:
+        paths.setdefault(os.path.realpath(path), path)
     for test in tests:
         real = os.path.realpath(test.path)
         paths.setdefault(real, test.path)
@@ -176,7 +179,7 @@ def outcomes(tests, reports):
             if not files[result.uri]:
                 note = "%s: %s names no feature file read" % (report, result.uri)
             else:
-                named = places[files[result.uri][0]].get(result.line, [])
+                named = places.get(files[result.uri][0], {}).get(result.line, [])
                 for key, part in named:
                     held = seen[key]
                     held["any"] = True
