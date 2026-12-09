@@ -179,20 +179,39 @@ def record(kind, parsed, text, date, source=None):
     return event
 
 
+def adr_events(events):
+    """d62 R2: (line, event) of each ADR event of `events`, the log's in file order, so a
+    line number stays the file's when milestone lines are among them."""
+    return [(number, event) for number, event in enumerate(events, 1)
+            if event["event"] in EVENTS]
+
+
 class State:
     """The fold of one decisions folder (R6).
 
     `adrs` {N: Adr} of every ADR file directly in the folder; `events` the log's events in
-    file order and `logged` {N: [(line, event)]}; `live` {id: (sentence, N, area)} of the
-    statements in force; `removed` {id: (kind, adding_id_or_None, removing_N)};
-    `reworded` {old_id: {new_id}}."""
+    file order, milestone lines among them, and `logged` {N: [(line, event)]} of the ADR
+    events; `live` {id: (sentence, N, area)} of the statements in force; `removed` {id:
+    (kind, adding_id_or_None, removing_N)}; `reworded` {old_id: {new_id}}. d62 R2:
+    `milestones` {M: (title, (line, open event), (line, accept event))}, the first line of
+    each kind, None where no line of that kind names M."""
 
     def __init__(self, adrs, events, live, removed, reworded):
         self.adrs, self.events = adrs, events
         self.live, self.removed, self.reworded = live, removed, reworded
         self.logged = {}
-        for number, event in enumerate(events, 1):
+        for number, event in adr_events(events):
             self.logged.setdefault(event["adr"], []).append((number, event))
+        found = {}
+        for number, event in enumerate(events, 1):
+            if event["event"] in MILESTONE_EVENTS:
+                kinds = found.setdefault(event["milestone"], {})
+                kinds.setdefault(event["event"], (number, event))
+        self.milestones = {}
+        for number, kinds in found.items():
+            opened = kinds.get("milestone-open")
+            self.milestones[number] = (opened[1]["title"] if opened else None, opened,
+                                       kinds.get("milestone-accept"))
 
     def status(self, number):
         """`rejected` from a reject line; `superseded` when ADR `number` added a statement
@@ -252,7 +271,7 @@ def _files(folder):
 def _fold(adrs, events):
     """The `State` of the parsed `adrs` and the log's `events`."""
     verdicts = {}
-    for event in events:
+    for _line, event in adr_events(events):
         verdicts.setdefault(event["adr"], set()).add(event["event"])
     accepted = sorted(n for n, kinds in verdicts.items()
                       if n in adrs and "accept" in kinds and "reject" not in kinds)
@@ -378,7 +397,7 @@ def _against_the_log(adrs, texts, events, broken):
     """I1 and I2: one digest line per ADR, its file's digest, a file for each line and a
     line for each file."""
     problems, lines = [], {}
-    for number, event in enumerate(events, 1):
+    for number, event in adr_events(events):
         lines.setdefault(event["adr"], []).append(number)
     for number, at in sorted(lines.items()):
         for extra in at[1:]:
@@ -393,7 +412,7 @@ def _against_the_log(adrs, texts, events, broken):
                             % (number, LOG, at[0]))
     for number in sorted(set(adrs) - set(lines)):
         problems.append("ADR %d: its file has no line in %s" % (number, LOG))
-    for at, event in enumerate(events, 1):
+    for at, event in adr_events(events):
         problem = _listed(event, adrs.get(event["adr"]), at)
         if problem:
             problems.append(problem)
@@ -449,7 +468,7 @@ def _removals(adrs, events):
     """I4: a statement is removed at most once, by another ADR, and the accept line of the
     ADR that added it comes before the line of the ADR that removes it."""
     accepted, rejected = {}, set()
-    for number, event in enumerate(events, 1):
+    for number, event in adr_events(events):
         if event["event"] == "reject":
             rejected.add(event["adr"])
         elif event["adr"] in adrs:

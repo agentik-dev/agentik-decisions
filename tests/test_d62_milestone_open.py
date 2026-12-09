@@ -62,6 +62,9 @@ class Base(TraceBase):
         self.accept(9, ADR9)
         self.write("features/diag.feature", DIAG)
         self.write("features/dumps.feature", DUMPS)
+        # the status the tool writes once ADR 9 retires 3.1 and 3.2; the digest skips it
+        self.write("decisions/%04d-decision.md" % 3,
+                   ADR3.replace("status: accepted", "status: superseded", 1))
         self.ok("render")
         return self.repo
 

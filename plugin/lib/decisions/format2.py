@@ -438,7 +438,8 @@ def cmd_log(args, path, out, err):
     target, area = args.target, args.area
     if target is not None and area is not None:
         raise Refusal("log: name N, N.K or --area, not two of them")
-    events = state.events
+    # d62 R2: `log N`, `log N.K` and `log --area` read the ADR events alone
+    events = [event for _line, event in adrlog.adr_events(state.events)]
     lines = []
     if area is not None:
         numbers = {n for n, parsed in state.adrs.items()
@@ -447,7 +448,7 @@ def cmd_log(args, path, out, err):
             raise Refusal("log: no ADR in %s has the area %r" % (display(folder), area))
         lines = [event_line(e, state) for e in events if e["adr"] in numbers]
     elif target is None:
-        lines = [event_line(e, state) for e in events]
+        lines = [event_line(e, state) for e in state.events]
     elif adrlog.WHOLE_ADR.match(target.strip()):
         number = int(target)
         if number not in state.adrs and number not in state.logged and \
@@ -537,7 +538,8 @@ def next_number(path):
             if match:
                 numbers.append(int(match.group(1)))
     try:
-        numbers += [event["adr"] for event in adrlog.read(os.path.join(folder, adrlog.LOG))]
+        numbers += [event["adr"] for _line, event in
+                    adrlog.adr_events(adrlog.read(os.path.join(folder, adrlog.LOG)))]
     except adrlog.Unreadable as exc:
         raise Refusal("%s; `agentik decisions render --check` lints the folder" % exc)
     home = records_of(os.path.dirname(os.path.abspath(path)), "propose")
