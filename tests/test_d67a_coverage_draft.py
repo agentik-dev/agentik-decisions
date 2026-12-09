@@ -306,6 +306,52 @@ class Fixes(Base):
             0, "convert: wrote decisions/proposed/%s, the conversion draft of ADR 2: 1 coverage "
                "row, for the one sentence of 2.0, with the target `?`\n" % D2_NAME, ""))
 
+    def test_n9_crlf_gives_the_same_rows(self):
+        self.assertEqual(adr.parse(D2.replace("\n", "\r\n")).coverage, adr.parse(D2).coverage)
+
+    def test_n9_accept_preview_and_except_of_a_coverage_draft(self):
+        self.converted_setup()
+        self.write_d2()
+        for argv in (("accept", "2", "--preview"),
+                     ("accept", "2", "--source", "the owner", "--except", "2.2"),
+                     ("accept", "2", "--preview", "--except", "2.2")):
+            with self.subTest(argv=argv):
+                self.assertIn("nothing written", self.refused(*argv).lower())
+        os.remove(self.path("decisions", "proposed", D2_NAME))
+        code, out, err = self.run_cli("propose", "--title", "Limits as set", "--area", "Build")
+        self.assertEqual(code, 0, out + err)
+        name = os.listdir(self.path("decisions", "proposed"))[0]
+        self.put(name, (OWN % "\n## Coverage\n- 9.1 to 9.2: The limits move to a file.\n")
+                 .replace("`spoold.conf`.\n", "`spoold.conf`.\n- 9.2 `spoold` MUST log each "
+                          "read of `spoold.conf`.\n"))
+        for argv in (("accept", "9", "--preview"),
+                     ("accept", "9", "--source", "the owner", "--except", "9.2"),
+                     ("accept", "9", "--preview", "--except", "9.2")):
+            with self.subTest(argv=argv):
+                self.assertIn("ADR 9 holds a `## Coverage` section", self.refused(*argv))
+
+    def test_n9_convert_outside_git_and_on_another_branch(self):
+        self.converted_setup()
+        git(self.repo, "checkout", "-q", "-b", "feature")
+        self.assertEqual(self.run_cli("convert", "2", "--draft")[0], 0)
+        self.assertEqual(self.read("decisions", "proposed", D2_NAME).decode("utf-8"), SKELETON)
+        os.remove(self.path("decisions", "proposed", D2_NAME))
+        copy = os.path.join(self.tmp, "outside", "spoold")
+        shutil.copytree(self.repo, copy, ignore=shutil.ignore_patterns(".git"))
+        os.chdir(copy)
+        code, out, err = self.run_cli("--ledger", "DECISIONS.md", "convert", "2", "--draft")
+        self.assertEqual((code, err), (0, ""), out)
+        with open(os.path.join(copy, "decisions", "proposed", D2_NAME), encoding="utf-8") as h:
+            self.assertEqual(h.read(), SKELETON)
+
+    def test_n9_a_dropped_reason_holds_a_character_that_is_no_blank(self):
+        for row in ("- dropped ( ): x", "- dropped (\t): x", "- dropped ( \t ): x"):
+            with self.subTest(row=row):
+                with self.assertRaises(adr.Malformed) as caught:
+                    adr.parse(D2 + row + "\n")
+                self.assertEqual(caught.exception.line, 24)
+        self.assertEqual(adr.parse(D2 + "- dropped ( a ): x\n").coverage[-1].reason, " a ")
+
     def test_b1_the_pins_line(self):
         self.converted_setup()
         self.put("0011-x.md", (OWN % "").replace("adr: 9", "adr: 3").replace(

@@ -249,7 +249,9 @@ def _coverage(lines, span):
                 elif int(high) > int(low):
                     statements = tuple("%s.%d" % (first.group(1), k)
                                        for k in range(int(low), int(high) + 1))
-        if not match or (match.group(3) and not statements):
+        # r1 N9: a dropped row's reason holds at least one character that is no blank
+        if not match or (match.group(3) and not statements) or (
+                match.group(2) is not None and not match.group(2).strip(BLANKS)):
             raise Malformed(index + 1, "not a coverage row: `- <target>: <text>`, the target "
                             "N.K, N.K to N.M with M above K, context, preference, "
                             "dropped (<reason>) or ?")
