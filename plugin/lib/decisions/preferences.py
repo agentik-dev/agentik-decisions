@@ -20,15 +20,18 @@ from .vocab import CODE_SPAN, QUOTED_SPAN
 __all__ = ["Unreadable", "Preference", "State", "KINDS", "read", "line", "append", "fold",
            "render", "check", "next_id", "lint", "warnings", "PREAMBLE"]
 
-KINDS = ("add", "reword", "reverse", "retire")
+KINDS = ("add", "reword", "reverse", "retire", "confirm")
 # The one order of a line's keys; `line` leaves an absent key out.
 KEYS = ("event", "id", "kind", "date", "section", "title", "text", "replaces", "source")
 # R2: what a line of each kind holds beside `id`, `date` and `source`, and which of the
 # paragraph's parts it may change; a `reword` holds at least one of its three.
+# d57 R1: a `confirm` holds nothing more and changes no part; it moves `revised` alone.
 HOLDS = {"add": ("section", "title", "text"), "reword": (), "reverse": ("title", "text"),
-         "retire": ()}
+         "retire": (), "confirm": ()}
 CHANGES = {"add": ("section", "title", "text"), "reword": ("section", "title", "text"),
-           "reverse": ("title", "text"), "retire": ()}
+           "reverse": ("title", "text"), "retire": (), "confirm": ()}
+# d57 R1: the keys a `confirm` line never holds
+UNCONFIRMED = ("section", "title", "text", "replaces")
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 IDENT = re.compile(r"P[1-9][0-9]*\Z")
 REPLACES = re.compile(r"(?:user|tree):P[1-9][0-9]*\Z")
@@ -40,7 +43,8 @@ KEYWORD = re.compile(r"(?<![A-Za-z0-9])(?:MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MA
 EVEN_OVER = re.compile(r"\beven\s+over\b", re.IGNORECASE)
 # The warnings' bounds: words in a paragraph, preferences in force, bytes of the file.
 WORDS, COUNT, BYTES = 120, 15, 8192
-DONE_TO = {"reword": "reworded", "reverse": "reversed", "retire": "retired"}
+DONE_TO = {"reword": "reworded", "reverse": "reversed", "retire": "retired",
+           "confirm": "confirmed"}
 LINES = re.compile(r"[^\n]*\n|[^\n]+\Z")
 BREAK = re.compile(r"[ \t]*(?:\r\n|\r|\n)\s*")
 # The tool's own text under the heading, the design's three sentences on one line.
@@ -182,7 +186,8 @@ class _Fold:
 
     def apply(self, event):
         """Apply `event` when it can apply: an add of an identifier not yet issued, or a
-        reword, reverse or retire of one in force. Any other event changes only `revised`.
+        reword, reverse, retire or confirm of one in force. Any other event changes only
+        `revised`.
         A part the event lacks is kept as it was; `check` refuses such a line."""
         self.revised = event.get("date")
         ident, kind = event.get("id"), event.get("kind")
@@ -270,8 +275,12 @@ def _refusals(acc, event):
                 % (found,)]
     kind = event.get("kind")
     if kind not in KINDS:
-        return ["The kind %r is none of add, reword, reverse and retire." % (kind,)]
+        return ["The kind %r is none of add, reword, reverse, retire and confirm." % (kind,)]
     refusals = []
+    held = [key for key in UNCONFIRMED if key in event] if kind == "confirm" else []
+    if held:
+        refusals.append("A confirm line holds id, date and source alone, and this one holds "
+                        "%s." % " and ".join(held))
     unknown = sorted(str(key) for key in event if key not in KEYS)
     if unknown:
         refusals.append("A preferences line holds no key %s; its keys are %s."

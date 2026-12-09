@@ -129,7 +129,9 @@ prefer add --section S --title T --text X [--replaces user:P<n>|tree:P<n>] --sou
 prefer reword P<n> [--section S] [--title T] [--text X] --source S
 prefer reverse P<n> --title T --text X --source S
 prefer retire P<n> --source S
-    a format-2 ledger's preference, P<n>, added, reworded, reversed or retired: one line
+prefer confirm P<n> --source S
+    a format-2 ledger's preference, P<n>, added, reworded, reversed, retired or confirmed
+    as worded, which starts its count of departures again: one line
     appended to preferences/log.jsonl and PREFERENCES.md rendered from it, both in the
     folder of the question file; add issues the next P<n>; --replaces names a preference in
     force in the user's or the tree's file; reverse lists the statements in force drawn
@@ -708,9 +710,9 @@ def build_parser(term_obj=None):
                       help="a format-2 ledger's preference added, reworded, reversed or "
                       "retired")
     prefer.add_argument("kind", choices=format2_prefs.preferences.KINDS,
-                        metavar="add|reword|reverse|retire")
+                        metavar="add|reword|reverse|retire|confirm")
     prefer.add_argument("ident", nargs="?", default=None, metavar="P<n>",
-                        help="the preference a reword, reverse or retire changes")
+                        help="the preference a reword, reverse, retire or confirm names")
     prefer.add_argument("--section", default=None, metavar="S")
     prefer.add_argument("--title", default=None, metavar="T")
     prefer.add_argument("--text", default=None, metavar="X",

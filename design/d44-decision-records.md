@@ -205,6 +205,9 @@ The file is generated, as `DECISIONS.md` is. `prefer` appends one line to `prefe
 | `reword` | any of `section`, `title`, `text`; the choice stands | the paragraph changes, or moves to another section |
 | `reverse` | `title`, `text`; the other side now holds | the paragraph changes, and question 5's list is printed |
 | `retire` | nothing more | the paragraph goes; its identifier is never issued again |
+| `confirm` | nothing more | no paragraph changes; the count of departures starts again |
+
+The owner added `confirm` in an answer of 2026-12-08: an answer that keeps a preference as worded is recorded as its own line.
 
 The render is fixed: the front matter's `revised:` is the date of the last line, the preamble is the tool's own text, the sections come in the order the log first names them, and the paragraphs in a section come in the order of their identifiers; a section with no paragraph in force is not written. The log therefore holds every earlier wording, in the earlier lines, and no line needs a copy of the text it replaces. A sixth invariant, I6, holds where the file exists: `PREFERENCES.md` equals its render from the log. A hand edit of a paragraph, a heading or the preamble fails it, and the next render overwrites it. `source` is a pointer: a survey item, a question number or a date. The log stores no remark of the owner. A paragraph is short, with a warning past 120 words, so its text in a JSON string stays readable; this is the reverse of question 1's choice for an ADR, whose context is long prose.
 

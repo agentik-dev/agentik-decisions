@@ -4,6 +4,7 @@
     prefer reword P<n> [--section S] [--title T] [--text X] --source S
     prefer reverse P<n> --title T --text X --source S
     prefer retire P<n> --source S
+    prefer confirm P<n> --source S
     prefs [P<n>...] [--lint]
 
 `PREFERENCES.md` and its log `preferences/log.jsonl` are in the folder of the question
@@ -16,6 +17,9 @@ diff, and writes nothing. `prefer` issues the identifier of an `add`.
 d56: two files above the repo's, the user's and the tree's, each found from the generated
 block of a CLAUDE.md that names its ledger (`above`). `prefs` prints the set in force across
 the three; `prefs --drawn ID` and `prefs --departs ID` read the ADRs' two keys.
+
+d57: `prefer confirm P<n>` records that the owner kept P<n> as worded, so its count of
+departures starts again; `departures` gives `ask` that count without printing.
 """
 
 import collections
@@ -48,7 +52,9 @@ CHECKLIST = ("A preference holds:\n"
              "  3. where it applies\n"
              "  4. where it yields, as a concrete case\n")
 TAKES = {"add": ("section", "title", "text", "replaces"), "reword": ("section", "title", "text"),
-         "reverse": ("title", "text"), "retire": ()}
+         "reverse": ("title", "text"), "retire": (), "confirm": ()}
+# d57 R1: the kinds whose preview prints no checklist, since they draft no wording
+UNDRAFTED = ("retire", "confirm")
 # d56 R1: the files above the repo's, the widest first; a label for each of the three
 SCOPES = ("user", "tree")
 RANK = {"user": 0, "tree": 1, "repo": 2}
@@ -258,10 +264,10 @@ def _replaceable(path, ident):
 
 
 def preview(out, target, events, event, warnings):
-    """R3: the log line, the checklist but for a retirement, each warning and the unified
-    diff of PREFERENCES.md; nothing written."""
+    """R3: the log line, the checklist but for a retirement or a confirm, each warning and
+    the unified diff of PREFERENCES.md; nothing written."""
     out.write(preferences.line(event) + "\n")
-    if event["kind"] != "retire":
+    if event["kind"] not in UNDRAFTED:
         out.write(CHECKLIST)
     out.writelines("prefer: warning: %s\n" % warning for warning in warnings)
     old = read_text(target) if os.path.exists(target) else ""
