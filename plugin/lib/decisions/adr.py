@@ -1,6 +1,7 @@
 """One ADR of format 2 (design d44 section 3): a file `decisions/NNNN-slug.md` with flat
 front matter, a `# ADR N: Title` heading and the sections `## Context`, `## Decision` and
-`## Consequences`. Each line of `## Decision` is one operation on statements `N.K`.
+`## Consequences`, and a conversion draft's optional `## Coverage` after them (d67a R1).
+Each line of `## Decision` is one operation on statements `N.K`.
 
 `parse` reads a file's text into an `Adr`, or raises `Malformed` naming the line. A pure
 library: it reads and writes no file.
@@ -13,13 +14,16 @@ import re
 
 from . import ledger, vocab
 
-__all__ = ["Adr", "Malformed", "Operation", "parse", "precise", "digest", "with_status",
+__all__ = ["Adr", "Malformed", "Operation", "Row", "parse", "precise", "digest", "with_status",
            "STATUSES", "REQUIRED", "SECTIONS", "PREFERENCE_KEYS", "PREFERENCE_ID",
-           "KINDS"]
+           "KINDS", "COVERAGE", "TARGETS"]
 
 STATUSES = ("proposed", "accepted", "superseded", "rejected", "imported")
 REQUIRED = ("adr", "title", "status", "area", "date")
 SECTIONS = ("Context", "Decision", "Consequences")
+# d67a R1: the optional fourth section, after `## Consequences`, and its rows' kinds
+COVERAGE = "Coverage"
+TARGETS = ("statements", "context", "preference", "dropped", "?")
 # The kind of each operation: a plain add, an add that removes, and the two removals.
 KINDS = ("adds", "rewords", "replaces", "retires", "unbuilt")
 
@@ -50,6 +54,9 @@ PREFERENCES = re.compile(r"^%s(?:, %s)*\Z" % (PREFERENCE, PREFERENCE))
 # d60 R6: an ADR whose statements have no executable form says `proof: none`
 PROOF = "proof"
 PROOFS = ("none",)
+# d67a R1: a coverage row `- <target>: <text>`, the text every byte after the `: `
+ROW = re.compile(r"^- (\?|context|preference|dropped \(([^)]+)\)|([0-9]+\.[0-9]+)"
+                 r"(?: to ([0-9]+\.[0-9]+))?): (.+)$")
 
 
 class Malformed(ValueError):
@@ -68,16 +75,22 @@ class Malformed(ValueError):
 # kind: one of KINDS; adds: the identifier added, or None; removes: the identifiers
 # removed, in line order; sentence: the added statement's text, or None; line: 1-based.
 Operation = collections.namedtuple("Operation", "kind adds removes sentence line")
+# d67a R1: target: as written; kind: one of TARGETS; statements: the identifiers a
+# `statements` target names, a range in order; reason: a `dropped` row's, else None;
+# text: every byte after the target's `: `; line: 1-based.
+Row = collections.namedtuple("Row", "target kind statements reason text line")
 
 
 class Adr:
-    """A parsed ADR: its front matter in file order (`keys`), the three sections' text
-    (`sections`, outer blank lines dropped) and its `operations`."""
+    """A parsed ADR: its front matter in file order (`keys`), the sections' text
+    (`sections`, outer blank lines dropped; `Coverage` where the file has one), its
+    `operations` and d67a's `coverage` rows in order, empty when the section is absent."""
 
-    def __init__(self, keys, sections, operations):
+    def __init__(self, keys, sections, operations, coverage=()):
         self.keys = keys
         self.sections = sections
         self.operations = tuple(operations)
+        self.coverage = tuple(coverage)
         self.number = int(keys["adr"])
         self.title, self.status = keys["title"], keys["status"]
         self.area, self.date = keys["area"], keys["date"]
@@ -114,7 +127,8 @@ def parse(text):
                         "the heading must read %r, as the front matter says" % expected)
     sections, starts = _sections(lines, at + 1)
     operations = _operations(int(keys["adr"]), lines, starts["Decision"])
-    return Adr(keys, sections, operations)
+    coverage = _coverage(lines, starts[COVERAGE]) if COVERAGE in starts else ()
+    return Adr(keys, sections, operations, coverage)
 
 
 def _front_matter(lines):
@@ -177,7 +191,8 @@ def _next_text(lines, start):
 
 
 def _sections(lines, start):
-    """({name: text}, {name: index of its first content line}) of the three sections."""
+    """({name: text}, {name: (index of its first content line, end)}) of the three
+    sections and, d67a R1, a `## Coverage` after them."""
     headings, fenced = [], False
     for index in range(start, len(lines)):
         if CODE_FENCE.match(lines[index]):
@@ -185,7 +200,7 @@ def _sections(lines, start):
         match = None if fenced else HEADING.match(lines[index])
         if match:
             name = match.group(1)
-            if name not in SECTIONS:
+            if name not in SECTIONS + (COVERAGE,):
                 raise Malformed(index + 1, "%r is not a section of an ADR (%s)"
                                 % (name, ", ".join(SECTIONS)))
             if any(seen == name for seen, _ in headings):
@@ -207,6 +222,43 @@ def _sections(lines, start):
         sections[name] = "\n".join(lines[index + 1:end]).strip("\n")
         starts[name] = (index + 1, end)
     return sections, starts
+
+
+def _coverage(lines, span):
+    """d67a R1: the rows of `## Coverage`, its lines `span` = (first, end) indexes."""
+    rows = []
+    for index in range(*span):
+        raw = lines[index]
+        if not raw.strip():
+            continue
+        match = ROW.match(raw)
+        statements = ()
+        if match and match.group(3) and not match.group(4):
+            statements = (match.group(3),) if IDENT.match(match.group(3)) else ()
+        elif match and match.group(3):
+            first, last = IDENT.match(match.group(3)), IDENT.match(match.group(4))
+            if first and last and first.group(1) == last.group(1):
+                # r1 N5: each statement is a line, so a range ends at most at the count of
+                # the file's lines; the length test keeps `int` off a long run of digits
+                low, high = first.group(2), last.group(2)
+                if len(high) > len(str(len(lines))) or int(high) > len(lines):
+                    if len(high) > len(low) or (len(high) == len(low) and high > low):
+                        raise Malformed(index + 1, "the coverage row's range %s names more "
+                                        "statements than the file's %d lines can hold"
+                                        % (match.group(1), len(lines)))
+                elif int(high) > int(low):
+                    statements = tuple("%s.%d" % (first.group(1), k)
+                                       for k in range(int(low), int(high) + 1))
+        # r1 N9: a dropped row's reason holds at least one character that is no blank
+        if not match or (match.group(3) and not statements) or (
+                match.group(2) is not None and not match.group(2).strip(BLANKS)):
+            raise Malformed(index + 1, "not a coverage row: `- <target>: <text>`, the target "
+                            "N.K, N.K to N.M with M above K, context, preference, "
+                            "dropped (<reason>) or ?")
+        target = match.group(1)
+        kind = "statements" if statements else "dropped" if match.group(2) else target
+        rows.append(Row(target, kind, statements, match.group(2), match.group(5), index + 1))
+    return rows
 
 
 def _ident(raw, line, number=None, imported=False):

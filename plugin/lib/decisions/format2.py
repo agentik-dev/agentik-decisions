@@ -927,8 +927,14 @@ def _renumber(number, path, out, err):
         if draft is None:
             raise Refusal("%s: no draft ADR %d is in %s; nothing written"
                           % (verb, number, display(os.path.join(folder, DRAFTS))))
+        held = _bytes_text(draft)
+        if _holds_coverage(held):
+            # d67a r1 N3: a conversion draft keeps its imported ADR's number
+            raise Refusal("%s: draft ADR %d holds a `## %s` section, and a conversion draft "
+                          "keeps the number of the ADR it converts; nothing written"
+                          % (verb, number, adr.COVERAGE))
         new = next_number(path)
-        text = renumbered(_bytes_text(draft), number, new)
+        text = renumbered(held, number, new)
         name = os.path.basename(draft)
         moved = os.path.join(os.path.dirname(draft), "%04d%s" % (new, name[len(
             LEADING.match(name).group(1)):]))
@@ -936,6 +942,21 @@ def _renumber(number, path, out, err):
         _unlink(draft, "propose", err)
     out.write("propose: draft ADR %d is now ADR %d, at %s\n" % (number, new, display(moved)))
     return 0
+
+
+def _holds_coverage(text):
+    """d67a r1 N3: whether `text` has a `## Coverage` heading outside a code fence, read
+    as `adr.parse` reads headings, so a draft that does not parse is judged too."""
+    fenced = False
+    for line in adr._lines(text):
+        bare = adr._bare(line)
+        if adr.CODE_FENCE.match(bare):
+            fenced = not fenced
+        elif not fenced:
+            match = adr.HEADING.match(bare)
+            if match and match.group(1) == adr.COVERAGE:
+                return True
+    return False
 
 
 def _unlink(draft, verb, err):

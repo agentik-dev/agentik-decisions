@@ -77,7 +77,14 @@ def ready(path, numbers, err):
     rules, _codes = format2.vocabulary(path)
     date = ask.today()
     taken, count, full, batch = [], 0, False, None
+    # d67a r1 N4: a conversion draft, of an ADR whose status is imported, is asked by
+    # `convert N --preview` in d67c, so it is passed over with no line
+    imported = {parsed.number for _name, _text, parsed
+                in format2.adrlog._files(format2.folder_of(path))
+                if isinstance(parsed, format2.adr.Adr) and parsed.status == "imported"}
     for number in numbers:
+        if number in imported:
+            continue
         try:
             trial = format2.Batch(path, taken + [number], "ask", rules, date)
         except Refusal as exc:
