@@ -46,7 +46,8 @@ def last_acceptance(state):
 class Owed:
     """R5: what the log owes since the last acceptance. `last` its accept event or None;
     `added` the statements in force now that were not at it; `removed` {id: sentence} of
-    those in force at it and removed since by `replaces` or `retires`."""
+    those removed since by `replaces` or `retires` that were in force at it or reworded one
+    that was (r1 N1)."""
 
     def __init__(self, state):
         self.last = last_acceptance(state)
@@ -57,15 +58,45 @@ class Owed:
         then = adrlog._fold(state.adrs, state.events[:self.last["log"]])
         self.added = sorted((ident for ident in state.live if ident not in then.live),
                             key=ident_key)
-        self.removed = {ident: then.live[ident][0]
-                        for ident in sorted(then.live, key=ident_key)
-                        if ident in state.removed and state.removed[ident][0] in OWED}
+        # r1 N1: a removal is owed when the statement was in force then, or reworded,
+        # through one rewording or several, one that was: its meaning was delivered
+        self.removed = {}
+        for ident in sorted(state.removed, key=ident_key):
+            if state.removed[ident][0] not in OWED:
+                continue
+            if ident in then.live:
+                self.removed[ident] = then.live[ident][0]
+            elif ident not in then.removed and _rewords(ident, state, then):
+                self.removed[ident] = _sentence(ident, state)
 
     def since(self, word):
         """`<word> since milestone K's acceptance:`, or since the log's start."""
         if self.last is None:
             return "%s since the log's start:" % word
         return "%s since milestone %d's acceptance:" % (word, self.last["milestone"])
+
+
+def _rewords(ident, state, then):
+    """True when `ident` reworded, through one rewording or several, a statement in force
+    in `then`."""
+    seen, todo = set(), [ident]
+    while todo:
+        new = todo.pop()
+        for old, by in state.reworded.items():
+            if new in by and old not in seen:
+                if old in then.live:
+                    return True
+                seen.add(old)
+                todo.append(old)
+    return False
+
+
+def _sentence(ident, state):
+    """The sentence an accepted ADR added as `ident`."""
+    for parsed in state.adrs.values():
+        if ident in parsed.adds:
+            return parsed.adds[ident]
+    return ""
 
 
 def opened(state, number):

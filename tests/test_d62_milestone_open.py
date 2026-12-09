@@ -323,6 +323,63 @@ class View(Base):
         self.assertIn("2027-03-02", self.refused("milestone", "open", "1"))
 
 
+class Rewording(Base):
+    """r1 N1: a statement in force at the last acceptance, reworded since, once or more,
+    whose last rewording is then retired, owes a reversing test under the retired id."""
+
+    A5 = make(5, ["- 5.1 `spoold` MUST keep at most `max_jobs` jobs queued."], area="Queue")
+    A11 = make(11, ["- 11.1 `spoold` MUST hold no more than `max_jobs` queued jobs. "
+                    "(rewords 5.1)"], area="Queue")
+    A12 = make(12, ["- 12.1 `spoold` MUST hold at most `max_jobs` queued jobs. "
+                    "(rewords 11.1)"], area="Queue")
+
+    def ledger(self, *steps):
+        """A bare format-2 ledger; a pair accepts an ADR, a str is a log line."""
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="decisions-d62-"))
+        self.addCleanup(subprocess.run, ["rm", "-rf", self.tmp])
+        self.repo = os.path.join(self.tmp, "spoold")
+        os.makedirs(self.repo)
+        git(self.repo, "init", "-q", "-b", "main")
+        os.chdir(self.repo)
+        self.ok("init", "--format", "2")
+        for step in steps:
+            if isinstance(step, str):
+                with open(self.log, "a", encoding="utf-8") as handle:
+                    handle.write(step + "\n")
+            else:
+                self.accept(*step)
+
+    def owed(self, last, retired):
+        a15 = make(15, ["- 15.1 `spoold` MUST queue without a bound.", "- retires " + retired],
+                   area="Queue")
+        steps = [(5, self.A5), OPEN1, ACCEPT1.replace('"log":3', '"log":1'), (11, self.A11)]
+        steps += [(12, self.A12)] if last == "12.1" else []
+        self.ledger(*steps + [(15, a15), OPEN2])
+        return self.lines("milestone", "open", "2"), \
+            self.lines("milestone", "open", "2", "--skeleton")
+
+    def test_r5_a_retired_rewording_is_owed(self):
+        for last, sentence in (("11.1", "MUST hold no more than"), ("12.1", "MUST hold at most")):
+            with self.subTest(last=last):
+                view, skeleton = self.owed(last, last)
+                self.assertEqual(view[1:], ["added since milestone 1's acceptance:",
+                                            "15.1   uncited",
+                                            "removed since milestone 1's acceptance:",
+                                            last + "   retired by ADR 15; no reversing test"])
+                self.assertEqual(skeleton[-3:-1], ["", "  @reverses-adr-" + last])
+                self.assertTrue(skeleton[-1].startswith("  Rule: %s no longer holds: `spoold` %s"
+                                                        % (last, sentence)), skeleton)
+
+    def test_r5_added_and_removed_since_rewording_nothing_is_not_owed(self):
+        a14 = make(14, ["- 14.1 `spoold` MUST log each job."], area="Queue")
+        a15 = make(15, ["- 15.1 `spoold` MUST queue without a bound.", "- retires 14.1"],
+                   area="Queue")
+        self.ledger((5, self.A5), OPEN1, ACCEPT1.replace('"log":3', '"log":1'), (14, a14),
+                    (15, a15), OPEN2)
+        view = self.lines("milestone", "open", "2")
+        self.assertEqual(view[1:], ["added since milestone 1's acceptance:", "15.1   uncited"])
+
+
 class Skeleton(Base):
     """Row 6."""
 
