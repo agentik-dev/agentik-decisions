@@ -759,12 +759,22 @@ def build_parser(term_obj=None):
     log.add_argument("--milestone", type=milestone.number, default=None, metavar="M",
                      help="milestone M's lines and, once accepted, what was in force then")
 
-    # d64 R1: `--plan` is required until d65 adds `--import`
+    # d64 R1, d65 R1: exactly one of `--plan` and `--import`; `--plan` is False when absent,
+    # since a bare `--plan` gives None and argparse counts a value equal to the default as
+    # not given
     migrate_p = add_verb("migrate", parents=[ledger],
                          help="--plan [N]: what an import of this format-1 ledger would do; "
-                         "writes nothing")
-    migrate_p.add_argument("--plan", nargs="?", const=None, type=int, required=True,
-                           metavar="N", help="the plan; N: entry N's line and its sentences")
+                         "--import: the import, in one write")
+    which = migrate_p.add_mutually_exclusive_group(required=True)
+    which.add_argument("--plan", nargs="?", const=None, default=False, type=int,
+                       metavar="N", help="the plan; N: entry N's line and its sentences")
+    which.add_argument("--import", dest="import_", action="store_true",
+                       help="the import: ADRs, the log, the archive and the live view, in one "
+                       "write; commits nothing")
+    migrate_p.add_argument("--into", default=None, metavar="PATH",
+                           help="with --import: the file that holds the block")
+    migrate_p.add_argument("--preview", action="store_true",
+                           help="with --import: what it would write; writes nothing")
 
     init_p = add_verb("init", parents=[ledger],
                       help="an empty ledger and its block in the CLAUDE.md beside it; "
@@ -1196,7 +1206,8 @@ def main(argv=None, out=None, err=None):
             # d47 R1: a format-2 ledger has its own verbs; any other format keeps d45's refusal
             if args.verb == "migrate":
                 # d64 R1: one line says the ledger is format 2 already
-                migrate.refuse_format2(named, os.getcwd())
+                migrate.refuse_format2(named, os.getcwd(), "--import" if getattr(
+                    args, "import_", False) else "--plan")
             path = format2.located(named, os.getcwd())
             if path is None:
                 raise

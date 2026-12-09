@@ -876,16 +876,18 @@ class Batch:
         self.after = state
 
 
-def _stage(path, text, state, verb):
+def _stage(path, text, state, verb, into=None):
     """[(path, old, new)] of `DECISIONS.md` and each block beside it, rendered from `state`
-    as `render` writes them; a file whose text is unchanged is left out."""
+    as `render` writes them; a file whose text is unchanged is left out. d65 R1: `into`
+    names the file that holds the block, as `render --into` does."""
     from . import render
     staged = []
     view = live_view(text, state)
     if view != text:
         staged.append((path, text, view))
-    target = os.path.join(os.path.dirname(os.path.abspath(path)), render.TARGET)
-    for dest in (target, render.companion_agents(path)):
+    target = os.path.abspath(os.path.expanduser(into)) if into else \
+        os.path.join(os.path.dirname(os.path.abspath(path)), render.TARGET)
+    for dest in (target, render.companion_agents(path, into)):
         if dest is None or not os.path.isfile(dest) or render.is_ledger(dest, path):
             continue
         old = read_text(dest)

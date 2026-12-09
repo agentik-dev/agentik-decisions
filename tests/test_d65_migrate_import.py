@@ -82,3 +82,76 @@ class Statements(Base):
         parsed = adr.parse(head % "- 4.0 One (rewords 2.1) and (replaces 3.1)")
         self.assertEqual((parsed.adds, parsed.removes),
                          ({"4.0": "One (rewords 2.1) and (replaces 3.1)"}, {}))
+
+class Verb(Base):
+    """R1: the verb, where it runs and what it refuses."""
+
+    def test_r1_preview_writes_nothing(self):
+        self.build()
+        before = snapshot(self.repo)
+        code, out, err = self.run_cli("migrate", "--import", "--preview")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(out.splitlines()[0], "Imported 4 entries as ADRs 1, 2, 3, 4; 1 "
+                         "superseded; archive DECISIONS.md, answered.md; next free number 9")
+        self.assertEqual(snapshot(self.repo), before)
+        self.assertFalse(os.path.exists(self.path("decisions")))
+
+    def test_r1_main_tree_linked_worktree_and_outside_git(self):
+        self.build()
+        linked = os.path.join(self.tmp, "linked")
+        git(self.repo, "worktree", "add", "-q", "-b", "other", linked)
+        copy = os.path.join(self.tmp, "outside", "spoold")
+        shutil.copytree(self.repo, copy, ignore=shutil.ignore_patterns(".git"))
+        out = self.imported()
+        self.assertTrue(out.splitlines()[0].startswith("Imported 4 entries"))
+        for where in (linked, copy):
+            os.chdir(where)
+            found, out, err = self.run_cli("--ledger", "DECISIONS.md", "migrate", "--import")
+            self.assertEqual(found, 0, out + err)
+            self.assertTrue(os.path.isfile(os.path.join(where, "decisions", "log.jsonl")))
+        self.assertFalse(os.path.exists(os.path.join(copy, ".gitattributes")))
+
+    def test_r1_a_format_2_ledger_is_refused(self):
+        self.build(questions=None)
+        os.remove(self.path("DECISIONS.md"))
+        self.assertEqual(self.run_cli("init", "--format", "2")[0], 0)
+        self.assertIn("already format 2", self.refused("migrate", "--import"))
+
+    def test_r1_a_number_given_twice_names_the_plan(self):
+        self.build(LEDGER.replace(E3, E3 + "\n\n" + E1))
+        said = self.refused("migrate", "--import")
+        self.assertIn("migrate --plan", said)
+        self.assertIn("repeats the number", said)
+
+    def test_r1_a_question_file_with_problems_beside_the_ledger(self):
+        self.build(questions=BROKEN)
+        said = self.refused("migrate", "--import")
+        self.assertIn("render --lint", said)
+        self.assertIn("question 7", said)
+
+    def test_r1_a_question_file_with_problems_in_a_records_folder(self):
+        self.build(questions=None)
+        records = os.path.join(self.tmp, "records", "spoold")
+        os.makedirs(records)
+        with open(os.path.join(records, "OPEN-QUESTIONS.md"), "w", encoding="utf-8") as handle:
+            handle.write(BROKEN)
+        git(self.repo, "config", "agentik.records", records)
+        before = snapshot(records)
+        said = self.refused("migrate", "--import")
+        self.assertIn("render --lint", said)
+        self.assertEqual(snapshot(records), before)
+
+    def test_r1_a_decisions_folder_present(self):
+        self.build()
+        os.mkdir(self.path("decisions"))
+        self.assertIn("decisions/", self.refused("migrate", "--import"))
+        self.assertEqual(os.listdir(self.path("decisions")), [])
+
+    def test_r1_a_tail_with_no_date(self):
+        self.build(LEDGER.replace("(2026-01-04; the owner)", "(the owner)"))
+        self.assertIn("date", self.refused("migrate", "--import"))
+
+    def test_r1_both_plan_and_import(self):
+        self.build()
+        said = self.refused("migrate", "--plan", "--import")
+        self.assertIn("not allowed with", said)
