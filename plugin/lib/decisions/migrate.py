@@ -415,10 +415,14 @@ class Import:
         if asked is not None:
             name = ledger.display(asked, cwd)
             try:
-                problems = questions.parse(read_text(asked)).problems
-                asked_text = disk_text(asked)
-            except Refusal as exc:
-                problems = [(0, str(exc))]
+                # r1 N8 (d): a file that cannot be read is named once, with no line
+                with open(asked, "rb") as handle:
+                    handle.read().decode("utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                raise Refusal("migrate: %s: unreadable: %s%s" % (
+                    name, getattr(exc, "strerror", None) or exc, REFUSED))
+            problems = questions.parse(read_text(asked)).problems
+            asked_text = disk_text(asked)
             if problems:
                 line, message = problems[0]
                 raise Refusal("migrate: %s:%d: %s; `agentik decisions render --lint` lists "
@@ -436,12 +440,17 @@ class Import:
                               "there%s; %s" % (ledger.display(target, cwd), state, REFUSED,
                                                after))
         in_force = [e for e in found.entries if e.section == ledger.IN_FORCE]
+        superseded = [e for e in found.entries
+                      if e.section == ledger.SUPERSEDED and e.number is not None]
+        for entry in in_force + superseded:
+            if entry.number == 0:
+                # r1 N8 (b): `adr: 0` is no ADR number
+                raise Refusal("migrate: %s:%d: entry 0: an ADR's number counts from 1%s"
+                              % (found.path, entry.line, REFUSED))
         for entry in in_force:
             if tail_parts(paragraph(entry)[1]) is None:
                 raise Refusal("migrate: %s:%d: entry %d's tail holds no date, which its ADR's "
                               "date: takes%s" % (found.path, entry.line, entry.number, REFUSED))
-        superseded = [e for e in found.entries
-                      if e.section == ledger.SUPERSEDED and e.number is not None]
         taken, _bare, _name = taken_numbers(found, path, cwd)
         self.next = max((n for n, _place in taken), default=0) + 1
         # R6: the archive, and the question file's Answered lines where it sits beside
@@ -482,11 +491,14 @@ class Import:
         texts += [(os.path.join(archive, n), t, True) for n, _data, t in archived]
         # R6: the live view, the blocks and `.gitattributes`
         self.front = new_front(old)
-        try:
-            parsed = {n: adr.parse(t) for n, (_name, t) in adrs.items()}
-        except adr.Malformed as exc:
-            raise Refusal("migrate: an ADR built from %s does not parse: %s%s"
-                          % (found.path, exc, REFUSED))
+        parsed = {}
+        for entry in sorted(in_force + superseded, key=lambda e: e.number):
+            try:
+                parsed[entry.number] = adr.parse(adrs[entry.number][1])
+            except adr.Malformed as exc:
+                # r1 N8 (a): the entry, by its line in the ledger
+                raise Refusal("migrate: %s:%d: entry %d: its ADR does not parse: %s%s"
+                              % (found.path, entry.line, entry.number, exc, REFUSED))
         self.state = adrlog._fold(parsed, events)
         staged = format2._stage(path, self.front, self.state, "migrate", into)
         self.staged = [(dest, read_text(path) if dest == path else was, new)
@@ -505,9 +517,11 @@ class Import:
                                                  else "") + format2.UNION + "\n"))
         self.texts, self.folders = texts, [self.folder, archive]
         listed = [str(e.number) for e in sorted(in_force, key=lambda e: e.number)]
-        self.first = ("Imported %d %s as %s %s; %d superseded; archive %s; next free number %d"
+        # r1 N8 (c): with no entry in force, no ADR is listed
+        self.first = ("Imported %d %s%s; %d superseded; archive %s; next free number %d"
                       % (len(in_force), "entry" if len(in_force) == 1 else "entries",
-                         "ADR" if len(listed) == 1 else "ADRs", ", ".join(listed),
+                         " as %s %s" % ("ADR" if len(listed) == 1 else "ADRs",
+                                        ", ".join(listed)) if listed else "",
                          len(superseded), ", ".join(n for n, _d, _t in archived), self.next))
         paths = [path, self.folder] + [dest for dest, _w, _n in self.staged if dest != path]
         paths += ([asked] if self.left is not None else []) + ([self.union] if self.union

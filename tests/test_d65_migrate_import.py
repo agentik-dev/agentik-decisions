@@ -580,3 +580,34 @@ class Review1(Base):
             handle.write(b"notes\n")
         self.assertEqual(adrlog.lint(self.path("decisions")), [
             "log.jsonl:1: archive/notes.md is a file the migrate line does not name"])
+
+    def test_n8_refusals_that_name_the_entry_and_the_path(self):
+        from decisions import ledger
+        # (a) an ADR that does not parse names the entry and its line in the ledger
+        text = LEDGER.replace("(2026-01-04; the owner)", "(2026-02-30; the owner)")
+        entry = next(e for e in ledger.parse(text, "DECISIONS.md").entries
+                     if "2026-02-30" in e.text)
+        self.build(text, name="date")
+        for argv in ((), ("--preview",)):
+            said = self.refused("migrate", "--import", *argv)
+            self.assertIn("migrate: DECISIONS.md:%d: entry %d: its ADR does not parse: "
+                          % (entry.line, entry.number), said)
+            self.assertIn("2026-02-30", said)
+        # (b) an entry numbered 0
+        self.build("# D\n\n## In force\n\n### Build\n\n0. **Zero.** A rule. (2026-01-09; the "
+                   "owner)\n", questions=None, name="zero")
+        self.assertIn("migrate: DECISIONS.md:7: entry 0: an ADR's number counts from 1; "
+                      "nothing written", self.refused("migrate", "--import"))
+        # (c) no entry in force
+        self.build("# D\n\n## In force\n\n## Superseded\n\n2. **Old.** replaced by entry 1, "
+                   "2026-01-02.\n", questions=None, name="none")
+        self.assertEqual(self.imported("--preview").splitlines()[0], "Imported 0 entries; 1 "
+                         "superseded; archive DECISIONS.md; next free number 3")
+        # (d) a question file that cannot be read
+        self.build(name="asked")
+        with open(self.path("OPEN-QUESTIONS.md"), "wb") as handle:
+            handle.write(QUESTIONS.encode("utf-8").replace(b"Retry", b"R\xfftry", 1))
+        said = self.refused("migrate", "--import")
+        self.assertIn("migrate: OPEN-QUESTIONS.md: unreadable: 'utf-8' codec can't decode", said)
+        self.assertEqual(said.count("OPEN-QUESTIONS.md"), 1, said)
+        self.assertNotIn(":0:", said)
