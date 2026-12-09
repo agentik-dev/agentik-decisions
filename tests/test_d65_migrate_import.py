@@ -397,3 +397,28 @@ class Check(Base):
             said = self.refused("migrate", "--import")
         self.assertIn("entry 2", said)
         self.assertFalse(os.path.exists(self.path("decisions")))
+
+
+class After(Base):
+    """R8: the verbs of format 2 on the result."""
+
+    def test_r8_the_verbs_on_the_result(self):
+        self.build()
+        self.imported()
+        for argv in (("show", "2"), ("show", "--area", "Build"), ("log", "2"),
+                     ("find", "principles"), ("trace",), ("milestone", "open", "0",
+                                                          "--title", "T")):
+            code, out, err = self.run_cli(*argv)
+            self.assertEqual(code, 0, (argv, out, err))
+            if argv == ("show", "2"):
+                self.assertIn("2.0", out)
+                self.assertIn("three limits", out)
+            if argv == ("log", "2"):
+                self.assertIn(" import ADR 2 Three limits: adds 2.0", out)
+        code, out, err = self.run_cli(
+            "new", "--title", "Purge age", "--stands", "Jobs stay.", "--choice", "How old?",
+            "--option", "Day: one day", "--option", "Week: one week", "--recommend", "Day")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("## 9. Purge age", self.read("OPEN-QUESTIONS.md").decode("utf-8"))
+        self.assertIn("already format 2", self.refused("migrate", "--plan"))
+        self.assertIn("already format 2", self.refused("migrate", "--import"))
