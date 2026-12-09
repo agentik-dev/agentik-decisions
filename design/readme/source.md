@@ -90,7 +90,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.41.1`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.42.1`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -187,7 +187,7 @@ stale: features/dumps.feature:4 cites 3.1
 
 ### Migration
 
-`migrate --plan` prints what an import of a format-1 ledger as format 2 would do: for each entry in force its bytes, sentences, clause markers, amendments and sentences by class, then what would not become an ADR with a statement, the next free number and the lint problems that block the import. It writes nothing and takes no lock, so it runs in any checkout, on any branch or outside git. A sentence is `evidence` when it holds a commit hash, a test's name or the word `verified`, `history` when it holds a date or a word such as `measured`, and `normative` otherwise. `migrate --import` makes each entry in force an ADR with one statement `N.0`, its paragraph verbatim, and moves the old file and the Answered lines beside it to `decisions/archive/`; it runs in a linked worktree too and commits nothing; it refuses a format-2 ledger, a lint problem of the ledger or its question file, a `decisions/` folder already present, an entry numbered 0, an entry whose tail holds no date and an `--into` file with no block; `convert`, which rewrites `N.0` as precise statements, is not built yet.
+`migrate --plan` prints what an import of a format-1 ledger as format 2 would do: for each entry in force its bytes, sentences, clause markers, amendments and sentences by class, then what would not become an ADR with a statement, the next free number and the lint problems that block the import. It writes nothing and takes no lock, so it runs in any checkout, on any branch or outside git. A sentence is `evidence` when it holds a commit hash, a test's name or the word `verified`, `history` when it holds a date or a word such as `measured`, and `normative` otherwise. `migrate --import` makes each entry in force an ADR with one statement `N.0`, its paragraph verbatim. It moves the old file and the Answered lines beside it to `decisions/archive/`. It runs in a linked worktree too and commits nothing. It refuses a format-2 ledger, a lint problem of the ledger or its question file, a `decisions/` folder already present, an entry numbered 0, an entry whose tail holds no date and an `--into` file with no block. `convert`, which rewrites `N.0` as precise statements, is not built yet. After the import, `show N` for a number only the archive holds prints `N is no ADR; the archive holds it:`, then each of its lines in `decisions/archive/` as `path:line (where): text`. `show --area` and `find` also read the archive's legacy text, with `legacy` before a heading shaped like `N.K`, as in `### legacy 02.1 Old`. `render --lint` prints `render: <k> imported ADRs are not converted: <numbers>`, and `doctor` adds `, <k> imported` to its line.
 
 ### Examples
 
@@ -378,7 +378,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.41.1`, rendered `2026-12-09`, `1656` unittest cases.
+Status: version `0.42.1`, rendered `2026-12-09`, `1677` unittest cases.
 
 | Surface | State |
 |---|---|

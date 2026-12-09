@@ -14,10 +14,11 @@ import os
 import re
 import subprocess
 
-from . import adr, adrlog, questions
+from . import adr, adrlog, lookup, questions
 from .ask import LOCK, NEW_WAIT
 from .common import GIT_TIMEOUT, Refusal, bounded, commit_texts, held, read_text, records_of
-from .ledger import EVERY_SESSION, TREE_SESSION, display, format_of, scalar, where
+from .ledger import EVERY_SESSION, HEADING, TREE_SESSION, display, format_of, scalar, where
+from .ledger import NAME as LEDGER_NAME, parse as parse_ledger
 
 __all__ = ["FOLDER", "folder_of", "located", "front_matter", "front_value", "live_view",
            "areas", "block_lines", "View", "problems_of", "cmd_render", "cmd_show",
@@ -234,6 +235,8 @@ def _render(args, path, out, err):
     view = live_view(text, state)
     stale = 0
     if args.lint:
+        # d66 R5: how many imported ADRs remain, on stdout, since it is no warning
+        out.write(imported_line(state))
         # R6: an area past AREA_LIMIT bytes, a warning on stderr
         render.warn(err, ["the area %s of %s is %s B, past %s B" % (
             area, display(path), "{:,}".format(size), "{:,}".format(AREA_LIMIT))
@@ -272,6 +275,21 @@ def _render(args, path, out, err):
 
 # R6: the bytes past which `render --lint` warns on an area of the live view
 AREA_LIMIT = 4096
+
+
+def imported_numbers(state):
+    """d66 R5: the numbers of the ADRs whose status is `imported`, in order."""
+    return [number for number in sorted(state.logged) if state.status(number) == "imported"]
+
+
+def imported_line(state):
+    """d66 R5: `render --lint`'s count of the imported ADRs; empty with none."""
+    numbers = imported_numbers(state)
+    if not numbers:
+        return ""
+    return "render: %s not converted: %s\n" % (
+        "1 imported ADR is" if len(numbers) == 1 else "%d imported ADRs are" % len(numbers),
+        ", ".join(map(str, numbers)))
 
 
 def area_sizes(state):
@@ -343,8 +361,13 @@ def cmd_show(args, path, out, err):
         raise Refusal("show: --full goes with an ADR number")
     found = dict(areas(state))
     if args.area is not None:
-        out.write("\n".join(area_text(area, found[area])
-                             for area in _pick_areas(state, args.area, "show")))
+        try:
+            picked = _pick_areas(state, args.area, "show")
+        except Refusal as exc:
+            # d66 R3: an area in force wins; else a heading of the archive's legacy text
+            out.write(legacy_area(folder, state, args.area, exc))
+            return 0
+        out.write("\n".join(area_text(area, found[area]) for area in picked))
         return 0
     if not args.numbers:
         out.write("\n".join(area_text(area, items) for area, items in areas(state)))
@@ -358,8 +381,14 @@ def cmd_show(args, path, out, err):
         elif number in drafts:
             parsed, status = drafts[number], "proposed"
         else:
-            raise Refusal("show: no ADR %d is in %s or its %s/" % (number, display(folder),
-                                                                   DRAFTS))
+            held_ = archive_lines(folder, number)
+            if not held_:
+                raise Refusal(_no_adr(folder, number))
+            # d66 R1: the archive's lines, which --full leaves as they are
+            lines.append("%d is no ADR; the archive holds it:" % number)
+            lines += ["%s:%d (%s): %s" % (display(name), line, where_, text)
+                      for name, line, where_, text in held_]
+            continue
         lines.append("ADR %d: %s (%s; %s)" % (number, parsed.title, parsed.area, status))
         for ident, sentence in parsed.adds.items():
             lines += statement_lines(ident, sentence, state)
@@ -370,12 +399,128 @@ def cmd_show(args, path, out, err):
     return 0
 
 
+def _no_adr(folder, number):
+    """`show`'s refusal of a number nothing holds; d66 R1: the archive, where there is one,
+    named as a third place read."""
+    if os.path.isdir(os.path.join(folder, ARCHIVE)):
+        return "show: no ADR %d is in %s, its %s/ or its %s/" % (number, display(folder),
+                                                                DRAFTS, ARCHIVE)
+    return "show: no ADR %d is in %s or its %s/" % (number, display(folder), DRAFTS)
+
+
+def file_lines(path):
+    """r1 B1: (text, lines, on) of `path`: its text as `read_text` gives it, CRLF and a bare
+    CR made LF; its lines split at LF alone, as `find --log` counts them, a trailing CR
+    aside; and for each line `str.splitlines` gives of that text, the 0-based index of the
+    file's line it lies on. None where the file cannot be read as UTF-8."""
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    pieces, on = raw.split("\n"), []
+    for i, piece in enumerate(pieces):
+        last = i == len(pieces) - 1
+        if not last and piece.endswith("\r"):
+            piece = piece[:-1]  # a CRLF's CR, which a text-mode read drops
+        piece = piece.replace("\r", "\n")  # a bare CR, which a text-mode read makes LF
+        on += [i] * len(piece.splitlines() if last else (piece + "\n").splitlines())
+    return (raw.replace("\r\n", "\n").replace("\r", "\n"),
+            [piece.rstrip("\r") for piece in pieces], on)
+
+
+def archived_ledger(folder):
+    """d66: (path, Ledger, lines, on) of the format-1 ledger in `archive/`, as
+    `ledger.parse` reads it, and its lines as `file_lines` gives them; None where the file
+    is missing or unreadable, which the lint reports."""
+    found = os.path.join(folder, ARCHIVE, LEDGER_NAME)
+    read = file_lines(found)
+    if read is None:
+        return None
+    text, lines, on = read
+    return found, parse_ledger(text, display(found)), lines, on
+
+
+def archive_lines(folder, number):
+    """d66 R1: [(path, line, where, text)] of each place the archive holds `number`: the
+    archived ledger's numbered lines above its legacy marker, `where` their section; its
+    lines below the marker that start `N. `, `legacy`; and the lines of `answered.md` that
+    start `- N. `, `Answered`. r1 B1: each line and text is the file's, split at LF alone,
+    as `find --log` prints it."""
+    from . import migrate  # migrate imports this module
+    found = []
+    archived = archived_ledger(folder)
+    if archived is not None:
+        name, parsed, lines, on = archived
+        for entry in parsed.entries:
+            if entry.number == number:
+                where_ = entry.section or HEADING.match(entry.heads[0]).group(2)
+                at = on[entry.line - 1]
+                found.append((name, at + 1, where_, lines[at]))
+        marker, below = parsed.legacy or (0, [])
+        for i, line in enumerate(below):
+            numbered = migrate.NUMBERED.match(line)
+            at = on[marker + i]
+            if numbered and int(numbered.group(1)) == number and \
+                    (name, at + 1, "legacy", lines[at]) not in found:
+                found.append((name, at + 1, "legacy", lines[at]))
+    answered = os.path.join(folder, ARCHIVE, ANSWERED)
+    read = file_lines(answered)
+    for line_number, line in enumerate(read[1] if read is not None else [], 1):
+        numbered = questions.ANSWERED_LINE.match(line)
+        if numbered and int(numbered.group(1)) == number:
+            found.append((answered, line_number, "Answered", line))
+    return found
+
+
+def legacy_of(folder):
+    """d66 R3, R4: (Ledger, {index: N.K}, on) of the archived ledger, the headings of its
+    legacy text shaped like `N.K`, as d64's `migrate.shaped_at` finds them, and `on` as
+    `file_lines` gives it; None where the archive holds no legacy text."""
+    from . import migrate  # migrate imports this module
+    archived = archived_ledger(folder)
+    if archived is None or archived[1].legacy is None:
+        return None
+    return archived[1], migrate.shaped_at(archived[1].legacy[1]), archived[3]
+
+
+def marked(line):
+    """d66 R3, R4: a heading line with `legacy` and a blank before its text."""
+    head = HEADING.match(line.rstrip())
+    return line[:head.start(2)] + "legacy " + line[head.start(2):]
+
+
+def legacy_area(folder, state, asked, refusal):
+    """d66 R3: the heading of the archive's legacy text that `asked` names, by
+    `lookup.pick_area`'s rule among those headings alone, and the text under it as
+    `lookup.legacy_text` gives it, each heading shaped like `N.K` marked. With no legacy
+    heading, `refusal`, the area in force's own, stands."""
+    found = legacy_of(folder)
+    headings = lookup.legacy_areas(found[0]) if found is not None else []
+    if not headings or not asked.strip():
+        raise refusal
+    parsed, shaped, _on = found
+    area = lookup.pick_area(parsed._replace(areas=[]), asked, "show", absent=True)
+    if area is None:
+        raise Refusal("show: no area %r is in force or in the archive's legacy text; the "
+                      "areas are %s; the legacy headings are %s"
+                      % (asked, ", ".join(name for name, _ in areas(state)) or "none",
+                         ", ".join(heading.name for heading, _level in headings)))
+    level = dict((heading.line, level) for heading, level in headings)[area.line]
+    start = area.line - parsed.legacy[0] - 1
+    lines = lookup.legacy_text(parsed, area, level).split("\n")
+    return "\n".join(marked(line) if start + i in shaped else line
+                     for i, line in enumerate(lines))
+
+
 def _files(folder):
-    """R8: every regular file of `folder`, then of its `proposed/` and `archive/`, by name."""
-    for place in (folder, os.path.join(folder, DRAFTS), os.path.join(folder, ARCHIVE)):
+    """R8: every regular file of `folder`, then of its `proposed/` and `archive/`, by name;
+    r1 N1: in `archive/`, no name that starts with `.`, as the lint passes over it."""
+    archive = os.path.join(folder, ARCHIVE)
+    for place in (folder, os.path.join(folder, DRAFTS), archive):
         for name in sorted(os.listdir(place)) if os.path.isdir(place) else ():
             path = os.path.join(place, name)
-            if os.path.isfile(path):
+            if os.path.isfile(path) and not (place == archive and name.startswith(".")):
                 yield path
 
 
@@ -403,7 +548,29 @@ def cmd_find(args, path, out, err):
         sentence, number, area = state.live[ident]
         if word in sentence.lower() or word in state.adrs[number].title.lower():
             out.write("%s (%s) %s\n" % (ident, area, sentence))
+    out.writelines(legacy_found(folder, word))
     return 0
+
+
+def legacy_found(folder, word):
+    """d66 R4: `L<line> <heading> (legacy)` for each block of the archive's legacy text that
+    holds `word`, as format 1's `find` prints it, the line the archive file's; a heading
+    shaped like `N.K` with `legacy` and a blank before it. r1 B1: the line split at LF
+    alone, as `find --log` counts it."""
+    found = legacy_of(folder)
+    if found is None:
+        return []
+    parsed, shaped, on = found
+    marker = parsed.legacy[0]
+    heads = {heading.line for heading, _level in lookup.legacy_areas(parsed)}
+    said, under = [], None
+    for line, heading, text in lookup.legacy_blocks(parsed):
+        under = line if line in heads else under
+        if word in text.lower():
+            name = "legacy " + heading if under is not None and \
+                under - marker - 1 in shaped else heading
+            said.append("L%d %s (legacy)\n" % (on[line - 1] + 1, name))
+    return said
 
 
 def event_line(event, state):
@@ -515,8 +682,10 @@ def doctor_line(path, cwd=None):
     if problems:
         return "fail", "%s: %s" % (display(path, cwd), problems[0])
     state = adrlog.fold(folder)
-    return "ok", "%s: format 2: %d ADRs, %d statements in force" % (
-        display(path, cwd), len(state.adrs), len(state.live))
+    imported = imported_numbers(state)
+    return "ok", "%s: format 2: %d ADRs, %d statements in force%s" % (
+        display(path, cwd), len(state.adrs), len(state.live),
+        ", %d imported" % len(imported) if imported else "")
 
 
 # d48: the verbs that write the decision log: `propose`, `accept` and `reject`; `init
