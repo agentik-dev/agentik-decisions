@@ -475,3 +475,21 @@ class Review1(Base):
             self.assertIn("Permission denied", err)
         self.assertEqual(snapshot(self.repo), before)
         self.assertFalse(os.path.exists(self.path("decisions")))
+
+    def test_b2_a_folder_that_cannot_be_made(self):
+        for name, which in (("first", ("decisions",)), ("second", ("decisions", "archive"))):
+            self.build(name=name)
+            before, refused = snapshot(self.repo), self.path(*which)
+
+            def made(place, *args, **kwargs):
+                if os.path.abspath(place) == refused:
+                    raise PermissionError(13, "Permission denied", place)
+                return real(place, *args, **kwargs)
+            real = os.mkdir
+            with mock.patch.object(migrate.os, "mkdir", made):
+                code, out, err = self.run_cli("migrate", "--import")
+            self.assertEqual((code, out), (2, ""), err)
+            self.assertIn("nothing written", err)
+            self.assertIn("%s/ cannot be made" % "/".join(which), err)
+            self.assertEqual(snapshot(self.repo), before)
+            self.assertFalse(os.path.exists(self.path("decisions")))

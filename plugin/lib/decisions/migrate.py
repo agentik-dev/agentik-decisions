@@ -394,6 +394,7 @@ class Import:
     def __init__(self, path, cwd, date, into=None):
         place = os.path.dirname(os.path.abspath(path))
         self.folder = format2.folder_of(path)
+        self.cwd = cwd
         archive = os.path.join(self.folder, format2.ARCHIVE)
         # R1: everything that refuses, in the ruling's order, before any text is built;
         # r1 B1: `ledger.load` refuses a ledger that cannot be opened or is not UTF-8 first
@@ -560,10 +561,17 @@ class Import:
     def write(self):
         """Every text in one `commit_texts`, the folders made first and removed when the
         write is refused."""
-        made = [p for p in self.folders if not os.path.isdir(p)]
-        for place in made:
-            os.mkdir(place)
+        made = []
         try:
+            for place in self.folders:
+                if not os.path.isdir(place):
+                    try:
+                        os.mkdir(place)
+                    except OSError as exc:
+                        # r1 B2: a folder that cannot be made is a refusal
+                        raise Refusal("migrate: %s/ cannot be made: %s%s" % (
+                            ledger.display(place, self.cwd), exc.strerror or exc, REFUSED))
+                    made.append(place)
             commit_texts(self.texts)
         except Refusal:
             for place in reversed(made):
