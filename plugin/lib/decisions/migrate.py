@@ -635,5 +635,9 @@ def cmd_import(args, path, out, err):
         out.write(built.said_q + "\n")
     gates = format2.list_gates(path, err, "migrate")
     gate_said(out, "migrate", gates)
+    if format2.tree_area(built.state) is not None:
+        # r1 N5: the tree's file is render's, by its scope
+        out.write("migrate: the import does not write the tree's file; `agentik decisions "
+                  "render --scope tree` writes it\n")
     out.write(built.commit_line(gates) + "\n")
     return 0

@@ -543,3 +543,16 @@ class Review1(Base):
         named = last[len("migrate: commits nothing; commit "):-len(" in one commit")].split(", ")
         self.assertEqual([p for p in changed if not any(
             p == n or (n.endswith("/") and p.startswith(n)) for n in named)], [])
+
+    TREE_LINE = ("migrate: the import does not write the tree's file; `agentik decisions render "
+                 "--scope tree` writes it")
+
+    def test_n5_a_ledger_with_the_tree_area(self):
+        self.build(name="plain")
+        self.assertNotIn(self.TREE_LINE, self.imported().splitlines())
+        self.build("# D\n\n## In force\n\n### Every session\n\n1. **One.** A rule. (2026-01-09; "
+                   "the owner)\n\n### Every session of the tree\n\n2. **Two.** B rule. "
+                   "(2026-01-09; the owner)\n", questions=None, name="hq")
+        lines = self.imported().splitlines()
+        self.assertEqual(lines[-2], self.TREE_LINE)
+        self.assertEqual(lines.count(self.TREE_LINE), 1)
