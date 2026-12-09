@@ -13,7 +13,7 @@ d63) reads every folder of the `features` key and the result files, prints each 
 refuses, and otherwise appends M's accept line: the date, each folder's commit, one digest
 over the `.feature` files read, the log's length and the statements proven.
 
-The module starts no process but git, through `common.bounded` and
+The module starts no process but git, through `common.bounded_err` and
 `format2.main_tree_only`, and runs no test or runner (ADR 4.1).
 
     cmd_milestone(args, path, out, err) -> exit code
@@ -24,7 +24,7 @@ import hashlib
 import os
 
 from . import adrlog, common, cucumber, gherkin, trace
-from .common import GIT_TIMEOUT, Refusal, bounded, commit_texts, read_text
+from .common import GIT_TIMEOUT, Refusal, commit_texts, read_text
 from .format2 import (_lock, _log_text, _sound, _state, folder_of, front_value, ident_key,
                       list_gates, main_tree_only, one_line)
 from .ledger import display
