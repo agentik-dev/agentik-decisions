@@ -86,11 +86,13 @@ new --title T --stands S --choice C --option "L: E" ... --recommend R [--report 
     its Proposed line in the ledger; on a format-2 ledger, the question alone under the next
     free number, and with --area A --statement S also draft ADR N holding its statements""",
     "ask": """\
-ask [N...] [--format claude|agy]
+ask [N... | P<n>...] [--format claude|agy]
     the open questions, rendered once through respeak and written back, as
     AskUserQuestion calls (default) or Antigravity ask_question calls (--format agy); on a
-    format-2 ledger, the question file alone is written, and a last `Accept` question asks
-    the drafts ready to accept, as `accept --preview` prints them""",
+    format-2 ledger, the question file alone is written; a `Preference` question asks
+    about each preference with two departures or more since its last change, at most
+    four, and P<n> asks one alone; a last `Accept` question asks the drafts ready to
+    accept, as `accept --preview` prints them""",
     "answer": """\
 answer N (--pick L | --other T) --source S [--text P | --add S]
     (--area A | --amends M [--shorter] [--title T] [--move-to A] | --no-entry)
@@ -129,12 +131,14 @@ prefer add --section S --title T --text X [--replaces user:P<n>|tree:P<n>] --sou
 prefer reword P<n> [--section S] [--title T] [--text X] --source S
 prefer reverse P<n> --title T --text X --source S
 prefer retire P<n> --source S
-    a format-2 ledger's preference, P<n>, added, reworded, reversed or retired: one line
+prefer confirm P<n> --source S
+    a format-2 ledger's preference, P<n>, added, reworded, reversed, retired or confirmed
+    as worded, which starts its count of departures again: one line
     appended to preferences/log.jsonl and PREFERENCES.md rendered from it, both in the
     folder of the question file; add issues the next P<n>; --replaces names a preference in
     force in the user's or the tree's file; reverse lists the statements in force drawn
-    from P<n>; --preview prints the line, the four-part checklist, each warning and the
-    file's diff, and writes nothing""",
+    from P<n>; --preview prints the line, the four-part checklist but for retire and
+    confirm, each warning and the file's diff, and writes nothing""",
     "prefs": """\
 prefs [ID...] [--lint] | --drawn ID | --departs ID | --axes
     a format-2 ledger's preferences in force, in the file's order, or those named: one line
@@ -232,7 +236,8 @@ EXITS = {
     "find": (("0", "the answer; no match too"), ("2", "usage, an unreadable ledger")),
     "new": (("0", "the answer"), ("2", "usage, an unreadable ledger, a refusal")),
     "ask": (("0", "the answer"),
-            ("2", "usage, an unreadable ledger, an unknown N or under a held lock")),
+            ("2", "usage, an unreadable ledger, a P<n> with fewer than two departures, "
+                  "an unknown N or under a held lock")),
     "answer": (("0", "the answer; also when the block write failed after both files were "
                      "written (a warning on stderr names `agentik decisions render`)"),
                ("2", "usage, an unknown entry, an unreadable ledger, a refusal")),
@@ -605,7 +610,9 @@ def build_parser(term_obj=None):
 
     asks = add_verb("ask", parents=[ledger],
                            help="the open questions as AskUserQuestion calls, in JSON")
-    asks.add_argument("numbers", nargs="*", type=int, metavar="N")
+    asks.add_argument("numbers", nargs="*", type=asked_arg, metavar="N",
+                      help="an open question's or a draft's number; on a format-2 ledger "
+                      "also a preference, P<n>")
     asks.add_argument("--format", choices=("claude", "agy"), default="claude",
                       help="JSON shape: claude (AskUserQuestion, default) or agy "
                            "(Antigravity ask_question)")
@@ -708,12 +715,12 @@ def build_parser(term_obj=None):
                          "tree:P<n>; repeatable")
 
     prefer = add_verb("prefer", parents=[ledger],
-                      help="a format-2 ledger's preference added, reworded, reversed or "
-                      "retired")
+                      help="a format-2 ledger's preference added, reworded, reversed, retired "
+                      "or confirmed")
     prefer.add_argument("kind", choices=format2_prefs.preferences.KINDS,
-                        metavar="add|reword|reverse|retire")
+                        metavar="add|reword|reverse|retire|confirm")
     prefer.add_argument("ident", nargs="?", default=None, metavar="P<n>",
-                        help="the preference a reword, reverse or retire changes")
+                        help="the preference a reword, reverse, retire or confirm names")
     prefer.add_argument("--section", default=None, metavar="S")
     prefer.add_argument("--title", default=None, metavar="T")
     prefer.add_argument("--text", default=None, metavar="X",
@@ -725,7 +732,8 @@ def build_parser(term_obj=None):
     prefer.add_argument("--source", required=True, metavar="S",
                         help="a pointer: a survey item, a question number or a date")
     prefer.add_argument("--preview", action="store_true",
-                        help="print the line, the checklist, each warning and the diff; "
+                        help="print the line, the checklist but for retire and confirm, "
+                        "each warning and the diff; "
                         "write nothing")
 
     prefs = add_verb("prefs", parents=[ledger],
@@ -1100,6 +1108,19 @@ def main(argv=None, out=None, err=None):
         return answer_failure(schema, exc, out)
 
 
+IDENT = re.compile(r"P[1-9][0-9]*\Z")
+
+
+def asked_arg(text):
+    """d57 R2: `ask`'s N, a number, or a preference's P<n>, kept as its text."""
+    if IDENT.match(text):
+        return text
+    try:
+        return int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("invalid int value: %r" % text)
+
+
 def dispatch2(args, path, out, err):
     """d47 R1: `args.verb` on the format-2 ledger at `path`, from VERBS2; any other verb exits
     2 and writes nothing."""
@@ -1116,6 +1137,9 @@ def format1_only(args, path):
         raise Refusal("%s: new --area, --statement and --retires draft an ADR, which only a "
                       "format-2 ledger holds; this one is format 1; nothing written"
                       % display(path, os.getcwd()))
+    if args.verb == "ask" and any(isinstance(n, str) for n in args.numbers):
+        raise Refusal("%s: ask P<n> asks about a preference, which only a format-2 ledger "
+                      "holds; this one is format 1" % display(path, os.getcwd()))
     if args.verb in WRITES2 + PREFS2:
         raise Refusal("%s: %s writes a format-2 ledger; this one is format 1, where `new` "
                       "asks and `answer` records" % (display(path, os.getcwd()), args.verb))

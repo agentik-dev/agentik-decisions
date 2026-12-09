@@ -380,7 +380,7 @@ class Skills(Base):
         text = self.flat("instruct")
         for needed in ("Classify the owner's word, on a format-2 ledger",
                        "A precise standing rule becomes a draft ADR",
-                       "is a soft remark: note it in the session handoff",
+                       "is a soft remark. Read the preferences once",
                        "`agentik decisions accept N --preview`",
                        "`agentik decisions accept N --source S`"):
             self.assertIn(needed, text, needed)
