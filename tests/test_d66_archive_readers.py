@@ -209,3 +209,54 @@ class Help(Base):
         for words in ("is no ADR; the archive holds it", "`legacy`",
                       "imported ADRs are not converted"):
             self.assertIn(words, part)
+
+
+class Lines(Base):
+    """r1 B1: an archive line's number and text are the file's, split at LF alone, as
+    `find --log` counts them."""
+
+    def file_line(self, rel, start):
+        """(line, text) of the first line of `rel`, split at LF, that starts with `start`."""
+        lines = self.read(*rel.split("/")).decode("utf-8").split("\n")
+        return next((n, line) for n, line in enumerate(lines, 1) if line.startswith(start))
+
+    def test_b1_a_line_separator_above_the_entry(self):
+        self.build(LEDGER.replace("The spool daemon's ledger.",
+                                  "The spool daemon's ledger.") + "\n" + OLD_RULE + "\n",
+                   claude=True)
+        self.imported()
+        self.ok("render", "--lint")
+        at, text = self.file_line(ARCHIVED, "5. ")
+        self.assertEqual(self.ok("find", "--log", "Retry count"),
+                         "%s:%d: %s\n" % (ARCHIVED, at, text))
+        self.assertEqual(self.ok("show", "5"), "5 is no ADR; the archive holds it:\n"
+                         "%s:%d (Proposed): %s\n" % (ARCHIVED, at, text))
+        at, text = self.file_line(ARCHIVED, "90. ")
+        self.assertEqual(self.ok("show", "90"), "90 is no ADR; the archive holds it:\n"
+                         "%s:%d (legacy): %s\n" % (ARCHIVED, at, text))
+        self.assertIn("%s:%d: %s\n" % (ARCHIVED, at, text), self.ok("find", "--log", "printed"))
+        self.assertEqual(self.ok("find", "printed").splitlines()[-1],
+                         "L%d legacy 02.1 Old (legacy)" % at)
+
+    def test_b1_a_form_feed_inside_the_line(self):
+        self.build(LEDGER + "\n" + OLD_RULE.replace("daemon printed", "daemon\x0cprinted")
+                   + "\n", claude=True)
+        self.imported()
+        self.ok("render", "--lint")
+        at, text = self.file_line(ARCHIVED, "90. ")
+        self.assertIn("\x0cprinted at once.", text)
+        self.assertEqual(self.ok("show", "90"), "90 is no ADR; the archive holds it:\n"
+                         "%s:%d (legacy): %s\n" % (ARCHIVED, at, text))
+        self.assertEqual(self.ok("find", "--log", "Old rule"), "%s:%d: %s\n"
+                         % (ARCHIVED, at, text))
+
+    def test_b1_a_bare_cr_and_crlf(self):
+        self.build(LEDGER.replace("The spool daemon's ledger.",
+                                  "The spool daemon's\rledger.").replace("\n", "\r\n")
+                   + "\r\n" + OLD_RULE + "\r\n", claude=True)
+        self.imported()
+        at, text = self.file_line(ARCHIVED, "5. ")
+        self.assertEqual(self.ok("show", "5"), "5 is no ADR; the archive holds it:\n"
+                         "%s:%d (Proposed): %s\n" % (ARCHIVED, at, text.rstrip("\r")))
+        self.assertEqual(self.ok("find", "--log", "Retry count"),
+                         "%s:%d: %s\n" % (ARCHIVED, at, text.rstrip("\r")))

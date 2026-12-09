@@ -408,43 +408,65 @@ def _no_adr(folder, number):
     return "show: no ADR %d is in %s or its %s/" % (number, display(folder), DRAFTS)
 
 
-def archived_ledger(folder):
-    """d66: (path, text, Ledger) of the format-1 ledger in `archive/`, as `ledger.parse`
-    reads it; None where the file is missing or unreadable, which the lint reports."""
-    found = os.path.join(folder, ARCHIVE, LEDGER_NAME)
+def file_lines(path):
+    """r1 B1: (text, lines, on) of `path`: its text as `read_text` gives it, CRLF and a bare
+    CR made LF; its lines split at LF alone, as `find --log` counts them, a trailing CR
+    aside; and for each line `str.splitlines` gives of that text, the 0-based index of the
+    file's line it lies on. None where the file cannot be read as UTF-8."""
     try:
-        text = read_text(found)
-    except Refusal:
+        with open(path, "rb") as handle:
+            raw = handle.read().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
         return None
-    return found, text, parse_ledger(text, display(found))
+    pieces, on = raw.split("\n"), []
+    for i, piece in enumerate(pieces):
+        last = i == len(pieces) - 1
+        if not last and piece.endswith("\r"):
+            piece = piece[:-1]  # a CRLF's CR, which a text-mode read drops
+        piece = piece.replace("\r", "\n")  # a bare CR, which a text-mode read makes LF
+        on += [i] * len(piece.splitlines() if last else (piece + "\n").splitlines())
+    return (raw.replace("\r\n", "\n").replace("\r", "\n"),
+            [piece.rstrip("\r") for piece in pieces], on)
+
+
+def archived_ledger(folder):
+    """d66: (path, Ledger, lines, on) of the format-1 ledger in `archive/`, as
+    `ledger.parse` reads it, and its lines as `file_lines` gives them; None where the file
+    is missing or unreadable, which the lint reports."""
+    found = os.path.join(folder, ARCHIVE, LEDGER_NAME)
+    read = file_lines(found)
+    if read is None:
+        return None
+    text, lines, on = read
+    return found, parse_ledger(text, display(found)), lines, on
 
 
 def archive_lines(folder, number):
     """d66 R1: [(path, line, where, text)] of each place the archive holds `number`: the
     archived ledger's numbered lines above its legacy marker, `where` their section; its
     lines below the marker that start `N. `, `legacy`; and the lines of `answered.md` that
-    start `- N. `, `Answered`. Each text is the file's line as it is."""
+    start `- N. `, `Answered`. r1 B1: each line and text is the file's, split at LF alone,
+    as `find --log` prints it."""
     from . import migrate  # migrate imports this module
     found = []
     archived = archived_ledger(folder)
     if archived is not None:
-        name, text, parsed = archived
-        lines = text.splitlines()
+        name, parsed, lines, on = archived
         for entry in parsed.entries:
             if entry.number == number:
                 where_ = entry.section or HEADING.match(entry.heads[0]).group(2)
-                found.append((name, entry.line, where_, lines[entry.line - 1]))
+                at = on[entry.line - 1]
+                found.append((name, at + 1, where_, lines[at]))
         marker, below = parsed.legacy or (0, [])
         for i, line in enumerate(below):
             numbered = migrate.NUMBERED.match(line)
-            if numbered and int(numbered.group(1)) == number:
-                found.append((name, marker + 1 + i, "legacy", line))
+            at = on[marker + i]
+            if numbered and int(numbered.group(1)) == number and \
+                    (name, at + 1, "legacy", lines[at]) not in found:
+                found.append((name, at + 1, "legacy", lines[at]))
     answered = os.path.join(folder, ARCHIVE, ANSWERED)
-    try:
-        text = read_text(answered)
-    except Refusal:
-        text = ""
-    for line_number, line in enumerate(text.splitlines(), 1):
+    read = file_lines(answered)
+    for line_number, line in enumerate(read[1] if read is not None else [], 1):
         numbered = questions.ANSWERED_LINE.match(line)
         if numbered and int(numbered.group(1)) == number:
             found.append((answered, line_number, "Answered", line))
@@ -452,14 +474,14 @@ def archive_lines(folder, number):
 
 
 def legacy_of(folder):
-    """d66 R3, R4: (Ledger, {index: N.K}) of the archived ledger and the headings of its
-    legacy text shaped like `N.K`, as d64's `migrate.shaped_at` finds them; None where the
-    archive holds no legacy text."""
+    """d66 R3, R4: (Ledger, {index: N.K}, on) of the archived ledger, the headings of its
+    legacy text shaped like `N.K`, as d64's `migrate.shaped_at` finds them, and `on` as
+    `file_lines` gives it; None where the archive holds no legacy text."""
     from . import migrate  # migrate imports this module
     archived = archived_ledger(folder)
-    if archived is None or archived[2].legacy is None:
+    if archived is None or archived[1].legacy is None:
         return None
-    return archived[2], migrate.shaped_at(archived[2].legacy[1])
+    return archived[1], migrate.shaped_at(archived[1].legacy[1]), archived[3]
 
 
 def marked(line):
@@ -477,7 +499,7 @@ def legacy_area(folder, state, asked, refusal):
     headings = lookup.legacy_areas(found[0]) if found is not None else []
     if not headings or not asked.strip():
         raise refusal
-    parsed, shaped = found
+    parsed, shaped, _on = found
     area = lookup.pick_area(parsed._replace(areas=[]), asked, "show", absent=True)
     if area is None:
         raise Refusal("show: no area %r is in force or in the archive's legacy text; the "
@@ -531,11 +553,12 @@ def cmd_find(args, path, out, err):
 def legacy_found(folder, word):
     """d66 R4: `L<line> <heading> (legacy)` for each block of the archive's legacy text that
     holds `word`, as format 1's `find` prints it, the line the archive file's; a heading
-    shaped like `N.K` with `legacy` and a blank before it."""
+    shaped like `N.K` with `legacy` and a blank before it. r1 B1: the line split at LF
+    alone, as `find --log` counts it."""
     found = legacy_of(folder)
     if found is None:
         return []
-    parsed, shaped = found
+    parsed, shaped, on = found
     marker = parsed.legacy[0]
     heads = {heading.line for heading, _level in lookup.legacy_areas(parsed)}
     said, under = [], None
@@ -544,7 +567,7 @@ def legacy_found(folder, word):
         if word in text.lower():
             name = "legacy " + heading if under is not None and \
                 under - marker - 1 in shaped else heading
-            said.append("L%d %s (legacy)\n" % (line, name))
+            said.append("L%d %s (legacy)\n" % (on[line - 1] + 1, name))
     return said
 
 
