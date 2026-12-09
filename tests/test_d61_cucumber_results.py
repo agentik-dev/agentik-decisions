@@ -6,13 +6,16 @@ outline of two Examples tables. The three report shapes are written by hand as e
 runner's documentation and source give them; no runner is installed or run. Rows r1 to r4
 are the packet's."""
 
+import ast
 import json
 import os
+import subprocess
 from unittest import mock
 
-from decisions import cucumber, gherkin
+from decisions import cucumber, gherkin, trace
 from decisions.common import Refusal
 from decisions.cucumber import Result
+from tests.test_d45_format_guard import snapshot
 from tests.test_d60_trace import DIAG, Base
 
 NOTES = """@adr-4.1
@@ -541,3 +544,65 @@ class Trace(Fixture):
         for name in ("features/diag.feature names 2 feature files",
                      "app/features/diag.feature", "web/features/diag.feature"):
             self.assertIn(name, said)
+
+
+class Unchanged(Fixture):
+    """Row 4."""
+
+    def forms(self, given):
+        return (("trace", "--results", given), ("trace", "--milestone", "2", "--results", given),
+                ("trace",), ("trace", "--milestone", "2"), ("trace", "--lint"),
+                ("trace", "--lint", "--results", given))
+
+    def outputs(self, given):
+        found = []
+        for form in self.forms(given):
+            before = snapshot(self.repo), snapshot(self.runs)
+            found.append(self.run_cli(*form))
+            self.assertEqual((snapshot(self.repo), snapshot(self.runs)), before, form)
+        return found
+
+    def test_unchanged_files_and_ignored_keys(self):
+        self.fixture()
+        first = self.outputs(self.report("r.json", godog({15: "failed"})))
+        self.assertEqual([code for code, _, _ in first], [0, 0, 0, 0, 0, 2])
+        report = godog({15: "failed"})
+        for feature in report:
+            for element in feature["elements"]:
+                for index, found in enumerate(element["steps"]):
+                    found["name"] = "a step renamed %d" % index
+                    found["match"] = {"location": "other_test.go:%d" % index}
+                    found["embeddings"] = [{"mime_type": "image/png", "data": "iVBORw0KGgo="}]
+                    if "result" in found:
+                        found["result"]["duration"] = 987654321
+        self.assertEqual(self.outputs(self.report("r.json", report)), first)
+
+    def test_unchanged_neither_module_starts_a_process(self):
+        for module in (cucumber, trace):
+            with self.subTest(module=module.__name__):
+                with open(module.__file__, encoding="utf-8") as handle:
+                    tree = ast.parse(handle.read())
+                imported = {alias.name for node in ast.walk(tree)
+                            if isinstance(node, ast.Import) for alias in node.names}
+                imported |= {node.module for node in ast.walk(tree)
+                             if isinstance(node, ast.ImportFrom) and node.module}
+                self.assertNotIn("subprocess", imported)
+                # cucumber writes nothing at all; trace writes only to its streams
+                forbidden = {"system", "popen", "spawnv", "execv"} | (
+                    {"write", "makedirs", "rename", "unlink", "remove"} if module is cucumber else set())
+                self.assertFalse(forbidden & {node.attr for node in ast.walk(tree)
+                                              if isinstance(node, ast.Attribute)})
+
+    def test_unchanged_a_format_1_ledger_exits_2(self):
+        self.repo = os.path.join(self.tmp, "spoold")
+        os.makedirs(self.repo)
+        subprocess.run(["git", "-C", self.repo, "init", "-q", "-b", "main"], check=True)
+        os.chdir(self.repo)
+        self.ok("init")
+        self.write("features/diag.feature", DIAG)
+        given = self.report("r.json", godog())
+        for form in (("trace", "--results", given),
+                     ("trace", "--milestone", "2", "--results", given)):
+            with self.subTest(form=form):
+                self.assertIn("trace reads a format-2 ledger; this one is format 1",
+                              self.refused(*form))
