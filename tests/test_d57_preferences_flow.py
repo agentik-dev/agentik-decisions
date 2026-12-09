@@ -478,3 +478,20 @@ class ReviewOne(Fixture):
                 self.assertEqual(code, 0, out + err)
                 self.assertNotIn("even over", out + err)
                 self.assertNotIn("warning", out + err)
+
+    def test_r1_n4_texts_name_the_fifth_kind(self):
+        # review r1 N4: the parser's help, DETAIL and the README source on confirm
+        from decisions import cli
+        import argparse
+        verbs = next(a for a in cli.build_parser()._actions
+                     if isinstance(a, argparse._SubParsersAction))
+        helps = dict((c.dest, c.help) for c in verbs._choices_actions)
+        self.assertIn("added, reworded, reversed, retired or confirmed", helps["prefer"])
+        code, out, err = self.run_cli("prefer", "--help")
+        flat = " ".join((out + err).split())
+        self.assertIn("checklist but for retire and confirm", flat)
+        self.assertIn("checklist but for retire and confirm", " ".join(
+            cli.DETAIL["prefer"].split()))
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                               "design", "readme", "source.md"), encoding="utf-8") as handle:
+            self.assertIn("the checklist but for `retire` and `confirm`", handle.read())

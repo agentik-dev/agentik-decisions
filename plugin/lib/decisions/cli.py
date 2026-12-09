@@ -137,8 +137,8 @@ prefer confirm P<n> --source S
     appended to preferences/log.jsonl and PREFERENCES.md rendered from it, both in the
     folder of the question file; add issues the next P<n>; --replaces names a preference in
     force in the user's or the tree's file; reverse lists the statements in force drawn
-    from P<n>; --preview prints the line, the four-part checklist, each warning and the
-    file's diff, and writes nothing""",
+    from P<n>; --preview prints the line, the four-part checklist but for retire and
+    confirm, each warning and the file's diff, and writes nothing""",
     "prefs": """\
 prefs [ID...] [--lint] | --drawn ID | --departs ID
     a format-2 ledger's preferences in force, in the file's order, or those named: one line
@@ -712,8 +712,8 @@ def build_parser(term_obj=None):
                          "tree:P<n>; repeatable")
 
     prefer = add_verb("prefer", parents=[ledger],
-                      help="a format-2 ledger's preference added, reworded, reversed or "
-                      "retired")
+                      help="a format-2 ledger's preference added, reworded, reversed, retired "
+                      "or confirmed")
     prefer.add_argument("kind", choices=format2_prefs.preferences.KINDS,
                         metavar="add|reword|reverse|retire|confirm")
     prefer.add_argument("ident", nargs="?", default=None, metavar="P<n>",
@@ -729,7 +729,8 @@ def build_parser(term_obj=None):
     prefer.add_argument("--source", required=True, metavar="S",
                         help="a pointer: a survey item, a question number or a date")
     prefer.add_argument("--preview", action="store_true",
-                        help="print the line, the checklist, each warning and the diff; "
+                        help="print the line, the checklist but for retire and confirm, "
+                        "each warning and the diff; "
                         "write nothing")
 
     prefs = add_verb("prefs", parents=[ledger],

@@ -147,7 +147,7 @@ A preference is one paragraph of `PREFERENCES.md`: the choice the owner prefers,
 
 | verb | what it does |
 |---|---|
-| `prefer add --section S --title T --text X [--replaces user:P<n>\|tree:P<n>]`, `prefer reword P<n> [--section S] [--title T] [--text X]`, `prefer reverse P<n> --title T --text X`, `prefer retire P<n>`, `prefer confirm P<n>`; each `--source S [--preview]` | one line on `preferences/log.jsonl`, and `PREFERENCES.md` rendered from it, beside the question file; `add` issues the next `P<n>`; `confirm` keeps `P<n>` as worded and starts its count of departures again; a reused `P<n>` or a capital RFC 2119 keyword is refused; `--preview` prints the line, the checklist, each warning and the diff |
+| `prefer add --section S --title T --text X [--replaces user:P<n>\|tree:P<n>]`, `prefer reword P<n> [--section S] [--title T] [--text X]`, `prefer reverse P<n> --title T --text X`, `prefer retire P<n>`, `prefer confirm P<n>`; each `--source S [--preview]` | one line on `preferences/log.jsonl`, and `PREFERENCES.md` rendered from it, beside the question file; `add` issues the next `P<n>`; `confirm` keeps `P<n>` as worded and starts its count of departures again; a reused `P<n>` or a capital RFC 2119 keyword is refused; `--preview` prints the line, the checklist but for `retire` and `confirm`, each warning and the diff |
 | `prefs [ID...] [--lint]`, `prefs --drawn ID`, `prefs --departs ID` | `P<n> Title (section)` and its paragraph, each in force or named; `--lint`: each problem, exit 1; `--drawn` and `--departs`: below |
 
 ```
