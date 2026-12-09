@@ -186,6 +186,10 @@ def numbers(found, path, cwd):
     `format2.next_number` finds it; with none, the ledger's numbers alone count."""
     taken = [(e.number, "a numbered line of %s" % found.path)
              for e in found.entries if e.number is not None]
+    # N5: a line below the legacy marker that starts `N. ` counts, as design section 9's
+    # check puts the next number above every number of the old ledger
+    taken += [(int(m.group(1)), "a numbered line of the legacy text of %s" % found.path)
+              for m in map(NUMBERED.match, found.legacy[1] if found.legacy else ()) if m]
     home = records_of(os.path.dirname(os.path.abspath(path)), "migrate")
     asked = os.path.join(home, questions.NAME) if home is not None else None
     bare = 0
