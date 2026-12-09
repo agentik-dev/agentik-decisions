@@ -1061,7 +1061,9 @@ def _handle_builtin_version(rest, t):
 
 def _refusal_fix(msg, verb):
     if "name one with --ledger" in msg:
-        return "agentik decisions --ledger DECISIONS.md %s" % verb
+        # d64 r1 N8: `migrate` runs only with `--plan`
+        return "agentik decisions --ledger DECISIONS.md %s" % (
+            "migrate --plan" if verb == "migrate" else verb)
     if "`agentik decisions init` adds it" in msg:
         return "agentik decisions init"
     if "run it again with -y" in msg:

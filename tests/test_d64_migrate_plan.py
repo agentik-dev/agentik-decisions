@@ -370,3 +370,17 @@ class ReviewOne(Base):
         self.assertEqual([migrate.shaped(["### 3.4: Colon", "### 2.1. Dotted", "### 02.1.3",
                                           "~~~", "### 7.8", "~~~"])],
                          [["3.4", "2.1"]])
+
+    def test_n8_the_refusal_names_a_command_that_runs(self):
+        bare = os.path.join(self.tmp, "bare")
+        os.makedirs(bare)
+        with open(os.path.join(bare, "DECISIONS.md"), "w", encoding="utf-8") as handle:
+            handle.write(FORCE + E1 + "\n")
+        os.chdir(bare)
+        code, out, err = self.run_cli("migrate", "--plan")
+        self.assertEqual((code, out), (2, ""), err)
+        fix = [line.split("agentik decisions ", 1)[1] for line in err.splitlines()
+               if line.split()[:1] == ["fix"]]
+        self.assertEqual(fix, ["--ledger DECISIONS.md migrate --plan"], err)
+        code, out, err = self.run_cli(*fix[0].split())
+        self.assertEqual(code, 0, err)
