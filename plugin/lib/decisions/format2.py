@@ -407,7 +407,13 @@ def cmd_find(args, path, out, err):
 
 
 def event_line(event, state):
-    """R9: `<date> <event> ADR N Title: adds 9.1; removes 3.1, 3.2`."""
+    """R9: `<date> <event> ADR N Title: adds 9.1; removes 3.1, 3.2`; d62 R7: `<date>
+    milestone-open M <title>` and `<date> milestone-accept M <source>; log <N>`."""
+    if event["event"] == "milestone-open":
+        return "%s milestone-open %d %s" % (event["date"], event["milestone"], event["title"])
+    if event["event"] == "milestone-accept":
+        return "%s milestone-accept %d %s; log %d" % (event["date"], event["milestone"],
+                                                      event["source"], event["log"])
     number = event["adr"]
     parsed = state.adrs.get(number)
     parts = (["adds " + ", ".join(event["adds"])] if event.get("adds") else []) + \
@@ -432,7 +438,8 @@ def _context(event, state):
 
 def cmd_log(args, path, out, err):
     """R9: the log's events, oldest first; those naming ADR N or a statement of it; statement
-    N.K's adding and removing events, each with its ADR's context; an area's ADRs."""
+    N.K's adding and removing events, each with its ADR's context; an area's ADRs. d62 R7:
+    the milestone lines print in the first form alone."""
     folder = folder_of(path)
     state = _state(folder, "log")
     target, area = args.target, args.area

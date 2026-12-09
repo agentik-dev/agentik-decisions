@@ -102,6 +102,15 @@ OUTPUT = ("9.1   cited   features/diag.feature:7, :15\n"
           "stale: features/dumps.feature:4 cites 3.1\n")
 
 
+def opened(repo, *numbers):
+    """d62 R7: the open line of each milestone of `numbers` appended to the fixture's log,
+    so that `trace --lint` reads a tag of it as naming a milestone the log opens."""
+    for number in numbers:
+        adrlog.append(os.path.join(repo, "decisions", adrlog.LOG),
+                      {"event": "milestone-open", "milestone": number, "date": "2027-03-01",
+                       "title": "Milestone %d" % number})
+
+
 class Base(Hermetic):
 
     def setUp(self):
@@ -286,6 +295,7 @@ class Statements(Base):
         """r1 N1: a rewording owes no reversal; reversing it is no reversal, and --lint says
         its meaning is still in force."""
         self.fixture(adrs=((3, ADR3), (4, ADR4), (5, ADR5), (9, ADR9), (11, ADR11)))
+        opened(self.repo, 2)
         self.write("features/queue.feature", "Feature: Queue\n\n  @reverses-adr-5.1\n"
                    "  Scenario: A full queue\n    Then it refuses\n\n  @reverses-adr-5\n"
                    "  Scenario: The old bound\n    Then it refuses\n")
@@ -341,6 +351,7 @@ class Milestone(Base):
     def test_r4_milestone_0(self):
         """r1 N2: an existing product starts at milestone 0."""
         self.fixture()
+        opened(self.repo, 0, 2)
         self.write("features/old.feature", "@milestone-0\nFeature: Old\n\n  @adr-4.1\n"
                    "  Scenario: A tag pushed by the owner\n    Then it is kept\n")
         self.assertEqual(self.ok("trace", "--milestone", "0"), (
@@ -369,6 +380,7 @@ class Lint(Base):
 
     def test_r5_each_problem(self):
         self.fixture()
+        opened(self.repo, 2)
         self.write("features/bad.feature", BAD)
         self.write("features/fr.feature", "# language: fr\nFonctionnalit\u00e9: Files\n")
         code, out, err = self.run_cli("trace", "--lint")
@@ -397,10 +409,12 @@ class Lint(Base):
 
     def test_r5_a_stale_test_alone_is_a_warning(self):
         self.fixture()
+        opened(self.repo, 2)
         self.assertEqual(self.run_cli("trace", "--lint"), (0, "", self.STALE))
 
     def test_r5_clean_is_silent_and_path_replaces_features(self):
         self.fixture()
+        opened(self.repo, 2)
         self.write("features/bad.feature", BAD)
         self.write("clean/diag.feature", DIAG)
         self.assertEqual(self.run_cli("trace", "--lint", "clean"), (0, "", ""))
@@ -426,6 +440,7 @@ class LongNumbers(Base):
 
     def test_r5_a_long_number_is_a_malformed_tail(self):
         self.fixture()
+        opened(self.repo, 2)
         long = "9" * 4301
         self.write("features/long.feature", "Feature: Long\n\n  @adr-%s @reverses-adr-%s.1\n"
                    "  @milestone-%s @adr-9.%s @milestone-1234567890\n"
@@ -457,6 +472,7 @@ class Unchanged(Base):
 
     def test_unchanged_steps_and_cells_change_no_byte(self):
         self.fixture()
+        opened(self.repo, 2)
         self.write("features/release.feature", OUTLINE)
         first = self.outputs()
         self.write("features/diag.feature", DIAG.replace("names the key", "names debug_listen"))

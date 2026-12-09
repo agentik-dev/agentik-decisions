@@ -318,7 +318,8 @@ def milestone(number, names, links, base, out, states=None):
 
 def tag_problems(tags, names, state, numbers):
     """R5: (tag, sentence) for each citing or reversing tag that names no accepted ADR or no
-    statement one added, and each reversing tag whose statements are all in force."""
+    statement one added, and each reversing tag whose statements are all in force; d62 R7:
+    each milestone tag whose milestone no line of the log opens."""
     for role, tails in (("adr", tags.cites), ("reverses", tags.reverses)):
         for tail in tails:
             tag, number = "@%s-%s" % (names[role], tail), int(tail.split(".")[0])
@@ -329,6 +330,12 @@ def tag_problems(tags, names, state, numbers):
                 yield tag, "The tag `%s` names no statement ADR %d added." % (tag, number)
             elif role == "reverses" and all(adrlog.resolve(ident, state) for ident in found):
                 yield tag, _in_force(tag, tail, number, state)
+    # d62 R7: a milestone tag names a milestone that a line of the log opens
+    opened = {number for number, (_title, line, _accept) in state.milestones.items() if line}
+    for number in tags.milestones:
+        if number not in opened:
+            tag = "@%s-%d" % (names["milestone"], number)
+            yield tag, "%s names no milestone the log opens" % tag
 
 
 def _in_force(tag, tail, number, state):

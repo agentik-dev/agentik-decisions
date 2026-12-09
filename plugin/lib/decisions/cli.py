@@ -115,7 +115,8 @@ render [--scope tree] [--into PATH] [--check | --lint | --fold-tails] [--ceiling
 log [N | N.K | --area A]
     a format-2 ledger's events from decisions/log.jsonl, oldest first, one line each: all,
     those naming ADR N or a statement of it, statement N.K's adding and removing events
-    each with its ADR's context, or the ADRs of area A; writes nothing""",
+    each with its ADR's context, or the ADRs of area A; a milestone's open and accept
+    lines print in the first form alone; writes nothing""",
     "init": """\
 init
     an empty ledger at the git top, or at --ledger, and its block in the CLAUDE.md beside
