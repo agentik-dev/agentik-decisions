@@ -11,7 +11,7 @@ import collections
 import os
 import re
 
-__all__ = ["parse", "problems", "Axis", "SHIPPED", "MOST"]
+__all__ = ["parse", "problems", "in_effect", "cmd_axes", "Axis", "SHIPPED", "MOST", "NAME"]
 
 SHIPPED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "axes.md")
 # R1: the cap on axes, one survey item each
@@ -77,3 +77,66 @@ def problems(text):
                     for design, line in zip(axis.designs, axis.design_lines)
                     if RECOMMENDED.search(design))
     return sorted(said, key=lambda pair: pair[0])
+
+
+# R3: the file beside a ledger that replaces the shipped one; the places, nearest first
+NAME = os.path.join("preferences", "axes.md")
+PLACES = ("repo", "tree", "user")
+
+
+def in_effect(path, verb):
+    """R3: (the axes file in effect for the ledger at `path`, notes): the first that exists
+    of `preferences/axes.md` beside the repo's ledger (its records folder), the tree's and
+    the user's, else SHIPPED. A nearer file is never merged with one above. A folder above
+    whose records key does not resolve gives one note and is passed over; the repo's own
+    is a Refusal, as for `prefs`. Reads only; `render` never calls it."""
+    from . import format2_prefs as prefs
+    from .common import Refusal, records_of
+    notes = []
+    for place in PLACES:
+        if place == "repo":
+            home = prefs.home_of(path, verb)
+        else:
+            ledger = prefs.named(place, path)
+            if ledger is None:
+                continue
+            try:
+                home = records_of(os.path.dirname(ledger), verb)
+            except Refusal as exc:
+                notes.append("the %s's axes are passed over: %s"
+                             % (place, prefs._bare(str(exc), verb)))
+                continue
+        if home is not None and os.path.isfile(os.path.join(home, NAME)):
+            return os.path.join(home, NAME), notes
+    return SHIPPED, notes
+
+
+def cmd_axes(args, path, out, err):
+    """R3: `prefs --axes`, the axes file in effect printed whole, its place on stderr; a
+    file with a problem exits 2 with each as `<path>:<line>: <sentence>` and prints nothing
+    on stdout. Takes no identifier and no other flag of `prefs`."""
+    from . import tree
+    from .common import Refusal
+    given = [flag for flag, on in (("P<n>", args.idents), ("--lint", args.lint),
+                                   ("--drawn", getattr(args, "drawn", None) is not None),
+                                   ("--departs", getattr(args, "departs", None) is not None))
+             if on]
+    if given:
+        raise Refusal("prefs: --axes takes no %s; it prints the axes file alone"
+                      % " and no ".join(given))
+    found, notes = in_effect(path, "prefs")
+    err.writelines("prefs: warning: %s\n" % note for note in notes)
+    shown = "the plugin" if found == SHIPPED else tree.tilde(found)
+    try:
+        with open(found, encoding="utf-8", newline="") as handle:
+            text = handle.read()
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Refusal("prefs: the axes file %s cannot be read: %s" % (shown, exc))
+    said = problems(text)
+    if said:
+        err.writelines("%s:%d: %s\n" % (tree.tilde(found), line, sentence)
+                       for line, sentence in said)
+        return 2
+    out.write(text)
+    err.write("prefs: axes from %s\n" % shown)
+    return 0

@@ -248,7 +248,7 @@ EXITS = {
               ("1", "`prefs --lint`: a problem, such as PREFERENCES.md differing from its "
                     "render"),
               ("2", "usage, a format-1 ledger, an ID not in force, a log line that cannot "
-                    "be read")),
+                    "be read, an axes file in effect with a problem")),
     "accept": (("0", "the answer"),
                ("2", "usage, a format-1 ledger, a refused ADR, a linked worktree or another "
                      "branch; nothing written")),
@@ -737,6 +737,9 @@ def build_parser(term_obj=None):
     prefs.add_argument("--lint", action="store_true",
                        help="PREFERENCES.md against its render from the log; exit 1 on a "
                        "problem")
+    prefs.add_argument("--axes", action="store_true",
+                       help="the design axes file in effect, printed whole; its place on "
+                       "stderr")
 
     accept = add_verb("accept", parents=[ledger],
                       help="a format-2 ledger's drafts accepted, all or none")

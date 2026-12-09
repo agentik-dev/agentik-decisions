@@ -3,9 +3,14 @@ its seven problems (r1), and `prefs --axes` (r3, r3_render). The fixture is d56'
 home whose `.claude/CLAUDE.md` names a format-2 ledger, the parent folder's `CLAUDE.md`
 naming a second one, and under it the temp git repo of the made-up print daemon `spoold`."""
 
+import os
 import unittest
+from unittest import mock
 
 from decisions import axes
+from tests.test_d45_format_guard import snapshot
+from tests.test_d48_format2_writes import git
+from tests.test_d56_preferences_hierarchy import Fixture
 
 # A file in R1's form, two axes, made-up for the problems below
 SMALL = """\
@@ -112,3 +117,82 @@ class Form(unittest.TestCase):
         text = SMALL.replace("## 2. Polling or a signal", "## 3. Queues or a lock").replace(
             "- Order the jobs through a queue.", "- Order the jobs (Recommended).")
         self.assertEqual([line for line, _sentence in axes.problems(text)], [6, 11, 11])
+
+
+THIRTEEN = "# Design axes\n\nToo many.\n\n" + "".join(axis(n) for n in range(1, 14))
+
+
+class Prefs(Fixture):
+
+    def place(self, ledger, text):
+        """`text` written as `preferences/axes.md` beside `ledger`; its path."""
+        found = os.path.join(os.path.dirname(ledger), "preferences", "axes.md")
+        self.write(found, text)
+        return found
+
+    def shipped(self):
+        return self.read(axes.SHIPPED)
+
+    def test_r3_the_shipped_file(self):
+        self.made()
+        before = (snapshot(self.tmp), snapshot(self.home))
+        self.assertEqual(self.run_cli("prefs", "--axes"),
+                         (0, self.shipped(), "prefs: axes from the plugin\n"))
+        self.assertEqual((snapshot(self.tmp), snapshot(self.home)), before)
+
+    def test_r3_the_nearest_file_replaces_the_others_whole(self):
+        repo = self.made()
+        user = self.place(self.user_ledger, SMALL.replace("Two", "The user's two"))
+        self.assertEqual(self.run_cli("prefs", "--axes"),
+                         (0, self.read(user), "prefs: axes from %s\n" % self.tilde(user)))
+        self.assertTrue(self.tilde(user).startswith("~/ledgers/own/preferences/"), user)
+        tree = self.place(self.tree_ledger, SMALL.replace("Two", "The tree's two"))
+        self.assertEqual(self.run_cli("prefs", "--axes"),
+                         (0, self.read(tree), "prefs: axes from %s\n" % tree))
+        own = self.place(os.path.join(repo, "DECISIONS.md"), SMALL)
+        self.assertEqual(self.run_cli("prefs", "--axes"),
+                         (0, SMALL, "prefs: axes from %s\n" % own))
+
+    def test_r3_a_file_in_effect_with_a_problem(self):
+        repo = self.made()
+        self.place(self.tree_ledger, SMALL)
+        own = self.place(os.path.join(repo, "DECISIONS.md"), THIRTEEN)
+        line = axes.parse(THIRTEEN)[12].line
+        self.assertEqual(self.run_cli("prefs", "--axes"),
+                         (2, "", "%s:%d: axis 13 is one more than the 12 a file holds\n"
+                          % (own, line)))
+
+    def test_r3_axes_takes_no_identifier_and_no_other_flag(self):
+        self.made()
+        for argv in (["--axes", "P1"], ["--axes", "--lint"], ["--axes", "--drawn", "P1"],
+                     ["--axes", "--departs", "P1"]):
+            with self.subTest(argv=argv):
+                code, out, err = self.run_cli("prefs", *argv)
+                self.assertEqual((code, out), (2, ""), err)
+                self.assertIn("prefs: --axes takes no ", err)
+
+    def test_r3_a_format1_ledger(self):
+        repo = os.path.join(self.tmp, "one")
+        os.makedirs(repo)
+        git(repo, "init", "-q", "-b", "main")
+        os.chdir(repo)
+        self.ok("init")
+        said = self.refused(repo, "prefs", "--axes")
+        self.assertEqual(said, self.refused(repo, "prefs"))
+        self.assertIn("prefs writes a format-2 ledger; this one is format 1", said)
+
+    def test_r3_render_ignores_an_axes_file(self):
+        repo = self.made()
+        ledger = os.path.join(repo, "DECISIONS.md")
+
+        def runs():
+            return [self.run_cli(*argv) for argv in (["render"], ["render", "--check"],
+                                                     ["render", "--lint"])]
+        absent = runs(), snapshot(repo)
+        own = self.place(ledger, THIRTEEN)
+        with mock.patch("decisions.axes.in_effect", side_effect=AssertionError) as reach:
+            present = runs(), snapshot(repo)
+        reach.assert_not_called()
+        self.assertEqual(present[1].pop(own), THIRTEEN.encode())
+        self.assertEqual(present, absent)
+        self.assertEqual([code for code, _out, _err in present[0]], [0, 0, 0], present[0])
