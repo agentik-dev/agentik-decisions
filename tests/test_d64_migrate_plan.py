@@ -297,7 +297,8 @@ class Named(Base):
         self.assertLess(text.index("\n### Milestones\n"), here)
         self.assertLess(here, text.index("\n### Examples\n"))
         part = text[here:].split("\n", 2)[2].split("\n#", 1)[0].strip()
-        self.assertLessEqual(part.count(". ") + 1, 4)
+        # d66 r1 N7: packets d65 to d67 each add sentences by their own rulings
+        self.assertLessEqual(part.count(". ") + 1, 12)
         for name in ("`migrate --plan`", "writes nothing", "`normative`", "`history`",
                      "`evidence`", "not built yet"):
             self.assertIn(name, part)
