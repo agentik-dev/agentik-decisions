@@ -187,7 +187,7 @@ stale: features/dumps.feature:4 cites 3.1
 
 ### Migration
 
-`migrate --plan` prints what an import of a format-1 ledger as format 2 would do: for each entry in force its bytes, sentences, clause markers, amendments and sentences by class, then what would not become an ADR with a statement, the next free number and the lint problems that block the import. It writes nothing and takes no lock, so it runs in any checkout, on any branch or outside git. A sentence is `evidence` when it holds a commit hash, a test's name or the word `verified`, `history` when it holds a date or a word such as `measured`, and `normative` otherwise. The import itself, `migrate --import`, is not built yet.
+`migrate --plan` prints what an import of a format-1 ledger as format 2 would do: for each entry in force its bytes, sentences, clause markers, amendments and sentences by class, then what would not become an ADR with a statement, the next free number and the lint problems that block the import. It writes nothing and takes no lock, so it runs in any checkout, on any branch or outside git. A sentence is `evidence` when it holds a commit hash, a test's name or the word `verified`, `history` when it holds a date or a word such as `measured`, and `normative` otherwise. `migrate --import` makes each entry in force an ADR with one statement `N.0`, its paragraph verbatim, and moves the old file and the Answered lines beside it to `decisions/archive/`; it runs in a linked worktree too and commits nothing; it refuses a format-2 ledger, a lint problem of the ledger or its question file, a `decisions/` folder already present and an entry whose tail holds no date; `convert`, which rewrites `N.0` as precise statements, is not built yet.
 
 ### Examples
 

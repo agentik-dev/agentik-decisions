@@ -422,3 +422,23 @@ class After(Base):
         self.assertIn("## 9. Purge age", self.read("OPEN-QUESTIONS.md").decode("utf-8"))
         self.assertIn("already format 2", self.refused("migrate", "--plan"))
         self.assertIn("already format 2", self.refused("migrate", "--import"))
+
+
+class Named(Base):
+    """R9: the help, the exits table and the README source name `migrate --import`."""
+
+    def test_r9_the_help_and_the_readme_source(self):
+        from decisions import cli
+        self.assertIn("--import [--into PATH] [--preview]", cli.DETAIL["migrate"])
+        self.assertIn("migrate --import", " ".join(text for _c, text in cli.EXITS["migrate"]))
+        code, out, err = self.run_cli("migrate", "--help")
+        self.assertEqual(code, 0, err)
+        self.assertIn("--import", out + err)
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "design", "readme", "source.md")
+        with open(source, encoding="utf-8") as handle:
+            text = handle.read()
+        part = text[text.index("\n### Migration\n"):].split("\n", 2)[2].split("\n#", 1)[0]
+        for name in ("`migrate --import`", "`N.0`", "`decisions/archive/`", "linked worktree",
+                     "commits nothing", "refuses", "`convert`"):
+            self.assertIn(name, part)
