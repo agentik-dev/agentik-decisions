@@ -247,6 +247,32 @@ class Sources(Questions):
         self.assertEqual(files, ["0003-", "0004-"])
 
 
+class FirstCapture(Questions):
+    """The usual start: a format-2 repo made by `init --format 2`, with no preference in the
+    user's, the tree's or the repo's file."""
+
+    def test_n2_the_lines_run_with_no_preference_yet(self):
+        text = read(PAGE)
+        self.assertIn("With no preference yet, `prefs` says so and exits 0;",
+                      flat(parts(text)["Before"]))
+        self.repo(drafts={})
+        home = os.environ["HOME"]
+        lines = command_lines(text)
+        self.assertEqual(lines, [line for line, _ in LINES])
+        for line in lines:
+            with self.subTest(line=line):
+                before = (snapshot(self.tmp), snapshot(home))
+                code, out, err = self.run_cli(*shlex.split(line)[2:])
+                self.assertEqual(code, 0, out + err)
+                if line == ADD:
+                    self.assertTrue(out.startswith("prefer: P1 add, "), out)
+                    continue
+                # the reads and the preview write no file
+                self.assertEqual((snapshot(self.tmp), snapshot(home)), before, line)
+                if line == "agentik decisions prefs":
+                    self.assertEqual(out, "prefs: no preferences beside this ledger\n")
+
+
 class Plugin(unittest.TestCase):
 
     def test_r1_plugin_five_skills(self):

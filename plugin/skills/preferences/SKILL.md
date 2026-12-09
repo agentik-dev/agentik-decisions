@@ -17,8 +17,9 @@ would steer the answer the survey is there to record.
 
 The session does this and nothing else. Run `agentik decisions prefs`, which prints the
 preferences in force in the user's, the tree's and the repo's files, then
-`agentik decisions prefs --axes`, which prints the design axes in effect. On a format-1
-ledger both exit 2: state the tool's sentence to the person and end the session.
+`agentik decisions prefs --axes`, which prints the design axes in effect. With no preference
+yet, `prefs` says so and exits 0; the session goes on. On a format-1 ledger both exit 2:
+state the tool's sentence to the person and end the session.
 
 ## 1. Read what exists
 
