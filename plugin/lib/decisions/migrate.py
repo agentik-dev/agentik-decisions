@@ -36,6 +36,8 @@ ORDINAL = re.compile(r"\b(%s)," % "|".join(ORDINALS))
 # R4: a front-matter key, and a legacy heading's identifier shaped like `N.K`
 KEY = re.compile(r"^([A-Za-z0-9_][A-Za-z0-9_.-]*)[ \t]*:")
 SHAPED = re.compile(r"^([0-9]+\.[0-9]+)(?=\s|$)")
+# N5: a numbered line of the legacy text
+NUMBERED = re.compile(r"^([0-9]+)\. ")
 
 
 def plural(count, word, many=None):

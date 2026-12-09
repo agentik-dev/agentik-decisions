@@ -348,3 +348,9 @@ class ReviewOne(Base):
         self.assertIn("  preamble, its title and blank lines aside: 2 lines, %d bytes" % nbytes,
                       said)
         self.assertEqual(said, want)
+
+    def test_n5_a_numbered_line_of_the_legacy_text_counts(self):
+        self.build(LEDGER + "90. **Old rule.** It stays. (2025-01-01; the owner)\n")
+        self.assertEqual(self.plan()[12],
+                         "next free number: 91, 1 past 90, a numbered line of the legacy text "
+                         "of DECISIONS.md")
