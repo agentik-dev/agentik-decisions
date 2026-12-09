@@ -10,7 +10,7 @@ worktree, on any branch and outside git, and every file is byte-identical after 
 import os
 import re
 
-from . import adr, ledger, questions
+from . import adr, ledger, questions, vocab
 from .common import Refusal, read_text, records_of
 
 __all__ = ["cmd_migrate", "plan", "refuse_format2", "paragraph", "markers", "classify",
@@ -24,9 +24,12 @@ VERIFIED = re.compile(r"\bverified\b", re.IGNORECASE)
 # R3 and the packet's choices: a path, `was` and `until` are no sign of history
 HISTORY = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b"
                      r"|\b(?:measured|landed|retired|formerly)\b", re.IGNORECASE)
-# R2: `(k)`, a clause marker unless the word before it holds a capital letter or a digit
+# R2 as review 1's B1 corrects it: `(k)` is a mention, and no clause, when the word before
+# it, code spans kept, is an identifier with no punctuation after it: a code span, or a word
+# that holds a digit, or a capital letter after its first letter
 MARKER = re.compile(r"\(([0-9]+)\)")
-IDENTIFIER = re.compile(r"[A-Z0-9]")
+IDENTIFIER = re.compile(r"[0-9]|(?<=\w)[A-Z]")
+CLAUSE_END = ";,:."
 ORDINALS = ("First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth",
             "Ninth", "Tenth", "Eleventh", "Twelfth")
 ORDINAL = re.compile(r"\b(%s)," % "|".join(ORDINALS))
@@ -49,13 +52,28 @@ def paragraph(entry):
     return (body[:-(len(tail) + 2)] if tail is not None else body).strip(), tail
 
 
+def mention(word):
+    """B1: whether a marker after `word`, read with its code spans, is a mention."""
+    if not word or word[-1] in CLAUSE_END:
+        return False
+    return word.endswith("`") or bool(IDENTIFIER.search(word.lstrip("\"'([")))
+
+
+def masked(text):
+    """`text` with its code spans, then its double-quoted text, each a run of NUL characters
+    of the same length, so an offset in it is an offset in `text`."""
+    blank = lambda m: "\0" * len(m.group(0))
+    return vocab.QUOTED_SPAN.sub(blank, vocab.CODE_SPAN.sub(blank, text))
+
+
 def markers(text):
-    """R2: the clause markers of the paragraph `text`, code spans and quoted text set aside."""
-    bare = adr._set_aside(text)
-    found = [int(m.group(1)) for m in MARKER.finditer(bare)
-             if not IDENTIFIER.search((bare[:m.start()].split() or [""])[-1])]
-    if found and found == list(range(1, len(found) + 1)):
+    """R2: the clause markers of the paragraph `text`, those in code spans and quoted text
+    set aside; with B1, `clauses (1) to (k)` from k = 2."""
+    found = [int(m.group(1)) for m in MARKER.finditer(masked(text))
+             if not mention((text[:m.start()].split() or [""])[-1])]
+    if len(found) > 1 and found == list(range(1, len(found) + 1)):
         return "clauses (1) to (%d)" % len(found)
+    bare = adr._set_aside(text)
     said = [m.group(1) for m in ORDINAL.finditer(bare)]
     if len(said) > 1 and said == list(ORDINALS[:len(said)]):
         return "ordinals First to %s" % said[-1]

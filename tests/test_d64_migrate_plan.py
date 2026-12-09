@@ -168,7 +168,7 @@ class Entries(Base):
     def test_r2_a_marker_after_an_identifier_is_no_clause(self):
         from decisions import migrate
         self.assertEqual(migrate.markers("keep (1) a; (2) b."), "clauses (1) to (2)")
-        self.assertEqual(migrate.markers("keep (1) a; as D4 (2) asks."), "clauses (1) to (1)")
+        self.assertEqual(migrate.markers("keep (1) a; as D4 (2) asks."), "no clause marker")
         self.assertEqual(migrate.markers("As RULE7 (2) and x2 (1) ask."), "no clause marker")
         self.assertEqual(migrate.markers("keep (2) a; (1) b."), "no clause marker")
         self.assertEqual(migrate.markers("keep (1) a; (1) b."), "no clause marker")
@@ -301,3 +301,40 @@ class Named(Base):
         for name in ("`migrate --plan`", "writes nothing", "`normative`", "`history`",
                      "`evidence`", "not built yet"):
             self.assertIn(name, part)
+
+
+FORCE = "# Decisions for spoold\n\n## In force\n\n### Build\n\n"
+TAIL = " (2026-01-02; the owner)"
+
+
+class ReviewOne(Base):
+    """Review 1's fix round: each test is red at 8aff835."""
+
+    def test_b1_clause_markers_after_a_clause_end(self):
+        entries = [
+            "1. **Four limits.** The daemon keeps four limits. (1) A job waits in the queue. "
+            "It is at most 4 KB. (2) One printer takes a job. (3) The log is DECISIONS.md. "
+            "(4) No job is older than a day." + TAIL,
+            "2. **Two reads.** A session reads (1) the README; (2) the log." + TAIL,
+            "3. **Three limits.** The daemon keeps: (1) at most 10; (2) one printer; (3) a "
+            "day." + TAIL,
+            "4. **Two limits.** The daemon keeps (1) the queue; (2) the log, as `d44` (3) "
+            "asks." + TAIL,
+            "5. **Verbs.** Never (1) push, (2) amend, (3) rebase." + TAIL]
+        self.build(FORCE + "\n\n".join(entries) + "\n", questions=None)
+        want = ("clauses (1) to (4)", "clauses (1) to (2)", "clauses (1) to (3)",
+                "clauses (1) to (2)", "clauses (1) to (3)")
+        for line, part in zip(self.plan()[1:6], want):
+            with self.subTest(line=line):
+                self.assertIn(part, line.split(": ", 1)[1].split(", "))
+
+    def test_b1_one_marker_and_a_mention(self):
+        from decisions import migrate
+        self.assertEqual(migrate.markers("keep (1) a queue."), "no clause marker")
+        self.assertEqual(migrate.markers("(1) a; (2) b."), "clauses (1) to (2)")
+        self.assertEqual(migrate.markers("keep (1) a, as ADR (2) and 9 (3) ask."),
+                         "no clause marker")
+        self.assertEqual(migrate.markers(migrate.paragraph(
+            decisions.ledger.load(os.path.join(self.build(), "DECISIONS.md"), self.tmp)
+            .entries[2])[0]),
+            "ordinals First to Second")
