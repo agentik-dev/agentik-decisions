@@ -12,17 +12,24 @@ file, which for a repo that keeps its records outside its clone is the records f
 line longer, and the file rendered from it by one `commit_texts` under the lock `new`
 holds; with `--preview` it prints the line, the checklist, each warning and the file's
 diff, and writes nothing. `prefer` issues the identifier of an `add`.
+
+d56: two files above the repo's, the user's and the tree's, each found from the generated
+block of a CLAUDE.md that names its ledger (`above`). `prefs` prints the set in force across
+the three; `prefs --drawn ID` and `prefs --departs ID` read the ADRs' two keys.
 """
 
+import collections
 import difflib
 import os
+import re
 
-from . import ask, preferences
+from . import ask, preferences, tree
 from .common import Refusal, commit_texts, held, read_text, records_of
 from .format2_questions import _records
-from .ledger import display
+from .ledger import display, format_of
 
-__all__ = ["cmd_prefer", "cmd_prefs", "problems", "stale", "NAME", "LOG", "NO_LOG"]
+__all__ = ["cmd_prefer", "cmd_prefs", "problems", "stale", "above", "Hierarchy", "drawn_lines",
+           "NAME", "LOG", "NO_LOG"]
 
 NAME = "PREFERENCES.md"
 LOG = os.path.join("preferences", "log.jsonl")
@@ -42,6 +49,108 @@ CHECKLIST = ("A preference holds:\n"
              "  4. where it yields, as a concrete case\n")
 TAKES = {"add": ("section", "title", "text", "replaces"), "reword": ("section", "title", "text"),
          "reverse": ("title", "text"), "retire": ()}
+# d56 R1: the files above the repo's, the widest first; a label for each of the three
+SCOPES = ("user", "tree")
+RANK = {"user": 0, "tree": 1, "repo": 2}
+# d56: P<n>, user:P<n> or tree:P<n>; group 1 the scope or None, group 2 the bare identifier
+QUALIFIED = re.compile(r"(?:(user|tree):)?(P[1-9][0-9]*)\Z")
+# d56 R1: a format-2 ledger above, `state` the fold of its preferences log
+Level = collections.namedtuple("Level", "scope ledger state")
+
+
+def claude_file(scope, path):
+    """d56 R1: the CLAUDE.md whose generated block names the `scope` ledger above `path`:
+    the user's, in the home folder's `.claude`, or the tree's, in the folder that holds the
+    main checkout."""
+    if scope == "user":
+        return os.path.join(os.path.expanduser("~"), ".claude", "CLAUDE.md")
+    return tree.folder_file(path)
+
+
+def named(scope, path):
+    """d56 R1: the real path of the format-2 ledger that `scope`'s CLAUDE.md names, or None
+    when the file, its block or the ledger is missing, cannot be read or is format 1."""
+    from .render import BEGIN, END
+    target = claude_file(scope, path)
+    try:
+        with open(target, encoding="utf-8") as handle:
+            found = tree.named_ledger(handle.read(), target, BEGIN, END)
+        if found is None or not os.path.isfile(found):
+            return None
+        with open(found, encoding="utf-8") as handle:
+            return found if format_of(handle.read()) == "2" else None
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _same(one, other):
+    """True when the ledgers `one` and `other` are one file, or one ledger of a checkout."""
+    if os.path.realpath(one) == os.path.realpath(other):
+        return True
+    return tree.canonical(one) == tree.canonical(other)
+
+
+def _bare(message, verb):
+    """`message` without a leading `verb: `."""
+    head = verb + ": "
+    return message[len(head):] if message.startswith(head) else message
+
+
+def above(path, verb):
+    """d56 R1: ([Level] of the user's file, then the tree's, each format 2 with a log that
+    reads, notes). A ledger above that is the one at `path`, or the same as the nearer one
+    above, is left out, so it counts once as the nearer. A missing file, a format-1 ledger or
+    one with no log gives nothing; a log or a records key that cannot be read gives one
+    note, a sentence for stderr. Reads only; `render` never calls it."""
+    found = [(scope, named(scope, path)) for scope in SCOPES]
+    found = [(scope, ledger) for scope, ledger in found if ledger is not None]
+    levels, notes = [], []
+    for index, (scope, ledger) in enumerate(found):
+        nearer = [other for _scope, other in found[index + 1:]] + [path]
+        if any(_same(ledger, other) for other in nearer):
+            continue
+        try:
+            home = records_of(os.path.dirname(ledger), verb)
+            log = paths(home)[1] if home is not None else None
+            if log is None or not os.path.isfile(log):
+                continue
+            events = preferences.read(log)
+        except Refusal as exc:
+            notes.append("the %s's preferences give nothing: %s" % (scope, _bare(str(exc), verb)))
+            continue
+        levels.append(Level(scope, ledger, preferences.fold(events)))
+    return levels, notes
+
+
+class Hierarchy:
+    """d56: the preferences of the ledger at `path` (`own`, a State, from its log's `events`)
+    and, with `reach`, of the files above it (`levels`, `notes`)."""
+
+    def __init__(self, path, events, verb, reach=True):
+        self.path, self.own = path, preferences.fold(events)
+        self.levels, self.notes = above(path, verb) if reach else ([], [])
+
+    def state(self, scope):
+        """The State of `scope`'s file, None for the repo's own; None when it is not found."""
+        if scope is None:
+            return self.own
+        return next((level.state for level in self.levels if level.scope == scope), None)
+
+    def get(self, ident):
+        """The Preference `ident` names, P<n> in the own file or user:P<n>, tree:P<n>
+        above, when it is in force there; else None."""
+        match = QUALIFIED.match(ident or "")
+        state = self.state(match.group(1)) if match else None
+        return state.live.get(match.group(2)) if state is not None else None
+
+    def groups(self):
+        """[(label, ledger, [(identifier as written, Preference)])], the user's file first and
+        the repo's last, each in the file's order."""
+        rows = [(level.scope, level.ledger, level.state) for level in self.levels]
+        rows.append(("repo", self.path, self.own))
+        return [(label, ledger, [((label + ":" if label != "repo" else "") + p.id, p)
+                                 for p in in_order(state)])
+                for label, ledger, state in rows]
 
 
 def paths(home):
@@ -208,6 +317,20 @@ def _one_line(text):
     return " ".join((text or "").split())
 
 
+def _entry(written, p):
+    """d55's two lines of a preference, its identifier as `written`."""
+    return "%s %s (%s)\n%s\n" % (written, _one_line(p.title), p.section, _one_line(p.text))
+
+
+def _effective(out, groups):
+    """d56 R2: each file that holds a preference in force, under the line `label: ledger`,
+    the ledger's path with the home folder as `~`."""
+    out.write("\n".join("%s: %s\n" % (label, tree.tilde(ledger))
+                        + "\n".join(_entry(written, p) for written, p in rows)
+                        for label, ledger, rows in groups if rows))
+    return 0
+
+
 def cmd_prefs(args, path, out, err):
     """R4: the preferences in force, or those named; with `--lint`, the file against its
     render and the log's events, exit 1 on a problem. Writes nothing."""
@@ -223,6 +346,12 @@ def cmd_prefs(args, path, out, err):
         return 1 if found else 0
     state = preferences.fold(events)
     shown = in_order(state)
+    if not args.idents:
+        hierarchy = Hierarchy(path, events, "prefs")
+        err.writelines("prefs: warning: %s\n" % note for note in hierarchy.notes)
+        groups = hierarchy.groups()
+        if any(rows for label, _ledger, rows in groups if label != "repo"):
+            return _effective(out, groups)
     if args.idents:
         missing = [ident for ident in args.idents if ident not in state.live]
         if missing:
