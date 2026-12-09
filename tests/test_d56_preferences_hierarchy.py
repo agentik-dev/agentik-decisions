@@ -7,13 +7,13 @@ names a second one holding `P1`; under it the temp git repo of d55, the made-up 
 r7 and r1_render are the packet's."""
 
 import os
-import shutil
 from unittest import mock
 
 from decisions import adr, format2, preferences
 from tests.test_d45_format_guard import snapshot
-from tests.test_d46_adr_log import ADR9 as DESIGN_ADR9
-from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR12, FRONT, TODAY, Base
+from tests.test_d46_adr_log import ADR9 as DESIGN_ADR9, S91
+from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR10, ADR12, FRONT, S101, S102, \
+    TODAY, Base
 from tests.test_d50_preferences_log import P1_TEXT, P2_TEXT, STATE
 from tests.test_d55_preferences_verbs import P1_TITLE, P2_TITLE, P2_ADD, add_argv
 
@@ -27,6 +27,8 @@ T1_TITLE = "One binary per tool"
 T1_TEXT = ("Each tool ships one static binary, even over a runtime and its packages, because a "
            "host needs nothing else. It yields for a plugin of a host program.")
 OPS = "Operations"
+ADR9_TITLE = "Diagnostics go through the admin socket"
+ADR10_TITLE = "A full queue has its own exit status"
 
 
 def keyed(text, *lines):
@@ -285,3 +287,28 @@ class Keys(Fixture):
             code, out, err = self.run_cli("accept", "5", "--source", "q")
         self.assertEqual((code, err), (0, ""), out + err)
         reached.assert_not_called()
+
+
+class Views(Fixture):
+
+    def test_r5_drawn(self):
+        repo = self.made()
+        self.assertEqual(self.ok("prefs", "--drawn", "P1"),
+                         "ADR 9: %s\n  9.1 %s\n" % (ADR9_TITLE, S91))
+        self.draft(10, keyed(ADR10, "drawn-from: P2, user:P4"))
+        self.draft(5, keyed(ADR5, "drawn-from: P4"))
+        self.ok("accept", "5", "10", "--source", "q")
+        self.assertEqual(self.ok("prefs", "--drawn", "user:P4"),
+                         "ADR 10: %s\n  10.1 %s\n  10.2 %s\nprefs: this lists one ledger; run "
+                         "it in each repo that may draw from user:P4\n"
+                         % (ADR10_TITLE, S101, S102))
+        self.assertEqual(self.ok("prefs", "--drawn", "P4"),
+                         "ADR 5: A bounded queue\n  5.1 `spoold` MUST keep at most `max_jobs` "
+                         "jobs queued.\n")
+        self.assertEqual(self.ok("prefs", "--drawn", "tree:P1"),
+                         "prefs: no statement in force is drawn from tree:P1\nprefs: this lists "
+                         "one ledger; run it in each repo that may draw from tree:P1\n")
+        self.assertEqual(self.ok("prefs", "--drawn", "P9"),
+                         "prefs: no statement in force is drawn from P9\n")
+        self.assertIn("--drawn takes P<n>", self.refused(repo, "prefs", "--drawn", "p1"))
+        self.assertIn("one at a time", self.refused(repo, "prefs", "--drawn", "P1", "--lint"))

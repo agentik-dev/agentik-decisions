@@ -403,7 +403,18 @@ def _unmatched(path, events):
 
 def cmd_prefs(args, path, out, err):
     """R4: the preferences in force, or those named; with `--lint`, the file against its
-    render and the log's events, exit 1 on a problem. Writes nothing."""
+    render and the log's events, exit 1 on a problem. Writes nothing. d56: the set in force
+    across the three files (R2); `--drawn ID` (R5)."""
+    views = [flag for flag, value in (("--drawn", getattr(args, "drawn", None)),) if value]
+    if views:
+        given = views + (["--lint"] if args.lint else []) + (["P<n>"] if args.idents else [])
+        if len(given) > 1:
+            raise Refusal("prefs: %s are used one at a time" % " and ".join(given))
+        ident = args.drawn
+        if not QUALIFIED.match(ident):
+            raise Refusal("prefs: %s takes P<n>, user:P<n> or tree:P<n>, not %s"
+                          % (views[0], ident))
+        return _drawn(out, path, ident)
     home = home_of(path, "prefs")
     log = paths(home)[1] if home is not None else None
     events = events_of(log, "prefs", "") if log is not None else []
@@ -439,6 +450,41 @@ def cmd_prefs(args, path, out, err):
         return 0
     out.write("\n".join("%s %s (%s)\n%s\n" % (p.id, _one_line(p.title), p.section,
                                                _one_line(p.text)) for p in shown))
+    return 0
+
+
+NO_STATEMENT = "prefs: no statement in force is drawn from %s"
+ONE_LEDGER = "prefs: this lists one ledger; run it in each repo that may draw from %s"
+
+
+def _accepted(path, verb):
+    """[(N, Adr)] of the accepted ADRs of the ledger at `path`, by number, and the fold."""
+    from .format2 import _state, folder_of
+    state = _state(folder_of(path), verb)
+    return [(number, state.adrs[number]) for number in sorted(state.adrs)
+            if number in state.logged and state.status(number) == "accepted"], state
+
+
+def drawn_lines(path, ident, verb):
+    """d56 R5: for the ledger at `path`, each accepted ADR whose `drawn-from` holds `ident`,
+    matched as written, as `ADR N: Title`, then each of its statements in force as
+    `  N.K sentence`; an ADR with none in force is left out."""
+    adrs, state = _accepted(path, verb)
+    lines = []
+    for number, parsed in adrs:
+        live = [(i, sentence) for i, sentence in parsed.adds.items() if i in state.live]
+        if ident in parsed.drawn_from and live:
+            lines.append("ADR %d: %s" % (number, parsed.title))
+            lines += ["  %s %s" % pair for pair in live]
+    return lines
+
+
+def _drawn(out, path, ident):
+    """d56 R5: `prefs --drawn ID`, exit 0."""
+    lines = drawn_lines(path, ident, "prefs") or [NO_STATEMENT % ident]
+    if ":" in ident:
+        lines.append(ONE_LEDGER % ident)
+    out.writelines(line + "\n" for line in lines)
     return 0
 
 

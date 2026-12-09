@@ -721,7 +721,10 @@ def build_parser(term_obj=None):
 
     prefs = add_verb("prefs", parents=[ledger],
                      help="a format-2 ledger's preferences in force; writes nothing")
-    prefs.add_argument("idents", nargs="*", metavar="P<n>")
+    prefs.add_argument("idents", nargs="*", metavar="P<n>",
+                       help="P<n> beside this ledger, user:P<n> or tree:P<n> above it")
+    prefs.add_argument("--drawn", default=None, metavar="ID",
+                       help="the accepted ADRs drawn from ID and their statements in force")
     prefs.add_argument("--lint", action="store_true",
                        help="PREFERENCES.md against its render from the log; exit 1 on a "
                        "problem")
