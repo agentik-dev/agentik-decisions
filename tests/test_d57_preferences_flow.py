@@ -4,17 +4,19 @@ skills. The fixture is d56's: the made-up print daemon `spoold` with `P1` and `P
 accepted ADRs 3 and 9 drawn from `P1`, and the files above it; then two accepted ADRs that
 carry `departs-from: P1`, dated after `P1`'s last log line. Rows r1 to r5 are the packet's."""
 
+import hashlib
 import json
 import os
 import subprocess
 from unittest import mock
 
-from decisions import preferences
+from decisions import preferences, questions
 from tests.test_d45_format_guard import snapshot
 from tests.test_d46_adr_log import make
 from tests.test_d48_format2_writes import ADR5, TODAY
 from tests.test_d50_preferences_log import P1_TEXT, STATE
 from tests.test_d53_format2_questions import new_argv
+from tests.test_d54_format2_batch import FRONT, skill
 from tests.test_d55_preferences_verbs import P1_TITLE
 from tests.test_d56_preferences_hierarchy import Fixture as D56, keyed
 
@@ -276,3 +278,65 @@ class R2(Fixture):
         os.chdir(repo)
         self.ok("init")
         self.assertIn("only a format-2 ledger holds", self.refused(repo, "ask", "P1"))
+
+
+PREFIXES = ("agentik-decisions ", "agentik decisions ")
+REWORDED = "`spoold` keeps its state in plain files, even over a database. It yields for a cache."
+# R3 to R5: each command line a skill names, as written, and the argv it runs as against
+# the fixture, its placeholders filled in
+COMMANDS = {
+    "ask": [
+        ("agentik-decisions prefer confirm P<n> --source S",
+         ["prefer", "confirm", "P1", "--source", "question 20"]),
+        ("agentik-decisions prefs --drawn P<n>", ["prefs", "--drawn", "P1"]),
+        ("agentik-decisions answer N --pick L --source S --no-entry",
+         ["answer", "{N}", "--pick", "Admin socket", "--source", "the owner's word",
+          "--no-entry"]),
+        ('agentik-decisions prefer add --section S --title T --text X --source "question N"',
+         ["prefer", "add", "--section", STATE, "--title", "Logs as lines", "--text",
+          "a log is lines, even over a database", "--source", "question {N}"]),
+        ('prefer reword P<n> --text X --source "question N"',
+         ["prefer", "reword", "P1", "--text", REWORDED, "--source", "question {N}"]),
+        ('prefer reverse P<n> --title T --text X --source "question N"',
+         ["prefer", "reverse", "P2", "--title", "A file before flags", "--text",
+          "a file, even over flags", "--source", "question {N}"]),
+    ],
+}
+
+
+class Skills(Fixture):
+
+    def flat(self, name):
+        return " ".join(skill(name).split())
+
+    def runs(self, name):
+        """Each command line of `name`'s COMMANDS is in the skill as written and exits 0
+        against the fixture with one open question, N."""
+        self.departed()
+        self.ok(*new_argv())
+        number = max(b.number for b in questions.parse(
+            self.read(os.path.join(self.repo_dir, "OPEN-QUESTIONS.md"))).blocks)
+        text = self.flat(name)
+        for written, argv in COMMANDS[name]:
+            with self.subTest(command=written):
+                self.assertIn("`%s`" % written, text)
+                self.assertTrue(written.startswith(PREFIXES) or written.split()[0] in
+                                ("prefer", "prefs", "propose"), written)
+                self.ok(*[part.replace("{N}", str(number)) for part in argv])
+
+    def test_r3_ask_skill(self):
+        text = self.flat("ask")
+        for needed in ("`agentik-decisions prefer confirm P<n> --source S`", "--no-entry`. "
+                       "Then", '--source "question N"', "`Preference` question",
+                       "State to the owner the `prefer:` line it prints"):
+            self.assertIn(needed, text, needed)
+
+    def test_r3_ask_commands_run(self):
+        self.runs("ask")
+
+    def test_r3_front_matter_unchanged(self):
+        for name, digest in FRONT.items():
+            text = skill(name)
+            front = text[:text.index("\n---\n", 4) + 5]
+            with self.subTest(skill=name):
+                self.assertEqual(hashlib.sha256(front.encode()).hexdigest()[:16], digest)
