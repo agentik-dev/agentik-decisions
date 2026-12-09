@@ -10,6 +10,7 @@ import io
 import os
 import subprocess
 import tempfile
+import unittest
 
 import decisions
 from decisions import adr, adrlog, gherkin, trace
@@ -519,6 +520,21 @@ class Tags(Base):
         self.assertEqual((second.state, second.cited, second.reversed),
                          ("anchored", {"9.1"}, {"3.1"}))
         self.assertEqual((stale.state, stale.stale), ("stale", ("3.1",)))
+
+
+class Readme(unittest.TestCase):
+    """r1 N6: the README part names what `trace` reads, ADR 4.2's list."""
+
+    def test_r7_the_readme_names_what_trace_reads(self):
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "design", "readme", "source.md")
+        with open(source, encoding="utf-8") as handle:
+            text = handle.read()
+        part = text[text.index("### Acceptance tests"):]
+        part = part[:part.index("```")]
+        self.assertIn("reads only the keywords, names, `@` names and line numbers of a "
+                      "`.feature` file", part)
+        self.assertLessEqual(part.count(". "), 8)
 
 
 class Proof(Hermetic):
