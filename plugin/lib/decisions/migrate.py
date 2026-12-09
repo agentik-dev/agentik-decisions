@@ -149,11 +149,11 @@ def size(lines):
                        plural(sum(len(line.encode("utf-8")) for line in kept), "byte"))
 
 
-def shaped(lines):
-    """R4 and N6: the `N.K` of each heading of `lines` shaped like one, outside a code
-    fence, in order."""
-    said, fence = [], None
-    for line in lines:
+def shaped_at(lines):
+    """R4 and N6: {index: N.K} of each heading of `lines` shaped like one, outside a code
+    fence, in order; d66 R6: `format2`'s readers of the legacy text share it."""
+    said, fence = {}, None
+    for i, line in enumerate(lines):
         opens = FENCE.match(line)
         if fence is not None:
             if opens and opens.group(1)[0] == fence[0] and len(opens.group(1)) >= len(fence):
@@ -165,8 +165,14 @@ def shaped(lines):
         head = ledger.HEADING.match(line.rstrip())
         found = SHAPED.match(head.group(2)) if head else None
         if found:
-            said.append(found.group(1))
+            said[i] = found.group(1)
     return said
+
+
+def shaped(lines):
+    """R4 and N6: the `N.K` of each heading of `lines` shaped like one, outside a code
+    fence, in order."""
+    return list(shaped_at(lines).values())
 
 
 def left_out(found, text):
