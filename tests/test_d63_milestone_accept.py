@@ -1,0 +1,321 @@
+"""d63 (design/packets/d63-milestone-accept.md): `milestone accept`, the acceptance of a
+milestone as one log line, and `log --milestone`. Fixture C is d62's fixture B with
+milestone 2 opened and every file committed in the temp repo; fixture D is fixture C with
+`features/dumps.feature` removed and that committed. The reports are godog-shaped and
+written here; no runner runs. The project is the made-up print daemon `spoold`. Rows r1 to
+r7 are the packet's."""
+
+import ast
+import hashlib
+import json
+import os
+import subprocess
+import tempfile
+
+from decisions import adrlog
+from tests.test_d45_format_guard import snapshot
+from tests.test_d46_adr_log import make
+from tests.test_d62_milestone_open import TODAY, Base as MilestoneBase, git
+
+SOURCE = "the owner"
+NOTHING = "milestone accept: nothing written"
+RETIRED = "3.1 retired by ADR 9; no reversing test passed"
+DIAG = "features/diag.feature"
+FIRST = "Accepted milestone 2: Diagnostics for operators; 2 tests, 1 statements proven; log 6"
+EXTRA = "Feature: Extra checks\n\n  Scenario: One more\n    Then nothing changes\n"
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def head(repo):
+    return subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+class Base(MilestoneBase):
+
+    def build_c(self):
+        """Fixture C."""
+        self.build(True)
+        self.ok("milestone", "open", "2", "--title", "Diagnostics for operators")
+        self.committed()
+        return self.repo
+
+    def build_d(self):
+        """Fixture D."""
+        self.build_c()
+        git(self.repo, "rm", "-q", "features/dumps.feature")
+        self.committed()
+        return self.repo
+
+    def edit(self, rel, old, new, commit=True):
+        text = self.read(rel)
+        self.assertIn(old, text)
+        self.write(rel, text.replace(old, new, 1))
+        if commit:
+            self.committed()
+
+    def report(self, passed=(7, 15), failed=(), uri=DIAG, more=()):
+        """A godog-shaped report in the temp folder, outside the repo."""
+        def element(line, status):
+            return {"type": "scenario", "line": line, "name": "s", "keyword": "Scenario",
+                    "steps": [{"keyword": "Then ", "name": "s", "line": line + 1,
+                               "result": {"status": status, "duration": 1}}]}
+        features = [{"uri": uri, "name": "f", "keyword": "Feature",
+                     "elements": [element(n, "passed") for n in passed]
+                     + [element(n, "failed") for n in failed]}] + list(more)
+        path = os.path.join(self.tmp, "report-%d.json" % len(os.listdir(self.tmp)))
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(features, handle)
+        return path
+
+    def accepting(self, *argv, number="2"):
+        return self.run_cli("milestone", "accept", number, "--source", SOURCE, *argv)
+
+    def accepted(self, *argv, number="2"):
+        """The line the acceptance appended, after checking it is the one change."""
+        before = snapshot(self.tmp)
+        code, out, err = self.accepting(*argv, number=number)
+        self.assertEqual(code, 0, out + err)
+        after = snapshot(self.tmp)
+        logged = after.pop(self.log)
+        old = before.pop(self.log)
+        self.assertEqual(after, before)
+        self.assertTrue(logged.startswith(old))
+        self.assertEqual(logged[len(old):].count(b"\n"), 1)
+        self.out, self.err = out, err
+        return adrlog.read(self.log)[-1]
+
+    def reasons(self, *argv, number="2"):
+        """The reasons a refusal prints, after checking every file is unchanged."""
+        before = snapshot(self.tmp)
+        code, out, err = self.accepting(*argv, number=number)
+        self.assertEqual(code, 2, out + err)
+        self.assertEqual(snapshot(self.tmp), before)
+        lines = err.splitlines()
+        self.assertEqual(lines[-1], NOTHING)
+        self.assertTrue(all(line.startswith("milestone accept: ") for line in lines), err)
+        return [line[len("milestone accept: "):] for line in lines[:-1]]
+
+    def digest(self, *rels):
+        text = ""
+        for rel in sorted(rels):
+            with open(os.path.join(self.repo, rel), "rb") as handle:
+                text += "%s\0%s\n" % (rel, sha(handle.read()))
+        return "sha256:" + sha(text.encode())
+
+
+class Reasons(Base):
+    """Row 1."""
+
+    def test_r3_fixture_c_refuses_on_the_stale_test(self):
+        self.build_c()
+        self.assertEqual(self.reasons("--results", self.report()),
+                         ["stale: features/dumps.feature:4 cites 3.1"])
+
+    def test_r3_each_reason_alone(self):
+        manual = ("  @adr-9.1\n", "  @adr-9.1 @manual\n")
+        cases = (
+            ("failed", None, lambda: ["--results", self.report((7,), (15,))],
+             [DIAG + ":15 did not pass", RETIRED]),
+            ("absent", None, lambda: ["--results", self.report((7,))],
+             [DIAG + ":15 has no result", RETIRED]),
+            ("manual", lambda: self.edit(DIAG, *manual),
+             lambda: ["--results", self.report((15,))],
+             [DIAG + ":7 is @manual, and --manual names who checked it"]),
+            ("no reversing tag",
+             lambda: self.edit(DIAG, "@adr-9 @reverses-adr-3.1", "@adr-9"),
+             lambda: ["--results", self.report()], [RETIRED]),
+            ("pending reversal",
+             lambda: self.edit(DIAG, "@reverses-adr-3.1", "@reverses-adr-3.1 @pending"),
+             lambda: ["--no-results"], [RETIRED]),
+            ("modified", lambda: self.edit(DIAG, "the error", "the refusal", commit=False),
+             lambda: ["--results", self.report()], [DIAG + " is modified"]),
+            ("staged", lambda: (self.edit(DIAG, "the error", "the refusal", commit=False),
+                                git(self.repo, "add", DIAG)),
+             lambda: ["--results", self.report()], [DIAG + " is modified"]),
+            ("untracked", lambda: self.write("features/extra.feature", EXTRA),
+             lambda: ["--results", self.report()], ["features/extra.feature is untracked"]),
+            ("french", lambda: (self.write("features/fr.feature",
+                                           "# language: fr\nFonctionnalité: Vidages\n"),
+                                self.committed()),
+             lambda: ["--results", self.report()],
+             ["features/fr.feature:1: The `# language: fr` header names a dialect other "
+              "than en, the only one this reader knows."]),
+            ("no tag", lambda: self.edit(DIAG, "@milestone-2\n", "# no milestone tag\n"),
+             lambda: ["--results", self.report()], ["no test holds @milestone-2"]),
+        )
+        for name, change, argv, expected in cases:
+            with self.subTest(case=name):
+                self.build_d()
+                if change:
+                    change()
+                self.assertEqual(self.reasons(*argv()), expected)
+
+    def test_r3_a_milestone_not_open_or_accepted_ends_the_check(self):
+        self.build_d()
+        self.write("features/extra.feature", EXTRA)
+        self.assertEqual(self.reasons("--no-results", number="7"),
+                         ["no line of the log opens milestone 7; `milestone open 7 --title "
+                          "T` opens it"])
+        self.assertEqual(self.reasons("--no-results", number="1"),
+                         ["milestone 1 was accepted on 2027-03-02, at line 4 of the log"])
+
+    def test_r3_two_reasons_print_two_lines(self):
+        self.build_d()
+        self.edit(DIAG, "  @adr-9.1\n", "  @adr-9.1 @manual\n", commit=False)
+        self.assertEqual(self.reasons("--results", self.report((15,))),
+                         [DIAG + ":7 is @manual, and --manual names who checked it",
+                          DIAG + " is modified"])
+
+
+class Usage(Base):
+    """Row 2."""
+
+    def test_r1_refusals_write_nothing(self):
+        self.build_d()
+        report = self.report()
+        for argv in ((), ("--results", report, "--no-results")):
+            with self.subTest(argv=argv):
+                self.refused("milestone", "accept", "2", "--source", SOURCE, *argv)
+        self.assertIn("--source", self.refused("milestone", "accept", "2", "--results", report))
+        self.assertIn("--source", self.refused("milestone", "accept", "2", "--source", " ",
+                                                "--results", report))
+        self.refused("milestone", "accept", "1234567890", "--source", SOURCE, "--no-results")
+        self.refused("milestone", "accept", "2", "--source", SOURCE, "--no-results",
+                     "--title", "T")
+        self.refused("milestone", "open", "3", "--title", "T", "--source", SOURCE)
+
+    def test_r1_a_linked_worktree_and_another_branch(self):
+        self.build_d()
+        linked = os.path.join(self.tmp, "linked")
+        git(self.repo, "worktree", "add", "-q", "-b", "side", linked)
+        os.chdir(linked)
+        before = snapshot(self.repo, linked)
+        code, out, err = self.accepting("--no-results")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("linked worktree", " ".join((out + err).split()))
+        self.assertEqual(snapshot(self.repo, linked), before)
+        os.chdir(self.repo)
+        git(self.repo, "checkout", "-q", "-b", "other")
+        self.assertIn("branch other", self.refused("milestone", "accept", "2", "--source",
+                                                   SOURCE, "--no-results"))
+
+    def test_r1_a_lint_problem(self):
+        self.build_d()
+        self.write("decisions/0005-decision.md", make(5, ["- 5.1 `spoold` MUST log."]))
+        self.assertIn("ADR 5", self.refused("milestone", "accept", "2", "--source", SOURCE,
+                                            "--no-results"))
+
+    def test_r1_a_format_1_ledger(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="decisions-d63-"))
+        self.addCleanup(subprocess.run, ["rm", "-rf", self.tmp])
+        self.repo = os.path.join(self.tmp, "one")
+        os.makedirs(self.repo)
+        git(self.repo, "init", "-q", "-b", "main")
+        os.chdir(self.repo)
+        self.ok("init", "--format", "1")
+        said = self.refused("milestone", "accept", "2", "--source", SOURCE, "--no-results")
+        self.assertIn("milestone accept writes a format-2 ledger", said)
+
+
+class Line(Base):
+    """Row 3."""
+
+    def test_r4_the_line_appended(self):
+        self.build_d()
+        report = self.report()
+        with open(report, "rb") as handle:
+            reported = "sha256:" + sha(handle.read())
+        event = self.accepted("--results", report)
+        self.assertEqual(event, {
+            "event": "milestone-accept", "milestone": 2, "date": TODAY,
+            "digest": self.digest(DIAG), "source": SOURCE,
+            "commits": {"features": head(self.repo)}, "log": 6, "proven": ["9.1"],
+            "results": [reported]})
+        self.assertEqual(self.out.splitlines()[0], FIRST)
+        self.ok("render", "--check")
+
+
+class Counting(Base):
+    """Row 4."""
+
+    def test_r2_manual_with_its_flag(self):
+        self.build_d()
+        self.edit(DIAG, "  @adr-9.1\n", "  @adr-9.1 @manual\n")
+        event = self.accepted("--results", self.report((15,)), "--manual", "an  operator")
+        self.assertEqual(event["manual"], "an operator")
+        self.assertEqual(event["proven"], ["9.1"])
+
+    def test_r2_no_results(self):
+        self.build_d()
+        event = self.accepted("--no-results")
+        self.assertEqual(event["proven"], [])
+        self.assertNotIn("results", event)
+        self.assertNotIn("manual", event)
+
+    def test_r2_a_pending_test_that_failed(self):
+        self.build_d()
+        self.edit(DIAG, "  @adr-9.1\n", "  @adr-9.1 @pending\n")
+        event = self.accepted("--results", self.report((15,), (7,)))
+        self.assertEqual(event["proven"], ["9.1"])
+
+    def test_r2_two_folders_each_its_repo(self):
+        self.build_d()
+        self.front("features: features, more")
+        more = os.path.join(self.repo, "more")
+        self.write("more/extra.feature", EXTRA)
+        git(more, "init", "-q", "-b", "main")
+        git(more, "add", "extra.feature")
+        git(more, "-c", "user.name=t", "-c", "user.email=t", "commit", "-q", "-m", "more")
+        self.committed()
+        event = self.accepted("--results", self.report())
+        self.assertEqual(event["commits"], {"features": head(self.repo), "more": head(more)})
+        self.assertNotEqual(head(self.repo), head(more))
+        self.assertEqual(event["digest"], self.digest(DIAG, "more/extra.feature"))
+
+    def test_r2_a_ledger_outside_git(self):
+        self.build_d()
+        subprocess.run(["rm", "-rf", os.path.join(self.repo, ".git")], check=True)
+        self.write("features/extra.feature", EXTRA)
+        event = self.accepted("--results", self.report(), "--ledger",
+                              os.path.join(self.repo, "DECISIONS.md"))
+        self.assertEqual(event["commits"], {"features": None})
+        self.assertEqual(event["digest"], self.digest(DIAG, "features/extra.feature"))
+
+
+class Unchanged(Base):
+    """Row 7."""
+
+    def test_unchanged_milestone_imports_no_subprocess(self):
+        from decisions import milestone
+        with open(milestone.__file__, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
+                    for alias in node.names}
+        imported |= {node.module for node in ast.walk(tree)
+                     if isinstance(node, ast.ImportFrom) and node.module}
+        self.assertNotIn("subprocess", imported)
+
+    def test_unchanged_a_result_file_is_byte_identical(self):
+        self.build_d()
+        report = self.report()
+        with open(report, "rb") as handle:
+            before = handle.read()
+        self.accepted("--results", report)
+        with open(report, "rb") as handle:
+            self.assertEqual(handle.read(), before)
+
+    def test_unchanged_a_changed_step_changes_the_digest_alone(self):
+        events = []
+        for step in ("the error", "the refusal"):
+            self.build_d()
+            self.edit(DIAG, "the error", step) if step != "the error" else None
+            events.append(self.accepted("--results", self.report()))
+            self.assertEqual(events[-1]["commits"], {"features": head(self.repo)})
+        self.assertNotEqual(events[0].pop("digest"), events[1].pop("digest"))
+        events[0].pop("commits")
+        events[1].pop("commits")
+        self.assertEqual(events[0], events[1])

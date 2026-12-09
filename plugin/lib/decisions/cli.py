@@ -805,7 +805,7 @@ def build_parser(term_obj=None):
     mile = add_verb("milestone", parents=[ledger],
                     help="milestone open M [--title T | --skeleton]: a format-2 ledger's "
                     "milestone opened, and what it owes")
-    mile.add_argument("action", choices=("open",), metavar="open")
+    mile.add_argument("action", choices=("open", "accept"), metavar="open | accept")
     mile.add_argument("number", type=milestone.number, metavar="M")
     opening = mile.add_mutually_exclusive_group()
     opening.add_argument("--title", default=None, metavar="T",
@@ -813,6 +813,15 @@ def build_parser(term_obj=None):
     opening.add_argument("--skeleton", action="store_true",
                          help="print a feature with one tagged Rule per statement added and "
                          "per reversal owed; write nothing")
+    mile.add_argument("--source", default=None, metavar="S",
+                      help="accept M: who accepts it, recorded in its line")
+    proof = mile.add_mutually_exclusive_group()
+    proof.add_argument("--results", nargs="+", action="extend", default=None, metavar="FILE",
+                       help="accept M: the Cucumber JSON reports of one run")
+    proof.add_argument("--no-results", action="store_true",
+                       help="accept M on a person's word, with no result file")
+    mile.add_argument("--manual", default=None, metavar="WHO",
+                      help="accept M: a test tagged @manual counts as passed; WHO checked it")
 
     accept = add_verb("accept", parents=[ledger],
                       help="a format-2 ledger's drafts accepted, all or none")
@@ -1205,6 +1214,9 @@ def format1_only(args, path):
     # d62 R4: `milestone open --title` writes, its other forms read
     writes = "milestone open" if args.verb == "milestone" and args.title is not None \
         else args.verb if args.verb in WRITES2 + PREFS2 else None
+    # d63 R1: `milestone accept` writes
+    if args.verb == "milestone" and getattr(args, "action", None) == "accept":
+        writes = "milestone accept"
     if writes:
         raise Refusal("%s: %s writes a format-2 ledger; this one is format 1, where `new` "
                       "asks and `answer` records" % (display(path, os.getcwd()), writes))
