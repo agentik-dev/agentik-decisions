@@ -398,3 +398,32 @@ class Render(Fixture):
         with mock.patch.dict(os.environ, {"HOME": empty}):
             absent = self.runs(repo)
         self.assertEqual(present, absent)
+
+
+class ReviewOne(Fixture):
+
+    def undated(self, log, ident):
+        with open(log, "a", encoding="utf-8") as handle:
+            handle.write('{"event":"prefer","id":"%s","kind":"reword","title":"Reworded",'
+                         '"source":"s"}\n' % ident)
+
+    def departs_refused(self, ident, log):
+        code, out, err = self.run_cli("prefs", "--departs", ident)
+        self.assertEqual((code, out), (2, ""), err)
+        # one line of the refusal, under the CLI's own line for a refused verb
+        said = [line for line in err.splitlines() if line.strip().startswith("prefs:")]
+        self.assertEqual(len(said), 1, err)
+        self.assertIn(log, err)
+        self.assertIn(ident, err)
+        self.assertNotIn("None", err)
+
+    def test_r1_b1_departs_from_an_undated_last_line(self):
+        repo = self.made()
+        own = os.path.join(repo, "preferences", "log.jsonl")
+        self.undated(own, "P1")
+        self.departs_refused("P1", "log.jsonl")
+        self.draft(12, departing(12, "History in SQLite"))
+        self.ok("accept", "12", "--source", "q")
+        self.departs_refused("P1", "log.jsonl")
+        self.undated(self.user_log(), "P4")
+        self.departs_refused("user:P4", self.tilde(self.user_log()).lstrip("~"))

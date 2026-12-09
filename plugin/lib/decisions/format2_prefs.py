@@ -55,7 +55,7 @@ RANK = {"user": 0, "tree": 1, "repo": 2}
 # d56: P<n>, user:P<n> or tree:P<n>; group 1 the scope or None, group 2 the bare identifier
 QUALIFIED = re.compile(r"(?:(user|tree):)?(P[1-9][0-9]*)\Z")
 # d56 R1: a format-2 ledger above, `state` the fold of its preferences log
-Level = collections.namedtuple("Level", "scope ledger state")
+Level = collections.namedtuple("Level", "scope ledger state log")
 
 
 def claude_file(scope, path):
@@ -118,7 +118,7 @@ def above(path, verb):
         except Refusal as exc:
             notes.append("the %s's preferences give nothing: %s" % (scope, _bare(str(exc), verb)))
             continue
-        levels.append(Level(scope, ledger, preferences.fold(events)))
+        levels.append(Level(scope, ledger, preferences.fold(events), log))
     return levels, notes
 
 
@@ -522,6 +522,13 @@ def _departs(out, err, path, events, ident):
     if found is None:
         raise Refusal("prefs: %s is not in force in the file it names" % ident)
     since = found.revised
+    if not isinstance(since, str) or not preferences.DATE.match(since):
+        # review r1 B1: a last line with no date gives nothing to count from
+        scope = QUALIFIED.match(ident).group(1)
+        log = next((level.log for level in hierarchy.levels if level.scope == scope), None) \
+            if scope else paths(home_of(path, "prefs"))[1]
+        raise Refusal("prefs: %s: the last line of %s holds no date YYYY-MM-DD, so --departs "
+                      "has no day to count from" % (display(log), ident))
     adrs = [(number, parsed) for number, parsed in _accepted(path, "prefs")[0]
             if ident in parsed.departs_from and parsed.date >= since]
     out.writelines("ADR %d: %s (%s)\n" % (number, parsed.title, parsed.date)
