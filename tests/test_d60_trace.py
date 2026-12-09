@@ -213,7 +213,12 @@ class Settings(Base):
 
     def test_r1_an_absent_default_folder_prints_nothing(self):
         self.base()
-        self.assertEqual(self.run_cli("trace")[0], 0)
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "features")))
+        self.assertEqual(self.run_cli("trace"), (0, (
+            "9.1   uncited\n"
+            "no proof expected:\n"
+            "4.1   uncited\n"
+            "3.1   retired by ADR 9; no reversing test\n"), ""))
 
 
 class Statements(Base):
@@ -318,6 +323,10 @@ class Milestone(Base):
 
     def test_r4_milestone_2(self):
         self.fixture()
+        # r1 N5: a test outside milestone 2 cites 4.1, which milestone 2 does not deliver
+        self.write("features/release.feature", "@milestone-3\nFeature: Release\n\n"
+                   "  @adr-4.1\n  Scenario: A tag pushed by a guest\n    Then it is refused\n")
+        self.assertIn("4.1   cited   features/release.feature:5\n", self.ok("trace"))
         self.assertEqual(self.ok("trace", "--milestone", "2"), (
             "features/diag.feature:7 A UID outside the list is refused\n"
             "features/diag.feature:15 A configuration that names the old listener\n"
