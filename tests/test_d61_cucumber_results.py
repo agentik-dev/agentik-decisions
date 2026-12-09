@@ -761,3 +761,12 @@ class FixRound1(Fixture):
             with self.subTest(given=given):
                 said = self.refused("trace", "--results", given)
                 self.assertIn(given + ": not a regular file", said)
+
+    def test_n6_a_byte_order_mark_is_skipped(self):
+        self.fixture()
+        out, err = self.trace_of(b"\xef\xbb\xbf" + json.dumps(godog()).encode())
+        self.assertIn("9.1   proven   features/diag.feature:7, :15\n", out)
+        self.assertEqual(err, "")
+        said = self.refused("trace", "--results", self.report(
+            "r.json", b"\xef\xbb\xbf\xef\xbb\xbf" + json.dumps(godog()).encode()))
+        self.assertIn("not JSON", said)

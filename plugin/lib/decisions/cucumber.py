@@ -23,6 +23,8 @@ MAX_BYTES = 32 * 1024 * 1024
 # R1: an integer literal longer than this is kept as text, so no key holds a number that
 # int() refuses and an over-long `line` reads as no integer
 DIGITS = 30
+# N6: the UTF-8 byte order mark
+BOM = b"\xef\xbb\xbf"
 
 
 class Result(NamedTuple):
@@ -62,10 +64,12 @@ def _load(path):
     if len(raw) > MAX_BYTES:
         raise Refusal("trace: %s: larger than %d bytes, the most a report may hold"
                       % (path, MAX_BYTES))
+    # a UTF-8 byte order mark at the start is skipped, as some writers on Windows add one
+    skip = len(BOM) if raw.startswith(BOM) else 0
     try:
-        text = raw.decode("utf-8")
+        text = raw[skip:].decode("utf-8")
     except UnicodeDecodeError as exc:
-        raise Refusal("trace: %s: not UTF-8: byte %d" % (path, exc.start + 1))
+        raise Refusal("trace: %s: not UTF-8: byte %d" % (path, skip + exc.start + 1))
     try:
         return json.loads(text, parse_int=_integer)
     except RecursionError:
