@@ -511,3 +511,21 @@ class Review1(Base):
                       out.splitlines())
         self.assertNotIn("OPEN-QUESTIONS.md", out.splitlines()[-1])
         self.assertEqual(list(self.log()[0]["archive"]), ["DECISIONS.md"])
+
+    def test_n2_into_a_file_with_no_block(self):
+        self.build(claude=True)
+        self.write("NOTES.md", "# notes\n")
+        for name, state in (("NOSUCH.md", "is absent"), ("NOTES.md", "holds no generated block")):
+            for argv in ((), ("--preview",)):
+                said = self.refused("migrate", "--import", "--into", name, *argv)
+                self.assertIn("migrate: %s %s, and migrate only rewrites a block that is "
+                              "there; nothing written; " % (name, state), said)
+        self.assertFalse(os.path.exists(self.path("decisions")))
+        self.write("NOTES.md", "# notes\n\n%s\n%s\n" % (render.BEGIN, render.END))
+        out = self.imported("--into", "NOTES.md")
+        self.assertIn(E1[len("1. **Queue first.** "):E1.rindex(" (")],
+                      self.read("NOTES.md").decode("utf-8"))
+        self.assertIn("NOTES.md", out.splitlines()[-1])
+        self.write("OTHER.md", "# other\n")
+        for name in ("NOSUCH.md", "OTHER.md"):
+            self.assertEqual(self.run_cli("render", "--into", name)[0], 2, name)

@@ -426,6 +426,15 @@ class Import:
         if os.path.lexists(self.folder):
             raise Refusal("migrate: %s/ exists beside the ledger already%s"
                           % (ledger.display(self.folder, cwd), REFUSED))
+        if into is not None:
+            # r1 N2: `--into` names a file that holds a block, as `render --into` takes it
+            from . import render
+            target = os.path.abspath(os.path.expanduser(into))
+            if not os.path.isfile(target) or not render.holds_markers(read_text(target)):
+                state, after = render.invited(target, path)
+                raise Refusal("migrate: %s %s, and migrate only rewrites a block that is "
+                              "there%s; %s" % (ledger.display(target, cwd), state, REFUSED,
+                                               after))
         in_force = [e for e in found.entries if e.section == ledger.IN_FORCE]
         for entry in in_force:
             if tail_parts(paragraph(entry)[1]) is None:
