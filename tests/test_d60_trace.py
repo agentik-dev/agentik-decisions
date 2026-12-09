@@ -68,6 +68,29 @@ Feature: Release tags
       | who   | result   |
       | guest | refused  |
 """
+# R5: one test per problem of a tag
+BAD = """Feature: Faults
+
+  @adr-x
+  Scenario: A malformed citation
+    Then nothing
+
+  @adr-12
+  Scenario: An ADR never accepted
+    Then nothing
+
+  @reverses-adr-9.1
+  Scenario: A reversal of a statement in force
+    Then nothing
+
+  @adr-9.4 @milestone-0
+  Scenario: A statement never added
+    Then nothing
+
+  @reverses-adr-9
+  Scenario: A reversal of an ADR in force
+    Then nothing
+"""
 # ADR 9's digest computed with adr.py at f1322e8
 PIN_DIGEST_9 = "sha256:6073890f9aee9c410e6ad8da245297f19eb4408290273e9ffa091649314326cb"
 OUTPUT = ("9.1   cited   features/diag.feature:7, :15\n"
@@ -276,6 +299,57 @@ class Milestone(Base):
         self.front("tag-milestone: m")
         self.assertEqual(self.ok("trace", "--milestone", "2"),
                          "trace: no test is tagged @m-2\n")
+
+
+class Lint(Base):
+    """Row 4."""
+
+    STALE = ("features/dumps.feature:4: warning: the test is stale: it cites 3.1, which "
+             "resolves to no statement in force\n")
+
+    def test_r5_each_problem(self):
+        self.fixture()
+        self.write("features/bad.feature", BAD)
+        self.write("features/fr.feature", "# language: fr\nFonctionnalit\u00e9: Files\n")
+        code, out, err = self.run_cli("trace", "--lint")
+        self.assertEqual(code, 1, out + err)
+        self.assertEqual(out.splitlines(), [
+            "features/fr.feature:1: The `# language: fr` header names a dialect other than "
+            "en, the only one this reader knows.",
+            "features/bad.feature:4: The tag `@adr-x` names no ADR N or statement N.K.",
+            "features/bad.feature:8: The tag `@adr-12` names no accepted ADR.",
+            "features/bad.feature:12: The tag `@reverses-adr-9.1` names 9.1, which is still "
+            "in force.",
+            "features/bad.feature:16: The tag `@milestone-0` holds no milestone number from 1.",
+            "features/bad.feature:16: The tag `@adr-9.4` names no statement ADR 9 added.",
+            "features/bad.feature:20: The tag `@reverses-adr-9` names ADR 9, whose statements "
+            "are all still in force."])
+        self.assertEqual(err, self.STALE)
+
+    def test_r5_a_tag_is_named_once_per_file(self):
+        self.fixture()
+        self.write("features/bad.feature", "@adr-12\n" + BAD)
+        code, out, _err = self.run_cli("trace", "--lint")
+        self.assertEqual(code, 1)
+        self.assertEqual(out.count("`@adr-12`"), 1, out)
+        self.assertIn("features/bad.feature:5: The tag `@adr-12` names no accepted ADR.", out)
+
+    def test_r5_a_stale_test_alone_is_a_warning(self):
+        self.fixture()
+        self.assertEqual(self.run_cli("trace", "--lint"), (0, "", self.STALE))
+
+    def test_r5_clean_is_silent_and_path_replaces_features(self):
+        self.fixture()
+        self.write("features/bad.feature", BAD)
+        self.write("clean/diag.feature", DIAG)
+        self.assertEqual(self.run_cli("trace", "--lint", "clean"), (0, "", ""))
+        self.assertEqual(self.run_cli("trace", "--lint", os.path.join(self.repo, "clean")),
+                         (0, "", ""))
+
+    def test_r5_an_absent_path_is_a_problem(self):
+        self.fixture()
+        code, out, _err = self.run_cli("trace", "--lint", "nowhere")
+        self.assertEqual((code, out), (1, "nowhere:1: The folder does not exist.\n"))
 
 
 class Tags(Base):

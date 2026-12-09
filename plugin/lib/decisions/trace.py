@@ -243,6 +243,44 @@ def milestone(number, names, links, base, out):
     return 0
 
 
+def tag_problems(tags, names, state, numbers):
+    """R5: (tag, sentence) for each citing or reversing tag that names no accepted ADR or no
+    statement one added, and each reversing tag whose statements are all in force."""
+    for role, tails in (("adr", tags.cites), ("reverses", tags.reverses)):
+        for tail in tails:
+            tag, number = "@%s-%s" % (names[role], tail), int(tail.split(".")[0])
+            found = named(tail, state, numbers)
+            if number not in numbers:
+                yield tag, "The tag `%s` names no accepted ADR." % tag
+            elif not found:
+                yield tag, "The tag `%s` names no statement ADR %d added." % (tag, number)
+            elif role == "reverses" and found <= set(state.live):
+                yield tag, ("The tag `%s` names %s, which is still in force." % (tag, tail)
+                            if "." in tail else "The tag `%s` names ADR %d, whose statements "
+                            "are all still in force." % (tag, number))
+
+
+def lint(problems, links, names, state, base, out, err):
+    """R5: each problem of the files read and of their tags as `<path>:<line>: <sentence>`
+    on `out`, a tag once per file at the first test that carries it, exit 1; each stale
+    test one warning on `err`; clean is silent, exit 0."""
+    lines, seen = [relative(problem, base) for problem in problems], set()
+    numbers = accepted(state)
+    for found in sorted(links, key=lambda found: (found.test.path, found.test.line)):
+        where = "%s:%d" % (display(found.test.path, base), found.test.line)
+        for tag, sentence in found.tags.bad + tuple(tag_problems(found.tags, names, state,
+                                                                  numbers)):
+            if (found.test.path, tag) not in seen:
+                seen.add((found.test.path, tag))
+                lines.append("%s: %s" % (where, sentence))
+        if found.stale:
+            err.write("%s: warning: the test is stale: it cites %s, which resolves to no "
+                      "statement in force\n" % (where, ", ".join(found.stale)))
+    for line in lines:
+        out.write(line + "\n")
+    return 1 if lines else 0
+
+
 def fold(path):
     """The fold of the ADR folder beside the ledger at `path`, or a Refusal naming the file
     it cannot read."""
@@ -258,10 +296,16 @@ def cmd_trace(args, path, out, err):
     found = settings(read_text(path), base)
     state = fold(path)
     numbers = accepted(state)
-    tests, problems = read_tests(found.folders)
+    target = getattr(args, "lint", None)
+    if target:
+        tests, problems = gherkin.read_folder(os.path.abspath(target))
+    else:
+        tests, problems = read_tests(found.folders)
+    links = [link(test, found.tags, state, numbers) for test in tests]
+    if target is not None:
+        return lint(problems, links, found.tags, state, base, out, err)
     for problem in problems:
         err.write(relative(problem, base) + "\n")
-    links = [link(test, found.tags, state, numbers) for test in tests]
     if getattr(args, "milestone", None) is not None:
         return milestone(args.milestone, found.tags, links, base, out)
     for line in statements(state, links, base):
