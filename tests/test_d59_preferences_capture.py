@@ -167,6 +167,22 @@ class Sources(Questions):
         self.assertEqual([n for n in drafts if n.startswith("0004-")],
                          ["0004-diagnostics-socket.md"], drafts)
 
+    def test_b2_the_adr_folder_the_page_names_keeps_a_retired_adr(self):
+        repo = self.made(accept=(3,))
+        self.ok(*new_argv(extra=["--area", "Transport", "--statement", S1,
+                                 "--retires", "3.1", "--retires", "3.2"]))
+        # ADR 4 retires each statement of ADR 3
+        self.ok("answer", "4", "--pick", "Admin socket", "--source", "2027-01-02")
+        view = self.read(os.path.join(repo, "DECISIONS.md"))
+        self.assertNotIn("## Superseded", view)
+        self.assertNotIn("3.1", view)
+        self.assertNotIn("## Superseded", read(PAGE), "the page names a format-1 section")
+        named = re.findall(r"`([^`]+)`", source(1))
+        self.assertEqual(named, ["decisions/"], source(1))
+        files = sorted(n[:5] for n in os.listdir(os.path.join(repo, named[0]))
+                       if re.match(r"\d{4}-", n))
+        self.assertEqual(files, ["0003-", "0004-"])
+
 
 class Plugin(unittest.TestCase):
 
