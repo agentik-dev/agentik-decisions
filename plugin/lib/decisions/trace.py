@@ -5,7 +5,9 @@ A test's tags link it to statements: `@adr-N.K` and `@adr-N` cite, `@reverses-ad
 `@reverses-adr-N` name removed statements, `@milestone-M`, `@pending` and `@manual` mark
 it. The ledger's front matter may rename each tag and name the folders read. `trace` reads
 each test's tags with `gherkin.read_folder` and the log with `adrlog.fold`, prints, and
-stores nothing: it writes no file and starts no process (ADRs 4.1 and 4.2).
+stores nothing: it writes no file and starts no process (ADRs 4.1 and 4.2). With
+`--results` (packet d61) it reads each test's result from Cucumber JSON reports with
+`cucumber.read`, and a statement in force reads `proven` or `contradicted`.
 
     cmd_trace(args, path, out, err) -> exit code
 """
@@ -15,7 +17,7 @@ import os
 import re
 from typing import NamedTuple
 
-from . import adr, adrlog, gherkin
+from . import adr, adrlog, cucumber, gherkin
 from .common import Refusal, read_text
 from .format2 import front_value, ident_key
 from .ledger import display
@@ -210,32 +212,52 @@ def relative(line, base):
     return line[len(head):] if line.startswith(head) else line
 
 
-def places(tests, base):
+def places(tests, base, failed=frozenset()):
     """R3: `path:line, :line, path:line` of `tests` by path and line, each path relative to
-    `base` and written once."""
-    parts, last = [], None
-    for path, line in sorted({(display(test.path, base), test.line) for test in tests}):
-        parts.append(":%d" % line if path == last else "%s:%d" % (path, line))
+    `base` and written once; d61 R3: ` failed` after the place of each test whose (path,
+    line) is in `failed`."""
+    marked, parts, last = {}, [], None
+    for test in tests:
+        place = (display(test.path, base), test.line)
+        marked[place] = marked.get(place, False) or (test.path, test.line) in failed
+    for path, line in sorted(marked):
+        parts.append((":%d" % line if path == last else "%s:%d" % (path, line))
+                     + (" failed" if marked[(path, line)] else ""))
         last = path
     return ", ".join(parts)
 
 
-def statement_line(ident, links, base):
-    """R3: `<id>   <state>   <places>` of the statement in force `ident`, from every link."""
+def statement_line(ident, links, base, states=None):
+    """R3: `<id>   <state>   <places>` of the statement in force `ident`, from every link;
+    d61 R3: with `states` {(path, line): "passed" | "failed"} from `cucumber.outcomes`,
+    `contradicted` when a citing test that is not pending failed, else `proven` when one
+    passed, each failed test's place marked."""
     citing = [found for found in links if ident in found.cited]
     if not citing:
         return "%s   uncited" % ident
-    word = "pending" if all(found.tags.pending for found in citing) else "cited"
-    return "%s   %s   %s" % (ident, word, places([found.test for found in citing], base))
+    failed = set()
+    if all(found.tags.pending for found in citing):
+        word = "pending"
+    elif states is None:
+        word = "cited"
+    else:
+        read = [states.get((found.test.path, found.test.line)) for found in citing
+                if not found.tags.pending]
+        failed = {(found.test.path, found.test.line) for found in citing
+                  if not found.tags.pending
+                  and states.get((found.test.path, found.test.line)) == "failed"}
+        word = "contradicted" if failed else "proven" if "passed" in read else "cited"
+    return "%s   %s   %s" % (ident, word, places([found.test for found in citing], base,
+                                                  failed))
 
 
-def statements(state, links, base):
+def statements(state, links, base, states=None):
     """R3: the lines of the statements view: each statement in force, the uncited ones of
     an ADR that holds `proof: none` apart, each removal but an unbuilt one, each stale
     test and statement."""
     lines, apart = [], []
     for ident in sorted(state.live, key=ident_key):
-        line = statement_line(ident, links, base)
+        line = statement_line(ident, links, base, states)
         none = state.adrs[state.live[ident][1]].proof == "none"
         (apart if none and not any(ident in found.cited for found in links)
          else lines).append(line)
@@ -258,7 +280,7 @@ def statements(state, links, base):
     return lines
 
 
-def milestone(number, names, links, base, out):
+def milestone(number, names, links, base, out, states=None):
     """R4: the tests tagged as milestone `number`, each as `<path>:<line> <name>`, then the
     statements they cite, each as R3 prints it; with none, one line that says so."""
     tagged = sorted((found for found in links if number in found.tags.milestones),
@@ -270,7 +292,7 @@ def milestone(number, names, links, base, out):
         out.write("%s:%d %s\n" % (display(found.test.path, base), found.test.line,
                                    found.test.name))
     for ident in sorted(set().union(*(found.cited for found in tagged)), key=ident_key):
-        out.write(statement_line(ident, links, base) + "\n")
+        out.write(statement_line(ident, links, base, states) + "\n")
     return 0
 
 
@@ -334,10 +356,14 @@ def fold(path):
 def cmd_trace(args, path, out, err):
     """R3: the statements view of the ledger at `path`; see the module docstring."""
     base = os.path.dirname(os.path.abspath(path))
+    results = getattr(args, "results", None)
+    target = getattr(args, "lint", None)
+    if results and target is not None:
+        raise Refusal("trace: --results reads with the statements view or --milestone M; "
+                      "--lint reads no result file")
     found = settings(read_text(path), base)
     state = fold(path)
     numbers = accepted(state)
-    target = getattr(args, "lint", None)
     if target:
         tests, problems = gherkin.read_folder(os.path.abspath(target))
     else:
@@ -345,10 +371,16 @@ def cmd_trace(args, path, out, err):
     links = [link(test, found.tags, state, numbers) for test in tests]
     if target is not None:
         return lint(problems, links, found.tags, state, base, out, err)
+    states = notes = None
+    if results:
+        states, notes = cucumber.outcomes(tests, [(given, cucumber.read(given))
+                                                  for given in results])
     for problem in problems:
         err.write(relative(problem, base) + "\n")
+    for note in notes or ():
+        err.write("trace: %s\n" % note)
     if getattr(args, "milestone", None) is not None:
-        return milestone(args.milestone, found.tags, links, base, out)
-    for line in statements(state, links, base):
+        return milestone(args.milestone, found.tags, links, base, out, states)
+    for line in statements(state, links, base, states):
         out.write(line + "\n")
     return 0

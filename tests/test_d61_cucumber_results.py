@@ -429,3 +429,115 @@ class Outcomes(Fixture):
         self.assertEqual(self.outcomes((one, [Result("features/tags.feature", 10, True)]),
                                        (two, [Result("features/tags.feature", 11, True)]))[0],
                          {("features/tags.feature", 8): "passed"})
+
+
+class Trace(Fixture):
+    """Row 3: `trace --results` through the verb."""
+
+    LATER = "Feature: Later\n\n  @pending %s\n  Scenario: Not built yet\n    Then nothing\n"
+
+    def trace(self, value, *form):
+        code, out, err = self.run_cli("trace", *form, "--results",
+                                      self.report("r.json", value))
+        self.assertEqual(code, 0, out + err)
+        return out, err
+
+    def test_r3_proven_contradicted_and_cited(self):
+        self.fixture()
+        self.assertEqual(self.trace(godog()), (
+            "4.1   proven   features/notes.feature:7, features/tags.feature:8, :13\n"
+            "9.1   proven   features/diag.feature:7, :15\n"
+            "3.1   retired by ADR 9; reversed by features/diag.feature:15\n"
+            "stale: features/dumps.feature:4 cites 3.1\n", ""))
+        out, _ = self.trace(godog({15: "failed", ("tags", 11): "undefined"}))
+        self.assertIn("9.1   contradicted   features/diag.feature:7, :15 failed\n", out)
+        self.assertIn("4.1   contradicted   features/notes.feature:7, features/tags.feature:8 "
+                      "failed, :13\n", out)
+        out, _ = self.trace([{"uri": "features/dumps.feature", "elements": [
+            {"line": 4, "steps": [step("Then ", "it reads the dump", 6, PASSED)]}]}])
+        self.assertIn("9.1   cited   features/diag.feature:7, :15\n", out)
+        self.assertIn("4.1   cited   features/notes.feature:7, features/tags.feature:8, :13\n",
+                      out)
+        out, _ = self.trace(godog({("tags", 10): "failed"}, uri="spoold/features/"))
+        self.assertIn("4.1   contradicted   features/notes.feature:7, features/tags.feature:8 "
+                      "failed, :13\n", out)
+
+    def test_r3_pending_tests(self):
+        self.fixture(features=False)
+        self.write("features/diag.feature", DIAG)
+        self.write("features/later.feature", self.LATER % "@adr-4.1")
+        failing = [{"uri": "features/later.feature", "elements": [
+            {"line": 4, "steps": [step("Then ", "nothing", 5, {"status": "failed"})]}]}]
+        self.assertIn("4.1   pending   features/later.feature:4\n", self.trace(failing)[0])
+        self.write("features/later.feature", self.LATER % "@adr-9.1")
+        out, _ = self.trace(godog() + failing)
+        self.assertIn("9.1   proven   features/diag.feature:7, :15, features/later.feature:4\n",
+                      out)
+
+    def test_r3_milestone_with_results(self):
+        self.fixture()
+        self.assertEqual(self.trace(godog({7: "failed"}), "--milestone", "2"), (
+            "features/diag.feature:7 A UID outside the list is refused\n"
+            "features/diag.feature:15 A configuration that names the old listener\n"
+            "9.1   contradicted   features/diag.feature:7 failed, :15\n", ""))
+        self.assertEqual(self.trace(godog(), "--milestone", "2")[0].splitlines()[-1],
+                         "9.1   proven   features/diag.feature:7, :15")
+
+    def test_r3_lint_with_results_is_usage(self):
+        self.fixture()
+        given = self.report("r.json", godog())
+        for form in (("--lint",), ("--lint", "features")):
+            with self.subTest(form=form):
+                said = self.refused("trace", *form, "--results", given)
+                self.assertIn("--lint reads no result file", said)
+
+    def test_r3_each_note_is_one_stderr_line(self):
+        self.fixture()
+        out, err = self.trace(godog() + [
+            {"uri": "features/absent.feature", "elements": [{"line": 3}, {"line": 9}]},
+            {"uri": "features/diag.feature", "elements": [{"line": 8}]}])
+        self.assertIn("9.1   proven   features/diag.feature:7, :15\n", out)
+        self.assertEqual(err, "trace: ../runs/r.json: features/absent.feature names no "
+                              "feature file read\n"
+                              "trace: ../runs/r.json: features/diag.feature:8 names no test\n")
+
+    def test_r3_several_files(self):
+        self.fixture()
+        one = self.report("one.json", godog())
+        two = self.report("two.json", [{"uri": "features/diag.feature", "elements": [
+            {"line": 15, "steps": [step("Then ", "it exits 2", 17, {"status": "failed"})]}]}])
+        code, out, err = self.run_cli("trace", "--results", one, two)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("9.1   contradicted   features/diag.feature:7, :15 failed\n", out)
+
+    def test_r3_without_results_the_bytes_of_the_pin(self):
+        self.fixture()
+        for form, found in PIN.items():
+            with self.subTest(form=form):
+                self.assertEqual(self.run_cli(*form), found)
+
+    def test_r1_each_refused_input_exits_2_through_trace(self):
+        self.fixture()
+        for name, value, why in Reader.CASES:
+            with self.subTest(name):
+                given = self.report("bad.json", value)
+                said = self.refused("trace", "--results", given)
+                self.assertIn(given, said)
+                self.assertIn(why, said)
+                self.assertNotIn("Traceback", said)
+        given = self.report("big.json", godog())
+        with mock.patch.object(cucumber, "MAX_BYTES", 64):
+            self.assertIn(given + ": larger than 64 bytes",
+                          self.refused("trace", "--results", given))
+        self.assertIn("../runs/absent.json: unreadable",
+                      self.refused("trace", "--results", "../runs/absent.json"))
+
+    def test_r2_two_files_one_uri_names_exits_2_through_trace(self):
+        self.fixture(features=False)
+        self.front("features: app/features, web/features")
+        self.write("app/features/diag.feature", DIAG)
+        self.write("web/features/diag.feature", DIAG)
+        said = self.refused("trace", "--results", self.report("r.json", godog()))
+        for name in ("features/diag.feature names 2 feature files",
+                     "app/features/diag.feature", "web/features/diag.feature"):
+            self.assertIn(name, said)
