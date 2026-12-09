@@ -161,6 +161,8 @@ Three files may hold preferences. The user's file sits beside the ledger that th
 
 An ADR names preferences in two front-matter keys, which `propose --drawn-from ID` and `--departs-from ID` write; the design's ADR 9 carries `drawn-from: P1`. `prefs --drawn P1` lists this ledger's accepted ADRs drawn from `P1` and their statements in force, and `prefer reverse P1` prints the same list. `prefs --departs P1` counts the accepted ADRs that depart from `P1` since its last change.
 
+`prefs --axes` prints the design axes file in effect, twelve design choices that a preferences survey asks about, and names its path on stderr. A `preferences/axes.md` beside the repo's, the tree's or the user's ledger replaces the plugin's file whole, the nearest first; a file with a problem exits 2.
+
 One example per verb:
 
 ```

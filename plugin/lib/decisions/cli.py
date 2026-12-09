@@ -136,14 +136,16 @@ prefer retire P<n> --source S
     from P<n>; --preview prints the line, the four-part checklist, each warning and the
     file's diff, and writes nothing""",
     "prefs": """\
-prefs [ID...] [--lint] | --drawn ID | --departs ID
+prefs [ID...] [--lint] | --drawn ID | --departs ID | --axes
     a format-2 ledger's preferences in force, in the file's order, or those named: one line
     `P<n> Title (section)`, then the paragraph; with the user's or the tree's file above,
     each file under one line, the user's first, its IDs user:P<n> or tree:P<n>; --lint
     checks PREFERENCES.md against its render from the log (I6) and the log's events, and
     prints each warning on stderr; --drawn ID lists the accepted ADRs drawn from ID and
     their statements in force; --departs ID counts those that depart from ID since its last
-    change; writes nothing""",
+    change; --axes prints the design axes file in effect, the nearest preferences/axes.md
+    beside the repo's, the tree's or the user's ledger, else the plugin's, and names it on
+    stderr; writes nothing""",
     "accept": """\
 accept N... (--source S | --preview) [--except N.K]...
     a format-2 ledger's drafts N... accepted, all or none: each moves to decisions/, one log
