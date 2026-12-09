@@ -19,7 +19,8 @@ The session does this and nothing else. Run `agentik decisions prefs`, which pri
 preferences in force in the user's, the tree's and the repo's files, then
 `agentik decisions prefs --axes`, which prints the design axes in effect. With no preference
 yet, `prefs` says so and exits 0; the session goes on. On a format-1 ledger both exit 2:
-state the tool's sentence to the person and end the session.
+state the tool's sentence to the person and end the session. A folder with no ledger also
+exits 2 and ends the session the same way.
 
 ## 1. Read what exists
 
@@ -56,8 +57,8 @@ that difference as its yielding case, or left out.
 Draft one paragraph per axis with a stable answer and one per candidate, grouped in three
 to five sections. The draft holds at most 15 paragraphs, the count past which the tool warns;
 with more, leave out the candidates with the fewest occurrences, and name them at the end.
-A paragraph names the choice, what it wins "even over", the reason, and
-its yielding case. Run each through
+A paragraph names the choice, what it wins "even over", the reason, where it applies, and its
+yielding case. Nothing inferred is written before the person confirms it. Run each through
 `agentik decisions prefer add --section S --title T --text X --source "survey item N" --preview`
 first, where S is the section, T the title, X the paragraph and N the survey item's
 number, so that a refusal or a warning is met before the person sees the draft. The preview

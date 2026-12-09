@@ -235,6 +235,28 @@ class Lines(Fixture):
                 said = self.refused(repo, *shlex.split(line)[2:])
                 self.assertIn("this one is format 1", said)
 
+    def test_n5_a_folder_with_no_ledger_ends_it(self):
+        bare = os.path.join(self.tmp, "bare")
+        os.makedirs(bare)
+        git(bare, "init", "-q", "-b", "main")
+        os.chdir(bare)
+        self.assertIn("A folder with no ledger also exits 2 and ends the session the same way.",
+                      flat(parts(read(PAGE))["Before"]))
+        for line in ("agentik decisions prefs", "agentik decisions prefs --axes"):
+            with self.subTest(line=line):
+                said = self.refused(bare, *shlex.split(line)[2:])
+                self.assertIn("no ledger at", said)
+
+    def test_n5_a_paragraph_has_the_preview_checklist_parts(self):
+        self.made()
+        code, out, err = self.run_line(ADD + " --preview")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("\n  3. where it applies\n", out)
+        draft = flat(parts(read(PAGE))["3. Draft and confirm once"])
+        self.assertIn('A paragraph names the choice, what it wins "even over", the reason, where '
+                      "it applies, and its yielding case.", draft)
+        self.assertIn("Nothing inferred is written before the person confirms it.", draft)
+
 
 class Sources(Questions):
     """Step 1's sources, where a format-2 ledger keeps them: d53's question 4 on `spoold`,
