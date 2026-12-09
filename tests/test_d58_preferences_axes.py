@@ -119,6 +119,21 @@ class Form(unittest.TestCase):
         self.assertEqual([line for line, _sentence in axes.problems(text)], [6, 11, 11])
 
 
+class ReviewOne(unittest.TestCase):
+
+    def test_r1_n1_a_heading_not_in_the_form(self):
+        for bad in ("## 2 Polling or a signal", "##2. Polling or a signal",
+                    "### 2. Polling or a signal", "## 2. "):
+            with self.subTest(bad=bad):
+                text = SMALL.replace("## 2. Polling or a signal", bad)
+                self.assertEqual(axes.problems(text), [
+                    (11, "this line starts with ## but is not a heading `## <n>. <Title>`")])
+                found = axes.parse(text)
+                self.assertEqual([a.title for a in found], ["Queues or a lock"])
+                self.assertEqual(len(found[0].designs), 2)
+                self.assertEqual(found[0].shows, "two writers of one spool directory.")
+
+
 THIRTEEN = "# Design axes\n\nToo many.\n\n" + "".join(axis(n) for n in range(1, 14))
 
 

@@ -27,34 +27,50 @@ RECOMMENDED = re.compile(r"\(recommended\)", re.IGNORECASE)
 Axis = collections.namedtuple("Axis", "number title designs shows line design_lines")
 
 
-def parse(text):
-    """[Axis] of `text`, in the file's order. A line before the first heading, or one that is
-    no design and no `Shows in:` line, belongs to no axis."""
-    found = []
+def _scan(text):
+    """([Axis] of `text`, in the file's order; the numbers of the lines that start with `##`
+    and are no heading `## <n>. <Title>`). The lines after such a line, up to the next
+    heading, belong to no axis."""
+    found, broken, current = [], [], None
     for number, line in enumerate(text.splitlines(), 1):
         heading = HEADING.match(line)
         if heading:
             found.append(Axis(int(heading.group(1)), heading.group(2), [], None, number, []))
+            current = found[-1]
             continue
-        if not found:
+        if line.startswith("##"):
+            broken.append(number)
+            current = None
+            continue
+        if current is None:
             continue
         design, shows = DESIGN.match(line), SHOWS.match(line)
         if design:
-            found[-1].designs.append(design.group(1))
-            found[-1].design_lines.append(number)
-        elif shows and found[-1].shows is None:
-            found[-1] = found[-1]._replace(shows=shows.group(1))
-    return found
+            current.designs.append(design.group(1))
+            current.design_lines.append(number)
+        elif shows and current.shows is None:
+            current = found[-1] = current._replace(shows=shows.group(1))
+    return found, broken
+
+
+def parse(text):
+    """[Axis] of `text`, in the file's order. A line before the first heading, one that is
+    no design and no `Shows in:` line, or one after a line that starts with `##` and is no
+    heading, belongs to no axis."""
+    return _scan(text)[0]
 
 
 def problems(text):
-    """[(line, sentence)] of `text` against R1's form, by line: no axis, more than 12, a
-    number out of order, a title used twice, fewer than two or more than three designs, a
-    missing `Shows in:` line, a design that holds `(Recommended)`."""
-    found = parse(text)
+    """[(line, sentence)] of `text` against R1's form, by line: a line that starts with `##`
+    and is no heading, no axis, more than 12, a number out of order, a title used twice,
+    fewer than two or more than three designs, a missing `Shows in:` line, a design that
+    holds `(Recommended)`."""
+    found, broken = _scan(text)
+    said = [(line, "this line starts with ## but is not a heading `## <n>. <Title>`")
+            for line in broken]
     if not found:
-        return [(1, "no axis; each starts with a line `## <n>. <Title>`")]
-    said, titles = [], {}
+        return sorted(said + [(1, "no axis; each starts with a line `## <n>. <Title>`")])
+    titles = {}
     for index, axis in enumerate(found, 1):
         if index == MOST + 1:
             said.append((axis.line, "axis %d is one more than the %d a file holds"
