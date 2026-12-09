@@ -273,3 +273,31 @@ class Numbers(Base):
                                      "DECISIONS.md:%d: entry 2 repeats the number of line %d"
                                      % (second, first)])
         self.assertTrue(said[-3].startswith("Answered lines with no number"), said)
+
+
+class Named(Base):
+    """R6: the help, the exits table and the README source name `migrate --plan`."""
+
+    def test_r6_the_help_names_plan(self):
+        from decisions import cli
+        self.assertIn("migrate --plan [N]", cli.DETAIL["migrate"])
+        self.assertIn("--plan", " ".join(text for _code, text in cli.EXITS["migrate"]))
+        for argv in (("--help",), ("migrate", "--help")):
+            with self.subTest(argv=argv):
+                code, out, err = self.run_cli(*argv)
+                self.assertEqual(code, 0, err)
+                self.assertIn("--plan", out + err)
+
+    def test_r6_the_readme_source_has_a_migration_part(self):
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "design", "readme", "source.md")
+        with open(source, encoding="utf-8") as handle:
+            text = handle.read()
+        here = text.index("\n### Migration\n")
+        self.assertLess(text.index("\n### Milestones\n"), here)
+        self.assertLess(here, text.index("\n### Examples\n"))
+        part = text[here:].split("\n", 2)[2].split("\n#", 1)[0].strip()
+        self.assertLessEqual(part.count(". ") + 1, 4)
+        for name in ("`migrate --plan`", "writes nothing", "`normative`", "`history`",
+                     "`evidence`", "not built yet"):
+            self.assertIn(name, part)

@@ -121,7 +121,12 @@ log [N | N.K | --area A | --milestone M]
     nothing""",
     "migrate": """\
 migrate --plan [N]
-    what an import of this format-1 ledger as format 2 would do; writes nothing""",
+    what an import of this format-1 ledger as format 2 would do: a line of totals, then for
+    each entry in force its bytes, sentences, clause markers, amendments and sentences by
+    class (normative, history or evidence); what would not become an ADR with a statement;
+    the next free number; and the ledger's lint problems, which block the import; N prints
+    entry N's line and each of its sentences with its class; writes nothing, takes no lock,
+    and runs in any checkout or outside git; the import itself is not built yet""",
     "init": """\
 init
     an empty ledger at the git top, or at --ledger, and its block in the CLAUDE.md beside
@@ -320,9 +325,11 @@ EXITS = {
                ("2", "usage, a format-1 ledger, no such draft, a linked worktree or another "
                      "branch; nothing written")),
     "init": (("0", "the answer"), ("2", "usage, a refusal")),
-    "migrate": (("0", "the plan"),
-                ("2", "usage, `migrate` without --plan, a format-2 ledger, an unreadable "
-                      "ledger")),
+    "migrate": (("0", "`migrate --plan`: the plan"),
+                ("1", "`migrate --plan`: a plan that lists lint problems of the ledger, which "
+                      "block the import"),
+                ("2", "usage, `migrate` without --plan, a format-2 ledger, an N that names no "
+                      "entry in force, an unreadable ledger")),
     "doctor": (("0", "the answer; a `warn` or `note` never changes the exit"),
                ("1", "a failed check (a `--ledger` naming an absent file fails)"),
                ("2", "usage"),
