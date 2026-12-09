@@ -429,7 +429,7 @@ def cmd_prefs(args, path, out, err):
     if getattr(args, "axes", False):
         from .axes import cmd_axes
         return cmd_axes(args, path, out, err)
-    views =[flag for flag, value in (("--drawn", getattr(args, "drawn", None)),
+    views = [flag for flag, value in (("--drawn", getattr(args, "drawn", None)),
                                       ("--departs", getattr(args, "departs", None)))
              if value is not None]  # review r1 N5: an empty value is a malformed identifier
     if views:
