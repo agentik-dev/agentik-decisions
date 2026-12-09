@@ -12,6 +12,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import unittest
 from unittest import mock
 
@@ -744,3 +745,19 @@ class FixRound1(Fixture):
         said = self.refused("trace", "--results", self.report("r.json", [
             {"uri": "features/e\x1b.feature", "elements": [{"line": 7}]}]))
         self.assertIn("the uri features/e\\u001b.feature names 2 feature files", said)
+
+    def test_n2_a_result_file_that_is_no_regular_file_is_refused(self):
+        self.fixture()
+        fifo = os.path.join(self.runs, "fifo.json")
+        os.mkfifo(fifo)
+        lib = os.path.dirname(os.path.dirname(os.path.abspath(decisions.__file__)))
+        done = subprocess.run([sys.executable, "-m", "decisions", "--no-input", "trace",
+                               "--results", "../runs/fifo.json"], cwd=self.repo,
+                              env=dict(os.environ, PYTHONPATH=lib), capture_output=True,
+                              text=True, timeout=5)
+        self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+        self.assertIn("../runs/fifo.json: not a regular file", done.stderr)
+        for given in (self.runs, os.devnull):
+            with self.subTest(given=given):
+                said = self.refused("trace", "--results", given)
+                self.assertIn(given + ": not a regular file", said)

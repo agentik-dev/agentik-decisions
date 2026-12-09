@@ -12,6 +12,7 @@ starts no process and writes no file (ADR 4.1).
 
 import json
 import os
+import stat
 from typing import NamedTuple
 
 from .common import Refusal
@@ -48,8 +49,12 @@ def _passed(entry):
 
 
 def _load(path):
-    """The JSON value of the report at `path`, or a Refusal naming what is wrong."""
+    """The JSON value of the report at `path`, or a Refusal naming what is wrong. A path
+    that is no regular file, such as a FIFO, a device or a folder, is refused before any
+    read, since a FIFO's read waits for a writer."""
     try:
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            raise Refusal("trace: %s: not a regular file" % path)
         with open(path, "rb") as handle:
             raw = handle.read(MAX_BYTES + 1)
     except OSError as exc:
