@@ -278,7 +278,8 @@ def cmd_prefer(args, path, out, err):
     home, _asked = _records(path, "prefer")
     target, log = paths(home)
     if args.preview:
-        return preview(out, target, *_built(args, log, path))
+        preview(out, target, *_built(args, log, path))
+        return _reversal(out, err, path, args)
     with held(os.path.join(home, ask.LOCK), ask.NEW_WAIT, err):
         events, event, warnings = _built(args, log, path)
         old = read_text(log) if os.path.exists(log) else ""
@@ -307,6 +308,25 @@ def cmd_prefer(args, path, out, err):
     out.write("prefer: %s %s, %s; %s %d B\n" % (event["id"], event["kind"],
                                                 _title(after, event["id"]), NAME,
                                                 os.path.getsize(target)))
+    return _reversal(out, err, path, args)
+
+
+REVERSAL = "Statements in force drawn from %s, each stays in force:"
+
+
+def _reversal(out, err, path, args):
+    """d56 R7: after a reversal of P<n>, or its preview, the statements in force drawn from
+    it, as `prefs --drawn` prints them, under one line, or the line for none. A decisions
+    folder that cannot be read gives a warning and changes no exit."""
+    if args.kind != "reverse":
+        return 0
+    try:
+        lines = drawn_lines(path, args.ident, "prefer")
+    except Refusal as exc:
+        err.write("prefer: warning: %s\n" % _bare(str(exc), "prefer"))
+        return 0
+    out.writelines(line + "\n" for line in ([REVERSAL % args.ident] + lines if lines
+                                            else [NO_STATEMENT % args.ident]))
     return 0
 
 

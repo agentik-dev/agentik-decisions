@@ -344,3 +344,27 @@ class Views(Fixture):
         self.assertIn("P9 is not in force", self.refused(repo, "prefs", "--departs", "P9"))
         self.assertIn("user:P9 is not in force",
                       self.refused(repo, "prefs", "--departs", "user:P9"))
+
+
+class Reversal(Fixture):
+
+    def reverse(self, ident, *more):
+        return self.ok("prefer", "reverse", ident, "--title", "A service before files",
+                       "--text", "A daemon keeps state in a database, even over plain files. "
+                       "It yields for a one-host queue.", "--source", "question 5", *more)
+
+    def test_r7_reverse_lists_what_it_touches(self):
+        repo = self.made()
+        listed = ("Statements in force drawn from P1, each stays in force:\nADR 9: %s\n"
+                  "  9.1 %s\n" % (ADR9_TITLE, S91))
+        before = snapshot(repo)
+        out = self.reverse("P1", "--preview")
+        self.assertEqual(snapshot(repo), before)
+        self.assertTrue(out.endswith(listed), out)
+        self.assertIn("+++ PREFERENCES.md (rendered)", out)
+        out = self.reverse("P1")
+        self.assertTrue(out.startswith("prefer: P1 reverse, A service before files; "), out)
+        self.assertTrue(out.endswith("B\n" + listed), out)
+        out = self.reverse("P2")
+        self.assertTrue(out.endswith("B\nprefs: no statement in force is drawn from P2\n"), out)
+        self.assertNotIn("Statements in force", self.ok("prefer", "retire", "P2", "--source", "q"))
