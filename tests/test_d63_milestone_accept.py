@@ -286,6 +286,26 @@ class Counting(Base):
         self.assertEqual(event["digest"], self.digest(DIAG, "features/extra.feature"))
 
 
+class Printed(Base):
+    """Row 5."""
+
+    def test_r5_a_contradiction_outside_the_milestone_is_a_warning(self):
+        self.build_d()
+        self.write("features/release.feature", "Feature: Release tags\n\n  @milestone-3 "
+                   "@adr-4.1\n  Scenario: A guest pushes a tag\n    Then the push is "
+                   "refused\n")
+        self.committed()
+        release = {"uri": "features/release.feature", "elements": [
+            {"type": "scenario", "line": 4, "steps": [{"result": {"status": "failed"}}]}]}
+        event = self.accepted("--results", self.report(more=[release]))
+        self.assertEqual(event["proven"], ["9.1"])
+        self.assertEqual(self.out.splitlines()[0], FIRST)
+        named = [line for line in self.err.splitlines() if "4.1" in line]
+        self.assertEqual(named, ["milestone accept: 4.1 is contradicted by "
+                                 "features/release.feature:4"])
+        self.assertEqual(self.err.splitlines(), named)
+
+
 class Unchanged(Base):
     """Row 7."""
 

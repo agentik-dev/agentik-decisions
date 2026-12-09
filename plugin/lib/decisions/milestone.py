@@ -431,6 +431,16 @@ def accept(args, path, out, err):
     out.write("Accepted milestone %d: %s; %d tests, %d statements proven; log %d\n"
               % (args.number, found.title, len(found.mine), len(found.proven),
                  found.event["log"]))
+    # R5: a statement in force that a test outside the milestone contradicts is a warning
+    for ident in sorted(state.live, key=ident_key):
+        if found.word(ident) == "contradicted":
+            failed = [each.test for each in found.links if ident in each.cited
+                      and not each.tags.pending
+                      and found.states.get((each.test.path, each.test.line)) == "failed"]
+            err.write("%s: %s is contradicted by %s\n"
+                      % (ACCEPT, ident, trace.places(failed, found.base)))
+    from .render import gate_said
+    gate_said(out, ACCEPT, list_gates(path, err, ACCEPT))
     return 0
 
 
