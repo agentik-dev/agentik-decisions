@@ -758,7 +758,7 @@ def build_parser(term_obj=None):
                        help="a format-2 ledger's statements beside the tests that cite them; "
                        "writes nothing")
     traced = trace_p.add_mutually_exclusive_group()
-    traced.add_argument("--milestone", type=int, default=None, metavar="M",
+    traced.add_argument("--milestone", type=trace.milestone_number, default=None, metavar="M",
                         help="the tests tagged @milestone-M and the statements they cite")
     traced.add_argument("--lint", nargs="?", const="", default=None, metavar="PATH",
                         help="the tags of PATH, a folder, or of the features folders; exit 1 "

@@ -10,6 +10,7 @@ stores nothing: it writes no file and starts no process (ADRs 4.1 and 4.2).
     cmd_trace(args, path, out, err) -> exit code
 """
 
+import argparse
 import os
 import re
 from typing import NamedTuple
@@ -27,9 +28,11 @@ TAG_KEYS = (("tag-adr", "adr", "adr"), ("tag-reverses", "reverses", "reverses-ad
             ("tag-manual", "manual", "manual"))
 TAG_NAME = re.compile(r"[a-z][a-z0-9-]*\Z")
 # R2: the tail of a citing or reversing tag, N or N.K, and of a milestone tag; r1 B2: at
-# most 9 digits a number, so a longer one is a malformed tail and never reaches int()
+# most 9 digits a number, so a longer one is a malformed tail and never reaches int(); r1
+# N2: a milestone is an integer from 0, since an existing product starts at milestone 0
 CITATION = re.compile(r"[1-9][0-9]{0,8}(?:\.(?:0|[1-9][0-9]{0,8}))?\Z")
-MILESTONE = re.compile(r"[1-9][0-9]{0,8}\Z")
+MILESTONE = re.compile(r"(?:0|[1-9][0-9]{0,8})\Z")
+DIGITS = re.compile(r"[0-9]+\Z")
 # R3: how a removal reads in its line
 REMOVED = {"replaces": "replaced", "retires": "retired"}
 
@@ -70,6 +73,16 @@ def settings(text, base):
     return Settings(folders, tags)
 
 
+def milestone_number(text):
+    """r1 N2: `--milestone M` as an integer from 0; argparse's usage error otherwise."""
+    try:
+        if DIGITS.match(text):
+            return int(text)
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("%r is no milestone number, an integer from 0" % text)
+
+
 class Tags(NamedTuple):
     """R2: what a test's tags say: the tails of its citing and reversing tags, its
     milestones, whether it is pending or manual, and (tag, sentence) for each tag of a
@@ -98,7 +111,8 @@ def read_tags(tags, names):
                 if MILESTONE.match(tail):
                     milestones.append(int(tail))
                 else:
-                    bad.append((tag, "The tag `%s` holds no milestone number from 1." % tag))
+                    bad.append((tag, "The tag `%s` holds no milestone number, an integer "
+                                "from 0 of at most 9 digits." % tag))
             elif CITATION.match(tail):
                 (cites if role == "adr" else reverses).append(tail)
             else:

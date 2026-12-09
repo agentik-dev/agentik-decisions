@@ -84,7 +84,7 @@ BAD = """Feature: Faults
   Scenario: A reversal of a statement in force
     Then nothing
 
-  @adr-9.4 @milestone-0
+  @adr-9.4 @milestone-x
   Scenario: A statement never added
     Then nothing
 
@@ -322,6 +322,22 @@ class Milestone(Base):
         self.assertEqual(self.run_cli("trace", "--milestone", "7"),
                          (0, "trace: no test is tagged @milestone-7\n", ""))
 
+    def test_r4_milestone_0(self):
+        """r1 N2: an existing product starts at milestone 0."""
+        self.fixture()
+        self.write("features/old.feature", "@milestone-0\nFeature: Old\n\n  @adr-4.1\n"
+                   "  Scenario: A tag pushed by the owner\n    Then it is kept\n")
+        self.assertEqual(self.ok("trace", "--milestone", "0"), (
+            "features/old.feature:5 A tag pushed by the owner\n"
+            "4.1   cited   features/old.feature:5\n"))
+        self.assertEqual(self.run_cli("trace", "--lint")[:2], (0, ""))
+
+    def test_r4_a_milestone_that_is_no_integer_from_0_is_usage(self):
+        self.fixture()
+        for value in ("-1", "x", "1.5", ""):
+            with self.subTest(value=value):
+                self.assertEqual(self.run_cli("trace", "--milestone", value)[0], 2)
+
     def test_r4_a_renamed_milestone_tag(self):
         self.fixture()
         self.front("tag-milestone: m")
@@ -348,7 +364,8 @@ class Lint(Base):
             "features/bad.feature:8: The tag `@adr-12` names no accepted ADR.",
             "features/bad.feature:12: The tag `@reverses-adr-9.1` names 9.1, which is still "
             "in force.",
-            "features/bad.feature:16: The tag `@milestone-0` holds no milestone number from 1.",
+            "features/bad.feature:16: The tag `@milestone-x` holds no milestone number, an "
+            "integer from 0 of at most 9 digits.",
             "features/bad.feature:16: The tag `@adr-9.4` names no statement ADR 9 added.",
             "features/bad.feature:20: The tag `@reverses-adr-9` names ADR 9, whose statements "
             "are all still in force."])
@@ -466,8 +483,8 @@ class Tags(Base):
                                  "@milestone-0", "@milestone-2", "@pending", "@pending-1",
                                  "@reverses-adr-3.1", "@wip"), self.NAMES)
         self.assertEqual((found.cites, found.reverses, found.milestones, found.pending,
-                          found.manual), (("9", "9.1"), ("3.1",), (2,), True, True))
-        self.assertEqual([tag for tag, _ in found.bad], ["@adr-x", "@milestone-0"])
+                          found.manual), (("9", "9.1"), ("3.1",), (0, 2), True, True))
+        self.assertEqual([tag for tag, _ in found.bad], ["@adr-x"])
 
     def test_r2_the_longest_name_wins(self):
         names = dict(self.NAMES, adr="d", reverses="d-gone")
