@@ -92,3 +92,19 @@ class Show(Base):
     def test_r1_fixture_n_keeps_its_refusal(self):
         self.fixture_n()
         self.assertEqual(self.no("show", "99"), N_SHOW_99)
+
+
+class FindLog(Base):
+    """R2: `find --log` reads the archive's two files; pinned, green at the pin."""
+
+    def test_r2_the_archive_is_read(self):
+        self.fixture()
+        with open(self.path("decisions", "archive", ".DS_Store"), "wb") as handle:
+            handle.write(b"\xff\xfe\x00\x80")
+        out = self.ok("find", "--log", "printed")
+        self.assertIn("%s:%d: %s\n" % (ARCHIVED, self.at(ARCHIVED, OLD_RULE), OLD_RULE), out)
+        self.assertIn("%s:%d: The daemon once printed at once.\n"
+                      % (ARCHIVED, self.at(ARCHIVED, "The daemon once printed at once.")), out)
+        line = "- Printer count: one (2026-01-08; the owner)"
+        self.assertEqual(self.ok("find", "--log", "Printer count"),
+                         "%s:%d: %s\n" % (ANSWERED, self.at(ANSWERED, line), line))
