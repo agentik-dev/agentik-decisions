@@ -17,7 +17,7 @@ Shows in: a new setting of a tool or a service.
 
 ## 3. Own code or a dependency
 - Write the code the project needs inside the project.
-- Use a maintained library or tool that already does the job.
+- Depend on an existing library or tool for that code.
 
 Shows in: a parser, a client, a file format or an algorithm that a library provides.
 

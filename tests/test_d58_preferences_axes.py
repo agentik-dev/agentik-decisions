@@ -111,7 +111,7 @@ class Form(unittest.TestCase):
             self.assertTrue(a.shows, a)
         self.assertEqual(len(found[0].designs), 3)
         for design in (d for a in found for d in a.designs):
-            self.assertNotRegex(design.lower(), r"recommend|better|best|prefer|should")
+            self.assertNotRegex(design.lower(), r"recommend|better|best|prefer|should|maintained|the job")
 
     def test_r1_problems_come_by_line(self):
         text = SMALL.replace("## 2. Polling or a signal", "## 3. Queues or a lock").replace(
