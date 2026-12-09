@@ -1010,6 +1010,10 @@ class Cut:
             decision = ["- %d.%d%s" % (number, k, rest)
                         for k, (_n, _ident, rest, _s) in enumerate(mine, 1)]
             text = draft_text(number, source.title, source.area, date, context, decision)
+            # review r1 N3: the leftover draft names the preferences its source named
+            text = with_after_source(text, [(key, ", ".join(getattr(source, name)))
+                                            for key, name in adr.PREFERENCE_KEYS
+                                            if getattr(source, name)])
             refused = adrlog.check_accept(batch.after, adr.parse(text), rules)
             if refused:
                 raise Refusal("accept: the draft for the statements left out of ADR %d would "

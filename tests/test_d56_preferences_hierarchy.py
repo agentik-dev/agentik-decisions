@@ -435,3 +435,19 @@ class ReviewOne(Fixture):
         self.assertEqual(self.ok("prefs", "P3"), line)
         self.assertIn(line, self.ok("prefs"))
         self.assertIn(line, self.ok("prefs", "P3", "user:P4"))
+
+    def test_r1_n3_a_leftover_draft_keeps_the_keys(self):
+        repo = self.made()
+        self.draft(12, keyed(make(12, ["- 12.1 `spoold` MUST keep `queue/` on local disk.",
+                                       "- 12.2 `spoold` SHOULD sync `queue/` on each write."],
+                                  status="proposed", area="Queue", title="Local queue"),
+                             "drawn-from: P1", "departs-from: user:P4"))
+        self.ok("accept", "12", "--source", "q", "--except", "12.2")
+        place = os.path.join(repo, "decisions", "proposed")
+        left = [name for name in os.listdir(place) if name.endswith(".md")]
+        self.assertEqual(len(left), 1, left)
+        text = self.read(os.path.join(place, left[0]))
+        self.assertIn("\ndrawn-from: P1\ndeparts-from: user:P4\n", text)
+        parsed = adr.parse(text)
+        self.assertEqual((parsed.drawn_from, parsed.departs_from), (("P1",), ("user:P4",)))
+        self.assertEqual(adr.parse(self.read(self.placed(12))).drawn_from, ("P1",))
