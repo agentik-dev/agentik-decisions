@@ -229,6 +229,17 @@ class Fixes(Base):
                               "section, and a conversion draft keeps the number of the "
                               "ADR it converts; nothing written", said)
 
+    def test_n4_ask_passes_over_a_conversion_draft(self):
+        self.converted_setup()
+        plain = self.run_cli("ask")
+        self.assertEqual(plain[0], 0, plain)
+        self.assertEqual(self.run_cli("convert", "2", "--draft")[0], 0)
+        for text in (None, D2):
+            with self.subTest(d2=text is not None):
+                if text is not None:
+                    self.write_d2(text)
+                self.assertEqual(self.run_cli("ask"), plain)
+
     def test_b1_the_pins_line(self):
         self.converted_setup()
         self.put("0011-x.md", (OWN % "").replace("adr: 9", "adr: 3").replace(
