@@ -226,16 +226,35 @@ def _title(events, ident):
     return " ".join(title.split())
 
 
-def _built(args, log):
+def _built(args, log, path):
     """(events, event, warnings) of `prefer`'s arguments against the log at `log`, or a
-    Refusal: the log's own first, then the event's, each sentence."""
+    Refusal: the log's own first, then the event's, each sentence; d56 R3: then a
+    `replaces` that names no preference in force above the ledger at `path`."""
     events = events_of(log, "prefer")
     _sound(events, "prefer")
     event = event_of(args, events)
     refusals, warnings = preferences.check(events, event)
     if refusals:
         raise Refusal("prefer: %s Nothing written." % " ".join(refusals))
+    if event["kind"] == "add" and "replaces" in event:
+        _replaceable(path, event["replaces"])
     return events, event, warnings
+
+
+def _replaceable(path, ident):
+    """d56 R3: a Refusal unless `ident`, user:P<n> or tree:P<n>, is in force in its file
+    above the ledger at `path`, naming which of the two fails."""
+    scope, bare = QUALIFIED.match(ident).groups()
+    levels, notes = above(path, "prefer")
+    level = next((one for one in levels if one.scope == scope), None)
+    if level is None:
+        raise Refusal("prefer: --replaces %s names the %s's preferences file, and none is "
+                      "found above this ledger%s; nothing written"
+                      % (ident, scope, "".join(" (%s)" % note for note in notes
+                                               if note.startswith("the %s'" % scope))))
+    if bare not in level.state.live:
+        raise Refusal("prefer: --replaces %s names no preference in force in the %s's file "
+                      "beside %s; nothing written" % (ident, scope, tree.tilde(level.ledger)))
 
 
 def preview(out, target, events, event, warnings):
@@ -259,9 +278,9 @@ def cmd_prefer(args, path, out, err):
     home, _asked = _records(path, "prefer")
     target, log = paths(home)
     if args.preview:
-        return preview(out, target, *_built(args, log))
+        return preview(out, target, *_built(args, log, path))
     with held(os.path.join(home, ask.LOCK), ask.NEW_WAIT, err):
-        events, event, warnings = _built(args, log)
+        events, event, warnings = _built(args, log, path)
         old = read_text(log) if os.path.exists(log) else ""
         if old and not old.endswith("\n"):
             old += "\n"

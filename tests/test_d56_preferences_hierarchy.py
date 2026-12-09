@@ -186,3 +186,26 @@ class Replaces(Fixture):
         self.assertEqual(err, "prefs: warning: P3 replaces user:P4, which is not in force in "
                          "the user's file.\n")
         self.assertNotIn("in place of", self.ok("prefs").split("P3 ")[0])
+
+
+class ReplacesRefused(Fixture):
+
+    def unchanged(self, *argv):
+        before = (snapshot(self.tmp), snapshot(self.home))
+        code, out, err = self.run_cli(*argv)
+        self.assertEqual(code, 2, out + err)
+        self.assertEqual((snapshot(self.tmp), snapshot(self.home)), before)
+        return " ".join((out + err).split())
+
+    def test_r3_replaces_names_nothing_in_force_above(self):
+        self.made()
+        said = self.unchanged(*add_argv(P3_TITLE, P3_TEXT, "s", OPS, ["--replaces", "user:P9"]))
+        self.assertIn("--replaces user:P9 names no preference in force in the user's file", said)
+        self.assertIn("nothing written", said)
+        os.remove(self.tree_claude)
+        for preview in ([], ["--preview"]):
+            said = self.unchanged(*add_argv(P3_TITLE, P3_TEXT, "s", OPS,
+                                            ["--replaces", "tree:P4"] + preview))
+            self.assertIn("--replaces tree:P4 names the tree's preferences file, and none is "
+                          "found", said)
+        self.ok(*add_argv(P3_TITLE, P3_TEXT, "s", OPS, ["--replaces", "user:P4", "--preview"]))
