@@ -90,7 +90,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.32.1`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.34.0`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -148,7 +148,7 @@ A preference is one paragraph of `PREFERENCES.md`: the choice the owner prefers,
 | verb | what it does |
 |---|---|
 | `prefer add --section S --title T --text X [--replaces user:P<n>\|tree:P<n>]`, `prefer reword P<n> [--section S] [--title T] [--text X]`, `prefer reverse P<n> --title T --text X`, `prefer retire P<n>`, `prefer confirm P<n>`; each `--source S [--preview]` | one line on `preferences/log.jsonl`, and `PREFERENCES.md` rendered from it, beside the question file; `add` issues the next `P<n>`; `confirm` keeps `P<n>` as worded and starts its count of departures again; a reused `P<n>` or a capital RFC 2119 keyword is refused; `--preview` prints the line, the checklist but for `retire` and `confirm`, each warning and the diff |
-| `prefs [ID...] [--lint]`, `prefs --drawn ID`, `prefs --departs ID` | `P<n> Title (section)` and its paragraph, each in force or named; `--lint`: each problem, exit 1; `--drawn` and `--departs`: below |
+| `prefs [ID...] [--lint]`, `prefs --drawn ID`, `prefs --departs ID`, `prefs --axes` | `P<n> Title (section)` and its paragraph, each in force or named; `--lint`: each problem, exit 1; `--drawn`, `--departs` and `--axes`: below |
 
 ```
 $ agentik decisions prefer add --section 'State and moving parts' --title 'Files before a service' --text '`spoold` keeps its state in plain files under one directory, even over an embedded database or a second daemon, because an operator can read, back up and repair a file with tools already on the host. This covers queue state, job metadata and history. It yields when several hosts write one queue at once.' --source 'survey item 1'
@@ -164,6 +164,8 @@ An ADR names preferences in two front-matter keys, which `propose --drawn-from I
 At a count of two, `ask` puts a `Preference` question on `P1` between the open questions and `Accept`: `Add the exceptions` (recommended), `Keep P1` or `Reverse P1`. A batch holds at most four, and `ask P1` asks one alone. The `ask` skill enters each pick with `prefer confirm P1`, and files a drafted rewording or reversal as a new question.
 
 A session keeps `preferences/candidates.md` by hand, one line per preference inferred from one choice; no verb reads or writes it, and `prefs --lint` does not look at it.
+
+`prefs --axes` prints the design axes file in effect, twelve design choices that a preferences survey asks about, and names on stderr its path, or `the plugin` for the shipped file. An `axes.md` in `preferences/` beside the question file of the repo's, the tree's or the user's ledger replaces the plugin's file whole, the nearest first; that file is beside the ledger unless the repo keeps it outside its clone. A file with a problem exits 2 and prints each as `<path>:<line>: <sentence>`.
 
 One example per verb:
 
@@ -352,7 +354,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.32.1`, rendered `2026-12-08`, `1420` unittest cases.
+Status: version `0.34.0`, rendered `2026-12-08`, `1420` unittest cases.
 
 | Surface | State |
 |---|---|
