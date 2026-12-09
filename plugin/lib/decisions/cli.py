@@ -798,7 +798,7 @@ def build_parser(term_obj=None):
     traced.add_argument("--lint", nargs="?", const="", default=None, metavar="PATH",
                         help="the tags of PATH, a folder, or of the features folders; exit 1 "
                         "on a problem")
-    trace_p.add_argument("--results", nargs="+", default=None, metavar="FILE",
+    trace_p.add_argument("--results", nargs="+", action="extend", default=None, metavar="FILE",
                          help="Cucumber JSON reports of one run, read so that a statement "
                          "reads proven or contradicted; not with --lint")
 

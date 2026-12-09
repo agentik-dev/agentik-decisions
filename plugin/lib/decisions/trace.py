@@ -400,8 +400,10 @@ def cmd_trace(args, path, out, err):
         return lint(problems, links, found.tags, state, base, out, err)
     states = notes = None
     if results:
+        read = [path for folder, _ in found.folders if os.path.isdir(folder)
+                for path in gherkin.feature_paths(folder)]
         states, notes = cucumber.outcomes(tests, [(given, cucumber.read(given))
-                                                  for given in results])
+                                                  for given in results], read)
     for problem in problems:
         err.write(relative(problem, base) + "\n")
     for note in notes or ():

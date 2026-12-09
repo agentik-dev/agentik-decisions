@@ -185,6 +185,19 @@ def _inside(top, path):
     return real == top or real.startswith(top.rstrip(os.sep) + os.sep)
 
 
+def feature_paths(folder, onerror=None):
+    """The sorted paths of the `*.feature` files below `folder` that `read_folder` reads
+    or tries to read. A linked folder is not entered, and a linked file that resolves
+    outside `folder` is left out. `onerror` gets each `OSError` of a subfolder that cannot
+    be listed."""
+    top = os.path.realpath(folder)
+    paths = []
+    for here, _, names in os.walk(folder, onerror=onerror):
+        paths += [os.path.join(here, name) for name in names
+                  if name.endswith(".feature") and _inside(top, os.path.join(here, name))]
+    return sorted(paths)
+
+
 def read_folder(folder):
     """(tests, problems) of every `*.feature` file below `folder`, sorted by path. A file
     that cannot be read or is refused is one `path:line: sentence` problem, and the other
@@ -195,18 +208,14 @@ def read_folder(folder):
     if not os.path.isdir(folder):
         why = "is not a folder" if os.path.lexists(folder) else "does not exist"
         return [], ["%s:1: The folder %s." % (folder, why)]
-    top = os.path.realpath(folder)
-    paths, problems = [], []
+    problems = []
 
     def unlisted(exc):
         why = exc.strerror or exc
         problems.append("%s:1: The folder cannot be read: %s." % (exc.filename, why))
 
-    for here, _, names in os.walk(folder, onerror=unlisted):
-        paths += [os.path.join(here, name) for name in names
-                  if name.endswith(".feature") and _inside(top, os.path.join(here, name))]
     found = []
-    for path in sorted(paths):
+    for path in feature_paths(folder, unlisted):
         try:
             with open(path, "rb") as handle:
                 raw = handle.read()

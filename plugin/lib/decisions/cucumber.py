@@ -7,11 +7,12 @@ From a report the module reads only each feature's `uri`, each element's `line` 
 starts no process and writes no file (ADR 4.1).
 
     read(path) -> [Result]
-    outcomes(tests, reports) -> ({(path, line): "passed" | "failed"}, [note])
+    outcomes(tests, reports, read) -> ({(path, line): "passed" | "failed"}, [note])
 """
 
 import json
 import os
+import stat
 from typing import NamedTuple
 
 from .common import Refusal
@@ -22,6 +23,8 @@ MAX_BYTES = 32 * 1024 * 1024
 # R1: an integer literal longer than this is kept as text, so no key holds a number that
 # int() refuses and an over-long `line` reads as no integer
 DIGITS = 30
+# N6: the UTF-8 byte order mark
+BOM = b"\xef\xbb\xbf"
 
 
 class Result(NamedTuple):
@@ -48,8 +51,12 @@ def _passed(entry):
 
 
 def _load(path):
-    """The JSON value of the report at `path`, or a Refusal naming what is wrong."""
+    """The JSON value of the report at `path`, or a Refusal naming what is wrong. A path
+    that is no regular file, such as a FIFO, a device or a folder, is refused before any
+    read, since a FIFO's read waits for a writer."""
     try:
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            raise Refusal("trace: %s: not a regular file" % path)
         with open(path, "rb") as handle:
             raw = handle.read(MAX_BYTES + 1)
     except OSError as exc:
@@ -57,10 +64,12 @@ def _load(path):
     if len(raw) > MAX_BYTES:
         raise Refusal("trace: %s: larger than %d bytes, the most a report may hold"
                       % (path, MAX_BYTES))
+    # a UTF-8 byte order mark at the start is skipped, as some writers on Windows add one
+    skip = len(BOM) if raw.startswith(BOM) else 0
     try:
-        text = raw.decode("utf-8")
+        text = raw[skip:].decode("utf-8")
     except UnicodeDecodeError as exc:
-        raise Refusal("trace: %s: not UTF-8: byte %d" % (path, exc.start + 1))
+        raise Refusal("trace: %s: not UTF-8: byte %d" % (path, skip + exc.start + 1))
     try:
         return json.loads(text, parse_int=_integer)
     except RecursionError:
@@ -80,7 +89,9 @@ def _list(element, key, where, path):
 def read(path):
     """R1: the `Result` of each test element of the report at `path`, in its order. A
     `background` element is no test: its steps and hooks count with the next element of
-    its feature. A Refusal names the file and what it cannot use."""
+    its feature. A feature without `elements` holds no test, and an element without
+    `steps` is a test with no step, which failed. A Refusal names the file and what it
+    cannot use."""
     value = _load(path)
     if not isinstance(value, list):
         raise Refusal("trace: %s: the top level is no array of features" % path)
@@ -89,8 +100,9 @@ def read(path):
         where = "feature %d" % index
         if not isinstance(feature, dict):
             raise Refusal("trace: %s: %s is no object" % (path, where))
-        uri, elements = feature.get("uri"), feature.get("elements")
-        if not isinstance(uri, str):
+        # godog omits `elements` from a feature with no scenario run
+        uri, elements = feature.get("uri"), feature.get("elements", [])
+        if type(uri) is not str:  # a _Long is a number kept as text
             raise Refusal("trace: %s: %s holds no string uri" % (path, where))
         if not isinstance(elements, list):
             raise Refusal("trace: %s: %s holds no list elements" % (path, where))
@@ -117,9 +129,30 @@ def read(path):
     return results
 
 
+# N1: characters a uri is written with as `\uXXXX`, so that one note is one stderr line:
+# the C0 controls, U+007F, U+0085, the line and paragraph separators, and the surrogates
+_ESCAPED = frozenset(list(range(0x20)) + [0x7F, 0x85, 0x2028, 0x2029]
+                     + list(range(0xD800, 0xE000)))
+
+
+def _shown(uri):
+    """`uri` as a note or a refusal writes it, each character of `_ESCAPED` escaped."""
+    return "".join("\\u%04x" % ord(char) if ord(char) in _ESCAPED else char
+                   for char in uri)
+
+
 def _parts(uri):
     """The components of the relative `uri`, `\\` read as `/`, less empty ones and `.`."""
     return [part for part in uri.replace("\\", "/").split("/") if part not in ("", ".")]
+
+
+def _real(path):
+    """The real path of `path`, or None when no path of the file system can hold it, as
+    with a NUL or a lone surrogate."""
+    try:
+        return os.path.realpath(path)
+    except ValueError:
+        return None
 
 
 def _named(uri, report, paths):
@@ -127,7 +160,7 @@ def _named(uri, report, paths):
     `uri` of the result file `report` names: at most one, or a Refusal naming them all."""
     uri_path = uri.replace("\\", "/")
     if os.path.isabs(uri_path):
-        real = os.path.realpath(uri_path)
+        real = _real(uri_path)
         return [real] if real in paths else []
     parts = _parts(uri_path)
     found = [real for real in paths
@@ -136,7 +169,7 @@ def _named(uri, report, paths):
         return found
     folder = os.path.dirname(os.path.realpath(report))
     while True:
-        real = os.path.realpath(os.path.join(folder, *parts))
+        real = _real(os.path.join(folder, *parts))
         if real in found:
             return [real]
         if os.path.dirname(folder) == folder:
@@ -144,17 +177,20 @@ def _named(uri, report, paths):
         folder = os.path.dirname(folder)
     raise Refusal("trace: %s: the uri %s names %d feature files read, and no folder above "
                   "the file holds one of them at that path: %s"
-                  % (report, uri, len(found),
+                  % (report, _shown(uri), len(found),
                      ", ".join(sorted(display(paths[real]) for real in found))))
 
 
-def outcomes(tests, reports):
+def outcomes(tests, reports, read=()):
     """R2: ({(path, line): "passed" | "failed"}, [note]) of the `gherkin.Test`s `tests`
-    from `reports` [(file, [Result])], read as one set. A test absent from the mapping has
-    no result. A plain scenario's line names it, a row's line its table, an outline's
-    line each table of the outline; each `uri` that names no file read and each line
-    that names no test is one note."""
+    from `reports` [(file, [Result])], read as one set. A `uri` may name any file of
+    `read`, the paths of `gherkin.feature_paths`, or of `tests`. A test absent from the
+    mapping has no result. A plain scenario's line names it, a row's line its table, an
+    outline's line each table of the outline; each `uri` that names no file read and each
+    line that names no test is one note."""
     paths, places, seen = {}, {}, {}
+    for path in read:
+        paths.setdefault(os.path.realpath(path), path)
     for test in tests:
         real = os.path.realpath(test.path)
         paths.setdefault(real, test.path)
@@ -174,9 +210,9 @@ def outcomes(tests, reports):
             if result.uri not in files:
                 files[result.uri] = _named(result.uri, report, paths)
             if not files[result.uri]:
-                note = "%s: %s names no feature file read" % (report, result.uri)
+                note = "%s: %s names no feature file read" % (report, _shown(result.uri))
             else:
-                named = places[files[result.uri][0]].get(result.line, [])
+                named = places.get(files[result.uri][0], {}).get(result.line, [])
                 for key, part in named:
                     held = seen[key]
                     held["any"] = True
@@ -187,7 +223,7 @@ def outcomes(tests, reports):
                         held["rows"].add(part)
                 if named:
                     continue
-                note = "%s: %s:%d names no test" % (report, result.uri, result.line)
+                note = "%s: %s:%d names no test" % (report, _shown(result.uri), result.line)
             if note not in told:
                 told.add(note)
                 notes.append(note)

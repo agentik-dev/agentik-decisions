@@ -12,6 +12,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import unittest
 from unittest import mock
 
@@ -286,7 +287,8 @@ class Reader(Fixture):
                  ("a top-level object", {"uri": "x"}, "the top level is no array"),
                  ("a feature that is no object", [[]], "feature 1 is no object"),
                  ("a feature without uri", [{"elements": []}], "holds no string uri"),
-                 ("a feature without elements", [{"uri": "x"}], "holds no list elements"),
+                 ("a feature with null elements", [{"uri": "x", "elements": None}],
+                  "holds no list elements"),
                  ("an element that is no object", [{"uri": "x", "elements": [7]}],
                   "element 1 is no object"),
                  ("a line of true", [{"uri": "x", "elements": [{"line": True}]}], "no integer"),
@@ -639,3 +641,134 @@ class Readme(unittest.TestCase):
         for name in ("`trace --results FILE...`", "`--godog.format=cucumber`",
                      "`--format json`", "`--cucumberjson`", "`proven`", "`contradicted`"):
             self.assertIn(name, added)
+
+
+class FixRound1(Fixture):
+    """Review 1's fix round: B1 to B5, N1, N2 and N6's byte order mark."""
+
+    WEB_REFUSED = ('Feature: Web only\n\n  Scenario: Open\n    Given a text\n'
+                   '      """\n      never closed\n')
+
+    def test_b1_a_feature_file_without_tests_is_named_by_its_uri(self):
+        for name, text in (("no test", "Feature: Web only\n"),
+                           ("refused by the reader", self.WEB_REFUSED)):
+            with self.subTest(name):
+                self.fixture(features=False)
+                self.front("features: app/features, web/features")
+                self.write("app/features/diag.feature", DIAG)
+                self.write("web/features/diag.feature", text)
+                self.write("web/r.json", json.dumps([{"uri": "features/diag.feature",
+                                                       "elements": [
+                    {"line": 7, "steps": [step("Then ", "it holds", 10, PASSED)]},
+                    {"line": 15, "steps": [step("Then ", "it exits", 17,
+                                                {"status": "failed"})]}]}]))
+                code, out, err = self.run_cli("trace", "--results", "web/r.json")
+                self.assertEqual(code, 0, out + err)
+                self.assertIn("9.1   cited   app/features/diag.feature:7, :15\n", out)
+                self.assertIn("trace: web/r.json: features/diag.feature:7 names no test\n"
+                              "trace: web/r.json: features/diag.feature:15 names no test\n",
+                              err)
+                self.assertEqual(err.count("\n"), 2 if name == "no test" else 3, err)
+                os.chdir(self.tmp)
+                subprocess.run(["rm", "-rf", self.repo], check=True)
+
+    def test_b2_a_uri_no_path_can_hold_is_one_note(self):
+        self.fixture()
+        for name, uri in (("a NUL", "/srv/a\u0000b/diag.feature"),
+                          ("a lone surrogate", "/srv/\ud800/diag.feature"),
+                          ("a relative NUL", "features/a\u0000b.feature")):
+            with self.subTest(name):
+                given = self.report("odd.json", json.dumps([{"uri": uri, "elements": [
+                    {"line": 7, "steps": [step("Then ", "it holds", 8, PASSED)]}]}]).encode())
+                code, out, err = self.run_cli("trace", "--results", given)
+                self.assertEqual(code, 0, out + err)
+                self.assertEqual(err.count("\n"), 1, err)
+                self.assertIn("names no feature file read\n", err)
+                self.assertNotIn("Traceback", out + err)
+
+    def test_b3_a_uri_that_is_a_number_of_any_length_is_refused(self):
+        self.fixture()
+        for digits in (30, 31, 5000):
+            with self.subTest(digits=digits):
+                given = self.report("long.json", b'[{"uri": ' + b"7" * digits
+                                    + b', "elements": [{"line": 7}]}]')
+                said = self.refused("trace", "--results", given)
+                self.assertIn(given + ": feature 1 holds no string uri", said)
+                with self.assertRaises(Refusal):
+                    cucumber.read(given)
+
+    def test_b4_results_given_twice_reads_both_files(self):
+        self.fixture()
+        failed = self.report("fail.json", godog({15: "failed"}))
+        passed = self.report("pass.json", godog())
+        for first, second in ((failed, passed), (passed, failed)):
+            with self.subTest(first=first):
+                code, out, err = self.run_cli("trace", "--results", first, "--results", second)
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn("9.1   contradicted   features/diag.feature:7, :15 failed\n", out)
+
+    def test_b5_a_feature_with_no_elements_key_holds_no_test(self):
+        self.fixture()
+        report = godog()
+        unrun = {key: value for key, value in report[1].items() if key != "elements"}
+        self.assertEqual(self.trace_of([unrun, report[0]]), (
+            "4.1   cited   features/notes.feature:7, features/tags.feature:8, :13\n"
+            "9.1   proven   features/diag.feature:7, :15\n"
+            "3.1   retired by ADR 9; reversed by features/diag.feature:15\n"
+            "stale: features/dumps.feature:4 cites 3.1\n", ""))
+        self.assertEqual(cucumber.read(self.report("r.json", [unrun])), [])
+        for value in (None, "", {}):
+            with self.subTest(elements=value):
+                with self.assertRaises(Refusal) as caught:
+                    cucumber.read(self.report("r.json", [dict(unrun, elements=value)]))
+                self.assertIn("feature 1 holds no list elements", str(caught.exception))
+
+    def trace_of(self, value, *form):
+        code, out, err = self.run_cli("trace", *form, "--results",
+                                      self.report("r.json", value))
+        self.assertEqual(code, 0, out + err)
+        return out, err
+
+    def test_n1_a_uri_is_written_on_one_line(self):
+        self.fixture()
+        for uri, shown in (("x\ntrace: forged line", "x\\u000atrace: forged line"),
+                           ("x\x1b[2Jy", "x\\u001b[2Jy"), ("a\x7f\x85b", "a\\u007f\\u0085b"),
+                           ("a b c\x00", "a\\u2028b\\u2029c\\u0000")):
+            with self.subTest(uri=uri):
+                _, err = self.trace_of([{"uri": uri, "elements": [{"line": 3}]}])
+                self.assertEqual(err, "trace: ../runs/r.json: %s names no feature file read\n"
+                                 % shown)
+        _, err = self.trace_of([{"uri": "features/diag.feature\r", "elements": []},
+                                {"uri": "features/diag.feature", "elements": [{"line": 8}]}])
+        self.assertEqual(err, "trace: ../runs/r.json: features/diag.feature:8 names no test\n")
+        self.write("app/features/e\x1b.feature", DIAG)
+        self.write("web/features/e\x1b.feature", DIAG)
+        self.front("features: app/features, web/features")
+        said = self.refused("trace", "--results", self.report("r.json", [
+            {"uri": "features/e\x1b.feature", "elements": [{"line": 7}]}]))
+        self.assertIn("the uri features/e\\u001b.feature names 2 feature files", said)
+
+    def test_n2_a_result_file_that_is_no_regular_file_is_refused(self):
+        self.fixture()
+        fifo = os.path.join(self.runs, "fifo.json")
+        os.mkfifo(fifo)
+        lib = os.path.dirname(os.path.dirname(os.path.abspath(decisions.__file__)))
+        done = subprocess.run([sys.executable, "-m", "decisions", "--no-input", "trace",
+                               "--results", "../runs/fifo.json"], cwd=self.repo,
+                              env=dict(os.environ, PYTHONPATH=lib), capture_output=True,
+                              text=True, timeout=5)
+        self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+        self.assertIn("../runs/fifo.json: not a regular file", done.stderr)
+        for given in (self.runs, os.devnull):
+            with self.subTest(given=given):
+                said = self.refused("trace", "--results", given)
+                self.assertIn(given + ": not a regular file", said)
+
+    def test_n6_a_byte_order_mark_is_skipped(self):
+        self.fixture()
+        out, err = self.trace_of(b"\xef\xbb\xbf" + json.dumps(godog()).encode())
+        self.assertIn("9.1   proven   features/diag.feature:7, :15\n", out)
+        self.assertEqual(err, "")
+        said = self.refused("trace", "--results", self.report(
+            "r.json", b"\xef\xbb\xbf\xef\xbb\xbf" + json.dumps(godog()).encode()))
+        self.assertIn("not JSON", said)
