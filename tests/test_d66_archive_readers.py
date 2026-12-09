@@ -1,0 +1,94 @@
+"""d66 (design/packets/d66-archive-readers.md): the readers after an import, and the count
+of imported ADRs. Fixture L is d65's, with one numbered line added below the legacy marker
+before the import; fixture N is a format-2 ledger made by `init --format 2` with one
+accepted ADR and no archive. The project is the made-up spool daemon `spoold`. Rows r1 to
+r7 are the packet's."""
+
+import os
+import subprocess
+
+from decisions import doctor, migrate
+from tests.test_d64_migrate_plan import E1, E5, LEDGER
+from tests.test_d65_migrate_import import DRAFT, REWORDS, Base as D65Base
+
+OLD_RULE = "90. **Old rule.** The daemon printed at once."
+NOTES = "\n### Notes\n\nA job once waited a day.\n"
+ARCHIVED = "decisions/archive/DECISIONS.md"
+ANSWERED = "decisions/archive/answered.md"
+STATEMENT = "- 9.1 `spoold` MUST read `spoold.conf`."
+# what the pin (81ec21c) prints on fixture N; d66 keeps each byte for byte
+REFUSED = "\u2717 show        refused\n              %s\n"
+N_SHOW_99 = REFUSED % "show: no ADR 99 is in decisions or its proposed/"
+N_AREA = REFUSED % "show: no area 'nothing' is in force; the areas are Build"
+N_FIND = "9.1 (Build) `spoold` MUST read `spoold.conf`.\n"
+N_DOCTOR = ("ok", "DECISIONS.md: format 2: 1 ADRs, 1 statements in force")
+
+
+class Base(D65Base):
+
+    def fixture(self, extra="", name="spoold"):
+        """Fixture L with the line 90 below the marker and `extra` after it, imported."""
+        self.build(LEDGER + "\n" + OLD_RULE + "\n" + extra, name=name, claude=True)
+        self.imported()
+
+    def fixture_n(self):
+        """Fixture N: `init --format 2`, then ADR 9 accepted; no archive."""
+        self.repo = os.path.join(self.tmp, "plain")
+        os.makedirs(self.repo)
+        subprocess.run(["git", "-C", self.repo, "init", "-q", "-b", "main"], check=True,
+                       capture_output=True)
+        os.chdir(self.repo)
+        self.ok("init", "--format", "2")
+        self.accept_draft(STATEMENT)
+
+    def accept_draft(self, statement):
+        draft = self.path("decisions", "proposed", "0009-limits-as-set.md")
+        os.makedirs(os.path.dirname(draft), exist_ok=True)
+        with open(draft, "w", encoding="utf-8") as handle:
+            handle.write(DRAFT % statement)
+        self.ok("accept", "9", "--source", "s")
+
+    def ok(self, *argv):
+        code, out, err = self.run_cli(*argv)
+        self.assertEqual(code, 0, out + err)
+        return out
+
+    def no(self, *argv):
+        code, out, err = self.run_cli(*argv)
+        self.assertEqual((code, out), (2, ""), err)
+        return err
+
+    def at(self, rel, text):
+        """The 1-based line of `rel` that is `text`."""
+        return self.read(*rel.split("/")).decode("utf-8").splitlines().index(text) + 1
+
+
+class Show(Base):
+    """R1: `show N` for a number only the archive holds."""
+
+    def test_r1_the_archive_lines(self):
+        self.fixture()
+        head = "%d is no ADR; the archive holds it:\n"
+        five = head % 5 + "%s:%d (Proposed): %s\n" % (ARCHIVED, self.at(ARCHIVED, E5), E5)
+        self.assertEqual(self.ok("show", "5"), five)
+        self.assertEqual(self.ok("show", "5", "--full"), five)
+        eight = "- 8. Queue size: ten (2026-01-07; the owner)"
+        self.assertEqual(self.ok("show", "8"), head % 8 + "%s:%d (Answered): %s\n"
+                         % (ANSWERED, self.at(ANSWERED, eight), eight))
+        self.assertEqual(self.ok("show", "90"), head % 90 + "%s:%d (legacy): %s\n"
+                         % (ARCHIVED, self.at(ARCHIVED, OLD_RULE), OLD_RULE))
+        self.assertEqual(self.ok("show", "2", "5"), self.ok("show", "2") + five)
+        six = self.ok("show", "6")
+        self.assertTrue(six.startswith("ADR 6: Old queue"), six)
+        self.assertNotIn("archive", six)
+        for number in ("7", "99"):
+            self.assertIn("archive/", self.no("show", number))
+
+    def test_r1_a_missing_archive_file(self):
+        self.fixture()
+        os.remove(self.path("decisions", "archive", "DECISIONS.md"))
+        self.no("show", "5")
+
+    def test_r1_fixture_n_keeps_its_refusal(self):
+        self.fixture_n()
+        self.assertEqual(self.no("show", "99"), N_SHOW_99)

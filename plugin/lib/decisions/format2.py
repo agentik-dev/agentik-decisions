@@ -17,7 +17,8 @@ import subprocess
 from . import adr, adrlog, questions
 from .ask import LOCK, NEW_WAIT
 from .common import GIT_TIMEOUT, Refusal, bounded, commit_texts, held, read_text, records_of
-from .ledger import EVERY_SESSION, TREE_SESSION, display, format_of, scalar, where
+from .ledger import EVERY_SESSION, HEADING, TREE_SESSION, display, format_of, scalar, where
+from .ledger import NAME as LEDGER_NAME, parse as parse_ledger
 
 __all__ = ["FOLDER", "folder_of", "located", "front_matter", "front_value", "live_view",
            "areas", "block_lines", "View", "problems_of", "cmd_render", "cmd_show",
@@ -358,8 +359,14 @@ def cmd_show(args, path, out, err):
         elif number in drafts:
             parsed, status = drafts[number], "proposed"
         else:
-            raise Refusal("show: no ADR %d is in %s or its %s/" % (number, display(folder),
-                                                                   DRAFTS))
+            held_ = archive_lines(folder, number)
+            if not held_:
+                raise Refusal(_no_adr(folder, number))
+            # d66 R1: the archive's lines, which --full leaves as they are
+            lines.append("%d is no ADR; the archive holds it:" % number)
+            lines += ["%s:%d (%s): %s" % (display(name), line, where_, text)
+                      for name, line, where_, text in held_]
+            continue
         lines.append("ADR %d: %s (%s; %s)" % (number, parsed.title, parsed.area, status))
         for ident, sentence in parsed.adds.items():
             lines += statement_lines(ident, sentence, state)
@@ -368,6 +375,58 @@ def cmd_show(args, path, out, err):
                       "## Consequences", parsed.sections["Consequences"]]
     out.write("\n".join(lines) + "\n")
     return 0
+
+
+def _no_adr(folder, number):
+    """`show`'s refusal of a number nothing holds; d66 R1: the archive, where there is one,
+    named as a third place read."""
+    if os.path.isdir(os.path.join(folder, ARCHIVE)):
+        return "show: no ADR %d is in %s, its %s/ or its %s/" % (number, display(folder),
+                                                                DRAFTS, ARCHIVE)
+    return "show: no ADR %d is in %s or its %s/" % (number, display(folder), DRAFTS)
+
+
+def archived_ledger(folder):
+    """d66: (path, text, Ledger) of the format-1 ledger in `archive/`, as `ledger.parse`
+    reads it; None where the file is missing or unreadable, which the lint reports."""
+    found = os.path.join(folder, ARCHIVE, LEDGER_NAME)
+    try:
+        text = read_text(found)
+    except Refusal:
+        return None
+    return found, text, parse_ledger(text, display(found))
+
+
+def archive_lines(folder, number):
+    """d66 R1: [(path, line, where, text)] of each place the archive holds `number`: the
+    archived ledger's numbered lines above its legacy marker, `where` their section; its
+    lines below the marker that start `N. `, `legacy`; and the lines of `answered.md` that
+    start `- N. `, `Answered`. Each text is the file's line as it is."""
+    from . import migrate  # migrate imports this module
+    found = []
+    archived = archived_ledger(folder)
+    if archived is not None:
+        name, text, parsed = archived
+        lines = text.splitlines()
+        for entry in parsed.entries:
+            if entry.number == number:
+                where_ = entry.section or HEADING.match(entry.heads[0]).group(2)
+                found.append((name, entry.line, where_, lines[entry.line - 1]))
+        marker, below = parsed.legacy or (0, [])
+        for i, line in enumerate(below):
+            numbered = migrate.NUMBERED.match(line)
+            if numbered and int(numbered.group(1)) == number:
+                found.append((name, marker + 1 + i, "legacy", line))
+    answered = os.path.join(folder, ARCHIVE, ANSWERED)
+    try:
+        text = read_text(answered)
+    except Refusal:
+        text = ""
+    for line_number, line in enumerate(text.splitlines(), 1):
+        numbered = questions.ANSWERED_LINE.match(line)
+        if numbered and int(numbered.group(1)) == number:
+            found.append((answered, line_number, "Answered", line))
+    return found
 
 
 def _files(folder):
