@@ -209,6 +209,14 @@ class Fixes(Base):
                 self.assertIn("ADR %d: one number names %s, proposed/%s"
                               % (number, self.named(number), name), lines)
 
+    def test_n1_a_rows_text_ends_before_its_trailing_blanks(self):
+        plain = D2 + "- context: x\n"
+        for tail in ("  ", "\t", " \t "):
+            with self.subTest(tail=tail):
+                text = D2 + "- context: x%s\n" % tail
+                self.assertEqual(adr.parse(text).coverage[-1].text, "x")
+                self.assertNotEqual(adr.digest(text), adr.digest(plain))
+
     def test_b1_the_pins_line(self):
         self.converted_setup()
         self.put("0011-x.md", (OWN % "").replace("adr: 9", "adr: 3").replace(
