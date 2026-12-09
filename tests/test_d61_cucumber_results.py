@@ -286,7 +286,8 @@ class Reader(Fixture):
                  ("a top-level object", {"uri": "x"}, "the top level is no array"),
                  ("a feature that is no object", [[]], "feature 1 is no object"),
                  ("a feature without uri", [{"elements": []}], "holds no string uri"),
-                 ("a feature without elements", [{"uri": "x"}], "holds no list elements"),
+                 ("a feature with null elements", [{"uri": "x", "elements": None}],
+                  "holds no list elements"),
                  ("an element that is no object", [{"uri": "x", "elements": [7]}],
                   "element 1 is no object"),
                  ("a line of true", [{"uri": "x", "elements": [{"line": True}]}], "no integer"),
@@ -702,3 +703,25 @@ class FixRound1(Fixture):
                 code, out, err = self.run_cli("trace", "--results", first, "--results", second)
                 self.assertEqual((code, err), (0, ""))
                 self.assertIn("9.1   contradicted   features/diag.feature:7, :15 failed\n", out)
+
+    def test_b5_a_feature_with_no_elements_key_holds_no_test(self):
+        self.fixture()
+        report = godog()
+        unrun = {key: value for key, value in report[1].items() if key != "elements"}
+        self.assertEqual(self.trace_of([unrun, report[0]]), (
+            "4.1   cited   features/notes.feature:7, features/tags.feature:8, :13\n"
+            "9.1   proven   features/diag.feature:7, :15\n"
+            "3.1   retired by ADR 9; reversed by features/diag.feature:15\n"
+            "stale: features/dumps.feature:4 cites 3.1\n", ""))
+        self.assertEqual(cucumber.read(self.report("r.json", [unrun])), [])
+        for value in (None, "", {}):
+            with self.subTest(elements=value):
+                with self.assertRaises(Refusal) as caught:
+                    cucumber.read(self.report("r.json", [dict(unrun, elements=value)]))
+                self.assertIn("feature 1 holds no list elements", str(caught.exception))
+
+    def trace_of(self, value, *form):
+        code, out, err = self.run_cli("trace", *form, "--results",
+                                      self.report("r.json", value))
+        self.assertEqual(code, 0, out + err)
+        return out, err

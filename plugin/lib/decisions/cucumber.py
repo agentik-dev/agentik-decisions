@@ -80,7 +80,9 @@ def _list(element, key, where, path):
 def read(path):
     """R1: the `Result` of each test element of the report at `path`, in its order. A
     `background` element is no test: its steps and hooks count with the next element of
-    its feature. A Refusal names the file and what it cannot use."""
+    its feature. A feature without `elements` holds no test, and an element without
+    `steps` is a test with no step, which failed. A Refusal names the file and what it
+    cannot use."""
     value = _load(path)
     if not isinstance(value, list):
         raise Refusal("trace: %s: the top level is no array of features" % path)
@@ -89,7 +91,8 @@ def read(path):
         where = "feature %d" % index
         if not isinstance(feature, dict):
             raise Refusal("trace: %s: %s is no object" % (path, where))
-        uri, elements = feature.get("uri"), feature.get("elements")
+        # godog omits `elements` from a feature with no scenario run
+        uri, elements = feature.get("uri"), feature.get("elements", [])
         if type(uri) is not str:  # a _Long is a number kept as text
             raise Refusal("trace: %s: %s holds no string uri" % (path, where))
         if not isinstance(elements, list):
