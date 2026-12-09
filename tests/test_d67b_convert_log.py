@@ -8,13 +8,35 @@ import json
 import os
 
 from decisions import adr, adrlog
-from tests.test_d67a_coverage_draft import D2_NAME, OWN, Base as D67aBase
+from tests.test_d64_migrate_plan import git
+from tests.test_d67a_coverage_draft import D2_NAME, OWN, SENTENCE1, SENTENCE2, \
+    Base as D67aBase
 
 DATE = "2026-12-09"
 SOURCE = "the owner's conversion"
 # ADR 9 accepted by hand with a statement it also retires, which I4 refuses
 OWN_RETIRED = OWN.replace("from `spoold.conf`.\n", "from `spoold.conf`.\n"
                           "- 9.2 `spoold` MUST log each limit it reads.\n- retires 9.1\n") % ""
+# A later draft, ADR 9, that rewords 2.2 as any statement
+REWORDS = OWN.replace("- 9.1 `spoold` MUST read its limits from `spoold.conf`.",
+                      "- 9.1 `spoold` MUST give a job at most one printer, as `spoold.conf` "
+                      "sets. (rewords 2.2)") % ""
+# Draft D4: 4.1 from 4.0's third sentence, two rows to the context, one dropped
+D4_SENTENCES = ("The folder moved on 2026-01-05.", "Commit 3f2a9c1 holds the change.",
+                "The daemon MUST keep the folder.",
+                "It reads `/var/spool/spoold/jobs` at start.")
+D4 = ("---\nadr: 4\ntitle: Spool folder\nstatus: proposed\narea: Build\ndate: 2026-01-06\n"
+      "source: the owner\n---\n# ADR 4: Spool folder\n\n## Context\n(2026-01-06; the owner)\n\n"
+      "%s %s\n\n## Decision\n"
+      "- 4.1 `spoold` MUST keep its spool folder at `/var/spool/spoold/jobs`.\n\n"
+      "## Consequences\n\n## Coverage\n- context: %s\n- context: %s\n- 4.1: %s\n"
+      "- dropped (the path is in 4.1): %s\n" % (D4_SENTENCES[:2] + D4_SENTENCES))
+# ADR 3 converted to no statement: all of 3.0 is history
+D3 = ("---\nadr: 3\ntitle: Two principles\nstatus: proposed\narea: Build\ndate: 2026-01-04\n"
+      "source: the owner\n---\n# ADR 3: Two principles\n\n## Context\n(2026-01-04; the owner)\n"
+      "\nTwo principles held once.\n\n## Decision\n\n## Consequences\n\n## Coverage\n"
+      "- context: Two principles hold.\n- context: First, a job keeps its order.\n"
+      "- context: Second, a failed job is retried once, as RULE7 (2) asks.\n")
 
 
 class Base(D67aBase):
@@ -163,3 +185,104 @@ class Log(Base):
         with self.assertRaises(ValueError) as caught:
             adrlog.record("renumber", None, "", DATE)
         self.assertIn("accept, reject, import, convert", str(caught.exception))
+
+
+class After(Base):
+    """R7: what holds after a conversion."""
+
+    def test_r7_show_and_show_full(self):
+        self.converted_2()
+        code, out, err = self.run_cli("show", "2")
+        self.assertEqual((code, err), (0, ""))
+        lines = out.splitlines()
+        self.assertEqual(lines[0], "ADR 2: Three limits (Build; accepted)")
+        self.assertEqual([line.split(" ")[0] for line in lines[1:]], ["2.1", "2.2", "2.3"])
+        code, out, err = self.run_cli("show", "2", "--full")
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue(out.startswith("\n".join(lines) + "\n"), out)
+        rows = "- 2.1 to 2.3: %s\n- dropped (restates the settings file): %s\n" % (
+            SENTENCE1, SENTENCE2)
+        self.assertTrue(out.endswith("## Consequences\n\n\n## Coverage\n" + rows), out)
+        code, out, err = self.run_cli("show", "3", "--full")
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("## Coverage", out)
+
+    def test_r7_the_live_view_the_block_and_the_count(self):
+        self.converted_2()
+        view = self.read("DECISIONS.md").decode("utf-8")
+        build = view.split("### Build\n")[1]
+        self.assertTrue(build.startswith("- 2.1 `spoold` MUST queue at most ten jobs"), build)
+        self.assertNotIn("- 2.0", view)
+        block = self.read("CLAUDE.md").decode("utf-8")
+        self.assertIn("- 2 Three limits (Build)\n", block)
+        self.assertNotIn("2.0", block)
+        code, out, err = self.run_cli("render", "--lint")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("render: 3 imported ADRs are not converted: 1, 3, 4\n", out)
+
+    def test_r7_a_later_draft_rewords_2_2(self):
+        self.converted_2()
+        code, out, err = self.run_cli("propose", "--title", "Limits as set", "--area", "Build")
+        self.assertEqual(code, 0, out + err)
+        name = os.listdir(self.path("decisions", "proposed"))[0]
+        self.write(os.path.join("decisions", "proposed", name), REWORDS)
+        code, out, err = self.run_cli("accept", "9", "--source", "the owner")
+        self.assertEqual(code, 0, out + err)
+        self.check(0)
+        state = adrlog.fold(self.path("decisions"))
+        self.assertEqual(adrlog.resolve("2.0", state), {"2.1", "9.1", "2.3"})
+        self.assertEqual(adrlog.resolve(2, state), {"2.1", "9.1", "2.3"})
+
+    def test_r7_convert_2_draft_again(self):
+        self.converted_2()
+        said = self.refused("convert", "2", "--draft")
+        self.assertIn("ADR 2 is accepted, and only an imported ADR converts", said)
+
+    def test_r7_d4_and_an_adr_converted_to_no_statement(self):
+        self.converted_setup()
+        event = self.by_hand(4, D4)
+        self.assertEqual((event["adds"], event["retires"]), (["4.1"], ["4.0"]))
+        event = self.by_hand(3, D3)
+        self.assertEqual((event["adds"], event["retires"]), ([], ["3.0"]))
+        self.check(0)
+        state = adrlog.fold(self.path("decisions"))
+        self.assertIn("4.1", state.live)
+        self.assertEqual(adrlog.resolve("4.0", state), {"4.1"})
+        self.assertEqual((state.status(3), state.status(4)), ("superseded", "accepted"))
+        self.assertIn("status: superseded\n", self.adr_file(3))
+        self.assertEqual(adrlog.resolve("3.0", state), set())
+        self.assertNotIn("- 3.", self.read("DECISIONS.md").decode("utf-8"))
+        self.assertNotIn("- 3 Two principles", self.read("CLAUDE.md").decode("utf-8"))
+        code, out, err = self.run_cli("render", "--lint")
+        self.assertIn("render: 2 imported ADRs are not converted: 1, 2\n", out)
+
+    def test_r7_a_milestone_opened_before_the_conversion_owes_nothing(self):
+        self.converted_setup()
+        os.makedirs(self.path("features"))
+        self.write("features/limits.feature", "@milestone-1 @milestone-2\nFeature: Limits\n\n"
+                   "  Scenario: A job waits\n    Then the job waits\n")
+        git(self.repo, "add", "features")
+        git(self.repo, "commit", "-q", "-m", "features")
+        for argv in (("open", "1", "--title", "First"),
+                     ("accept", "1", "--source", SOURCE, "--no-results"),
+                     ("open", "2", "--title", "Second")):
+            code, out, err = self.run_cli("milestone", *argv)
+            self.assertEqual(code, 0, (argv, out, err))
+        git(self.repo, "add", "decisions")
+        git(self.repo, "commit", "-q", "-m", "milestones")
+        self.write_d2()
+        self.by_hand(2)
+        self.assertEqual(adrlog.fold(self.path("decisions")).removed["2.0"][0], "rewords")
+        # `milestone accept` has no --preview at the pin: the view of milestone 2 lists
+        # what it owes, and the acceptance refuses an owed reversal with no reversing test
+        code, out, err = self.run_cli("milestone", "open", "2")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertNotIn("removed since", out)
+        self.assertNotIn("2.0", out)
+        code, out, err = self.run_cli("milestone", "open", "2", "--skeleton")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertNotIn("2.0", out)
+        code, out, err = self.run_cli("milestone", "accept", "2", "--source", SOURCE,
+                                      "--no-results")
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("2.0", out + err)

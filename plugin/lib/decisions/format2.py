@@ -395,6 +395,9 @@ def cmd_show(args, path, out, err):
         if args.full:
             lines += ["", "## Context", parsed.sections["Context"], "",
                       "## Consequences", parsed.sections["Consequences"]]
+            if adr.COVERAGE in parsed.sections:
+                # d67b R7: a converted ADR's coverage section, after its consequences
+                lines += ["", "## %s" % adr.COVERAGE, parsed.sections[adr.COVERAGE]]
     out.write("\n".join(lines) + "\n")
     return 0
 
