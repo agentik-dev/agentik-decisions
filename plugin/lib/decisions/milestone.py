@@ -15,8 +15,9 @@ statement and per reversal owed. The module starts no process but git, through
 import os
 
 from . import adrlog, trace
-from .common import Refusal, read_text
-from .format2 import _state, folder_of, ident_key
+from .common import Refusal, commit_texts, read_text
+from .format2 import (_lock, _log_text, _sound, _state, folder_of, ident_key, list_gates,
+                      main_tree_only, one_line)
 
 VERB = "milestone open"
 # R5: the removals a milestone owes a reversing test for
@@ -92,9 +93,40 @@ def view(path, state, number, err):
     return lines + trace.stale_lines(links, base)
 
 
+def _open(path, number, title, err):
+    """R4: append milestone `number`'s open line under the write lock, after the lint; a
+    Refusal, nothing written, for a milestone the log names already or one not above every
+    milestone it holds. Returns the state after the write."""
+    from .ask import today
+    folder = folder_of(path)
+    with _lock(path, VERB, err):
+        _sound(path, VERB)
+        state = _state(folder, VERB)
+        _title, line, _accepted = state.milestones.get(number, (None, None, None))
+        if line is not None:
+            raise Refusal("%s: milestone %d was opened on %s; `milestone open %d` without "
+                          "--title prints its view; nothing written"
+                          % (VERB, number, line[1]["date"], number))
+        if state.milestones and number <= max(state.milestones):
+            raise Refusal("%s: milestone %d is not above milestone %d, the highest the log "
+                          "holds; nothing written" % (VERB, number, max(state.milestones)))
+        event = {"event": "milestone-open", "milestone": number, "date": today(),
+                 "title": title}
+        commit_texts([_log_text(folder, [event])])
+        return _state(folder, VERB)
+
+
 def cmd_milestone(args, path, out, err):
     """R4 to R6: `milestone open M`, with `--title T` or `--skeleton`; see the docstring."""
     number = args.number
+    if args.title is not None:
+        title = one_line(args.title, VERB, "--title")
+        main_tree_only(path, VERB)
+        state = _open(path, number, title, err)
+        out.writelines(line + "\n" for line in view(path, state, number, err))
+        from .render import gate_said
+        gate_said(out, VERB, list_gates(path, err, VERB))
+        return 0
     state = _state(folder_of(path), VERB)
     out.writelines(line + "\n" for line in view(path, state, number, err))
     return 0
