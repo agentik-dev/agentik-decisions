@@ -8,16 +8,80 @@ worktree, on any branch and outside git, and every file is byte-identical after 
 """
 
 import os
+import re
 
-from . import ledger
+from . import adr, ledger
 from .common import Refusal, read_text
 
-__all__ = ["cmd_migrate", "plan", "refuse_format2"]
+__all__ = ["cmd_migrate", "plan", "refuse_format2", "paragraph", "markers", "classify",
+           "CLASSES"]
+
+# R3: the three classes, in the order a line counts them
+CLASSES = ("normative", "history", "evidence")
+# R3: 7 to 40 hexadecimal digits, a digit and a letter among them
+HASH = re.compile(r"\b(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b", re.IGNORECASE)
+VERIFIED = re.compile(r"\bverified\b", re.IGNORECASE)
+# R3 and the packet's choices: a path, `was` and `until` are no sign of history
+HISTORY = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b|\b(?:measured|landed|retired|formerly)\b",
+                     re.IGNORECASE)
+# R2: `(k)`, a clause marker unless the word before it holds a capital letter or a digit
+MARKER = re.compile(r"\(([0-9]+)\)")
+IDENTIFIER = re.compile(r"[A-Z0-9]")
+ORDINALS = ("First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth",
+            "Ninth", "Tenth", "Eleventh", "Twelfth")
+ORDINAL = re.compile(r"\b(%s)," % "|".join(ORDINALS))
 
 
-def plural(count, word):
-    """`count` and `word`, with an `s` unless the count is 1."""
-    return "%d %s%s" % (count, word, "" if count == 1 else "s")
+def plural(count, word, many=None):
+    """`count` and `word`, or `many` (else `word` and an `s`) unless the count is 1."""
+    return "%d %s" % (count, word if count == 1 else many or word + "s")
+
+
+def paragraph(entry):
+    """(R2) the paragraph of `entry` between its bold title and its tail, and the tail's
+    inside, or None when it has none."""
+    titled = ledger.TITLED.match(entry.body)
+    body = ((titled.group(3) or "") if titled else entry.body).rstrip()
+    tail = ledger.final_parenthetical(body)
+    return (body[:-(len(tail) + 2)] if tail is not None else body).strip(), tail
+
+
+def markers(text):
+    """R2: the clause markers of the paragraph `text`, code spans and quoted text set aside."""
+    bare = adr._set_aside(text)
+    found = [int(m.group(1)) for m in MARKER.finditer(bare)
+             if not IDENTIFIER.search((bare[:m.start()].split() or [""])[-1])]
+    if found and found == list(range(1, len(found) + 1)):
+        return "clauses (1) to (%d)" % len(found)
+    said = [m.group(1) for m in ORDINAL.finditer(bare)]
+    if len(said) > 1 and said == list(ORDINALS[:len(said)]):
+        return "ordinals First to %s" % said[-1]
+    return "no clause marker"
+
+
+def classify(sentence):
+    """R3: the class of `sentence`, code spans and quoted text set aside, the first that fits."""
+    bare = adr._set_aside(sentence)
+    if HASH.search(bare) or adr.TEST_SHAPED.search(bare) or VERIFIED.search(bare):
+        return "evidence"
+    if HISTORY.search(bare):
+        return "history"
+    return "normative"
+
+
+def entry_line(entry):
+    """R2: the plan's line for `entry`, and its sentences, each (class, sentence)."""
+    text, tail = paragraph(entry)
+    said = [(classify(s), s) for s in ledger.sentences(text)]
+    count = ledger.amended(tail or "")
+    amended = ("not amended" if not count else "amended once" if count == 1
+               else "amended %d times" % count)
+    classes = ["%d %s" % (n, c) for c, n in ((c, sum(k == c for k, _s in said))
+                                               for c in CLASSES) if n]
+    line = "%d %s (%s): %s, %s, %s, %s" % (
+        entry.number, entry.title, entry.area, plural(len(entry.text.encode("utf-8")), "byte"),
+        plural(len(said), "sentence"), markers(text), amended)
+    return ", ".join([line] + classes), said
 
 
 def refuse_format2(named, cwd):
@@ -36,9 +100,10 @@ def refuse_format2(named, cwd):
 def plan(found, path, cwd, number=None):
     """R1: (the plan's lines, its exit) for the Ledger `found` read from `path`."""
     in_force = [e for e in found.entries if e.section == ledger.IN_FORCE]
-    head = "%s: %s in force in %s" % (found.path, plural(len(in_force), "entry"),
+    lines = [entry_line(e)[0] for e in in_force]
+    head = "%s: %s in force in %s" % (found.path, plural(len(in_force), "entry", "entries"),
                                       plural(len(found.areas), "area"))
-    return [head.replace("entrys", "entries")], 0
+    return [head] + lines, 0
 
 
 def cmd_migrate(args, path, out, err):

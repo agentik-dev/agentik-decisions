@@ -139,3 +139,37 @@ class ReadOnly(Base):
         imported |= {node.module for node in ast.walk(tree)
                      if isinstance(node, ast.ImportFrom) and node.module}
         self.assertNotIn("subprocess", imported)
+
+
+class Entries(Base):
+    """R2: one line per entry in force, in the ledger's order."""
+
+    def test_r2_the_four_entry_lines(self):
+        self.build()
+        lines = self.plan()[1:5]
+        want = (("1 Queue first (Every session): ", E1, 2,
+                 ("no clause marker", "not amended", "2 normative")),
+                ("2 Three limits (Build): ", E2, 2,
+                 ("clauses (1) to (3)", "amended 2 times", "2 normative")),
+                ("3 Two principles (Build): ", E3, 3,
+                 ("ordinals First to Second", "not amended", "3 normative")),
+                ("4 Spool folder (Build): ", E4, 4,
+                 ("no clause marker", "not amended", "2 normative", "1 history",
+                  "1 evidence")))
+        for line, (start, text, count, parts) in zip(lines, want):
+            with self.subTest(line=line):
+                self.assertTrue(line.startswith(start), line)
+                self.assertIn(" %d bytes, %d sentences, " % (len(text.encode("utf-8")), count),
+                              line)
+                for part in parts:
+                    self.assertIn(part, line.split(": ", 1)[1].split(", "))
+        self.assertNotIn("clauses", lines[2])
+
+    def test_r2_a_marker_after_an_identifier_is_no_clause(self):
+        from decisions import migrate
+        self.assertEqual(migrate.markers("keep (1) a; (2) b."), "clauses (1) to (2)")
+        self.assertEqual(migrate.markers("keep (1) a; as D4 (2) asks."), "clauses (1) to (1)")
+        self.assertEqual(migrate.markers("As RULE7 (2) and x2 (1) ask."), "no clause marker")
+        self.assertEqual(migrate.markers("keep (2) a; (1) b."), "no clause marker")
+        self.assertEqual(migrate.markers("keep (1) a; (1) b."), "no clause marker")
+        self.assertEqual(migrate.markers("Second, a. First, b."), "no clause marker")
