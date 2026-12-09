@@ -10,9 +10,10 @@ import os
 import shutil
 from unittest import mock
 
-from decisions import preferences
+from decisions import adr, format2, preferences
 from tests.test_d45_format_guard import snapshot
-from tests.test_d48_format2_writes import ADR3, ADR9, FRONT, Base
+from tests.test_d46_adr_log import ADR9 as DESIGN_ADR9
+from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR12, FRONT, TODAY, Base
 from tests.test_d50_preferences_log import P1_TEXT, P2_TEXT, STATE
 from tests.test_d55_preferences_verbs import P1_TITLE, P2_TITLE, P2_ADD, add_argv
 
@@ -209,3 +210,78 @@ class ReplacesRefused(Fixture):
             self.assertIn("--replaces tree:P4 names the tree's preferences file, and none is "
                           "found", said)
         self.ok(*add_argv(P3_TITLE, P3_TEXT, "s", OPS, ["--replaces", "user:P4", "--preview"]))
+
+
+class Keys(Fixture):
+
+    def malformed_at(self, text, line):
+        with self.assertRaises(adr.Malformed) as caught:
+            adr.parse(text)
+        self.assertEqual(caught.exception.line, line, str(caught.exception))
+        return str(caught.exception)
+
+    def test_r4_parse(self):
+        self.assertEqual(adr.parse(DESIGN_ADR9).drawn_from, ("P1",))
+        self.assertEqual(adr.parse(DESIGN_ADR9).departs_from, ())
+        two = keyed(ADR3, "departs-from: P1, user:P4")
+        self.assertEqual(adr.parse(two).departs_from, ("P1", "user:P4"))
+        self.assertEqual(adr.parse(two).drawn_from, ())
+        self.assertIn("drawn-from holds P<n>",
+                      self.malformed_at(keyed(ADR3, "drawn-from: p1"), 7))
+        self.malformed_at(keyed(ADR3, "source: s", "departs-from: P1,P2"), 8)
+        self.malformed_at(keyed(ADR3, "drawn-from: P1, P0"), 7)
+        self.malformed_at(keyed(ADR3, "drawn-from: home:P1"), 7)
+        # an ADR without the keys digests as at the pin
+        self.assertEqual(adr.digest(ADR3), "sha256:61bf11919c7958fcae2b76ec7ee0e6dd491eeb373"
+                         "70d59b6a2ac9cdd42ccd1ec")
+        self.assertEqual(adr.digest(DESIGN_ADR9), "sha256:6de9a44ad61dc58f9caf2402df40f8b73e"
+                         "ea6359b012e9b771ddd57cffa3e851")
+
+    def test_r4_propose_writes_both_keys(self):
+        repo = self.made()
+        out = self.ok("propose", "--title", "Job history in files", "--area", "Queue",
+                      "--drawn-from", "P1", "--departs-from", "user:P4",
+                      "--departs-from", "tree:P1")
+        draft = os.path.join(repo, out.split("wrote ")[1].split(",")[0])
+        text = self.read(draft)
+        self.assertIn("\ndate: %s\ndrawn-from: P1\ndeparts-from: user:P4, tree:P1\n---\n"
+                      % TODAY, text)
+        # the draft parses once its placeholder line is a statement
+        number = int(os.path.basename(draft)[:4])
+        parsed = adr.parse(text.replace(format2.PLACEHOLDER % number,
+                                        "- %d.1 `spoold` MUST keep history in files." % number))
+        self.assertEqual((parsed.drawn_from, parsed.departs_from), (("P1",), ("user:P4",
+                                                                               "tree:P1")))
+        said = self.refused(repo, "propose", "--title", "T", "--area", "Queue",
+                            "--drawn-from", "p1")
+        self.assertIn("--drawn-from p1 is not P<n>", said)
+        self.assertIn("takes no --drawn-from",
+                      self.refused(repo, "propose", "--renumber", "12", "--drawn-from", "P1"))
+
+    def test_r4_after_source(self):
+        text = format2.with_after_source(keyed(ADR3, "source: s", "proof: none"),
+                                         [("drawn-from", "P1")])
+        self.assertIn("\nsource: s\ndrawn-from: P1\nproof: none\n---\n", text)
+
+    def test_r4_accept_warns_for_a_preference_not_in_force(self):
+        repo = self.made()
+        self.draft(12, keyed(ADR12, "drawn-from: P7, user:P4, tree:P1",
+                             "departs-from: tree:P3"))
+        code, out, err = self.run_cli("accept", "12", "--preview")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(err, "accept: warning: ADR 12's drawn-from names P7, which is not in "
+                         "force in its file.\naccept: warning: ADR 12's departs-from names "
+                         "tree:P3, which is not in force in its file.\n")
+        code, out, err = self.run_cli("accept", "12", "--source", "q")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(err.count("accept: warning: ADR 12's"), 2, err)
+        self.assertTrue(os.path.isfile(self.placed(12)))
+        self.assertTrue(repo)
+
+    def test_r4_accept_reads_nothing_above_without_the_keys(self):
+        self.made()
+        self.draft(5, ADR5)
+        with mock.patch("decisions.format2_prefs.above") as reached:
+            code, out, err = self.run_cli("accept", "5", "--source", "q")
+        self.assertEqual((code, err), (0, ""), out + err)
+        reached.assert_not_called()

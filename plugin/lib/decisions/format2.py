@@ -611,9 +611,13 @@ def _lock(path, verb, err):
 def cmd_propose(args, path, out, err):
     """R3: a draft ADR in `decisions/proposed/` under R2's number; `--renumber N` gives
     draft N R2's number."""
+    named = preference_keys(args)
     if args.renumber is not None:
         if args.title is not None or args.area is not None:
             raise Refusal("propose: --renumber takes no --title or --area; nothing written")
+        if named:
+            raise Refusal("propose: --renumber takes no --drawn-from or --departs-from; "
+                          "nothing written")
         return _renumber(args.renumber, path, out, err)
     if args.title is None or args.area is None:
         raise Refusal("propose: a draft needs --title and --area; nothing written")
@@ -624,12 +628,64 @@ def cmd_propose(args, path, out, err):
         number = next_number(path)
         draft = os.path.join(place, "%04d-%s.md" % (number, slug(title)))
         from .ask import today
-        text = SKELETON % (number, title, area, today(), number, title, PLACEHOLDER % number)
+        text = with_after_source(SKELETON % (number, title, area, today(), number, title,
+                                             PLACEHOLDER % number), named)
         os.makedirs(place, exist_ok=True)
         commit_texts([(draft, text)])
     out.write("propose: wrote %s, draft ADR %d; its number is provisional until `accept` or "
               "`reject` logs it\n" % (display(draft), number))
     return 0
+
+
+def preference_keys(args):
+    """d56 R4: [(key, value)] of propose's --drawn-from and --departs-from, each value the
+    identifiers given, in order, joined by a comma and a space; a Refusal for one that is
+    not P<n>, user:P<n> or tree:P<n>."""
+    pairs = []
+    for (key, name) in adr.PREFERENCE_KEYS:
+        given = list(getattr(args, name, None) or ())
+        bad = [ident for ident in given if not adr.PREFERENCE_ID.match(ident)]
+        if bad:
+            raise Refusal("propose: --%s %s is not P<n>, user:P<n> or tree:P<n>; nothing "
+                          "written" % (key, bad[0]))
+        if given:
+            pairs.append((key, ", ".join(given)))
+    return pairs
+
+
+def with_after_source(text, pairs):
+    """d56 R4: `text` with a `key: value` line for each of `pairs` after its front matter's
+    `source:` line where it has one, else last in the front matter."""
+    if not pairs:
+        return text
+    lines = adr._lines(text)
+    close = next(i for i in range(1, len(lines)) if adr._bare(lines[i]) == adr.FENCE)
+    ending = lines[0][len(lines[0].rstrip("\r\n")):] or "\n"
+    at = next((i + 1 for i in range(1, close) if lines[i].startswith("source:")), close)
+    lines[at:at] = ["%s: %s%s" % (key, value, ending) for key, value in pairs]
+    return "".join(lines)
+
+
+def preference_warnings(path, items, verb):
+    """d56 R4: one warning for each identifier of `drawn-from` or `departs-from` of the
+    parsed ADRs `items` [(N, Adr)] that is not in force in its file; the files above are
+    read only when an ADR names one, and nothing is refused for it."""
+    named = [(number, key, ident) for number, parsed in items
+             for key, name in adr.PREFERENCE_KEYS for ident in getattr(parsed, name)]
+    if not named:
+        return []
+    from . import format2_prefs
+    try:
+        home = format2_prefs.home_of(path, verb)
+        log = format2_prefs.paths(home)[1] if home is not None else None
+        events = format2_prefs.events_of(log, verb, "") if log is not None else []
+        reach = any(":" in ident for _n, _key, ident in named)
+        hierarchy = format2_prefs.Hierarchy(path, events, verb, reach)
+    except Refusal as exc:
+        return [format2_prefs._bare(str(exc), verb)]
+    return hierarchy.notes + ["ADR %d's %s names %s, which is not in force in its file."
+                              % (number, key, ident) for number, key, ident in named
+                              if hierarchy.get(ident) is None]
 
 
 def _draft_of(folder, number, verb):
@@ -838,9 +894,11 @@ def cmd_accept(args, path, out, err):
             raise Refusal("accept: --preview writes nothing, so it takes no --source")
         _sound(path, "accept")
         cut = Cut(path, args.numbers, excepted)
-        preview(path, Batch(path, cut.numbers, "accept", rules, today(), cut.texts), codes,
-                out, [(ident, sentence) for _n, ident, _raw, sentence in cut.left])
+        batch = Batch(path, cut.numbers, "accept", rules, today(), cut.texts)
+        preview(path, batch, codes, out,
+                [(ident, sentence) for _n, ident, _raw, sentence in cut.left])
         cut.say(out)
+        _warn(err, "accept", preference_warnings(path, _batch_adrs(batch), "accept"))
         return 0
     if args.source is None:
         raise Refusal("accept: name who accepted with --source, or print the batch with "
@@ -854,6 +912,7 @@ def cmd_accept(args, path, out, err):
         batch = Batch(path, cut.numbers, "accept", rules, date, cut.texts)
         if batch.refusals:
             raise Refusal("accept: %s Nothing written." % " ".join(batch.refusals))
+        warnings = preference_warnings(path, _batch_adrs(batch), "accept")
         texts, staged = accepted_texts(path, batch, source, date)
         drafts = cut.drafts(path, batch, rules, date)
         commit_texts(texts + [(draft, text) for draft, text, _lines in drafts])
@@ -861,12 +920,22 @@ def cmd_accept(args, path, out, err):
             _unlink(draft, "accept", err)
     _said(out, "accept", path, staged)
     recorded(out, batch)
+    _warn(err, "accept", warnings)
     for _draft, _text, lines in drafts:
         out.writelines("Left in draft ADR %s: %s (was %s) %s\n" % line for line in lines)
     cut.say(out)
     from .render import gate_said
     gate_said(out, "accept", list_gates(path, err, "accept"))
     return 0
+
+
+def _batch_adrs(batch):
+    """[(N, Adr)] of the drafts of `batch` that passed its checks."""
+    return [(number, parsed) for number, _draft, _text, parsed in batch.items]
+
+
+def _warn(err, verb, warnings):
+    err.writelines("%s: warning: %s\n" % (verb, warning) for warning in warnings)
 
 
 EXCEPT_NONE = ("accept: --except %s names no statement that a draft of the batch adds; "

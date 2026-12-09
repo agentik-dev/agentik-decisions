@@ -119,10 +119,11 @@ init
     an empty ledger at the git top, or at --ledger, and its block in the CLAUDE.md beside
     it; both go on the edit-gates list; refused where a ledger is""",
     "propose": """\
-propose --title T --area A | --renumber N
+propose --title T --area A [--drawn-from ID]... [--departs-from ID]... | --renumber N
     a format-2 ledger's draft ADR in decisions/proposed/, under the next free number, its
-    path printed; --renumber N gives draft N the next free number, in the main working tree
-    on the ledger's branch""",
+    path printed; --drawn-from and --departs-from write the front-matter keys drawn-from
+    and departs-from, each ID P<n>, user:P<n> or tree:P<n>; --renumber N gives draft N the
+    next free number, in the main working tree on the ledger's branch""",
     "prefer": """\
 prefer add --section S --title T --text X [--replaces user:P<n>|tree:P<n>] --source S
 prefer reword P<n> [--section S] [--title T] [--text X] --source S
@@ -688,6 +689,14 @@ def build_parser(term_obj=None):
     propose.add_argument("--area", default=None, metavar="A")
     propose.add_argument("--renumber", type=int, default=None, metavar="N",
                          help="give draft N the next free number")
+    propose.add_argument("--drawn-from", action="append", default=None, metavar="ID",
+                         dest="drawn_from",
+                         help="a preference the draft draws on, P<n>, user:P<n> or tree:P<n>; "
+                         "repeatable")
+    propose.add_argument("--departs-from", action="append", default=None, metavar="ID",
+                         dest="departs_from",
+                         help="a preference the draft departs from, P<n>, user:P<n> or "
+                         "tree:P<n>; repeatable")
 
     prefer = add_verb("prefer", parents=[ledger],
                       help="a format-2 ledger's preference added, reworded, reversed or "

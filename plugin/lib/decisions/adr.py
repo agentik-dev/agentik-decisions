@@ -14,7 +14,7 @@ import re
 from . import ledger, vocab
 
 __all__ = ["Adr", "Malformed", "Operation", "parse", "precise", "digest", "with_status",
-           "STATUSES", "REQUIRED", "SECTIONS",
+           "STATUSES", "REQUIRED", "SECTIONS", "PREFERENCE_KEYS", "PREFERENCE_ID",
            "KINDS"]
 
 STATUSES = ("proposed", "accepted", "superseded", "rejected", "imported")
@@ -40,6 +40,11 @@ KEYWORD = re.compile(r"\b(?:MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)\b")
 VERIFIED = re.compile(r"\bverified(?:\s+by\b|\s*:)", re.IGNORECASE)
 TEST_SHAPED = re.compile(r"\b(?:Test[A-Z][A-Za-z0-9_]*|test_[A-Za-z0-9_]+)\b")
 A_DATE = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b")
+# d56 R4: the two keys that name preferences, and the attribute each is read into
+PREFERENCE_KEYS = (("drawn-from", "drawn_from"), ("departs-from", "departs_from"))
+PREFERENCE = r"(?:(?:user|tree):)?P[1-9][0-9]*"
+PREFERENCE_ID = re.compile(r"^%s$" % PREFERENCE)
+PREFERENCES = re.compile(r"^%s(?:, %s)*$" % (PREFERENCE, PREFERENCE))
 
 
 class Malformed(ValueError):
@@ -71,6 +76,9 @@ class Adr:
         self.number = int(keys["adr"])
         self.title, self.status = keys["title"], keys["status"]
         self.area, self.date = keys["area"], keys["date"]
+        # d56 R4: the preferences named, in file order; empty where the key is absent
+        for key, name in PREFERENCE_KEYS:
+            setattr(self, name, tuple(keys[key].split(", ")) if keys.get(key) else ())
 
     @property
     def adds(self):
@@ -133,6 +141,10 @@ def _front_matter(lines):
                         % (keys["status"], ", ".join(STATUSES)))
     if not _is_date(keys["date"]):
         raise Malformed(lines_of["date"], "date %r is not YYYY-MM-DD" % keys["date"])
+    for key, _name in PREFERENCE_KEYS:
+        if key in keys and not PREFERENCES.match(keys[key]):
+            raise Malformed(lines_of[key], "%s holds P<n>, user:P<n> or tree:P<n>, separated "
+                            "by a comma and a space, not %r" % (key, keys[key]))
     return keys, close
 
 
