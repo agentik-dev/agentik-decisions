@@ -6,21 +6,32 @@ in the main working tree on the ledger's branch, then prints the view. `mileston
 prints the view of an open milestone and writes nothing: each statement added since the
 last milestone's acceptance and each removed since, as `trace` prints them, then the stale
 tests. `milestone open M --skeleton` prints a feature with one tagged `Rule` per added
-statement and per reversal owed. The module starts no process but git, through
-`format2.main_tree_only`, and runs no test (ADR 4.1).
+statement and per reversal owed.
+
+`milestone accept M --source S (--results FILE... | --no-results) [--manual WHO]` (packet
+d63) reads every folder of the `features` key and the result files, prints each reason that
+refuses, and otherwise appends M's accept line: the date, each folder's commit, one digest
+over the `.feature` files read, the log's length and the statements proven.
+
+The module starts no process but git, through `common.bounded_err` and
+`format2.main_tree_only`, and runs no test or runner (ADR 4.1).
 
     cmd_milestone(args, path, out, err) -> exit code
 """
 
 import argparse
+import hashlib
 import os
 
-from . import adrlog, trace
-from .common import Refusal, commit_texts, read_text
-from .format2 import (_lock, _log_text, _sound, _state, folder_of, ident_key, list_gates,
-                      main_tree_only, one_line)
+from . import adrlog, common, cucumber, gherkin, trace
+from .common import GIT_TIMEOUT, Refusal, commit_texts, read_text
+from .format2 import (_lock, _log_text, _sound, _state, folder_of, front_value, ident_key,
+                      list_gates, main_tree_only, one_line)
+from .ledger import display
 
 VERB = "milestone open"
+# d63: the verb that accepts a milestone
+ACCEPT = "milestone accept"
 # R5: the removals a milestone owes a reversing test for
 OWED = ("replaces", "retires")
 
@@ -112,15 +123,21 @@ def opened(state, number):
     return title, line[1]
 
 
-def _ours(call, *args):
-    """`call(*args)`, a `trace` reader, whose Refusal names this verb, not `trace` (r1 N4)."""
+def _as(verb, call, *args):
+    """`call(*args)`, a `trace` or `cucumber` reader, whose Refusal names `verb`, not
+    `trace`."""
     try:
         return call(*args)
     except Refusal as exc:
         said = str(exc)
         if said.startswith("trace: "):
-            raise Refusal("%s: %s" % (VERB, said[len("trace: "):])) from None
+            raise Refusal("%s: %s" % (verb, said[len("trace: "):])) from None
         raise
+
+
+def _ours(call, *args):
+    """`call(*args)`, a `trace` reader, whose Refusal names this verb, not `trace` (r1 N4)."""
+    return _as(VERB, call, *args)
 
 
 def read(path):
@@ -195,8 +212,363 @@ def _open(path, number, title, err):
         return _state(folder, VERB)
 
 
+# r1 B4: the variables that point git at a repo; each git call of the verb runs without
+# them, so the repo is found from the folder alone
+POINTERS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR",
+            "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE",
+            "GIT_PREFIX")
+# r1 B4: what git prints, under LC_ALL=C, when no repo holds the folder
+NO_REPO = "not a git repository (or any "
+
+
+def _git(argv, cwd):
+    """(code, stdout, stderr) of `git argv` in `cwd`, run without POINTERS and under
+    LC_ALL=C, or None where git cannot start; a Refusal past GIT_TIMEOUT."""
+    env = {name: value for name, value in os.environ.items()
+           if name not in POINTERS and name != "LANGUAGE"}
+    env["LC_ALL"] = "C"
+    try:
+        return common.bounded_err(["git"] + argv, GIT_TIMEOUT, cwd=cwd, env=env)
+    except OSError:
+        return None
+    except common.subprocess.TimeoutExpired:
+        raise Refusal("%s: git did not answer within %d s in %s; nothing written"
+                      % (ACCEPT, GIT_TIMEOUT, display(cwd))) from None
+
+
+def _failed(verb, said, cwd, base):
+    """r1 B4: the Refusal for a git call that failed inside a repo."""
+    told = (said[2].strip().splitlines() or ["exit %d" % said[0]])[0]
+    return Refusal("%s: git %s failed in %s: %s; nothing written"
+                   % (ACCEPT, verb, display(cwd, base), told))
+
+
+def _top(folder, base):
+    """The top folder of the git repo nearest above `folder`, or None where git cannot
+    start or says no repo holds it. Any other failure of git is a Refusal (r1 B4)."""
+    said = _git(["rev-parse", "--show-toplevel"], folder)
+    if said is None or (said[0] != 0 and NO_REPO in said[2]):
+        return None
+    if said[0] != 0 or not said[1].strip("\n"):
+        raise _failed("rev-parse", said, folder, base)
+    return os.path.realpath(said[1].strip("\n"))
+
+
+def _repo(folder, base):
+    """(top, commit) of the git repo that holds `folder`: (None, None) where `_top` is
+    None; commit None where HEAD names no commit. Any other failure of git is a Refusal
+    (r1 B4)."""
+    top = _top(folder, base)
+    if top is None:
+        return None, None
+    head = _git(["rev-parse", "--verify", "-q", "HEAD"], folder)
+    if head is None or (head[0] != 0 and (head[0] != 1 or head[2].strip())):
+        raise _failed("rev-parse", head or (1, "", ""), folder, base)
+    commit = head[1].strip() if head[0] == 0 else ""
+    return top, commit or None
+
+
+def _identity(path):
+    """r1 B2: (st_dev, st_ino) of the file or folder `path` names, links followed, or None
+    where it cannot be read."""
+    try:
+        found = os.stat(path)
+    except OSError:
+        return None
+    return found.st_dev, found.st_ino
+
+
+def _above(path):
+    """r1 B1: the identities of `path` and of each folder above it, nearest first."""
+    found, here = [], os.path.abspath(path)
+    while True:
+        identity = _identity(here)
+        if identity is not None:
+            found.append(identity)
+        up = os.path.dirname(here)
+        if up == here:
+            return found
+        here = up
+
+
+def _changed(top, folder, base):
+    """R3 reason 7: ({identity: "modified" | "untracked"} of each file or folder git
+    reports below `folder` in the repo at `top`, staged changes among them, `??` and `!!`
+    read untracked (r1 B1); [path] of each `.feature` file reported deleted that no longer
+    exists (r1 N1))."""
+    said = _git(["--no-optional-locks", "status", "--porcelain=v1", "-z",
+                 "--untracked-files=all", "--ignored=matching", "--", "."], folder)
+    if said is None or said[0] != 0:
+        raise _failed("status", said or (1, "", ""), folder, base)
+    found, deleted = {}, []
+    entries = said[1].split("\0")
+    index = 0
+    while index < len(entries):
+        entry = entries[index]
+        index += 1
+        if len(entry) < 4:
+            continue
+        code, rel = entry[:2], entry[3:]
+        if code[0] in "RC":
+            index += 1  # a rename's or copy's source path follows
+        path = os.path.join(top, rel)
+        identity = _identity(path)
+        if identity is not None:
+            found.setdefault(identity, "untracked" if code in ("??", "!!") else "modified")
+        elif "D" in code and rel.endswith(".feature") and not os.path.lexists(path):
+            deleted.append(path)
+    return found, deleted
+
+
+def _gone(path, folder):
+    """r1 N1: `path`, deleted, as below `folder`, or None where it is not below it. Its
+    place is found from its nearest existing parent, by identity."""
+    tail, here = [], path
+    while not os.path.lexists(here):
+        tail.insert(0, os.path.basename(here))
+        here = os.path.dirname(here)
+    mark, names = _identity(folder), []
+    while True:
+        if _identity(here) == mark:
+            return os.path.join(folder, *(names + tail))
+        up = os.path.dirname(here)
+        if up == here:
+            return None
+        names.insert(0, os.path.basename(here))
+        here = up
+
+
+def _word(file, changed):
+    """r1 B1: what `changed` says of `file`: the word of the entry that is the file or the
+    nearest folder above it, or None."""
+    return next((changed[each] for each in _above(file) if each in changed), None)
+
+
+class Owners:
+    """r1 B3: what the nearest repo above each file read says of it, where that repo is
+    not the folder's; each folder and each repo is asked once."""
+
+    def __init__(self, base):
+        self.base, self.tops, self.changed = base, {}, {}
+
+    def word(self, file, top):
+        """The word the repo nearest above `file` says of it, or None where that repo is
+        `top`, the folder's, or no repo holds the file."""
+        here = os.path.dirname(file)
+        if here not in self.tops:
+            self.tops[here] = _top(here, self.base)
+        own = self.tops[here]
+        if own is None or (top is not None and _identity(own) == _identity(top)):
+            return None
+        if own not in self.changed:
+            self.changed[own] = _changed(own, own, self.base)
+        return _word(file, self.changed[own][0])
+
+    def deleted(self):
+        """r1 N1: each path the repos asked report deleted."""
+        return [path for _found, gone in self.changed.values() for path in gone]
+
+
+def _digest(texts):
+    return "sha256:" + hashlib.sha256(texts).hexdigest()
+
+
+def _names(text, found):
+    """R4: each folder of `found.folders` as the `features` key names it."""
+    raw = front_value(text, trace.FEATURES)
+    return raw.split(", ") if raw is not None else [trace.FEATURES] * len(found.folders)
+
+
+class Acceptance:
+    """R2 to R4: what `milestone accept` reads and finds for milestone `number`: `reasons`
+    the R3 lines in order, `notes` those of `cucumber.outcomes`, and, with no reason,
+    `event` the line to append."""
+
+    def __init__(self, path, state, number, given, options):
+        base, found, reports, digests = given
+        self.base, self.names, self.number = base, found.tags, number
+        self.reasons, self.notes, self.event = [], [], None
+        title, line, accepted = state.milestones.get(number, (None, None, None))
+        if line is None:
+            self.reasons = ["no line of the log opens milestone %d; `milestone open %d "
+                            "--title T` opens it" % (number, number)]
+            return
+        if accepted is not None:
+            self.reasons = ["milestone %d was accepted on %s, at line %d of the log"
+                            % (number, accepted[1]["date"], accepted[0])]
+            return
+        self.title = title
+        source, manual, no_results = options
+        self.manual, self.no_results = manual is not None, no_results
+        tests, problems = _as(ACCEPT, trace.read_tests, found.folders)
+        folders = [(folder, name) for (folder, _), name in
+                   zip(found.folders, _names(read_text(path), found)) if os.path.isdir(folder)]
+        paths = [file for folder, _ in folders for file in gherkin.feature_paths(folder)]
+        hashes = {}
+        for file in paths:
+            try:
+                with open(file, "rb") as handle:
+                    hashes[file] = hashlib.sha256(handle.read()).hexdigest()
+            except OSError as exc:
+                if not any(problem.startswith(file + ":") for problem in problems):
+                    problems.append("%s:1: The file cannot be read: %s."
+                                    % (file, exc.strerror or exc))
+        numbers = trace.accepted(state)
+        self.links = [trace.link(test, found.tags, state, numbers) for test in tests]
+        self.states = {}
+        if not no_results:
+            self.states, self.notes = _as(ACCEPT, cucumber.outcomes, tests, reports, paths)
+        # reason 2: a file the reader refuses, or another problem of a folder read
+        self.reasons += [trace.relative(problem, base) for problem in problems]
+        # reason 3, then 4: the milestone's tests
+        self.mine = sorted((each for each in self.links if number in each.tags.milestones),
+                           key=lambda each: (each.test.path, each.test.line))
+        if not self.mine:
+            self.reasons.append("no test holds @%s-%d" % (self.names["milestone"], number))
+        for each in self.mine:
+            if each.tags.pending or self.passed(each):
+                continue
+            got = self.states.get((each.test.path, each.test.line))
+            self.reasons.append("%s %s" % (self.place(each.test), (
+                "did not pass" if got == "failed"
+                else "is @%s, and --manual names who checked it" % self.names["manual"]
+                if each.tags.manual else "has no result")))
+        # reason 5: each stale test
+        self.reasons += trace.stale_lines(self.links, base)
+        # reason 6: each removal owed with no reversing test that counted as passed
+        for ident in Owed(state).removed:
+            if not any(ident in each.reversed and not each.tags.pending
+                       and self.passed(each) for each in self.links):
+                kind, _adding, by = state.removed[ident]
+                self.reasons.append("%s %s by ADR %d; no reversing test passed"
+                                    % (ident, trace.REMOVED[kind], by))
+        # reason 7: each file read that git reports as modified, staged or untracked
+        # in the folder's repo and, r1 B3, in the file's own repo where that is another
+        commits, owners = {}, Owners(base)
+        for folder, name in folders:
+            top, commits[name] = _repo(folder, base)
+            changed, deleted = _changed(top, folder, base) if top is not None else ({}, [])
+            for file in gherkin.feature_paths(folder):
+                word = owners.word(file, top) or _word(file, changed)
+                if word:
+                    self.reasons.append("%s is %s" % (display(file, base), word))
+            # r1 N1: a file deleted and not committed, which the commit holds and the
+            # digest lacks
+            gone = {_gone(path, folder) for path in deleted + owners.deleted()}
+            self.reasons += ["%s is deleted" % display(path, base)
+                             for path in sorted(gone - {None})]
+        if self.reasons:
+            return
+        self.proven = [] if no_results else sorted(
+            (ident for ident in state.live if self.word(ident) == "proven"), key=ident_key)
+        relative = sorted((os.path.relpath(file, base).replace(os.sep, "/"), digest)
+                          for file, digest in hashes.items())
+        from .ask import today
+        self.event = {"event": "milestone-accept", "milestone": number, "date": today(),
+                      "digest": _digest("".join("%s\0%s\n" % pair for pair in relative)
+                                        .encode("utf-8", "surrogateescape")),
+                      "source": source, "commits": commits, "log": len(state.events),
+                      "proven": self.proven}
+        if not no_results:
+            self.event["results"] = digests
+        if manual is not None:
+            self.event["manual"] = manual
+
+    def passed(self, found):
+        """R2: whether the test of the link `found` counts as passed."""
+        if found.tags.manual and self.manual:
+            return True
+        if self.no_results:
+            return not found.tags.pending
+        return self.states.get((found.test.path, found.test.line)) == "passed"
+
+    def place(self, test):
+        return "%s:%d" % (display(test.path, self.base), test.line)
+
+    def word(self, ident):
+        """The state `trace --results` prints for the statement in force `ident`."""
+        return trace.statement_line(ident, self.links, self.base, self.states).split("   ")[1]
+
+
+def _read_accept(args, path):
+    """R1: what `milestone accept` reads before the lock, each part that can refuse: the
+    flags, the checkout, the front matter's keys and the result files."""
+    if args.title is not None or args.skeleton:
+        raise Refusal("%s: --title and --skeleton belong to milestone open; nothing written"
+                      % ACCEPT)
+    if args.source is None:
+        raise Refusal("%s: --source names who accepts the milestone; nothing written"
+                      % ACCEPT)
+    if not args.results and not args.no_results:
+        raise Refusal("%s: name the result files with --results FILE..., or --no-results to "
+                      "accept on a person's word; nothing written" % ACCEPT)
+    source = one_line(args.source, ACCEPT, "--source")
+    manual = one_line(args.manual, ACCEPT, "--manual") if args.manual is not None else None
+    for flag, value in (("--source", source), ("--manual", manual)):
+        if value is not None and adrlog.CONTROL.search(value):
+            raise Refusal("%s: %s holds a control character; nothing written" % (ACCEPT, flag))
+    main_tree_only(path, ACCEPT)
+    base = os.path.dirname(os.path.abspath(path))
+    found = _as(ACCEPT, trace.settings, read_text(path), base)
+    reports, digests, seen = [], [], set()
+    for given in args.results or ():
+        # r1 N2: a file named twice is read once; two files with the same bytes stay two
+        identity = _identity(given)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        reports.append((given, _as(ACCEPT, cucumber.read, given)))
+        try:
+            with open(given, "rb") as handle:
+                digests.append(_digest(handle.read()))
+        except OSError as exc:
+            raise Refusal("%s: %s cannot be read: %s; nothing written"
+                          % (ACCEPT, given, exc.strerror or exc)) from None
+    return (base, found, reports, digests), (source, manual, bool(args.no_results))
+
+
+def accept(args, path, out, err):
+    """R1 to R5: `milestone accept M`; see the module docstring."""
+    given, options = _read_accept(args, path)
+    folder = folder_of(path)
+    with _lock(path, ACCEPT, err):
+        _sound(path, ACCEPT)
+        state = _state(folder, ACCEPT)
+        found = Acceptance(path, state, args.number, given, options)
+        for note in found.notes:
+            err.write("%s: %s\n" % (ACCEPT, note))
+        if found.reasons:
+            for reason in found.reasons + ["nothing written"]:
+                err.write("%s: %s\n" % (ACCEPT, reason))
+            return 2
+        commit_texts([_log_text(folder, [found.event])])
+    out.write("Accepted milestone %d: %s; %d tests, %d statements proven; log %d\n"
+              % (args.number, found.title, len(found.mine), len(found.proven),
+                 found.event["log"]))
+    # R5: a statement in force that a test outside the milestone contradicts is a warning
+    for ident in sorted(state.live, key=ident_key):
+        if found.word(ident) == "contradicted":
+            failed = [each.test for each in found.links if ident in each.cited
+                      and not each.tags.pending
+                      and found.states.get((each.test.path, each.test.line)) == "failed"]
+            err.write("%s: %s is contradicted by %s\n"
+                      % (ACCEPT, ident, trace.places(failed, found.base)))
+    from .render import gate_said
+    gate_said(out, ACCEPT, list_gates(path, err, ACCEPT))
+    return 0
+
+
 def cmd_milestone(args, path, out, err):
-    """R4 to R6: `milestone open M`, with `--title T` or `--skeleton`; see the docstring."""
+    """R4 to R6: `milestone open M`, with `--title T` or `--skeleton`; d63: `milestone
+    accept M`; see the docstring."""
+    if getattr(args, "action", "open") == "accept":
+        return accept(args, path, out, err)
+    for flag, given in (("--source", getattr(args, "source", None) is not None),
+                        ("--results", getattr(args, "results", None)),
+                        ("--no-results", getattr(args, "no_results", False)),
+                        ("--manual", getattr(args, "manual", None) is not None)):
+        if given:
+            raise Refusal("%s: %s belongs to milestone accept; nothing written" % (VERB, flag))
     number = args.number
     if args.title is not None:
         title = one_line(args.title, VERB, "--title")

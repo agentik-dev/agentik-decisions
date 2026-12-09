@@ -26,7 +26,6 @@ history/sessions/PROMPT-2026-09-22-first-sitting.md: email  # the commit trailer
 history/sessions/PROMPT-2026-09-22-second-sitting-continued.md: email  # the commit trailer's no-reply address
 history/sessions/PROMPT-2026-09-22-second-sitting.md: email  # the commit trailer's no-reply address
 history/sessions/PROMPT-example-app-init.md: email  # the commit trailer's no-reply address
-tests/test_d62_milestone_open.py: email  # commit a421f47's fixture address under the reserved .invalid domain, gone at cb3acf1; drop this row after the push
 # sibling: the plugin's own name is a sibling term, and respeak renders its questions
 .gitignore: sibling                     # ignores the plugin's local files
 .python-version: sibling                # the virtualenv is named for the plugin

@@ -550,9 +550,8 @@ class Readme(unittest.TestCase):
         part = part[:part.index("```")]
         self.assertIn("reads only the keywords, names, `@` names and line numbers of a "
                       "`.feature` file", part)
-        # d62 r1 B1: R8's four milestone sentences sit before the fence, since d61's test
-        # caps the part after it
-        self.assertLessEqual(part.count(". "), 12)
+        # d63 R7: the milestone sentences are in their own part, `### Milestones`
+        self.assertLessEqual(part.count(". "), 8)
 
 
 class Proof(Hermetic):
