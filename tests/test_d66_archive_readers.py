@@ -4,8 +4,10 @@ before the import; fixture N is a format-2 ledger made by `init --format 2` with
 accepted ADR and no archive. The project is the made-up spool daemon `spoold`. Rows r1 to
 r7 are the packet's."""
 
+import builtins
 import os
 import subprocess
+from unittest import mock
 
 from decisions import doctor, migrate
 from tests.test_d64_migrate_plan import E1, E5, LEDGER, QUESTIONS
@@ -342,3 +344,26 @@ class DotFiles(Base):
         self.assertNotIn("\x00", out)
         self.assertIn("%s:%d: %s\n" % (ARCHIVED, self.at(ARCHIVED, OLD_RULE), OLD_RULE), out)
         self.ok("render", "--lint")
+
+
+class Unreadable(Base):
+    """r1 N8: an archive file that cannot be read is one problem of the lint."""
+
+    def test_n8_an_archive_file_that_cannot_be_read(self):
+        self.fixture()
+        archived = self.path(*ARCHIVED.split("/"))
+        real = builtins.open
+
+        def refuse(file, *args, **kwargs):
+            # a mock, since the platform could ignore a mode of 0
+            if os.path.realpath(str(file)) == os.path.realpath(archived):
+                raise PermissionError(13, "Permission denied", file)
+            return real(file, *args, **kwargs)
+
+        problem = "log.jsonl:1: %s cannot be read: Permission denied" % ARCHIVED.split("/", 1)[1]
+        with mock.patch("decisions.adrlog.open", refuse, create=True):
+            for argv in (["render", "--lint"], ["render", "--check"]):
+                code, out, err = self.run_cli(*argv)
+                self.assertEqual(code, 1, argv)
+                self.assertEqual((out + err).count(problem), 1, out + err)
+                self.assertNotIn("Traceback", out + err)

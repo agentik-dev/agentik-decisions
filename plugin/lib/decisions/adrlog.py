@@ -597,8 +597,14 @@ def _archive(folder, events):
             problems.append("%s:%d: %s/%s is named by the migrate line and missing"
                             % (LOG, at[0], ARCHIVE, name))
             continue
-        with open(path, "rb") as handle:
-            found = "sha256:" + hashlib.sha256(handle.read()).hexdigest()
+        try:
+            with open(path, "rb") as handle:
+                found = "sha256:" + hashlib.sha256(handle.read()).hexdigest()
+        except OSError as exc:
+            # d66 r1 N8: one problem, no traceback
+            problems.append("%s:%d: %s/%s cannot be read: %s"
+                            % (LOG, at[0], ARCHIVE, name, exc.strerror or exc))
+            continue
         if found != digest:
             problems.append("%s:%d: %s/%s differs from the digest the migrate line holds"
                             % (LOG, at[0], ARCHIVE, name))
