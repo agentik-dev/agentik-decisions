@@ -11,13 +11,17 @@ import re
 
 from . import adr
 
-__all__ = ["Unreadable", "State", "LOG", "EVENTS", "ORDER", "read", "line", "append", "record",
-           "fold", "resolve", "check_accept", "lint"]
+__all__ = ["Unreadable", "State", "LOG", "EVENTS", "MILESTONE_EVENTS", "ORDER", "read", "line",
+           "append", "record", "fold", "resolve", "check_accept", "lint", "adr_events"]
 
 LOG = "log.jsonl"
+# The events of an ADR; d62 R1: a milestone's two events, which no ADR's fold reads
 EVENTS = ("accept", "reject")
-# R5: a line's keys in this order; any other key follows them, sorted.
-ORDER = ("event", "adr", "date", "digest", "adds", "retires", "source")
+MILESTONE_EVENTS = ("milestone-open", "milestone-accept")
+# R5: a line's keys in this order; any other key follows them, sorted. d62 R1: a milestone
+# line's keys among them, which no ADR line holds
+ORDER = ("event", "adr", "milestone", "date", "digest", "title", "adds", "retires", "source",
+         "commits", "log")
 # R6: the ADR files of a folder, `[0-9]*.md` directly in it.
 ADR_FILE = re.compile(r"^[0-9][^/]*\.md$")
 WHOLE_ADR = re.compile(r"^[1-9][0-9]*$")
@@ -70,9 +74,11 @@ def _event(path, number, raw):
         raise Unreadable(path, number, "not JSON (%s)" % exc)
     if not isinstance(event, dict):
         raise Unreadable(path, number, "not a JSON object")
+    if event.get("event") in MILESTONE_EVENTS:
+        return _milestone(path, number, event)
     if event.get("event") not in EVENTS:
         raise Unreadable(path, number, "the event %r is not one of %s"
-                         % (event.get("event"), ", ".join(EVENTS)))
+                         % (event.get("event"), ", ".join(EVENTS + MILESTONE_EVENTS)))
     number_of = event.get("adr")
     if isinstance(number_of, bool) or not isinstance(number_of, int) or number_of < 1:
         raise Unreadable(path, number, "adr must be an integer from 1, not %r" % (number_of,))
@@ -82,6 +88,39 @@ def _event(path, number, raw):
         value = event.get(key, [])
         if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
             raise Unreadable(path, number, "%s must be a list of statement identifiers" % key)
+    return event
+
+
+def _count(value):
+    """True when `value` is an integer from 0; a boolean is no integer."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _milestone(path, number, event):
+    """d62 R1: a `milestone-open` or `milestone-accept` line, or `Unreadable` at `number`."""
+    kind = event["event"]
+    if not _count(event.get("milestone")):
+        raise Unreadable(path, number, "milestone must be an integer from 0, not %r"
+                         % (event.get("milestone"),))
+    if not isinstance(event.get("date"), str):
+        raise Unreadable(path, number, "a %s line needs a date" % kind)
+    if kind == "milestone-open":
+        if not isinstance(event.get("title"), str) or not event["title"].strip():
+            raise Unreadable(path, number, "a milestone-open line needs a title that is not "
+                             "blank")
+        return event
+    if not isinstance(event.get("digest"), str) or not event["digest"].startswith("sha256:"):
+        raise Unreadable(path, number, "a milestone-accept line needs a `sha256:` digest")
+    if not isinstance(event.get("source"), str):
+        raise Unreadable(path, number, "a milestone-accept line needs a source")
+    if not _count(event.get("log")):
+        raise Unreadable(path, number, "log must be an integer from 0, not %r"
+                         % (event.get("log"),))
+    commits = event.get("commits")
+    if not isinstance(commits, dict) or not all(value is None or isinstance(value, str)
+                                                for value in commits.values()):
+        raise Unreadable(path, number, "commits must be an object whose values are strings "
+                         "or null")
     return event
 
 

@@ -1,0 +1,382 @@
+"""d62 (design/packets/d62-milestone-open.md): milestone lines in a format-2 ledger's log,
+and the verb `milestone open`. Fixture A is d60's: a temp git repo made by `init --format
+2`, with accepted ADRs 3 (3.1, 3.2), 4 (4.1, `proof: none`) and 9 (9.1; retires 3.1;
+retires 3.2 unbuilt), `features/diag.feature` and `features/dumps.feature`. Fixture B is
+fixture A whose log holds, between ADR 4's line and ADR 9's, an open line and an accept
+line of milestone 1 with `log` 3. The project is the made-up print daemon `spoold`. Rows
+r1 to r8 are the packet's."""
+
+import ast
+import datetime
+import os
+import subprocess
+import tempfile
+
+from decisions import adr, adrlog, gherkin
+from tests.test_d45_format_guard import snapshot
+from tests.test_d46_adr_log import S91, make
+from tests.test_d60_trace import ADR3, ADR4, ADR9, DIAG, DUMPS, Base as TraceBase
+
+TODAY = datetime.date.today().isoformat()
+OPEN1 = '{"event":"milestone-open","milestone":1,"date":"2027-03-01","title":"Dumps and tags"}'
+ACCEPT1 = ('{"event":"milestone-accept","milestone":1,"date":"2027-03-02","digest":"sha256:'
+           + "0" * 64 + '","source":"the owner at the review","commits":{"features":'
+           '"0123abc","docs":null},"log":3}')
+OPEN2 = ('{"event":"milestone-open","milestone":2,"date":"%s","title":"Diagnostics for '
+         'operators"}' % TODAY)
+STALE = "stale: features/dumps.feature:4 cites 3.1"
+LINE91 = "9.1   cited   features/diag.feature:7, :15"
+LINE31 = "3.1   retired by ADR 9; reversed by features/diag.feature:15"
+VIEW_B = ["milestone 2: Diagnostics for operators, opened %s" % TODAY,
+          "added since milestone 1's acceptance:", LINE91,
+          "removed since milestone 1's acceptance:", LINE31, STALE]
+VIEW_A = ["milestone 2: Diagnostics for operators, opened %s" % TODAY,
+          "added since the log's start:", LINE91, "no proof expected:", "4.1   uncited", STALE]
+SKELETON = ["@milestone-2", "Feature: Diagnostics for operators", "", "  @adr-9.1",
+            "  Rule: 9.1 " + S91, "", "  @reverses-adr-3.1",
+            "  Rule: 3.1 no longer holds: `spoold` MUST serve `Diag.Dump` on TCP port `7070`."]
+ADR10 = make(10, ["- 10.1 `spoold` MUST keep at most `max_jobs` jobs queued."], area="Queue",
+             status="proposed", title="Spool limits")
+
+
+def git(repo, *argv):
+    subprocess.run(["git", "-C", repo] + list(argv), check=True, capture_output=True)
+
+
+class Base(TraceBase):
+
+    def build(self, b=False):
+        """Fixture A, or B with `b`, in a fresh temp folder, rendered so the lint is clean."""
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="decisions-d62-"))
+        self.addCleanup(subprocess.run, ["rm", "-rf", self.tmp])
+        self.repo = os.path.join(self.tmp, "spoold")
+        os.makedirs(self.repo)
+        git(self.repo, "init", "-q", "-b", "main")
+        os.chdir(self.repo)
+        self.ok("init", "--format", "2")
+        self.accept(3, ADR3)
+        self.accept(4, ADR4)
+        if b:
+            with open(self.log, "a", encoding="utf-8") as handle:
+                handle.write(OPEN1 + "\n" + ACCEPT1 + "\n")
+        self.accept(9, ADR9)
+        self.write("features/diag.feature", DIAG)
+        self.write("features/dumps.feature", DUMPS)
+        self.ok("render")
+        return self.repo
+
+    @property
+    def log(self):
+        return os.path.join(self.repo, "decisions", adrlog.LOG)
+
+    def lines(self, *argv):
+        return self.ok(*argv).splitlines()
+
+    def committed(self):
+        git(self.repo, "add", ".")
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit",
+            "-q", "-m", "fixture")
+
+
+class Events(Base):
+    """Row 1."""
+
+    def setUp(self):
+        super().setUp()
+        self.path = os.path.join(self.tmp, adrlog.LOG)
+
+    def logged(self, *lines):
+        with open(self.path, "w", encoding="utf-8") as handle:
+            handle.write("".join(line + "\n" for line in lines))
+        return adrlog.read(self.path)
+
+    def test_r1_each_event_reads_and_writes_back(self):
+        accept3 = adrlog.line(adrlog.record("accept", adr.parse(ADR3), ADR3, "2027-03-01"))
+        noted = OPEN1[:-1] + ',"note":"kept"}'
+        events = self.logged(accept3, OPEN1, ACCEPT1, noted)
+        self.assertEqual([event["event"] for event in events],
+                         ["accept", "milestone-open", "milestone-accept", "milestone-open"])
+        self.assertEqual(events[2]["commits"], {"features": "0123abc", "docs": None})
+        self.assertEqual(events[3]["note"], "kept")
+        self.assertEqual([adrlog.line(event) for event in events],
+                         [accept3, OPEN1, ACCEPT1, noted])
+
+    def test_r1_other_forms_are_unreadable_at_their_line(self):
+        cases = {
+            "milestone true": OPEN1.replace('"milestone":1', '"milestone":true'),
+            "milestone -1": OPEN1.replace('"milestone":1', '"milestone":-1'),
+            "milestone text": OPEN1.replace('"milestone":1', '"milestone":"2"'),
+            "milestone absent": OPEN1.replace('"milestone":1,', ''),
+            "accept milestone absent": ACCEPT1.replace('"milestone":1,', ''),
+            "date absent": OPEN1.replace('"date":"2027-03-01",', ''),
+            "blank title": OPEN1.replace('"Dumps and tags"', '"  "'),
+            "no title": OPEN1.replace(',"title":"Dumps and tags"', ''),
+            "no digest": ACCEPT1.replace('"digest":"sha256:' + "0" * 64 + '",', ''),
+            "log true": ACCEPT1.replace('"log":3', '"log":true'),
+            "log -1": ACCEPT1.replace('"log":3', '"log":-1'),
+            "commits a list": ACCEPT1.replace('{"features":"0123abc","docs":null}',
+                                              '["0123abc"]'),
+            "commits a number": ACCEPT1.replace('"docs":null', '"docs":7'),
+            "no source": ACCEPT1.replace('"source":"the owner at the review",', ''),
+            "unknown event": OPEN1.replace("milestone-open", "milestone-close"),
+        }
+        for name, bad in cases.items():
+            with self.subTest(name=name):
+                self.assertNotEqual(bad, OPEN1)
+                self.assertNotEqual(bad, ACCEPT1)
+                with self.assertRaises(adrlog.Unreadable) as caught:
+                    self.logged(OPEN1, bad)
+                self.assertEqual(caught.exception.line, 2)
+
+
+class NoAdrEvent(Base):
+    """Row 2."""
+
+    def outputs(self, b):
+        repo = self.build(b)
+        found = {}
+        for argv in (("show", "9"), ("find", "spoold"), ("render", "--check"), ("trace",),
+                     ("log", "9"), ("log", "9.1"), ("log", "--area", "Transport")):
+            code, out, err = self.run_cli(*argv)
+            found[argv] = (code, out.replace(repo, "<repo>"), err.replace(repo, "<repo>"))
+        found["propose"] = self.ok("propose", "--title", "Spool limits", "--area", "Queue")
+        self.write("decisions/proposed/0010-spool-limits.md", ADR10)
+        code, out, err = self.run_cli("accept", "10", "--source", "the owner")
+        found["accept"] = (code, out.replace(repo, "<repo>"), err.replace(repo, "<repo>"))
+        return found
+
+    def test_r2_every_read_equals_fixture_a(self):
+        a, b = self.outputs(False), self.outputs(True)
+        self.assertEqual(a[("render", "--check")][0], 0, a)
+        self.assertEqual(a["accept"][0], 0, a)
+        self.assertIn("0010-spool-limits.md", a["propose"])
+        self.assertEqual(b, a)
+
+    def test_r2_the_fold_skips_milestone_lines(self):
+        self.build(True)
+        state = adrlog.fold(os.path.join(self.repo, "decisions"))
+        self.assertEqual([at for at, _ in state.logged[9]], [5])
+        self.assertEqual(set(state.logged), {3, 4, 9})
+        self.assertEqual(sorted(state.live), ["4.1", "9.1"])
+        title, (at, opened), (accepted_at, accepted) = state.milestones[1]
+        self.assertEqual((title, at, accepted_at, opened["date"], accepted["log"]),
+                         ("Dumps and tags", 3, 4, "2027-03-01", 3))
+        self.assertEqual(len(state.events), 5)
+
+    def test_r2_a_lint_problem_names_the_files_line(self):
+        self.build(True)
+        self.write("decisions/0009-decision.md", ADR9.replace("Why 9.", "Why nine."))
+        code, out, err = self.run_cli("render", "--check")
+        self.assertEqual(code, 1)
+        self.assertIn("ADR 9: its file differs from the digest logged at log.jsonl:5",
+                      out + err)
+
+
+class Lint(Base):
+    """Row 3."""
+
+    def test_r3_four_problems(self):
+        self.build()
+        accept = ACCEPT1.replace('"log":3', '"log":%d')
+        with open(self.log, "a", encoding="utf-8") as handle:
+            handle.write("\n".join([
+                OPEN1, OPEN1, accept % 3, accept % 3,
+                accept.replace('"milestone":1', '"milestone":5') % 3,
+                OPEN1.replace('"milestone":1', '"milestone":6'),
+                accept.replace('"milestone":1', '"milestone":6') % 10]) + "\n")
+        problems = adrlog.lint(os.path.join(self.repo, "decisions"))
+        self.assertEqual([problem.split(" ")[0] for problem in problems],
+                         ["log.jsonl:5:", "log.jsonl:7:", "log.jsonl:8:", "log.jsonl:10:"],
+                         problems)
+        self.assertIn("line 4", problems[0])
+        self.assertIn("line 6", problems[1])
+        self.assertIn("milestone 5", problems[2])
+        self.assertIn("10", problems[3].split(":", 2)[2])
+        code, out, err = self.run_cli("render", "--check")
+        self.assertEqual(code, 1)
+        for problem in problems:
+            self.assertIn(problem, out + err)
+
+
+class Open(Base):
+    """Row 4."""
+
+    def test_r4_appends_one_line(self):
+        self.build(True)
+        before = snapshot(self.repo)
+        out = self.lines("milestone", "open", "2", "--title", "Diagnostics  for operators")
+        after = snapshot(self.repo)
+        self.assertEqual(after.pop(self.log), before.pop(self.log) + (OPEN2 + "\n").encode())
+        self.assertEqual(after, before)
+        self.assertEqual(out[:len(VIEW_B)], VIEW_B)
+
+    def test_r4_refusals(self):
+        self.build(True)
+        said = self.refused("milestone", "open", "1", "--title", "Again")
+        self.assertIn("2027-03-01", said)
+        self.assertIn("milestone open 1", said)
+        self.assertIn("without --title", said)
+        self.assertIn("milestone 1", self.refused("milestone", "open", "0", "--title", "Old"))
+        self.assertIn("--title", self.refused("milestone", "open", "2", "--title", "  "))
+        self.write("decisions/0005-decision.md", make(5, ["- 5.1 `spoold` MUST log."]))
+        self.assertIn("ADR 5", self.refused("milestone", "open", "2", "--title", "T"))
+
+    def test_r4_a_linked_worktree_and_another_branch(self):
+        self.build(True)
+        self.committed()
+        linked = os.path.join(self.tmp, "linked")
+        git(self.repo, "worktree", "add", "-q", "-b", "side", linked)
+        os.chdir(linked)
+        before = snapshot(self.repo, linked)
+        code, out, err = self.run_cli("milestone", "open", "2", "--title", "T")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("linked worktree", " ".join((out + err).split()))
+        self.assertEqual(snapshot(self.repo, linked), before)
+        os.chdir(self.repo)
+        git(self.repo, "checkout", "-q", "-b", "other")
+        self.assertIn("branch other", self.refused("milestone", "open", "2", "--title", "T"))
+
+    def test_r4_a_format_1_ledger(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="decisions-d62-"))
+        self.addCleanup(subprocess.run, ["rm", "-rf", self.tmp])
+        self.repo = os.path.join(self.tmp, "one")
+        os.makedirs(self.repo)
+        git(self.repo, "init", "-q", "-b", "main")
+        os.chdir(self.repo)
+        self.ok("init", "--format", "1")
+        said = self.refused("milestone", "open", "2", "--title", "T")
+        self.assertIn("format 1", said)
+
+
+class View(Base):
+    """Row 5."""
+
+    def test_r5_the_view_of_fixture_b(self):
+        self.build(True)
+        first = self.lines("milestone", "open", "2", "--title", "Diagnostics  for operators")
+        before = snapshot(self.repo)
+        code, out, err = self.run_cli("milestone", "open", "2")
+        self.assertEqual((code, err), (0, ""), out + err)
+        self.assertEqual(out.splitlines(), VIEW_B)
+        self.assertEqual(first[:len(VIEW_B)], VIEW_B)
+        self.assertEqual(snapshot(self.repo), before)
+
+    def test_r5_the_view_of_fixture_a(self):
+        self.build()
+        self.ok("milestone", "open", "2", "--title", "Diagnostics for operators")
+        self.assertEqual(self.lines("milestone", "open", "2"), VIEW_A)
+
+    def test_r5_any_checkout_and_its_refusals(self):
+        self.build(True)
+        self.ok("milestone", "open", "2", "--title", "Diagnostics for operators")
+        self.committed()
+        linked = os.path.join(self.tmp, "linked")
+        git(self.repo, "worktree", "add", "-q", "-b", "side", linked)
+        os.chdir(linked)
+        before = snapshot(self.repo, linked)
+        self.assertEqual(self.lines("milestone", "open", "2"), VIEW_B)
+        self.assertEqual(snapshot(self.repo, linked), before)
+        os.chdir(self.repo)
+        self.assertIn("--title", self.refused("milestone", "open", "7"))
+        self.assertIn("2027-03-02", self.refused("milestone", "open", "1"))
+
+
+class Skeleton(Base):
+    """Row 6."""
+
+    def test_r6_the_skeleton(self):
+        self.build(True)
+        self.ok("milestone", "open", "2", "--title", "Diagnostics for operators")
+        before = snapshot(self.repo)
+        out = self.ok("milestone", "open", "2", "--skeleton")
+        self.assertEqual(out.splitlines(), SKELETON)
+        self.assertEqual(snapshot(self.repo), before)
+        text = "".join(line + "\n" + ("    Scenario: x\n" if line.startswith("  Rule:") else "")
+                       for line in out.splitlines())
+        self.write("features/milestone-2.feature", text)
+        tests, problems = gherkin.read_folder(os.path.join(self.repo, "features"))
+        self.assertEqual(problems, [])
+        found = [test.tags for test in tests if test.path.endswith("milestone-2.feature")]
+        self.assertEqual(len(found), 2)
+        self.assertIn("@adr-9.1", found[0])
+        self.assertIn("@reverses-adr-3.1", found[1])
+        self.assertTrue(all("@milestone-2" in tags for tags in found))
+        code, out, err = self.run_cli("trace", "--lint")
+        self.assertEqual((code, out), (0, ""), out + err)
+        self.assertNotIn("milestone-2.feature", err)
+
+    def test_r6_a_renamed_tag(self):
+        self.build(True)
+        self.ok("milestone", "open", "2", "--title", "Diagnostics for operators")
+        self.front("tag-adr: decision")
+        self.assertIn("  @decision-9.1", self.lines("milestone", "open", "2", "--skeleton"))
+
+    def test_r6_skeleton_with_title_is_usage(self):
+        self.build(True)
+        self.refused("milestone", "open", "2", "--skeleton", "--title", "T")
+
+
+class Log(Base):
+    """Row 7."""
+
+    def test_r7_log_prints_milestone_lines_in_file_order(self):
+        self.build(True)
+        lines = self.lines("log")
+        self.assertEqual(len(lines), 5, lines)
+        self.assertTrue(lines[1].startswith("2027-03-01 accept ADR 4 "), lines)
+        self.assertEqual(lines[2:4], ["2027-03-01 milestone-open 1 Dumps and tags",
+                                      "2027-03-02 milestone-accept 1 the owner at the review; "
+                                      "log 3"])
+        self.assertTrue(lines[4].startswith("2027-03-01 accept ADR 9 "), lines)
+
+    def test_r7_trace_lint_names_a_milestone_not_opened(self):
+        self.build(True)
+        self.write("features/later.feature", "@milestone-7\nFeature: Later\n\n"
+                   "  Scenario: x\n    Then nothing\n")
+        code, out, _err = self.run_cli("trace", "--lint")
+        self.assertEqual(code, 1, out)
+        self.assertIn("features/later.feature:4: @milestone-7 names no milestone the log "
+                      "opens\n", out)
+        self.assertIn("features/diag.feature:7: @milestone-2 names no milestone the log "
+                      "opens\n", out)
+        os.remove(os.path.join(self.repo, "features", "later.feature"))
+        self.ok("milestone", "open", "2", "--title", "Diagnostics for operators")
+        code, out, err = self.run_cli("trace", "--lint")
+        self.assertEqual((code, out), (0, ""), err)
+
+
+class Unchanged(Base):
+    """Row 8."""
+
+    def test_unchanged_read_forms_write_nothing(self):
+        self.build(True)
+        self.ok("milestone", "open", "2", "--title", "Diagnostics for operators")
+        for argv in (("milestone", "open", "2"), ("milestone", "open", "2", "--skeleton"),
+                     ("log",), ("trace", "--lint")):
+            with self.subTest(argv=argv):
+                before = snapshot(self.repo)
+                self.run_cli(*argv)
+                self.assertEqual(snapshot(self.repo), before)
+
+    def test_unchanged_milestone_imports_no_subprocess(self):
+        from decisions import milestone
+        with open(milestone.__file__, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
+                    for alias in node.names}
+        imported |= {node.module for node in ast.walk(tree)
+                     if isinstance(node, ast.ImportFrom) and node.module}
+        self.assertNotIn("subprocess", imported)
+
+    def test_unchanged_a_format_1_ledger_refuses_each_form(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="decisions-d62-"))
+        self.addCleanup(subprocess.run, ["rm", "-rf", self.tmp])
+        self.repo = os.path.join(self.tmp, "one")
+        os.makedirs(self.repo)
+        git(self.repo, "init", "-q", "-b", "main")
+        os.chdir(self.repo)
+        self.ok("init", "--format", "1")
+        for argv in (("milestone", "open", "2", "--title", "T"), ("milestone", "open", "2"),
+                     ("milestone", "open", "2", "--skeleton")):
+            with self.subTest(argv=argv):
+                self.assertIn("format 1", self.refused(*argv))
