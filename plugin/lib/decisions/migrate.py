@@ -22,8 +22,8 @@ CLASSES = ("normative", "history", "evidence")
 HASH = re.compile(r"\b(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b", re.IGNORECASE)
 VERIFIED = re.compile(r"\bverified\b", re.IGNORECASE)
 # R3 and the packet's choices: a path, `was` and `until` are no sign of history
-HISTORY = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b|\b(?:measured|landed|retired|formerly)\b",
-                     re.IGNORECASE)
+HISTORY = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b"
+                     r"|\b(?:measured|landed|retired|formerly)\b", re.IGNORECASE)
 # R2: `(k)`, a clause marker unless the word before it holds a capital letter or a digit
 MARKER = re.compile(r"\(([0-9]+)\)")
 IDENTIFIER = re.compile(r"[A-Z0-9]")
@@ -100,10 +100,21 @@ def refuse_format2(named, cwd):
 def plan(found, path, cwd, number=None):
     """R1: (the plan's lines, its exit) for the Ledger `found` read from `path`."""
     in_force = [e for e in found.entries if e.section == ledger.IN_FORCE]
-    lines = [entry_line(e)[0] for e in in_force]
-    head = "%s: %s in force in %s" % (found.path, plural(len(in_force), "entry", "entries"),
-                                      plural(len(found.areas), "area"))
-    return [head] + lines, 0
+    rows = [(e,) + entry_line(e) for e in in_force]
+    if number is not None:
+        # R3: entry N's line, then each of its sentences with its class
+        chosen = next((r for r in rows if r[0].number == number), None)
+        if chosen is None:
+            raise Refusal("%s: no entry %d is in force; `migrate --plan` lists the entries in "
+                          "force" % (found.path, number))
+        return [chosen[1]] + ["  %s: %s" % pair for pair in chosen[2]], 0
+    said = [pair for row in rows for pair in row[2]]
+    counts = ", ".join("%d %s" % (sum(c == k for c, _s in said), k) for k in CLASSES)
+    keyword = sum(1 for _c, s in said if adr.KEYWORD.search(adr._set_aside(s)))
+    head = "%s: %s in force in %s, %s: %s; %s with an RFC 2119 keyword" % (
+        found.path, plural(len(in_force), "entry", "entries"), plural(len(found.areas), "area"),
+        plural(len(said), "sentence"), counts, plural(keyword, "sentence"))
+    return [head] + [row[1] for row in rows], 0
 
 
 def cmd_migrate(args, path, out, err):

@@ -173,3 +173,43 @@ class Entries(Base):
         self.assertEqual(migrate.markers("keep (2) a; (1) b."), "no clause marker")
         self.assertEqual(migrate.markers("keep (1) a; (1) b."), "no clause marker")
         self.assertEqual(migrate.markers("Second, a. First, b."), "no clause marker")
+
+
+class Classes(Base):
+    """R3: each sentence's class, the totals, and the plan of one entry."""
+
+    def test_r3_the_first_line_gives_the_totals(self):
+        self.build()
+        self.assertEqual(self.plan()[0], "DECISIONS.md: 4 entries in force in 2 areas, 11 "
+                         "sentences: 9 normative, 1 history, 1 evidence; 1 sentence with an "
+                         "RFC 2119 keyword")
+
+    def test_r3_the_plan_of_entry_4(self):
+        self.build()
+        lines = self.plan("4")
+        self.assertEqual(lines[0], self.plan()[4])
+        self.assertEqual(lines[1:], ["  history: " + S4[0], "  evidence: " + S4[1],
+                                     "  normative: " + S4[2], "  normative: " + S4[3]])
+
+    def test_r3_an_entry_not_in_force_is_refused(self):
+        self.build()
+        for number in ("5", "9"):
+            with self.subTest(number=number):
+                self.assertIn("no entry %s is in force" % number,
+                              self.refused("migrate", "--plan", number))
+
+    def test_r3_each_class(self):
+        from decisions import migrate
+        for sentence, kind in (("Landed in 0a1b2c3d.", "evidence"),
+                               ("TestSpoolQueue covers it.", "evidence"),
+                               ("test_spool covers it.", "evidence"),
+                               ("It was verified by hand.", "evidence"),
+                               ("It was measured once.", "history"),
+                               ("The daemon formerly printed.", "history"),
+                               ("Retired on 2026-01-01.", "history"),
+                               ("It was kept until `2026-01-01`.", "normative"),
+                               ("Read `0a1b2c3d` and \"retired\" jobs.", "normative"),
+                               ("It reads design/d44.md.", "normative"),
+                               ("Keep 1234567 and deadbeef jobs.", "normative")):
+            with self.subTest(sentence=sentence):
+                self.assertEqual(migrate.classify(sentence), kind)
