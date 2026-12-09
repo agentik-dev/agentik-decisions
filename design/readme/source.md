@@ -90,7 +90,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.29.1`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.30.1`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -140,6 +140,22 @@ Recorded: ADR 9, ADR 10.
   …
 Left in draft ADR 12: 12.1 (was 10.2) The client SHOULD print the queue's length on that exit.
 ```
+
+### Preferences
+
+A preference is one paragraph of `PREFERENCES.md`: the choice the owner prefers, as "X even over Y", why, where it applies and where it yields. It guides a design and binds nothing.
+
+| verb | what it does |
+|---|---|
+| `prefer add --section S --title T --text X [--replaces user:P<n>\|tree:P<n>]`, `prefer reword P<n> [--section S] [--title T] [--text X]`, `prefer reverse P<n> --title T --text X`, `prefer retire P<n>`; each `--source S [--preview]` | one line on `preferences/log.jsonl`, and `PREFERENCES.md` rendered from it, beside the question file; `add` issues the next `P<n>`; a reused `P<n>` or a capital RFC 2119 keyword is refused; `--preview` prints the line, the checklist, each warning and the diff |
+| `prefs [P<n>...] [--lint]` | `P<n> Title (section)` and its paragraph, each in force or named; `--lint`: each problem, exit 1 |
+
+```
+$ agentik decisions prefer add --section 'State and moving parts' --title 'Files before a service' --text '`spoold` keeps its state in plain files under one directory, even over an embedded database or a second daemon, because an operator can read, back up and repair a file with tools already on the host. This covers queue state, job metadata and history. It yields when several hosts write one queue at once.' --source 'survey item 1'
+prefer: P1 add, Files before a service; PREFERENCES.md 594 B
+```
+
+I6: `PREFERENCES.md`, where it exists, equals its render from the log; `render` writes it, and `render --check` names a hand edit's line.
 
 One example per verb:
 
@@ -328,7 +344,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.29.1`, rendered `2026-12-08`, `1337` unittest cases.
+Status: version `0.30.1`, rendered `2026-12-08`, `1370` unittest cases.
 
 | Surface | State |
 |---|---|

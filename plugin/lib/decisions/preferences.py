@@ -4,8 +4,8 @@ A preference is one short paragraph of `PREFERENCES.md`: which of two reasonable
 the owner prefers, why, where it applies and where it yields, under the identifier
 `P<n>`. It guides a design and binds nothing. The file is generated from
 `preferences/log.jsonl`, one JSON object per line and one line per event, so the log
-holds every earlier wording and a hand edit of the file is found. No verb calls this
-module yet; `append` is its one write.
+holds every earlier wording and a hand edit of the file is found. The verbs `prefer`
+and `prefs` (d55, `format2_prefs`) call it; `append` is its one write.
 """
 
 import collections
@@ -14,11 +14,11 @@ import json
 import os
 import re
 
-from .common import Refusal, read_text
+from .common import Refusal
 from .vocab import CODE_SPAN, QUOTED_SPAN
 
 __all__ = ["Unreadable", "Preference", "State", "KINDS", "read", "line", "append", "fold",
-           "render", "check", "next_id", "lint", "PREAMBLE"]
+           "render", "check", "next_id", "lint", "warnings", "PREAMBLE"]
 
 KINDS = ("add", "reword", "reverse", "retire")
 # The one order of a line's keys; `line` leaves an absent key out.
@@ -63,11 +63,32 @@ class Unreadable(Refusal):
         self.lineno = lineno
 
 
+def _universal(text):
+    """`text` with its line ends as a file read in text mode gives them."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _text(path):
+    """The text of the log at `path`, as `read_text` gives it; d55 review r1 N1: bytes that
+    are not UTF-8 are Unreadable at the number of their line, not a byte position."""
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read()
+    except OSError as exc:
+        raise Refusal("%s: unreadable: %s" % (path, exc))
+    try:
+        return _universal(raw.decode("utf-8"))
+    except UnicodeDecodeError as exc:
+        before = _universal(raw[:exc.start].decode("utf-8", "replace"))
+        raise Unreadable(path, before.count("\n") + 1, "not UTF-8: the byte 0x%02x"
+                         % raw[exc.start])
+
+
 def read(path):
     """The events of the log at `path`, in file order; a missing file is no events."""
     if not os.path.exists(path):
         return []
-    rows = read_text(path).split("\n")
+    rows = _text(path).split("\n")
     if rows and rows[-1] == "":
         rows.pop()
     events = []
@@ -284,19 +305,41 @@ def _refusals(acc, event):
     return refusals
 
 
+def _paragraph_warnings(ident, p):
+    """Each sentence warning of the paragraph `p` in force under `ident`."""
+    warnings = []
+    words = len(("%s %s" % (p["title"], p["text"])).split())
+    if words > WORDS:
+        warnings.append("%s is %d words, past %d: shorten it or split it."
+                        % (ident, words, WORDS))
+    if not EVEN_OVER.search(p["text"]):
+        warnings.append("%s lacks the words \"even over\", so it names no choice it is "
+                        "preferred over." % ident)
+    return warnings
+
+
 def _warnings(acc, event):
     """Each sentence warning of the log folded into `acc`, `event` applied last."""
     warnings = []
     ident = event["id"]
     if event["kind"] != "retire":
-        p = acc.live[ident]
-        words = len(("%s %s" % (p["title"], p["text"])).split())
-        if words > WORDS:
-            warnings.append("%s is %d words, past %d: shorten it or split it."
-                            % (ident, words, WORDS))
-        if not EVEN_OVER.search(p["text"]):
-            warnings.append("%s lacks the words \"even over\", so it names no choice it is "
-                            "preferred over." % ident)
+        warnings += _paragraph_warnings(ident, acc.live[ident])
+    return warnings + _set_warnings(acc)
+
+
+def warnings(events):
+    """d55 R4: each sentence warning of the set in force of the log `events`: each
+    paragraph's, in the order of its identifier, then the count's and the file's."""
+    acc = _folded(events)
+    found = []
+    for ident in sorted(acc.live, key=_number):
+        found += _paragraph_warnings(ident, acc.live[ident])
+    return found + _set_warnings(acc)
+
+
+def _set_warnings(acc):
+    """The count's and the file's warnings of the log folded into `acc`."""
+    warnings = []
     if len(acc.live) > COUNT:
         warnings.append("%d preferences are in force, past %d: merge or retire one."
                         % (len(acc.live), COUNT))
