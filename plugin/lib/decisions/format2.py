@@ -658,8 +658,11 @@ def cmd_log(args, path, out, err):
         lines = [event_line(e, state) for e in events if _names(e, number)]
     elif adr.IDENT.match(target.strip()):
         ident = target.strip()
-        parsed = state.adrs.get(int(ident.split(".")[0]))
-        if parsed is None or ident not in parsed.adds:
+        number = int(ident.split(".")[0])
+        parsed = state.adrs.get(number)
+        # d67b R6: a converted ADR's file no longer adds its N.0, which the log keeps
+        if parsed is None or (ident not in parsed.adds and not (
+                number in state.converted and ident == "%d.0" % number)):
             raise Refusal("log: no ADR in %s adds the statement %s" % (display(folder), ident))
         for key in ("adds", "retires"):
             for event in events:
