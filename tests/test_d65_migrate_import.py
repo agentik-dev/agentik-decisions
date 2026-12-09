@@ -40,8 +40,13 @@ def sha(data):
 
 class Base(D64Base):
 
-    def build(self, text=LEDGER, questions=QUESTIONS, name="spoold"):
-        return super().build(text, questions, name)
+    def build(self, text=LEDGER, questions=QUESTIONS, name="spoold", claude=False):
+        """Fixture L; with `claude`, a CLAUDE.md beside it that holds the block's markers, so
+        `render --check` has a block to check."""
+        repo = super().build(text, questions, name)
+        if claude:
+            self.write("CLAUDE.md", "# spoold\n\n%s\n%s\n" % (render.BEGIN, render.END))
+        return repo
 
     def path(self, *parts):
         return os.path.join(self.repo, *parts)
@@ -216,8 +221,91 @@ class Superseded(Base):
 
     def test_r4_the_archive_keeps_crlf_and_a_byte_order_mark(self):
         for name, text in (("crlf", LEDGER.replace("\n", "\r\n")), ("bom", "﻿" + LEDGER)):
-            self.build(text, name=name)
+            self.build(text, name=name, claude=True)
             self.imported()
             data = self.read("decisions", "archive", "DECISIONS.md")
             self.assertEqual(data, text.encode("utf-8"))
             self.assertEqual(self.log()[0]["archive"]["DECISIONS.md"], sha(data))
+            self.check()
+
+
+class Log(Base):
+    """R5: the log and its lint."""
+
+    def test_r5_the_log(self):
+        self.build(claude=True)
+        self.imported()
+        events = self.log()
+        archive = {"DECISIONS.md": sha(LEDGER.encode("utf-8")),
+                   "answered.md": sha(("\n".join(ANSWERED) + "\n").encode("utf-8"))}
+        self.assertEqual(list(events[0]), ["event", "date", "archive", "next"])
+        self.assertEqual((events[0]["event"], events[0]["archive"], events[0]["next"]),
+                         ("migrate", archive, 9))
+        self.assertEqual([(e["event"], e["adr"]) for e in events[1:]],
+                         [("import", n) for n in (1, 2, 3, 4, 6)])
+        for event in events[1:]:
+            self.assertEqual(event["digest"], adr.digest(self.adr_file(event["adr"])))
+            self.assertEqual(event["adds"], ["%d.0" % event["adr"]] if event["adr"] != 6 else [])
+            self.assertEqual(event["retires"], [])
+        self.check()
+
+    def test_r5_a_numbered_line_of_the_legacy_text(self):
+        self.build(LEDGER + "\n90. **Old rule.** Kept below the marker.\n")
+        self.imported()
+        self.assertEqual(self.log()[0]["next"], 91)
+        code, out, err = self.run_cli(
+            "new", "--title", "Purge age", "--stands", "Jobs stay.", "--choice", "How old?",
+            "--option", "Day: one day", "--option", "Week: one week", "--recommend", "Day")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("## 91. Purge age", self.read("OPEN-QUESTIONS.md").decode("utf-8"))
+
+    def test_r5_the_lint_after_each_hand_edit(self):
+        edits = {
+            "edited": lambda: self.append(("decisions", "archive", "DECISIONS.md"), "x\n"),
+            "removed": lambda: os.remove(self.path("decisions", "archive", "answered.md")),
+            "added": lambda: self.append(("decisions", "archive", "notes.md"), "x\n"),
+            "second": lambda: self.append(("decisions", "log.jsonl"), adrlog.line(
+                self.log()[0]) + "\n"),
+            "status": lambda: self.replace(self.adr_file_name(2), "status: imported",
+                                           "status: accepted"),
+        }
+        for name, edit in edits.items():
+            self.build(name=name, claude=True)
+            self.imported()
+            self.check()
+            edit()
+            lines = self.check(1)
+            self.assertEqual(len(lines), 1, (name, lines))
+
+    def test_r3_accept_refuses_n0_and_takes_a_rewording(self):
+        self.build(claude=True)
+        self.imported()
+        draft = self.path("decisions", "proposed", "0009-limits-as-set.md")
+        os.makedirs(os.path.dirname(draft))
+        with open(draft, "w", encoding="utf-8") as handle:
+            handle.write(DRAFT % "- 9.0 `spoold` MUST read `spoold.conf`.")
+        said = self.refused("accept", "9", "--source", "s")
+        self.assertIn("9.0", said)
+        with open(draft, "w", encoding="utf-8") as handle:
+            handle.write(DRAFT % REWORDS)
+        code, out, err = self.run_cli("accept", "9", "--source", "s")
+        self.assertEqual(code, 0, out + err)
+        state = adrlog.fold(self.path("decisions"))
+        self.assertIn("9.1", state.live)
+        self.assertNotIn("2.0", state.live)
+        self.assertIn("\nstatus: superseded\n", self.adr_file(2))
+        self.check()
+
+
+    def append(self, parts, text):
+        with open(self.path(*parts), "a", encoding="utf-8") as handle:
+            handle.write(text)
+
+    def adr_file_name(self, number):
+        folder = self.path("decisions")
+        return ("decisions", next(n for n in os.listdir(folder) if n.startswith("%04d-" % number)))
+
+    def replace(self, parts, old, new):
+        text = self.read(*parts).decode("utf-8")
+        with open(self.path(*parts), "w", encoding="utf-8") as handle:
+            handle.write(text.replace(old, new, 1))

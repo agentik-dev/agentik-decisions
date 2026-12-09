@@ -158,7 +158,7 @@ def tree_area(state):
     for number in sorted(state.adrs):
         kinds = {event["event"] for _, event in state.logged.get(number, ())}
         area = state.adrs[number].area or ""
-        if area.casefold() == TREE_SESSION.casefold() and "accept" in kinds \
+        if area.casefold() == TREE_SESSION.casefold() and kinds & {"accept", "import"} \
                 and "reject" not in kinds:
             return area
     return None
@@ -414,6 +414,10 @@ def event_line(event, state):
     if event["event"] == "milestone-accept":
         return "%s milestone-accept %d %s; log %d" % (event["date"], event["milestone"],
                                                       event["source"], event["log"])
+    if event["event"] == adrlog.MIGRATE:
+        # d65 R5: the import's line
+        return "%s migrate: archive %s; next free number %d" % (
+            event["date"], ", ".join(event[adrlog.ARCHIVE]), event["next"])
     number = event["adr"]
     parsed = state.adrs.get(number)
     parts = (["adds " + ", ".join(event["adds"])] if event.get("adds") else []) + \
@@ -556,7 +560,8 @@ def list_gates(path, err, verb):
 def next_number(path):
     """R2: 1 past the highest number taken: the leading number of each file in `decisions/`,
     its `proposed/` and its `archive/`; each `adr` of the log; the question file's `## N.`
-    headings and its Answered `- N. ` lines; the `- N. ` lines of `decisions/answered.md`.
+    headings and its Answered `- N. ` lines; the `- N. ` lines of `decisions/answered.md`;
+    d65 R5: never below the `next` of the log's `migrate` line.
     The caller holds the write lock."""
     from .ask import QUESTION
     folder = folder_of(path)
@@ -567,8 +572,10 @@ def next_number(path):
             if match:
                 numbers.append(int(match.group(1)))
     try:
-        numbers += [event["adr"] for _line, event in
-                    adrlog.adr_events(adrlog.read(os.path.join(folder, adrlog.LOG)))]
+        events = adrlog.read(os.path.join(folder, adrlog.LOG))
+        numbers += [event["adr"] for _line, event in adrlog.adr_events(events)]
+        # d65 R5: the `migrate` line's next free number, less one
+        numbers += [event["next"] - 1 for event in events if event["event"] == adrlog.MIGRATE]
     except adrlog.Unreadable as exc:
         raise Refusal("%s; `agentik decisions render --check` lints the folder" % exc)
     home = records_of(os.path.dirname(os.path.abspath(path)), "propose")
@@ -1077,7 +1084,7 @@ def accepted_texts(path, batch, source, date, verb="accept"):
         events.append(adrlog.record("accept", adr.parse(moved), moved, date))
     for name, data, parsed in adrlog._files(folder):
         number = getattr(parsed, "number", None)
-        if number in batch.before.logged and parsed.status == "accepted" and \
+        if number in batch.before.logged and parsed.status in ("accepted", "imported") and \
                 state.status(number) == "superseded":
             texts.append((os.path.join(folder, name),
                           adr.with_status(data.decode("utf-8"), "superseded"), True))
