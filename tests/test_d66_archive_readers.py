@@ -156,3 +156,34 @@ class Find(Base):
         self.fixture_n()
         self.assertEqual(self.ok("find", "spoold"), N_FIND)
         self.assertEqual(self.ok("find", "printed"), "")
+
+
+class Count(Base):
+    """R5: the count of imported ADRs."""
+
+    LINE = "render: %s are not converted: %s"
+
+    def test_r5_render_lint_counts(self):
+        self.fixture()
+        out = self.ok("render", "--lint").splitlines()
+        self.assertEqual(out[0], self.LINE % ("4 imported ADRs", "1, 2, 3, 4"))
+        self.assertEqual(sum("imported" in line for line in out), 1, out)
+        self.assertTrue(doctor.check_ledger(None, self.repo)[1].endswith(", 4 imported"))
+        for argv in (["render", "--check"], ["render"]):
+            self.assertNotIn("imported", self.ok(*argv), argv)
+        self.accept_draft(REWORDS)
+        self.assertIn(self.LINE % ("3 imported ADRs", "1, 3, 4"),
+                      self.ok("render", "--lint").splitlines())
+
+    def test_r5_one_imported_adr(self):
+        self.build("# Decisions for spoold\n\n## In force\n\n### Build\n\n%s\n" % E1,
+                   questions=None, name="one", claude=True)
+        self.imported()
+        self.assertIn("render: 1 imported ADR is not converted: 1",
+                      self.ok("render", "--lint").splitlines())
+
+    def test_r5_fixture_n_prints_as_at_the_pin(self):
+        self.fixture_n()
+        out = self.ok("render", "--lint")
+        self.assertNotIn("imported", out)
+        self.assertEqual(doctor.check_ledger(None, self.repo), N_DOCTOR)

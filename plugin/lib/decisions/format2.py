@@ -235,6 +235,8 @@ def _render(args, path, out, err):
     view = live_view(text, state)
     stale = 0
     if args.lint:
+        # d66 R5: how many imported ADRs remain, on stdout, since it is no warning
+        out.write(imported_line(state))
         # R6: an area past AREA_LIMIT bytes, a warning on stderr
         render.warn(err, ["the area %s of %s is %s B, past %s B" % (
             area, display(path), "{:,}".format(size), "{:,}".format(AREA_LIMIT))
@@ -273,6 +275,21 @@ def _render(args, path, out, err):
 
 # R6: the bytes past which `render --lint` warns on an area of the live view
 AREA_LIMIT = 4096
+
+
+def imported_numbers(state):
+    """d66 R5: the numbers of the ADRs whose status is `imported`, in order."""
+    return [number for number in sorted(state.logged) if state.status(number) == "imported"]
+
+
+def imported_line(state):
+    """d66 R5: `render --lint`'s count of the imported ADRs; empty with none."""
+    numbers = imported_numbers(state)
+    if not numbers:
+        return ""
+    return "render: %s not converted: %s\n" % (
+        "1 imported ADR is" if len(numbers) == 1 else "%d imported ADRs are" % len(numbers),
+        ", ".join(map(str, numbers)))
 
 
 def area_sizes(state):
@@ -640,8 +657,10 @@ def doctor_line(path, cwd=None):
     if problems:
         return "fail", "%s: %s" % (display(path, cwd), problems[0])
     state = adrlog.fold(folder)
-    return "ok", "%s: format 2: %d ADRs, %d statements in force" % (
-        display(path, cwd), len(state.adrs), len(state.live))
+    imported = imported_numbers(state)
+    return "ok", "%s: format 2: %d ADRs, %d statements in force%s" % (
+        display(path, cwd), len(state.adrs), len(state.live),
+        ", %d imported" % len(imported) if imported else "")
 
 
 # d48: the verbs that write the decision log: `propose`, `accept` and `reject`; `init
