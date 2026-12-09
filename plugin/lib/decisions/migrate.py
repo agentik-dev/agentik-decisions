@@ -4,17 +4,26 @@ format-1 ledger as format 2 would do (design d44 section 9, step 1).
 It reads the ledger and the question file beside it, and nothing else. It opens no file
 for writing, takes no lock and starts no process of its own, so it runs in a linked
 worktree, on any branch and outside git, and every file is byte-identical after it.
-`migrate --import` is packet d65's.
+
+d65 (design/packets/d65-migrate-import.md): `migrate --import` makes the format-1 ledger a
+format-2 one in one write (design d44 section 9, step 2): each entry in force an ADR with
+one statement `N.0`, each numbered Superseded line an ADR with none, the old file and its
+answered lines in `decisions/archive/`, and the log's `migrate` and `import` lines. It
+builds every text in memory, checks them, and writes them with one `commit_texts`; it
+commits nothing.
 """
 
+import hashlib
 import os
 import re
+import shutil
+import tempfile
 
-from . import adr, ledger, questions, vocab
-from .common import Refusal, read_text, records_of
+from . import adr, adrlog, format2, ledger, questions, vocab
+from .common import Refusal, commit_texts, disk_text, read_text, records_of
 
 __all__ = ["cmd_migrate", "plan", "refuse_format2", "paragraph", "markers", "classify",
-           "CLASSES"]
+           "CLASSES", "entry_text", "Import"]
 
 # R3: the three classes, in the order a line counts them
 CLASSES = ("normative", "history", "evidence")
@@ -109,17 +118,18 @@ def entry_line(entry):
     return ", ".join([line] + classes), said
 
 
-def refuse_format2(named, cwd):
+def refuse_format2(named, cwd, flag="--plan"):
     """R1: a Refusal when the ledger `named` from `cwd` is format 2; nothing otherwise, and
-    the caller keeps its own refusal."""
+    the caller keeps its own refusal. d65: `flag` names the form that was asked."""
     path = ledger.where(named, cwd)
     try:
         text = read_text(path)
     except Refusal:
         return
     if ledger.format_of(text) == "2":
-        raise Refusal("%s: this ledger is already format 2; `migrate --plan` reads a format-1 "
-                      "ledger" % ledger.display(path, cwd))
+        raise Refusal("%s: this ledger is already format 2; `migrate %s` reads a format-1 "
+                      "ledger%s" % (ledger.display(path, cwd), flag,
+                                    REFUSED if flag == "--import" else ""))
 
 
 def front(lines):
@@ -205,6 +215,22 @@ def numbers(found, path, cwd):
     """R5: the line on the next free number, and the one on the Answered lines with no
     number, left out at 0. The question file is the one `records_of` finds, as
     `format2.next_number` finds it; with none, the ledger's numbers alone count."""
+    taken, bare, name = taken_numbers(found, path, cwd)
+    if not taken:
+        said = ["next free number: 1; no number is taken"]
+    else:
+        high, place = max(taken, key=lambda pair: pair[0])
+        said = ["next free number: %d, 1 past %d, %s" % (high + 1, high, place)]
+    if bare:
+        said.append("Answered lines with no number in %s: %d" % (name, bare))
+    return said
+
+
+def taken_numbers(found, path, cwd):
+    """d65 R5: ([(number, place)] of every number the ledger, its legacy text and the
+    question file take, the count of Answered lines with no number, the question file's
+    name or None)."""
+    name = None
     taken = [(e.number, "a numbered line of %s" % found.path)
              for e in found.entries if e.number is not None]
     # N5: a line below the legacy marker that starts `N. ` counts, as design section 9's
@@ -224,14 +250,7 @@ def numbers(found, path, cwd):
                 taken.append((int(found_number.group(1)), "an Answered line of %s" % name))
             elif line.startswith("- "):
                 bare += 1
-    if not taken:
-        said = ["next free number: 1; no number is taken"]
-    else:
-        high, place = max(taken, key=lambda pair: pair[0])
-        said = ["next free number: %d, 1 past %d, %s" % (high + 1, high, place)]
-    if bare:
-        said.append("Answered lines with no number in %s: %d" % (name, bare))
-    return said
+    return taken, bare, name
 
 
 def plan(found, path, cwd, number=None):
@@ -263,8 +282,376 @@ def plan(found, path, cwd, number=None):
 
 
 def cmd_migrate(args, path, out, err):
-    """R1: the plan of the format-1 ledger at `path`; it writes nothing."""
+    """R1: the plan of the format-1 ledger at `path`; it writes nothing. d65 R1:
+    `--import`, the import, or with `--preview` what it would write."""
     cwd = os.getcwd()
+    if getattr(args, "import_", False):
+        return cmd_import(args, path, out, err)
+    if getattr(args, "preview", False) or getattr(args, "into", None) is not None:
+        raise Refusal("migrate: --preview and --into go with --import; nothing written")
     lines, code = plan(ledger.load(path, cwd), path, cwd, args.plan)
     out.write("".join(line + "\n" for line in lines))
     return code
+
+
+# d65 R4: the area of a numbered Superseded line's ADR
+SUPERSEDED_AREA = "Superseded"
+REFUSED = "; nothing written"
+LEDGER_NAME = ledger.NAME
+
+
+def sha(data):
+    """`sha256:<hex>` of the bytes `data`."""
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def tail_parts(tail):
+    """R2: (the first date of `tail`, the text after it and its separator), or None when
+    `tail` holds no date."""
+    found = ledger.DATE.search(tail or "")
+    if found is None:
+        return None
+    return found.group(0), re.sub(r"^[\s;,:]+", "", tail[found.end():]).strip()
+
+
+def title_of(entry):
+    """R2, R4: the title of `entry`'s ADR: the entry's title as `ledger` reads it; for a
+    Superseded line with no bold title, `Superseded entry N`."""
+    if entry.section == ledger.SUPERSEDED and not ledger.TITLED.match(entry.body):
+        return "Superseded entry %d" % entry.number
+    return entry.title
+
+
+def entry_text(entry, date):
+    """R2, R4: the text of `entry`'s ADR file; `date` is the import's, which a Superseded
+    line with no date takes."""
+    title = title_of(entry)
+    if entry.section == ledger.IN_FORCE:
+        text, tail = paragraph(entry)
+        first, source = tail_parts(tail)
+        keys = [("status", "imported"), ("area", entry.area), ("date", first),
+                ("source", source)]
+        context, decision = "(%s)" % tail, "- %d.0 %s\n\n" % (entry.number, text)
+    else:
+        dates = ledger.DATE.findall(entry.text)
+        keys = [("status", "superseded"), ("area", SUPERSEDED_AREA),
+                ("date", dates[-1] if dates else date)]
+        context, decision = entry.text, "\n"
+    front_lines = "".join("%s: %s\n" % pair for pair in
+                          [("adr", entry.number), ("title", title)] + keys if pair[1])
+    return ("---\n%s---\n# ADR %d: %s\n\n## Context\n%s\n\n## Decision\n%s## Consequences\n"
+            % (front_lines, entry.number, title, context, decision))
+
+
+def new_front(text):
+    """R6: the live view's front matter: the old one's lines in order with `format: 2`, in
+    the place of a `format:` line where it has one, else last; `format: 2` alone where the
+    old file has none."""
+    lines = text.lstrip("﻿").splitlines()
+    start, keys = front(lines)
+    if keys is None:
+        return "---\nformat: 2\n---\n"
+    body = lines[1:start - 1]
+    at = next((i for i, line in enumerate(body)
+               if KEY.match(line) and KEY.match(line).group(1) == "format"), None)
+    if at is None:
+        body.append("format: 2")
+    else:
+        body[at] = "format: 2"
+    return "---\n%s\n---\n" % "\n".join(body)
+
+
+def answered_move(text):
+    """R6: (the Answered lines of the question file's `text` as on disk, the file without
+    them); the section keeps its heading where the file's lint takes that."""
+    bare, kept = text.splitlines(), text.splitlines(keepends=True)
+    start, _closed = questions.body_start(bare)
+    heads, _open = questions.headings(bare, start)
+    moved, gone, heads_gone = [], set(), set()
+    for first, stop in zip(heads, heads[1:] + [len(bare)]):
+        if bare[first].rstrip() != questions.ANSWERED:
+            continue
+        rows = [i for i in range(first + 1, stop) if bare[i].strip()]
+        moved += [kept[i] for i in rows]
+        # the blank lines before the next heading stay; at the file's end, none
+        last = max(rows) if rows else first
+        gone |= set(range(first + 1, last + 1 if stop < len(bare) else stop))
+        heads_gone.add(first)
+    if not moved:
+        return "", text
+    left = "".join(line for i, line in enumerate(kept) if i not in gone)
+    if questions.parse(left).problems:
+        left = "".join(line for i, line in enumerate(kept) if i not in gone | heads_gone)
+    said = "".join(moved)
+    return said if said.endswith("\n") else said + "\n", left
+
+
+class Import:
+    """d65: the import of the format-1 ledger at `path`, built in memory. `texts` the
+    entries of one `commit_texts`; `staged` the renders `_said` prints; `first` and `said_q`
+    the output's lines, `paths` what the last names; `folders` the folders the write needs."""
+
+    def __init__(self, path, cwd, date, into=None):
+        place = os.path.dirname(os.path.abspath(path))
+        self.folder = format2.folder_of(path)
+        self.cwd, self.path = cwd, path
+        archive = os.path.join(self.folder, format2.ARCHIVE)
+        # R1: everything that refuses, in the ruling's order, before any text is built;
+        # r1 B1: `ledger.load` refuses a ledger that cannot be opened or is not UTF-8 first
+        found = ledger.load(path, cwd)
+        try:
+            with open(path, "rb") as handle:
+                raw = handle.read()
+            old = raw.decode("utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise Refusal("%s: unreadable: %s" % (path, exc))
+        if found.problems:
+            line, message = found.problems[0]
+            raise Refusal("migrate: %s:%d: %s; `agentik decisions migrate --plan` lists every "
+                          "problem%s" % (found.path, line, message, REFUSED))
+        home = records_of(place, "migrate")
+        asked = os.path.join(home, questions.NAME) if home is not None else None
+        asked = asked if asked is not None and os.path.isfile(asked) else None
+        if asked is not None:
+            name = ledger.display(asked, cwd)
+            try:
+                # r1 N8 (d): a file that cannot be read is named once, with no line
+                with open(asked, "rb") as handle:
+                    handle.read().decode("utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                raise Refusal("migrate: %s: unreadable: %s%s" % (
+                    name, getattr(exc, "strerror", None) or exc, REFUSED))
+            problems = questions.parse(read_text(asked)).problems
+            asked_text = disk_text(asked)
+            if problems:
+                line, message = problems[0]
+                raise Refusal("migrate: %s:%d: %s; `agentik decisions render --lint` lists "
+                              "every problem%s" % (name, line, message, REFUSED))
+        if os.path.lexists(self.folder):
+            raise Refusal("migrate: %s/ exists beside the ledger already%s"
+                          % (ledger.display(self.folder, cwd), REFUSED))
+        if into is not None:
+            # r1 N2: `--into` names a file that holds a block, as `render --into` takes it
+            from . import render
+            target = os.path.abspath(os.path.expanduser(into))
+            if not os.path.isfile(target) or not render.holds_markers(read_text(target)):
+                state, after = render.invited(target, path)
+                raise Refusal("migrate: %s %s, and migrate only rewrites a block that is "
+                              "there%s; %s" % (ledger.display(target, cwd), state, REFUSED,
+                                               after))
+        in_force = [e for e in found.entries if e.section == ledger.IN_FORCE]
+        superseded = [e for e in found.entries
+                      if e.section == ledger.SUPERSEDED and e.number is not None]
+        for entry in in_force + superseded:
+            if entry.number == 0:
+                # r1 N8 (b): `adr: 0` is no ADR number
+                raise Refusal("migrate: %s:%d: entry 0: an ADR's number counts from 1%s"
+                              % (found.path, entry.line, REFUSED))
+        for entry in in_force:
+            if tail_parts(paragraph(entry)[1]) is None:
+                raise Refusal("migrate: %s:%d: entry %d's tail holds no date, which its ADR's "
+                              "date: takes%s" % (found.path, entry.line, entry.number, REFUSED))
+        taken, _bare, _name = taken_numbers(found, path, cwd)
+        self.next = max((n for n, _place in taken), default=0) + 1
+        # R6: the archive, and the question file's Answered lines where it sits beside
+        archived, self.left, self.said_q = [(LEDGER_NAME, raw, old)], None, None
+        # r1 N1: the file itself, its links followed, must sit inside the ledger's folder
+        real_place = os.path.realpath(place)
+        beside = asked is not None and os.path.realpath(home) == real_place
+        inside = beside and os.path.realpath(asked).startswith(real_place.rstrip(os.sep) + os.sep)
+        if inside:
+            moved, left = answered_move(asked_text)
+            if moved:
+                archived.append((format2.ANSWERED, moved.encode("utf-8"), moved))
+                self.left = left
+                count = len(moved.splitlines())
+                self.said_q = "migrate: wrote %s: %d Answered %s moved to %s" % (
+                    name, count, "line" if count == 1 else "lines",
+                    ledger.display(os.path.join(archive, format2.ANSWERED), cwd))
+        elif beside:
+            self.said_q = ("migrate: %s is a link to a file outside the ledger's folder and is "
+                           "not touched; its Answered lines stay there" % name)
+        elif asked is not None:
+            self.said_q = ("migrate: %s is outside this checkout and is not touched; its "
+                           "Answered lines stay there" % name)
+        # R2, R4, R5: the ADR files and the log
+        adrs = {e.number: ("%04d-%s.md" % (e.number, format2.slug(title_of(e))),
+                           entry_text(e, date)) for e in in_force + superseded}
+        imported = {e.number for e in in_force}
+        events = [{"event": "migrate", "date": date,
+                   "archive": {n: sha(data) for n, data, _t in archived}, "next": self.next}]
+        events += [{"event": "import", "adr": n, "date": date, "digest": adr.digest(adrs[n][1]),
+                    "adds": ["%d.0" % n] if n in imported else [], "retires": []}
+                   for n in sorted(adrs)]
+        self.found, self.in_force, self.adrs, self.events = found, in_force, adrs, events
+        self.archived, self.asked = archived, asked
+        texts = [(os.path.join(self.folder, adrs[n][0]), adrs[n][1]) for n in sorted(adrs)]
+        texts.append((os.path.join(self.folder, adrlog.LOG),
+                      "".join(adrlog.line(e) + "\n" for e in events)))
+        texts += [(os.path.join(archive, n), t, True) for n, _data, t in archived]
+        # R6: the live view, the blocks and `.gitattributes`
+        self.front = new_front(old)
+        parsed = {}
+        for entry in sorted(in_force + superseded, key=lambda e: e.number):
+            try:
+                parsed[entry.number] = adr.parse(adrs[entry.number][1])
+            except adr.Malformed as exc:
+                # r1 N8 (a): the entry, by its line in the ledger
+                raise Refusal("migrate: %s:%d: entry %d: its ADR does not parse: %s%s"
+                              % (found.path, entry.line, entry.number, exc, REFUSED))
+        self.state = adrlog._fold(parsed, events)
+        staged = format2._stage(path, self.front, self.state, "migrate", into)
+        self.staged = [(dest, read_text(path) if dest == path else was, new)
+                       for dest, was, new in staged]
+        texts += [(dest, new) for dest, _was, new in staged]
+        if self.left is not None:
+            texts.append((asked, self.left, True))
+        self.union = None
+        from .render import _checkout_top
+        if _checkout_top(os.path.abspath(path)) is not None:
+            attributes = os.path.join(place, ".gitattributes")
+            was = read_text(attributes) if os.path.exists(attributes) else ""
+            if format2.UNION not in (line.strip() for line in was.splitlines()):
+                self.union = attributes
+                texts.append((attributes, was + ("\n" if was and not was.endswith("\n")
+                                                 else "") + format2.UNION + "\n"))
+        self.texts, self.folders = texts, [self.folder, archive]
+        listed = [str(e.number) for e in sorted(in_force, key=lambda e: e.number)]
+        # r1 N8 (c): with no entry in force, no ADR is listed
+        self.first = ("Imported %d %s%s; %d superseded; archive %s; next free number %d"
+                      % (len(in_force), "entry" if len(in_force) == 1 else "entries",
+                         " as %s %s" % ("ADR" if len(listed) == 1 else "ADRs",
+                                        ", ".join(listed)) if listed else "",
+                         len(superseded), ", ".join(n for n, _d, _t in archived), self.next))
+        paths = [path, self.folder] + [dest for dest, _w, _n in self.staged if dest != path]
+        paths += ([asked] if self.left is not None else []) + ([self.union] if self.union
+                                                              else [])
+        self.paths = paths
+        self.check(taken)
+
+    def commit_line(self, gates=()):
+        """The output's last line: every path the run wrote in the checkout, the edit-gates
+        lists among `gates` that sit in it included (r1 N4)."""
+        from .render import _checkout_top
+        top = _checkout_top(os.path.abspath(self.path))
+        top = os.path.realpath(top) if top is not None else None
+        paths = list(self.paths)
+        for _target, listed in gates:
+            if listed is None or top is None or listed in paths:
+                continue
+            if os.path.realpath(listed).startswith(top.rstrip(os.sep) + os.sep):
+                paths.append(listed)
+        return "migrate: commits nothing; commit %s in one commit" % ", ".join(
+            ledger.display(p, self.cwd) + ("/" if p == self.folder else "") for p in paths)
+
+    def check(self, taken):
+        """R7: the check on the built texts; a Refusal naming the entry, or the place, at
+        fault."""
+        def fail(what):
+            raise Refusal("migrate: the check fails: %s; nothing written" % what)
+        want = {}
+        for entry in self.in_force:
+            number, (text, tail) = entry.number, paragraph(entry)
+            built = self.adrs[number][1]
+            try:
+                parsed = adr.parse(built)
+            except adr.Malformed as exc:
+                fail("entry %d's ADR does not parse: %s" % (number, exc))
+            for part, found in (
+                    ("title", "\ntitle: %s\n" % entry.title in built
+                     and parsed.title == entry.title),
+                    ("paragraph", "\n- %d.0 %s\n" % (number, text) in built
+                     and parsed.adds == {"%d.0" % number: text}),
+                    ("tail", "\n(%s)\n" % tail in built
+                     and parsed.sections["Context"] == "(%s)" % tail),
+                    ("area", parsed.area == entry.area)):
+                if not found:
+                    fail("entry %d's %s is not found byte for byte in its ADR" % (number, part))
+            want["%d.0" % number] = (text, number, entry.area)
+        if self.state.live != want:
+            extra = sorted(set(self.state.live) ^ set(want), key=format2.ident_key)
+            fail("the statements in force are not one N.0 per entry in force%s"
+                 % (" (%s)" % ", ".join(extra) if extra else ""))
+        problems = self.lint()
+        if problems:
+            fail("the lint of the built folder says %s" % problems[0])
+        numbers = [n for n, _place in taken] + [
+            int(m.group(1)) for _n, _d, t in self.archived[1:]
+            for m in map(questions.ANSWERED_LINE.match, t.splitlines()) if m]
+        if numbers and self.next <= max(numbers):
+            fail("the next free number %d is not above %d" % (self.next, max(numbers)))
+        if self.left is not None and questions.parse(self.left).problems:
+            line, message = questions.parse(self.left).problems[0]
+            fail("the question file as the import leaves it has a problem at line %d: %s"
+                 % (line, message))
+
+    def lint(self):
+        """`adrlog.lint` of the built folder, written to a temp folder outside the checkout
+        and removed after."""
+        temp = tempfile.mkdtemp(prefix="decisions-migrate-")
+        try:
+            os.mkdir(os.path.join(temp, format2.ARCHIVE))
+            files = [(name, text.encode("utf-8")) for name, text in self.adrs.values()]
+            files.append((adrlog.LOG, "".join(adrlog.line(e) + "\n"
+                                              for e in self.events).encode("utf-8")))
+            files += [(os.path.join(format2.ARCHIVE, n), data) for n, data, _t in self.archived]
+            for name, data in files:
+                with open(os.path.join(temp, name), "wb") as handle:
+                    handle.write(data)
+            return adrlog.lint(temp)
+        finally:
+            shutil.rmtree(temp, ignore_errors=True)
+
+    def write(self):
+        """Every text in one `commit_texts`, the folders made first and removed when the
+        write is refused."""
+        made = []
+        try:
+            for place in self.folders:
+                if not os.path.isdir(place):
+                    try:
+                        os.mkdir(place)
+                    except OSError as exc:
+                        # r1 B2: a folder that cannot be made is a refusal
+                        raise Refusal("migrate: %s/ cannot be made: %s%s" % (
+                            ledger.display(place, self.cwd), exc.strerror or exc, REFUSED))
+                    made.append(place)
+            commit_texts(self.texts)
+        except Refusal:
+            for place in reversed(made):
+                shutil.rmtree(place, ignore_errors=True)
+            raise
+
+
+def cmd_import(args, path, out, err):
+    """d65 R1, R7: the import, under the write lock, in any checkout; `--preview` builds it
+    and writes nothing."""
+    from .ask import today
+    from .render import gate_said
+    cwd = os.getcwd()
+    into = getattr(args, "into", None)
+    if args.preview:
+        built = Import(path, cwd, today(), into)
+        out.write(built.first + "\n")
+        out.writelines("migrate: --preview would write %s\n" % ledger.display(t[0], cwd)
+                       for t in built.texts)
+        out.write("migrate: --preview wrote nothing\n")
+        return 0
+    with format2._lock(path, "migrate", err):
+        built = Import(path, cwd, today(), into)
+        built.write()
+    out.write(built.first + "\n")
+    format2._said(out, "migrate", path, built.staged)
+    if built.union:
+        out.write("migrate: wrote %s: `%s`, so two clones' log lines merge\n"
+                  % (ledger.display(built.union, cwd), format2.UNION))
+    if built.said_q:
+        out.write(built.said_q + "\n")
+    gates = format2.list_gates(path, err, "migrate")
+    gate_said(out, "migrate", gates)
+    if format2.tree_area(built.state) is not None:
+        # r1 N5: the tree's file is render's, by its scope
+        out.write("migrate: the import does not write the tree's file; `agentik decisions "
+                  "render --scope tree` writes it\n")
+    out.write(built.commit_line(gates) + "\n")
+    return 0

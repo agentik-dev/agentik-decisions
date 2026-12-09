@@ -5,19 +5,24 @@ object per event, beside the ADR files it accepts or rejects.
 is its only write.
 """
 
+import hashlib
 import json
 import os
 import re
 
 from . import adr
 
-__all__ = ["Unreadable", "State", "LOG", "EVENTS", "MILESTONE_EVENTS", "ORDER", "read", "line",
+__all__ = ["Unreadable", "State", "LOG", "EVENTS", "MILESTONE_EVENTS", "MIGRATE", "ORDER",
+           "read", "line",
            "append", "record", "fold", "resolve", "check_accept", "lint", "adr_events"]
 
 LOG = "log.jsonl"
 # The events of an ADR; d62 R1: a milestone's two events, which no ADR's fold reads
-EVENTS = ("accept", "reject")
+EVENTS = ("accept", "reject", "import")
 MILESTONE_EVENTS = ("milestone-open", "milestone-accept")
+# d65 R5: the import's one line, first in the log, which is no ADR event
+MIGRATE = "migrate"
+ARCHIVE = "archive"
 # r1 B3: the highest milestone number, 9 digits as in a `@milestone-M` tag
 MILESTONE_MAX = 999999999
 # r1 N2: what a milestone line's title, source or date never holds: a C0 control
@@ -81,9 +86,12 @@ def _event(path, number, raw):
         raise Unreadable(path, number, "not a JSON object")
     if event.get("event") in MILESTONE_EVENTS:
         return _milestone(path, number, event)
+    if event.get("event") == MIGRATE:
+        return _migrate(path, number, event)
     if event.get("event") not in EVENTS:
         raise Unreadable(path, number, "the event %r is not one of %s"
-                         % (event.get("event"), ", ".join(EVENTS + MILESTONE_EVENTS)))
+                         % (event.get("event"), ", ".join(EVENTS + MILESTONE_EVENTS
+                                                          + (MIGRATE,))))
     number_of = event.get("adr")
     if isinstance(number_of, bool) or not isinstance(number_of, int) or number_of < 1:
         raise Unreadable(path, number, "adr must be an integer from 1, not %r" % (number_of,))
@@ -134,6 +142,22 @@ def _milestone(path, number, event):
     return event
 
 
+def _migrate(path, number, event):
+    """d65 R5: a `migrate` line, or `Unreadable` at `number`: a date, the archive's files
+    each with a `sha256:` digest, and the next free number."""
+    if not isinstance(event.get("date"), str):
+        raise Unreadable(path, number, "a migrate line needs a date")
+    archive = event.get(ARCHIVE)
+    if not isinstance(archive, dict) or not all(
+            isinstance(v, str) and v.startswith("sha256:") for v in archive.values()):
+        raise Unreadable(path, number, "a migrate line's archive maps each file to a "
+                         "`sha256:` digest")
+    if not _count(event.get("next")) or event["next"] < 1:
+        raise Unreadable(path, number, "next must be an integer from 1, not %r"
+                         % (event.get("next"),))
+    return event
+
+
 class _Twice(Exception):
     """A JSON object that gives one key twice (N7)."""
 
@@ -181,7 +205,7 @@ def record(kind, parsed, text, date, source=None):
     if kind not in EVENTS:
         raise ValueError("the event %r is not one of %s" % (kind, ", ".join(EVENTS)))
     event = {"event": kind, "adr": parsed.number, "date": date, "digest": adr.digest(text)}
-    if kind == "accept":
+    if kind in ("accept", "import"):
         event["adds"] = list(parsed.adds)
         event["retires"] = list(parsed.removes)
     if source is not None:
@@ -230,6 +254,9 @@ class State:
         kinds = {event["event"] for _, event in self.logged[number]}
         if "reject" in kinds:
             return "rejected"
+        if "import" in kinds:
+            # d65 R5: imported while its N.0 is in force
+            return "imported" if "%d.0" % number in self.live else "superseded"
         parsed = self.adrs.get(number)
         if parsed is not None and parsed.adds and not any(i in self.live for i in parsed.adds):
             return "superseded"
@@ -284,7 +311,8 @@ def _fold(adrs, events):
     for _line, event in adr_events(events):
         verdicts.setdefault(event["adr"], set()).add(event["event"])
     accepted = sorted(n for n, kinds in verdicts.items()
-                      if n in adrs and "accept" in kinds and "reject" not in kinds)
+                      if n in adrs and ("accept" in kinds or "import" in kinds)
+                      and "reject" not in kinds)
     added, removals = {}, {}
     for number in accepted:
         parsed = adrs[number]
@@ -343,6 +371,9 @@ def check_accept(state, parsed, rules=None):
     if number in state.adrs:
         return ["ADR %d's number is held already by a file in the folder." % number]
     refusals = []
+    if "%d.0" % number in parsed.adds:
+        # d65 R3: only `migrate --import` writes a statement N.0
+        return ["ADR %d adds %d.0, which only `migrate --import` writes." % (number, number)]
     for old in parsed.removes:
         if old.split(".")[0] == str(number):
             refusals.append("ADR %d removes its own statement %s." % (number, old))
@@ -396,6 +427,7 @@ def lint(folder):
     state = _fold(adrs, events)
     problems += _removals(adrs, events)
     problems += _milestones(events)
+    problems += _archive(folder, events)
     for number, parsed in sorted(adrs.items()):
         if parsed.status == "proposed":
             problems.append("ADR %d: status: proposed, outside proposed/" % number)
@@ -438,7 +470,7 @@ def _listed(event, parsed, at):
         return None
     pairs = [(key, set(event.get(key, [])), set(want))
              for key, want in (("adds", parsed.adds), ("retires", parsed.removes))
-             if event["event"] == "accept" or key in event]
+             if event["event"] in ("accept", "import") or key in event]
     if all(listed == want for _, listed, want in pairs):
         return None
     return "ADR %d: %s:%d lists %s, where its file has %s" % (
@@ -538,6 +570,43 @@ def _milestones(events):
             problems.append("%s:%d: the milestone-accept line names log %d, which is not "
                             "below its own line number %d" % (LOG, number, event["log"],
                                                               number))
+    return problems
+
+
+def _archive(folder, events):
+    """d65 R5: one `migrate` line, the log's first; each file it names in `archive/` with
+    that digest, and no other file there. A log with no `migrate` line has no check, unless
+    it holds an `import` line (r1 N6)."""
+    at = [number for number, event in enumerate(events, 1) if event["event"] == MIGRATE]
+    problems = []
+    for number in at:
+        if number != at[0]:
+            problems.append("%s:%d: a second migrate line; the first is line %d"
+                            % (LOG, number, at[0]))
+        elif number != 1:
+            problems.append("%s:%d: the migrate line is not the log's first" % (LOG, number))
+    if not at:
+        # r1 N6: an import line is the migrate line's; a log with neither has no check
+        imported = [n for n, event in enumerate(events, 1) if event["event"] == "import"]
+        return ["%s:%d: an import line in a log with no migrate line" % (LOG, imported[0])] \
+            if imported else problems
+    named, place = events[at[0] - 1][ARCHIVE], os.path.join(folder, ARCHIVE)
+    for name, digest in sorted(named.items()):
+        path = os.path.join(place, name)
+        if not os.path.isfile(path):
+            problems.append("%s:%d: %s/%s is named by the migrate line and missing"
+                            % (LOG, at[0], ARCHIVE, name))
+            continue
+        with open(path, "rb") as handle:
+            found = "sha256:" + hashlib.sha256(handle.read()).hexdigest()
+        if found != digest:
+            problems.append("%s:%d: %s/%s differs from the digest the migrate line holds"
+                            % (LOG, at[0], ARCHIVE, name))
+    for name in sorted(os.listdir(place)) if os.path.isdir(place) else ():
+        # r1 N7: a name that starts with `.` is a file manager's, no archive file
+        if name not in named and not name.startswith("."):
+            problems.append("%s:%d: %s/%s is a file the migrate line does not name"
+                            % (LOG, at[0], ARCHIVE, name))
     return problems
 
 

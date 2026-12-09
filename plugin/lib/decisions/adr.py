@@ -33,6 +33,8 @@ CODE_FENCE = re.compile(r"^\s*(```|~~~)")
 IDENT = re.compile(r"^([1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 ADD = re.compile(r"^- ([0-9]+\.[0-9]+) (.+?)(?: \((rewords|replaces) ([^()]+)\))?$")
 RETIRE = re.compile(r"^- retires ([^ ()]+)( \(unbuilt\))?$")
+# d65 R3: an imported statement `N.0`, its sentence every byte after `- N.0 `
+IMPORTED = re.compile(r"^- ([0-9]+\.0) (.+)$")
 # N3: a `(rewords` or `(replaces` parenthetical, any case, left in a sentence by `ADD`.
 STRAY = re.compile(r"\((?:rewords|replaces)\b", re.IGNORECASE)
 # R3: `MUST NOT` and `SHOULD NOT` are one keyword each, tried before `MUST` and `SHOULD`.
@@ -207,9 +209,9 @@ def _sections(lines, start):
     return sections, starts
 
 
-def _ident(raw, line, number=None):
+def _ident(raw, line, number=None, imported=False):
     """`raw` as a canonical identifier `N.K`; an added one (`number` given) must be
-    `number.K` with K from 1."""
+    `number.K` with K from 1, or `number.0` where `imported` (d65 R3)."""
     match = IDENT.match(raw.strip())
     if not match:
         raise Malformed(line, "%r is not a statement identifier N.K" % raw.strip())
@@ -217,7 +219,7 @@ def _ident(raw, line, number=None):
         if int(match.group(1)) != number:
             raise Malformed(line, "statement %s is not ADR %d's: an ADR adds %d.K only"
                             % (raw, number, number))
-        if match.group(2) == "0":
+        if match.group(2) == "0" and not imported:
             raise Malformed(line, "statement %s: K counts from 1 (N.0 is the import's)" % raw)
     return match.group(0)
 
@@ -230,8 +232,13 @@ def _operations(number, lines, span):
         if not raw.strip():
             continue
         line = index + 1
-        retire, add = RETIRE.match(raw), ADD.match(raw)
-        if retire:
+        retire, add, whole = RETIRE.match(raw), ADD.match(raw), IMPORTED.match(raw)
+        if whole and not retire:
+            # d65 R3: no parenthetical is read from an imported statement's sentence
+            ident = _ident(whole.group(1), line, number, imported=True)
+            op = Operation("adds", ident, (), whole.group(2), line)
+            added.add(ident)
+        elif retire:
             kind = "unbuilt" if retire.group(2) else "retires"
             op = Operation(kind, None, (_ident(retire.group(1), line),), None, line)
         elif add:
@@ -255,6 +262,10 @@ def _operations(number, lines, span):
                 raise Malformed(line, "statement %s is removed twice" % old)
             removed.add(old)
         found.append(op)
+    if any(op.adds and op.adds.endswith(".0") for op in found) and len(found) > 1:
+        # d65 R3: an imported ADR's one operation is its `N.0`
+        raise Malformed(span[0] + 1, "an ADR that adds %d.0 adds no other statement and "
+                        "removes none" % number)
     return found
 
 

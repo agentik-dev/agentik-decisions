@@ -120,13 +120,22 @@ log [N | N.K | --area A | --milestone M]
     accepted, each statement in force at its acceptance as proven or in force; writes
     nothing""",
     "migrate": """\
-migrate --plan [N]
-    what an import of this format-1 ledger as format 2 would do: a line of totals, then for
-    each entry in force its bytes, sentences, clause markers, amendments and sentences by
-    class (normative, history or evidence); what would not become an ADR with a statement;
-    the next free number; and the ledger's lint problems, which block the import; N prints
-    entry N's line and each of its sentences with its class; writes nothing, takes no lock,
-    and runs in any checkout or outside git; the import itself is not built yet""",
+migrate --plan [N] | --import [--into PATH] [--preview]
+    --plan: what an import of this format-1 ledger as format 2 would do: a line of totals,
+    then for each entry in force its bytes, sentences, clause markers, amendments and
+    sentences by class (normative, history or evidence); what would not become an ADR with a
+    statement; the next free number; and the ledger's lint problems, which block the import;
+    N prints entry N's line and each of its sentences with its class; writes nothing, takes
+    no lock, and runs in any checkout or outside git
+    --import: the import in one write, under the write lock, in any checkout: each entry in
+    force becomes ADR N with one statement N.0, its paragraph verbatim; each numbered
+    Superseded line an ADR with none; the old file and the Answered lines of a question file
+    beside it go to decisions/archive/; the log gets a migrate line and one import line per
+    ADR; DECISIONS.md becomes the live view and the block is rendered; refused, with nothing
+    written, on a format-2 ledger, a lint problem of the ledger or its question file, a
+    decisions/ folder already present, an entry numbered 0, an entry whose tail holds no
+    date, or an --into file with no block; --into names the file that holds the block;
+    --preview writes nothing; commits nothing""",
     "init": """\
 init
     an empty ledger at the git top, or at --ledger, and its block in the CLAUDE.md beside
@@ -325,11 +334,16 @@ EXITS = {
                ("2", "usage, a format-1 ledger, no such draft, a linked worktree or another "
                      "branch; nothing written")),
     "init": (("0", "the answer"), ("2", "usage, a refusal")),
-    "migrate": (("0", "`migrate --plan`: the plan"),
+    "migrate": (("0", "`migrate --plan`: the plan; `migrate --import`: the import, written, "
+                      "or with --preview printed"),
                 ("1", "`migrate --plan`: a plan that lists lint problems of the ledger, which "
                       "block the import"),
-                ("2", "usage, `migrate` without --plan, a format-2 ledger, an N that names no "
-                      "entry in force, an unreadable ledger")),
+                ("2", "usage, `migrate` without --plan or --import or with both, a format-2 "
+                      "ledger, an N that names no entry in force, an unreadable ledger; "
+                      "`migrate --import`: a lint problem of the ledger or its question file, "
+                      "a decisions/ folder present, an entry numbered 0, a tail with no "
+                      "date, an --into file with no block, a failed check, a failed write; "
+                      "nothing written")),
     "doctor": (("0", "the answer; a `warn` or `note` never changes the exit"),
                ("1", "a failed check (a `--ledger` naming an absent file fails)"),
                ("2", "usage"),
@@ -759,12 +773,22 @@ def build_parser(term_obj=None):
     log.add_argument("--milestone", type=milestone.number, default=None, metavar="M",
                      help="milestone M's lines and, once accepted, what was in force then")
 
-    # d64 R1: `--plan` is required until d65 adds `--import`
+    # d64 R1, d65 R1: exactly one of `--plan` and `--import`; `--plan` is False when absent,
+    # since a bare `--plan` gives None and argparse counts a value equal to the default as
+    # not given
     migrate_p = add_verb("migrate", parents=[ledger],
                          help="--plan [N]: what an import of this format-1 ledger would do; "
-                         "writes nothing")
-    migrate_p.add_argument("--plan", nargs="?", const=None, type=int, required=True,
-                           metavar="N", help="the plan; N: entry N's line and its sentences")
+                         "--import: the import, in one write")
+    which = migrate_p.add_mutually_exclusive_group(required=True)
+    which.add_argument("--plan", nargs="?", const=None, default=False, type=int,
+                       metavar="N", help="the plan; N: entry N's line and its sentences")
+    which.add_argument("--import", dest="import_", action="store_true",
+                       help="the import: ADRs, the log, the archive and the live view, in one "
+                       "write; commits nothing")
+    migrate_p.add_argument("--into", default=None, metavar="PATH",
+                           help="with --import: the file that holds the block")
+    migrate_p.add_argument("--preview", action="store_true",
+                           help="with --import: what it would write; writes nothing")
 
     init_p = add_verb("init", parents=[ledger],
                       help="an empty ledger and its block in the CLAUDE.md beside it; "
@@ -1196,7 +1220,8 @@ def main(argv=None, out=None, err=None):
             # d47 R1: a format-2 ledger has its own verbs; any other format keeps d45's refusal
             if args.verb == "migrate":
                 # d64 R1: one line says the ledger is format 2 already
-                migrate.refuse_format2(named, os.getcwd())
+                migrate.refuse_format2(named, os.getcwd(), "--import" if getattr(
+                    args, "import_", False) else "--plan")
             path = format2.located(named, os.getcwd())
             if path is None:
                 raise
