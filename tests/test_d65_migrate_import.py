@@ -309,3 +309,62 @@ class Log(Base):
         text = self.read(*parts).decode("utf-8")
         with open(self.path(*parts), "w", encoding="utf-8") as handle:
             handle.write(text.replace(old, new, 1))
+
+
+class Archive(Base):
+    """R6: the answered lines, the live view, the block and `.gitattributes`."""
+
+    def test_r6_the_answered_lines_move(self):
+        self.build()
+        out = self.imported()
+        self.assertEqual(self.read("decisions", "archive", "answered.md").decode("utf-8"),
+                         "\n".join(ANSWERED) + "\n")
+        left = self.read("OPEN-QUESTIONS.md").decode("utf-8")
+        for line in ANSWERED:
+            self.assertNotIn(line, left)
+        self.assertTrue(left.startswith(HEAD + BLOCK7))
+        self.assertIn("## Answered", left)
+        self.assertEqual(questions.parse(left).problems, [])
+        self.assertIn("OPEN-QUESTIONS.md", out)
+
+    def test_r6_a_question_file_outside_the_checkout_is_not_touched(self):
+        self.build(questions=None)
+        records = os.path.join(self.tmp, "records", "spoold")
+        os.makedirs(records)
+        with open(os.path.join(records, "OPEN-QUESTIONS.md"), "w", encoding="utf-8") as handle:
+            handle.write(QUESTIONS)
+        git(self.repo, "config", "agentik.records", records)
+        before = snapshot(records)
+        out = self.imported()
+        self.assertEqual(snapshot(records), before)
+        self.assertIn("not touched", out)
+        self.assertFalse(os.path.exists(self.path("decisions", "archive", "answered.md")))
+        self.assertEqual(list(self.log()[0]["archive"]), ["DECISIONS.md"])
+
+    def test_r6_the_live_view(self):
+        self.build(claude=True)
+        self.imported()
+        view = self.read("DECISIONS.md").decode("utf-8")
+        self.assertTrue(view.startswith("---\nformat: 2\n---\n# Decisions\n"))
+        self.assertIn("## In force\n\n### Every session\n- 1.0 %s\n" % E1[len(
+            "1. **Queue first.** "):E1.rindex(" (")], view)
+        self.check()
+
+    def test_r6_fixture_m(self):
+        self.build("---\nbranch: trunk\n---\n" + LEDGER, claude=True)
+        self.imported()
+        view = self.read("DECISIONS.md").decode("utf-8")
+        self.assertTrue(view.startswith("---\nbranch: trunk\nformat: 2\n---\n"))
+        claude = self.read("CLAUDE.md").decode("utf-8")
+        self.assertIn(E1[len("1. **Queue first.** "):E1.rindex(" (")], claude)
+        self.check()
+
+    def test_r6_gitattributes_holds_the_union_line_once(self):
+        from decisions import format2
+        for name, before in (("fresh", None), ("there", format2.UNION + "\n")):
+            self.build(name=name)
+            if before is not None:
+                self.write(".gitattributes", before)
+            self.imported()
+            lines = self.read(".gitattributes").decode("utf-8").splitlines()
+            self.assertEqual(lines.count(format2.UNION), 1, name)
