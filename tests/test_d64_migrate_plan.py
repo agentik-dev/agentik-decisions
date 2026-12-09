@@ -213,3 +213,37 @@ class Classes(Base):
                                ("Keep 1234567 and deadbeef jobs.", "normative")):
             with self.subTest(sentence=sentence):
                 self.assertEqual(migrate.classify(sentence), kind)
+
+
+class LeftOut(Base):
+    """R4: what the import would not make an ADR with a statement."""
+
+    def test_r4_fixture_l(self):
+        self.build()
+        lines = LEDGER.splitlines()
+        marker = lines.index("<!-- decisions: legacy below -->") + 1
+        nbytes = sum(len(line.encode("utf-8")) for line in PREAMBLE)
+        lbytes = sum(len(line.encode("utf-8")) for line in LEGACY)
+        self.assertEqual(self.plan()[5:12], [
+            "superseded, each an ADR with no statement: 6",
+            "not imported as an ADR:",
+            "  proposed, dropped since each question stays in the question file: 5",
+            "  superseded with no number, kept in the archive: line %d"
+            % (lines.index(BULLET) + 1),
+            "  preamble, its title and blank lines aside: 2 lines, %d bytes" % nbytes,
+            "  legacy text below the marker at line %d: 2 lines, %d bytes; 1 heading shaped "
+            "like N.K: 02.1" % (marker, lbytes),
+            "  front matter: none"])
+
+    def test_r4_a_front_matter_names_its_keys(self):
+        self.build("---\nbranch: trunk\n---\n" + LEDGER)
+        self.assertIn("  front matter: key branch", self.plan())
+
+    def test_r4_empty_parts_are_left_out(self):
+        text = "\n".join(["# Decisions for spoold", "", "## In force", "", "### Every session",
+                          "", E1, "", "## Superseded", "", E6, ""])
+        self.build(text, questions=None)
+        said = "\n".join(self.plan())
+        for word in ("proposed", "preamble", "legacy", "no number"):
+            self.assertNotIn(word, said)
+        self.assertIn("superseded, each an ADR with no statement: 6", said)

@@ -30,6 +30,9 @@ IDENTIFIER = re.compile(r"[A-Z0-9]")
 ORDINALS = ("First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth",
             "Ninth", "Tenth", "Eleventh", "Twelfth")
 ORDINAL = re.compile(r"\b(%s)," % "|".join(ORDINALS))
+# R4: a front-matter key, and a legacy heading's identifier shaped like `N.K`
+KEY = re.compile(r"^([A-Za-z0-9_][A-Za-z0-9_.-]*)[ \t]*:")
+SHAPED = re.compile(r"^([0-9]+\.[0-9]+)(?=\s|$)")
 
 
 def plural(count, word, many=None):
@@ -97,6 +100,63 @@ def refuse_format2(named, cwd):
                       "ledger" % ledger.display(path, cwd))
 
 
+def front(lines):
+    """R4: (the index of the first line after the front matter, its keys or None)."""
+    first = lines[0].lstrip("\ufeff") if lines else ""
+    close = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None) \
+        if first.strip() == "---" else None
+    if close is None:
+        return 0, None
+    return close + 1, [m.group(1) for m in map(KEY.match, lines[1:close]) if m]
+
+
+def size(lines):
+    """R4: `lines`, blank ones aside, as `K lines, B bytes`."""
+    kept = [line for line in lines if line.strip()]
+    return "%s, %s" % (plural(len(kept), "line"),
+                       plural(sum(len(line.encode("utf-8")) for line in kept), "byte"))
+
+
+def left_out(found, text):
+    """R4: the lines on what the import would not make an ADR with a statement."""
+    lines = text.splitlines()
+    start, keys = front(lines)
+    numbered = [e for e in found.entries if e.number is not None]
+    superseded = [e.number for e in numbered if e.section == ledger.SUPERSEDED]
+    proposed = [e.number for e in numbered if e.section == ledger.PROPOSED]
+    bare = [e.line for e in found.entries if e.section == ledger.SUPERSEDED and e.number is None]
+    stop = next((i for i in range(start, len(lines)) if lines[i].strip() == ledger.LEGACY
+                 or lines[i].startswith("## ")), len(lines))
+    preamble = [line for line in lines[start:stop] if not line.startswith("# ")]
+    said = []
+    if superseded:
+        said.append("superseded, each an ADR with no statement: %s"
+                    % ", ".join(map(str, superseded)))
+    said.append("not imported as an ADR:")
+    if proposed:
+        said.append("  proposed, dropped since each question stays in the question file: %s"
+                    % ", ".join(map(str, proposed)))
+    if bare:
+        said.append("  superseded with no number, kept in the archive: %s %s"
+                    % ("line" if len(bare) == 1 else "lines", ", ".join(map(str, bare))))
+    if any(line.strip() for line in preamble):
+        said.append("  preamble, its title and blank lines aside: %s" % size(preamble))
+    if found.legacy and any(line.strip() for line in found.legacy[1]):
+        marker, below = found.legacy
+        heads = [ledger.HEADING.match(line.rstrip()) for line in below]
+        shaped = [m.group(1) for m in (SHAPED.match(h.group(2)) for h in heads if h) if m]
+        part = "  legacy text below the marker at line %d: %s" % (marker, size(below))
+        if shaped:
+            part += "; %s shaped like N.K: %s%s" % (
+                plural(len(shaped), "heading"), ", ".join(shaped[:3]),
+                ", and more" if len(shaped) > 3 else "")
+        said.append(part)
+    said.append("  front matter: %s" % ("none" if keys is None else "no key" if not keys else
+                                        "%s %s" % ("key" if len(keys) == 1 else "keys",
+                                                   ", ".join(keys))))
+    return said
+
+
 def plan(found, path, cwd, number=None):
     """R1: (the plan's lines, its exit) for the Ledger `found` read from `path`."""
     in_force = [e for e in found.entries if e.section == ledger.IN_FORCE]
@@ -114,7 +174,7 @@ def plan(found, path, cwd, number=None):
     head = "%s: %s in force in %s, %s: %s; %s with an RFC 2119 keyword" % (
         found.path, plural(len(in_force), "entry", "entries"), plural(len(found.areas), "area"),
         plural(len(said), "sentence"), counts, plural(keyword, "sentence"))
-    return [head] + [row[1] for row in rows], 0
+    return [head] + [row[1] for row in rows] + left_out(found, read_text(path)), 0
 
 
 def cmd_migrate(args, path, out, err):
