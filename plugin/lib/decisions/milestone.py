@@ -93,6 +93,26 @@ def view(path, state, number, err):
     return lines + trace.stale_lines(links, base)
 
 
+def skeleton(path, state, number):
+    """R6: the lines of a feature for the open milestone `number`, under the ledger's tag
+    names: one `Rule` for each added statement but those of a `proof: none` ADR, then one
+    for each removed statement, each with its tag."""
+    title, _event = opened(state, number)
+    base = os.path.dirname(os.path.abspath(path))
+    names = trace.settings(read_text(path), base).tags
+    owed = Owed(state)
+    lines = ["@%s-%d" % (names["milestone"], number), "Feature: %s" % title]
+    for ident in owed.added:
+        sentence, adding, _area = state.live[ident]
+        if state.adrs[adding].proof != "none":
+            lines += ["", "  @%s-%s" % (names["adr"], ident),
+                      "  Rule: %s %s" % (ident, sentence)]
+    for ident, sentence in owed.removed.items():
+        lines += ["", "  @%s-%s" % (names["reverses"], ident),
+                  "  Rule: %s no longer holds: %s" % (ident, sentence)]
+    return lines
+
+
 def _open(path, number, title, err):
     """R4: append milestone `number`'s open line under the write lock, after the lint; a
     Refusal, nothing written, for a milestone the log names already or one not above every
@@ -128,5 +148,6 @@ def cmd_milestone(args, path, out, err):
         gate_said(out, VERB, list_gates(path, err, VERB))
         return 0
     state = _state(folder_of(path), VERB)
-    out.writelines(line + "\n" for line in view(path, state, number, err))
+    lines = skeleton(path, state, number) if args.skeleton else view(path, state, number, err)
+    out.writelines(line + "\n" for line in lines)
     return 0
