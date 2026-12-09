@@ -51,8 +51,26 @@ then pass it to every `agentik decisions` command with `--ledger`:
 0. **Classify the owner's word, on a format-2 ledger** (its `DECISIONS.md` opens with
    `format: 2`). A precise standing rule becomes a draft ADR, through steps 1 to 8. A word
    for this session alone is noted in the session handoff, as step 1 says. Anything else
-   is a soft remark: note it in the session handoff and say so in one line, since no verb
-   keeps a preference yet.
+   is a soft remark. Read the preferences once with `agentik decisions prefs`, then take
+   these steps in order. A remark that goes against a preference in force always takes
+   the last step, and **It is new** covers only a remark that agrees with, refines and
+   contradicts no preference:
+   - **Make it precise.** Draft it as a statement of a draft ADR for the batch. Where the
+     owner's messages do not agree, put two or three concrete readings to the owner in the
+     batch instead. A remark that cannot be made precise goes on to the next steps.
+   - **It agrees with a preference.** Cite the preference, `P<n>`, and write nothing. A
+     repeated remark does not strengthen a preference.
+   - **It refines one.** Draft the rewording of `P<n>` with the added scope or yielding
+     case, and file it as a question with `agentik decisions new`.
+   - **It is new.** A preference the owner states is drafted as a paragraph and filed as a
+     question with `new`. One inferred from a single choice is one line in
+     `preferences/candidates.md`, beside the question file, with a pointer to where it
+     occurred; put it to the owner at its second occurrence, in another session.
+   - **It contradicts one.** Name `P<n>` and the statements `agentik decisions prefs
+     --drawn P<n>` lists. Then file one question with three options: this case only, a
+     draft ADR from `agentik decisions propose --title T --area A --departs-from P<n>`
+     whose context gives the reason; an exception, a rewording of `P<n>`; or the other
+     side, a reversal of `P<n>`. One contradiction changes nothing by itself.
 1. **One session, or from now on?** Unless the owner's words say it is standing ("from
    now on", "always", "change the rule") or the owner typed the command, the word binds this
    session: note it in the session handoff, change no file, and say so in one line. When you

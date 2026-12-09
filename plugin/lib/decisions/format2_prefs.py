@@ -4,6 +4,7 @@
     prefer reword P<n> [--section S] [--title T] [--text X] --source S
     prefer reverse P<n> --title T --text X --source S
     prefer retire P<n> --source S
+    prefer confirm P<n> --source S
     prefs [P<n>...] [--lint]
 
 `PREFERENCES.md` and its log `preferences/log.jsonl` are in the folder of the question
@@ -16,6 +17,9 @@ diff, and writes nothing. `prefer` issues the identifier of an `add`.
 d56: two files above the repo's, the user's and the tree's, each found from the generated
 block of a CLAUDE.md that names its ledger (`above`). `prefs` prints the set in force across
 the three; `prefs --drawn ID` and `prefs --departs ID` read the ADRs' two keys.
+
+d57: `prefer confirm P<n>` records that the owner kept P<n> as worded, so its count of
+departures starts again; `departures` gives `ask` that count without printing.
 """
 
 import collections
@@ -29,7 +33,7 @@ from .format2_questions import _records
 from .ledger import display, format_of
 
 __all__ = ["cmd_prefer", "cmd_prefs", "problems", "stale", "above", "Hierarchy", "drawn_lines",
-           "NAME", "LOG", "NO_LOG"]
+           "departures", "departure", "entry", "NAME", "LOG", "NO_LOG"]
 
 NAME = "PREFERENCES.md"
 LOG = os.path.join("preferences", "log.jsonl")
@@ -48,7 +52,9 @@ CHECKLIST = ("A preference holds:\n"
              "  3. where it applies\n"
              "  4. where it yields, as a concrete case\n")
 TAKES = {"add": ("section", "title", "text", "replaces"), "reword": ("section", "title", "text"),
-         "reverse": ("title", "text"), "retire": ()}
+         "reverse": ("title", "text"), "retire": (), "confirm": ()}
+# d57 R1: the kinds whose preview prints no checklist, since they draft no wording
+UNDRAFTED = ("retire", "confirm")
 # d56 R1: the files above the repo's, the widest first; a label for each of the three
 SCOPES = ("user", "tree")
 RANK = {"user": 0, "tree": 1, "repo": 2}
@@ -258,10 +264,10 @@ def _replaceable(path, ident):
 
 
 def preview(out, target, events, event, warnings):
-    """R3: the log line, the checklist but for a retirement, each warning and the unified
-    diff of PREFERENCES.md; nothing written."""
+    """R3: the log line, the checklist but for a retirement or a confirm, each warning and
+    the unified diff of PREFERENCES.md; nothing written."""
     out.write(preferences.line(event) + "\n")
-    if event["kind"] != "retire":
+    if event["kind"] not in UNDRAFTED:
         out.write(CHECKLIST)
     out.writelines("prefer: warning: %s\n" % warning for warning in warnings)
     old = read_text(target) if os.path.exists(target) else ""
@@ -356,7 +362,7 @@ def _one_line(text):
     return " ".join((text or "").split())
 
 
-def _entry(written, p):
+def entry(written, p):
     """d55's two lines of a preference, its identifier as `written`; d56 R2: a title that
     replaces a preference above ends as the render's does, `(in place of user:P<n>)`."""
     tail = " (in place of %s)" % p.replaces if p.replaces else ""
@@ -368,7 +374,7 @@ def _effective(out, groups):
     """d56 R2: each file that holds a preference in force, under the line `label: ledger`,
     the ledger's path with the home folder as `~`."""
     out.write("\n".join("%s: %s\n" % (label, tree.tilde(ledger))
-                        + "\n".join(_entry(written, p) for written, p in rows)
+                        + "\n".join(entry(written, p) for written, p in rows)
                         for label, ledger, rows in groups if rows))
     return 0
 
@@ -403,7 +409,7 @@ def _named(idents, path, events, out, err):
                       % (", ".join(missing), "is" if len(missing) == 1 else "are",
                          "it names" if len(missing) == 1 else "each names"))
     wanted = set(idents)
-    out.write("\n".join(_entry(written, p) for _label, _ledger, rows in hierarchy.groups()
+    out.write("\n".join(entry(written, p) for _label, _ledger, rows in hierarchy.groups()
                         for written, p in rows if written in wanted))
     return 0
 
@@ -424,7 +430,11 @@ def _unmatched(path, events):
 def cmd_prefs(args, path, out, err):
     """R4: the preferences in force, or those named; with `--lint`, the file against its
     render and the log's events, exit 1 on a problem. Writes nothing. d56: the set in force
-    across the three files (R2); `--drawn ID` (R5) and `--departs ID` (R6)."""
+    across the three files (R2); `--drawn ID` (R5) and `--departs ID` (R6). d58 R3: `--axes`,
+    the axes file in effect (`axes.cmd_axes`)."""
+    if getattr(args, "axes", False):
+        from .axes import cmd_axes
+        return cmd_axes(args, path, out, err)
     views = [flag for flag, value in (("--drawn", getattr(args, "drawn", None)),
                                       ("--departs", getattr(args, "departs", None)))
              if value is not None]  # review r1 N5: an empty value is a malformed identifier
@@ -474,7 +484,7 @@ def cmd_prefs(args, path, out, err):
         out.write(NONE_IN_FORCE + "\n")
         return 0
     # review r1 N1: every path prints through `_entry`, `(in place of …)` included
-    out.write("\n".join(_entry(p.id, p) for p in shown))
+    out.write("\n".join(entry(p.id, p) for p in shown))
     return 0
 
 
@@ -530,12 +540,45 @@ def _departs(out, err, path, events, ident):
             if scope else paths(home_of(path, "prefs"))[1]
         raise Refusal("prefs: %s: the last line of %s holds no date YYYY-MM-DD, so --departs "
                       "has no day to count from" % (display(log), ident))
-    adrs = [(number, parsed) for number, parsed in _accepted(path, "prefs")[0]
-            if ident in parsed.departs_from and parsed.date >= since]
-    out.writelines("ADR %d: %s (%s)\n" % (number, parsed.title, parsed.date)
-                   for number, parsed in adrs)
+    adrs = departing(_accepted(path, "prefs")[0], ident, since, found.confirmed)
+    out.writelines(departure(number, parsed) + "\n" for number, parsed in adrs)
     out.write("prefs: %d since %s's last change on %s\n" % (len(adrs), ident, since))
     return 0
+
+
+def departing(adrs, ident, since, confirmed=False):
+    """d56 R6: of the accepted `adrs`, [(N, Adr)], those whose `departs-from` holds `ident`,
+    matched as written, dated on or after `since`; d57 review r1 B1: dated after it when
+    `ident`'s last log line is a `confirm`, which the owner answered on that day."""
+    return [(number, parsed) for number, parsed in adrs
+            if ident in parsed.departs_from
+            and (parsed.date > since if confirmed else parsed.date >= since)]
+
+
+def departure(number, parsed):
+    """One departure as `prefs --departs` prints it, without its newline."""
+    return "ADR %d: %s (%s)" % (number, parsed.title, parsed.date)
+
+
+# d57 R2: a preference of the repo's own file and its departures; `since` is None where
+# its last log line holds no date, and `adrs` is then empty
+Departures = collections.namedtuple("Departures", "preference since adrs")
+
+
+def departures(path, state, verb):
+    """d57 R2: {P<n>: Departures} of each preference in force of `state`, the fold of the
+    repo's own log beside the ledger at `path`, counted as `prefs --departs` counts them;
+    nothing printed. A Refusal where the decisions folder cannot be read."""
+    if not state.live:
+        return {}
+    adrs = _accepted(path, verb)[0]
+    found = {}
+    for ident, p in state.live.items():
+        since = p.revised if isinstance(p.revised, str) and preferences.DATE.match(p.revised) \
+            else None
+        found[ident] = Departures(p, since, departing(adrs, ident, since, p.confirmed)
+                                  if since else [])
+    return found
 
 
 def stale(path, verb, err):
