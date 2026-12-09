@@ -1,0 +1,140 @@
+"""d60 (design/packets/d60-trace.md): `trace`, the view of which statements a `.feature`
+test cites. The fixture is a temp git repo made by `init --format 2`, with accepted ADRs 3
+(3.1, 3.2), 4 (4.1, `proof: none`) and the design's 9 (9.1; retires 3.1; retires 3.2
+unbuilt), the design's `features/diag.feature` and a `features/dumps.feature` whose
+scenario at line 4 cites 3.1. The project is the made-up print daemon `spoold`. Rows r1 to
+r6 are the packet's."""
+
+import io
+import os
+import subprocess
+import tempfile
+
+import decisions
+from decisions import adr, adrlog
+from tests.hermetic import Hermetic
+from tests.test_d45_format_guard import snapshot
+from tests.test_d46_adr_log import S91, make
+
+ADR3 = make(3, ["- 3.1 `spoold` MUST serve `Diag.Dump` on TCP port `7070`.",
+                "- 3.2 `spoold` SHOULD log each dump to `dumps.log`."], title="Dumps over TCP")
+ADR4 = make(4, ["- 4.1 Only the owner MAY push a release tag of `spoold`."], area="Release",
+            title="Who tags a release").replace("\ndate:", "\nproof: none\ndate:", 1)
+ADR9 = make(9, ["- 9.1 " + S91, "- retires 3.1", "- retires 3.2 (unbuilt)"],
+            title="Diagnostics go through the admin socket")
+ADR5 = make(5, ["- 5.1 `spoold` MUST keep at most `max_jobs` jobs queued."], area="Queue")
+ADR11 = make(11, ["- 11.1 `spoold` MUST hold no more than `max_jobs` queued jobs. "
+                  "(rewords 5.1)"], area="Queue")
+DIAG = """@milestone-2
+Feature: Diagnostics for operators
+
+  @adr-9.1
+  Rule: Only an administrator's UID reads a job dump
+
+    Scenario: A UID outside the list is refused
+      Given spoold runs with admin_uids holding 501
+      When UID 502 requests Diag.Dump on admin.sock
+      Then the reply is the error "not_admin"
+
+  @adr-9 @reverses-adr-3.1
+  Rule: No TCP listener serves diagnostics
+
+    Scenario: A configuration that names the old listener
+      When spoold loads a configuration holding debug_listen
+      Then it exits 2 and names the key
+"""
+DUMPS = """Feature: Job dumps
+
+  @adr-3.1
+  Scenario: A dump over TCP
+    When a client connects to port 7070
+    Then it reads the dump
+"""
+# ADR 9's digest computed with adr.py at f1322e8
+PIN_DIGEST_9 = "sha256:6073890f9aee9c410e6ad8da245297f19eb4408290273e9ffa091649314326cb"
+OUTPUT = ("9.1   cited   features/diag.feature:7, :15\n"
+          "no proof expected:\n"
+          "4.1   uncited\n"
+          "3.1   retired by ADR 9; reversed by features/diag.feature:15\n"
+          "stale: features/dumps.feature:4 cites 3.1\n")
+
+
+class Base(Hermetic):
+
+    def setUp(self):
+        super().setUp()
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="decisions-d60-"))
+        self.addCleanup(subprocess.run, ["rm", "-rf", self.tmp])
+        self.addCleanup(os.chdir, os.getcwd())
+
+    def write(self, rel, text):
+        path = os.path.join(self.repo, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+
+    def read(self, rel):
+        with open(os.path.join(self.repo, rel), encoding="utf-8", newline="") as handle:
+            return handle.read()
+
+    def run_cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        code = decisions.main(["--no-input"] + list(argv), out=out, err=err)
+        return code, out.getvalue(), err.getvalue()
+
+    def ok(self, *argv):
+        code, out, err = self.run_cli(*argv)
+        self.assertEqual(code, 0, out + err)
+        return out
+
+    def refused(self, *argv):
+        before = snapshot(self.repo)
+        code, out, err = self.run_cli(*argv)
+        self.assertEqual(code, 2, out + err)
+        self.assertEqual(snapshot(self.repo), before)
+        return " ".join((out + err).split())
+
+    def fixture(self, adrs=((3, ADR3), (4, ADR4), (9, ADR9)), features=True):
+        self.repo = os.path.join(self.tmp, "spoold")
+        os.makedirs(self.repo)
+        subprocess.run(["git", "-C", self.repo, "init", "-q", "-b", "main"], check=True)
+        os.chdir(self.repo)
+        self.ok("init", "--format", "2")
+        for number, text in adrs:
+            self.accept(number, text)
+        if features:
+            self.write("features/diag.feature", DIAG)
+            self.write("features/dumps.feature", DUMPS)
+
+    def accept(self, number, text):
+        self.write("decisions/%04d-decision.md" % number, text)
+        adrlog.append(os.path.join(self.repo, "decisions", adrlog.LOG),
+                      adrlog.record("accept", adr.parse(text), text, "2027-03-01"))
+
+    def front(self, *lines):
+        """The ledger's front matter with `lines` after `format: 2`."""
+        text = self.read("DECISIONS.md")
+        self.write("DECISIONS.md", text.replace("format: 2\n", "format: 2\n%s\n"
+                                                % "\n".join(lines), 1))
+
+
+class Proof(Hermetic):
+    """Row 5."""
+
+    def test_r6_none_parses(self):
+        self.assertEqual(adr.parse(ADR4).proof, "none")
+        self.assertIsNone(adr.parse(ADR9).proof)
+
+    def test_r6_another_value_is_malformed_at_its_line(self):
+        for value in ("some", "", "None"):
+            with self.subTest(value=value):
+                text = ADR4.replace("proof: none", ("proof: " + value).rstrip())
+                with self.assertRaises(adr.Malformed) as caught:
+                    adr.parse(text)
+                self.assertEqual(caught.exception.line, 6)
+                self.assertIn("proof", caught.exception.message)
+
+    def test_r6_digest_as_at_the_pin(self):
+        # ADR 9's digest at f1322e8, before `proof` was read
+        self.assertEqual(adr.digest(ADR9), PIN_DIGEST_9)
+        self.assertEqual(adr.digest(ADR4), adr.digest(ADR4.encode("utf-8")))

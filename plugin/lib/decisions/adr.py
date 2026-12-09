@@ -45,6 +45,9 @@ PREFERENCE_KEYS = (("drawn-from", "drawn_from"), ("departs-from", "departs_from"
 PREFERENCE = r"(?:(?:user|tree):)?P[1-9][0-9]*"
 PREFERENCE_ID = re.compile(r"^%s\Z" % PREFERENCE)
 PREFERENCES = re.compile(r"^%s(?:, %s)*\Z" % (PREFERENCE, PREFERENCE))
+# d60 R6: an ADR whose statements have no executable form says `proof: none`
+PROOF = "proof"
+PROOFS = ("none",)
 
 
 class Malformed(ValueError):
@@ -79,6 +82,8 @@ class Adr:
         # d56 R4: the preferences named, in file order; empty where the key is absent
         for key, name in PREFERENCE_KEYS:
             setattr(self, name, tuple(keys[key].split(", ")) if keys.get(key) else ())
+        # d60 R6: "none", or None where the key is absent
+        self.proof = keys.get(PROOF)
 
     @property
     def adds(self):
@@ -145,6 +150,9 @@ def _front_matter(lines):
         if key in keys and not PREFERENCES.match(keys[key]):
             raise Malformed(lines_of[key], "%s holds P<n>, user:P<n> or tree:P<n>, separated "
                             "by a comma and a space, not %r" % (key, keys[key]))
+    if PROOF in keys and keys[PROOF] not in PROOFS:
+        raise Malformed(lines_of[PROOF], "proof holds none, or the key is absent, not %r"
+                        % keys[PROOF])
     return keys, close
 
 
