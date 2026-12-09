@@ -33,7 +33,7 @@ from .format2_questions import _records
 from .ledger import display, format_of
 
 __all__ = ["cmd_prefer", "cmd_prefs", "problems", "stale", "above", "Hierarchy", "drawn_lines",
-           "NAME", "LOG", "NO_LOG"]
+           "departures", "departure", "entry", "NAME", "LOG", "NO_LOG"]
 
 NAME = "PREFERENCES.md"
 LOG = os.path.join("preferences", "log.jsonl")
@@ -362,7 +362,7 @@ def _one_line(text):
     return " ".join((text or "").split())
 
 
-def _entry(written, p):
+def entry(written, p):
     """d55's two lines of a preference, its identifier as `written`; d56 R2: a title that
     replaces a preference above ends as the render's does, `(in place of user:P<n>)`."""
     tail = " (in place of %s)" % p.replaces if p.replaces else ""
@@ -374,7 +374,7 @@ def _effective(out, groups):
     """d56 R2: each file that holds a preference in force, under the line `label: ledger`,
     the ledger's path with the home folder as `~`."""
     out.write("\n".join("%s: %s\n" % (label, tree.tilde(ledger))
-                        + "\n".join(_entry(written, p) for written, p in rows)
+                        + "\n".join(entry(written, p) for written, p in rows)
                         for label, ledger, rows in groups if rows))
     return 0
 
@@ -409,7 +409,7 @@ def _named(idents, path, events, out, err):
                       % (", ".join(missing), "is" if len(missing) == 1 else "are",
                          "it names" if len(missing) == 1 else "each names"))
     wanted = set(idents)
-    out.write("\n".join(_entry(written, p) for _label, _ledger, rows in hierarchy.groups()
+    out.write("\n".join(entry(written, p) for _label, _ledger, rows in hierarchy.groups()
                         for written, p in rows if written in wanted))
     return 0
 
@@ -480,7 +480,7 @@ def cmd_prefs(args, path, out, err):
         out.write(NONE_IN_FORCE + "\n")
         return 0
     # review r1 N1: every path prints through `_entry`, `(in place of …)` included
-    out.write("\n".join(_entry(p.id, p) for p in shown))
+    out.write("\n".join(entry(p.id, p) for p in shown))
     return 0
 
 
@@ -536,12 +536,42 @@ def _departs(out, err, path, events, ident):
             if scope else paths(home_of(path, "prefs"))[1]
         raise Refusal("prefs: %s: the last line of %s holds no date YYYY-MM-DD, so --departs "
                       "has no day to count from" % (display(log), ident))
-    adrs = [(number, parsed) for number, parsed in _accepted(path, "prefs")[0]
-            if ident in parsed.departs_from and parsed.date >= since]
-    out.writelines("ADR %d: %s (%s)\n" % (number, parsed.title, parsed.date)
-                   for number, parsed in adrs)
+    adrs = departing(_accepted(path, "prefs")[0], ident, since)
+    out.writelines(departure(number, parsed) + "\n" for number, parsed in adrs)
     out.write("prefs: %d since %s's last change on %s\n" % (len(adrs), ident, since))
     return 0
+
+
+def departing(adrs, ident, since):
+    """d56 R6: of the accepted `adrs`, [(N, Adr)], those whose `departs-from` holds `ident`,
+    matched as written, dated on or after `since`."""
+    return [(number, parsed) for number, parsed in adrs
+            if ident in parsed.departs_from and parsed.date >= since]
+
+
+def departure(number, parsed):
+    """One departure as `prefs --departs` prints it, without its newline."""
+    return "ADR %d: %s (%s)" % (number, parsed.title, parsed.date)
+
+
+# d57 R2: a preference of the repo's own file and its departures; `since` is None where
+# its last log line holds no date, and `adrs` is then empty
+Departures = collections.namedtuple("Departures", "preference since adrs")
+
+
+def departures(path, state, verb):
+    """d57 R2: {P<n>: Departures} of each preference in force of `state`, the fold of the
+    repo's own log beside the ledger at `path`, counted as `prefs --departs` counts them;
+    nothing printed. A Refusal where the decisions folder cannot be read."""
+    if not state.live:
+        return {}
+    adrs = _accepted(path, verb)[0]
+    found = {}
+    for ident, p in state.live.items():
+        since = p.revised if isinstance(p.revised, str) and preferences.DATE.match(p.revised) \
+            else None
+        found[ident] = Departures(p, since, departing(adrs, ident, since) if since else [])
+    return found
 
 
 def stale(path, verb, err):

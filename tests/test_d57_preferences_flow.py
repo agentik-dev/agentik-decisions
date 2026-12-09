@@ -6,13 +6,15 @@ carry `departs-from: P1`, dated after `P1`'s last log line. Rows r1 to r5 are th
 
 import json
 import os
+import subprocess
 from unittest import mock
 
 from decisions import preferences
 from tests.test_d45_format_guard import snapshot
 from tests.test_d46_adr_log import make
-from tests.test_d48_format2_writes import TODAY
+from tests.test_d48_format2_writes import ADR5, TODAY
 from tests.test_d50_preferences_log import P1_TEXT, STATE
+from tests.test_d53_format2_questions import new_argv
 from tests.test_d55_preferences_verbs import P1_TITLE
 from tests.test_d56_preferences_hierarchy import Fixture as D56, keyed
 
@@ -20,7 +22,7 @@ LATER = "2099-01-05"
 CONFIRMED = "2099-01-10"
 
 
-def departing(number, title, idents="P1", date=None):
+def departing(number, title, idents="P1"):
     return keyed(make(number, ["- %d.1 `spoold` MAY keep `history.db` in SQLite." % number],
                       status="proposed", area="Queue", title=title),
                  "departs-from: %s" % idents)
@@ -142,3 +144,135 @@ class R1Atomic(Fixture):
                 self.assertEqual(code, 2, out + err)
                 self.assertIn("unwritable", out + err)
                 self.assertEqual(snapshot(repo), before)
+
+
+def question(dates=(LATER, LATER), numbers=(12, 13), since=TODAY):
+    """R2's question on P1 of the fixture, written out from the packet."""
+    body = ("P1 %s (%s)\n%s\n" % (P1_TITLE, STATE, P1_TEXT)
+            + "".join("ADR %d: History in SQLite %d (%s)\n" % (n, n, d)
+                      for n, d in zip(numbers, dates))
+            + "%d ADRs depart from P1 since %s. Does P1 hold as worded?" % (len(numbers), since))
+    return {"header": "Preference", "question": body, "options": [
+        {"label": "Add the exceptions (Recommended)",
+         "description": "P1 gains these cases as where it yields. The session drafts the "
+                        "rewording as a question for the next batch."},
+        {"label": "Keep P1", "description": "P1 stands as worded."},
+        {"label": "Reverse P1", "description": "The other side now holds. The session drafts "
+                                               "the reversal as a question for the next batch."}],
+        "multiSelect": False}
+
+
+class R2(Fixture):
+
+    def asked(self, *argv):
+        code, out, err = self.run_cli("ask", *argv)
+        self.assertEqual(code, 0, out + err)
+        return [q for call in json.loads(out) for q in call["questions"]], err
+
+    def full(self):
+        """The fixture with one open question and draft ADR 5 ready to accept."""
+        repo = self.departed()
+        self.ok(*new_argv())
+        self.draft(5, ADR5)
+        return repo
+
+    def test_r2_order_header_text_options(self):
+        self.full()
+        asked, err = self.asked()
+        self.assertEqual([q["header"] for q in asked], [asked[0]["header"], "Preference",
+                                                         "Accept"], err)
+        self.assertTrue(asked[0]["header"].startswith("Decision "), asked[0])
+        self.assertEqual(asked[1], question())
+
+    def test_r2_agy(self):
+        self.full()
+        asked, _err = self.asked("--format", "agy")
+        found = asked[1]
+        want = question()
+        self.assertEqual(found, {
+            "question": "[Preference] " + want["question"],
+            "options": ["(Recommended) Add the exceptions: " + want["options"][0]["description"],
+                        "Keep P1: P1 stands as worded.",
+                        "Reverse P1: " + want["options"][2]["description"]],
+            "is_multi_select": False})
+        self.assertTrue(asked[2]["question"].startswith("[Accept] "))
+
+    def test_r2_one_departure_none(self):
+        self.departed(numbers=(12,))
+        self.ok(*new_argv())
+        asked, _err = self.asked()
+        self.assertEqual([q["header"] for q in asked], [asked[0]["header"]])
+        self.assertNotIn("Preference", [q.get("header") for q in asked])
+
+    def test_r2_no_log_gives_the_pins_bytes(self):
+        repo = self.repo(drafts={5: ADR5})
+        self.ok(*new_argv())
+        with mock.patch("decisions.format2_prefs.departures",
+                        side_effect=AssertionError("read with no log")):
+            code, out, err = self.run_cli("ask")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual([q["header"] for q in
+                          [q for call in json.loads(out) for q in call["questions"]]],
+                         [json.loads(out)[0]["questions"][0]["header"], "Accept"])
+        self.assertFalse(os.path.exists(os.path.join(repo, "preferences")))
+
+    def test_r2_five_give_four_and_one_line(self):
+        repo = self.made()
+        for n in (3, 4, 5):
+            self.ok("prefer", "add", "--section", STATE, "--title", "Third %d" % n, "--text",
+                    "a even over b %d" % n, "--source", "s")
+        for number in (12, 13):
+            self.draft(number, departing(number, "History in SQLite %d" % number,
+                                         "P1, P2, P3, P4, P5"))
+        with mock.patch("decisions.ask.today", return_value=LATER):
+            self.ok("accept", "12", "13", "--source", "q")
+        asked, err = self.asked()
+        self.assertEqual([q["question"].split(" ", 1)[0] for q in asked],
+                         ["P1", "P2", "P3", "P4"])
+        self.assertEqual(err.count("enters the next batch"), 1, err)
+        self.assertIn("ask: preference P5 is not asked: at most 4 preference questions are "
+                      "asked in a batch; it enters the next batch\n", err)
+        self.assertTrue(os.path.isdir(repo))
+
+    def test_r2_ask_named(self):
+        repo = self.full()
+        asked, _err = self.asked("P1")
+        self.assertEqual(asked, [question()])
+        self.assertIn("P2 has 0 departures since", self.refused(repo, "ask", "P2"))
+        self.assertIn("P9 is not in force", self.refused(repo, "ask", "P9"))
+        self.assertIn("invalid int value", self.refused(repo, "ask", "p1"))
+
+    def test_r2_no_date_is_named_and_left(self):
+        repo = self.departed()
+        lines = self.lines()
+        hand = json.loads(lines[0])
+        del hand["date"]
+        self.write(self.log_path, "\n".join([json.dumps(hand)] + lines[1:]) + "\n")
+        self.ok(*new_argv())
+        asked, err = self.asked()
+        self.assertNotIn("Preference", [q.get("header") for q in asked])
+        self.assertIn("ask: preference P1 is not asked: the last line of", err)
+        self.assertIn("holds no date YYYY-MM-DD", err)
+        self.assertIn("holds no date", self.refused(repo, "ask", "P1"))
+
+    def test_r2_files(self):
+        repo = self.full()
+        before = snapshot(repo)
+        asked, _err = self.asked()
+        self.assertIn("Preference", [q.get("header") for q in asked])
+        after = snapshot(repo)
+        changed = {os.path.relpath(p, repo) for p in set(before) | set(after)
+                   if before.get(p) != after.get(p)}
+        self.assertLessEqual(changed, {"OPEN-QUESTIONS.md"})
+        for name in ("DECISIONS.md", os.path.join("preferences", "log.jsonl"),
+                     "PREFERENCES.md"):
+            path = os.path.join(repo, name)
+            self.assertEqual(after[path], before[path], name)
+
+    def test_r2_format1_refuses_p(self):
+        repo = os.path.join(self.tmp, "one")
+        os.makedirs(repo)
+        subprocess.run(["git", "-C", repo, "init", "-q", "-b", "main"], check=True)
+        os.chdir(repo)
+        self.ok("init")
+        self.assertIn("only a format-2 ledger holds", self.refused(repo, "ask", "P1"))
