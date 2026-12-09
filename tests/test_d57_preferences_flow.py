@@ -407,7 +407,7 @@ class Skills(Fixture):
                          "verb keeps a preference yet", text)
         self.assertNotIn("is a soft remark: note it in the session handoff", text)
         steps = [text.index(s) for s in ("Make it precise", "It agrees", "It refines",
-                                         "It is new", "It contradicts")]
+                                         "**It is new.**", "It contradicts")]
         self.assertEqual(steps, sorted(steps))
         self.assertLess(steps[-1], text.index("1. **One session"))
 
@@ -495,3 +495,21 @@ class ReviewOne(Fixture):
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                "design", "readme", "source.md"), encoding="utf-8") as handle:
             self.assertIn("the checklist but for `retire` and `confirm`", handle.read())
+
+    def test_r1_n5_wording(self):
+        # review r1 N5: a remark against a preference always takes the last step, and two
+        # preferences that conflict in a design go to the owner
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        instruct, decided = " ".join(skill("instruct").split()), " ".join(
+            skill("decisions").split())
+        self.assertNotIn("stop at the first that applies", instruct)
+        self.assertIn("A remark that goes against a preference in force always takes the last "
+                      "step, and **It is new** covers only a remark that agrees with, refines "
+                      "and contradicts no preference", instruct)
+        self.assertNotIn("pull a design", decided)
+        self.assertIn("When two preferences conflict in a design", decided)
+        with open(os.path.join(root, "design", "d44-decision-records.md"),
+                  encoding="utf-8") as handle:
+            design = handle.read()
+        self.assertNotIn("pull a design in different directions", design)
+        self.assertIn("Where two preferences conflict in a design, whichever files", design)

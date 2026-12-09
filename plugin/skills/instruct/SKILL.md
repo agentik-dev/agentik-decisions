@@ -52,7 +52,9 @@ then pass it to every `agentik decisions` command with `--ledger`:
    `format: 2`). A precise standing rule becomes a draft ADR, through steps 1 to 8. A word
    for this session alone is noted in the session handoff, as step 1 says. Anything else
    is a soft remark. Read the preferences once with `agentik decisions prefs`, then take
-   these steps in order, and stop at the first that applies:
+   these steps in order. A remark that goes against a preference in force always takes
+   the last step, and **It is new** covers only a remark that agrees with, refines and
+   contradicts no preference:
    - **Make it precise.** Draft it as a statement of a draft ADR for the batch. Where the
      owner's messages do not agree, put two or three concrete readings to the owner in the
      batch instead. A remark that cannot be made precise goes on to the next steps.

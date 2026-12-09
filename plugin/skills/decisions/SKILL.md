@@ -129,5 +129,5 @@ that guide design work and bind nothing.
 - A design may depart from a preference: its ADR names it in `departs-from`, which
   `agentik-decisions propose --title T --area A --departs-from P<n>` writes, and its
   context gives the reason.
-- When two preferences pull a design in different directions, put the choice to the owner
-  in the batch; the answer adds a yielding case to one of them.
+- When two preferences conflict in a design, put the choice to the owner in the batch;
+  the answer adds a yielding case to one of them.
