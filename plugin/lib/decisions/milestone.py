@@ -189,6 +189,8 @@ def cmd_milestone(args, path, out, err):
     number = args.number
     if args.title is not None:
         title = one_line(args.title, VERB, "--title")
+        if adrlog.CONTROL.search(title):
+            raise Refusal("%s: --title holds a control character; nothing written" % VERB)
         main_tree_only(path, VERB)
         given = read(path)
         state = _open(path, number, title, err)

@@ -20,6 +20,9 @@ EVENTS = ("accept", "reject")
 MILESTONE_EVENTS = ("milestone-open", "milestone-accept")
 # r1 B3: the highest milestone number, 9 digits as in a `@milestone-M` tag
 MILESTONE_MAX = 999999999
+# r1 N2: what a milestone line's title, source or date never holds: a C0 control
+# character, DEL, NEL or a Unicode line or paragraph separator
+CONTROL = re.compile("[\x00-\x1f\x7f\x85\u2028\u2029]")
 # R5: a line's keys in this order; any other key follows them, sorted. d62 R1: a milestone
 # line's keys among them, which no ADR line holds
 ORDER = ("event", "adr", "milestone", "date", "digest", "title", "adds", "retires", "source",
@@ -107,6 +110,10 @@ def _milestone(path, number, event):
                          "digits, not %r" % (event.get("milestone"),))
     if not isinstance(event.get("date"), str):
         raise Unreadable(path, number, "a %s line needs a date" % kind)
+    for key in ("title", "source", "date"):
+        if isinstance(event.get(key), str) and CONTROL.search(event[key]):
+            raise Unreadable(path, number, "the %s of a %s line holds a control character"
+                             % (key, kind))
     if kind == "milestone-open":
         if not isinstance(event.get("title"), str) or not event["title"].strip():
             raise Unreadable(path, number, "a milestone-open line needs a title that is not "

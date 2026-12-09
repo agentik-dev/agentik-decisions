@@ -158,6 +158,43 @@ class Bounds(Base):
         self.ok("milestone", "open", "999999999", "--title", "Big")
 
 
+class Controls(Base):
+    """r1 N2: a milestone line's title, source or date holds no control character."""
+
+    def test_r1_a_control_character_is_unreadable_at_its_line(self):
+        open3 = OPEN1.replace('"milestone":1', '"milestone":3')
+        accept3 = ACCEPT1.replace('"milestone":1', '"milestone":3')
+        cases = {"title line feed": open3.replace("Dumps and", "Dumps\\nand"),
+                 "title ESC": open3.replace("Dumps and", "Dumps\\u001b[31mand"),
+                 "title U+2028": open3.replace("Dumps and", "Dumps\\u2028and"),
+                 "date U+0085": open3.replace("2027-03-01", "2027-03-01\\u0085x"),
+                 "source DEL": accept3.replace("the owner", "the\\u007fowner"),
+                 "source tab": accept3.replace("the owner", "the\\towner")}
+        for name, bad in cases.items():
+            with self.subTest(name=name):
+                self.build(True)
+                lines = [open3, bad] if bad.startswith('{"event":"milestone-accept"') else [bad]
+                with open(self.log, "a", encoding="utf-8") as handle:
+                    handle.write("".join(line + "\n" for line in lines))
+                at = 5 + len(lines)
+                with self.assertRaises(adrlog.Unreadable) as caught:
+                    adrlog.read(self.log)
+                self.assertEqual(caught.exception.line, at)
+                code, out, err = self.run_cli("render", "--check")
+                self.assertEqual(code, 1, out + err)
+                found = [line for line in (out + err).splitlines() if "log.jsonl:" in line]
+                self.assertEqual(len(found), 1, out + err)
+                self.assertIn("log.jsonl:%d:" % at, found[0])
+
+    def test_r4_a_title_with_a_control_character_is_refused(self):
+        self.build(True)
+        for title in ("Dumps\x1b[31m red", "Dumps\x7f", "Dumps\x00"):
+            with self.subTest(title=title):
+                said = self.refused("milestone", "open", "2", "--title", title)
+                self.assertIn("milestone open: --title", said)
+        self.ok("milestone", "open", "2", "--title", "Dumps\n and  tags")
+
+
 class NoAdrEvent(Base):
     """Row 2."""
 
