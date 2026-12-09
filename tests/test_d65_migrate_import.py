@@ -195,3 +195,29 @@ class Files(Base):
         parsed = adr.parse(migrate.entry_text(entry, "2026-12-09"))
         self.assertEqual((parsed.date, parsed.adds), ("2026-01-10", {"1.0": "A rule."}))
         self.assertNotIn("source", parsed.keys)
+
+
+class Superseded(Base):
+    """R4: a numbered Superseded line's file, and the archive."""
+
+    def test_r4_adr_6_and_what_has_no_file(self):
+        self.build()
+        self.imported()
+        six = adr.parse(self.adr_file(6))
+        self.assertEqual((six.status, six.area, six.title, six.date, six.adds,
+                          six.sections["Context"], six.sections["Decision"]),
+                         ("superseded", "Superseded", "Old queue", "2026-01-02", {}, E6, ""))
+        names = sorted(n for n in os.listdir(self.path("decisions")) if n.endswith(".md"))
+        self.assertEqual([int(n[:4]) for n in names], [1, 2, 3, 4, 6])
+        for name in names:
+            self.assertNotIn("daily purge", self.read("decisions", name).decode("utf-8"))
+        self.assertEqual(self.read("decisions", "archive", "DECISIONS.md"),
+                         LEDGER.encode("utf-8"))
+
+    def test_r4_the_archive_keeps_crlf_and_a_byte_order_mark(self):
+        for name, text in (("crlf", LEDGER.replace("\n", "\r\n")), ("bom", "﻿" + LEDGER)):
+            self.build(text, name=name)
+            self.imported()
+            data = self.read("decisions", "archive", "DECISIONS.md")
+            self.assertEqual(data, text.encode("utf-8"))
+            self.assertEqual(self.log()[0]["archive"]["DECISIONS.md"], sha(data))
