@@ -71,14 +71,21 @@ def opened(state, number):
     return title, line[1]
 
 
-def view(path, state, number, err):
-    """R5: the lines of the view of the open milestone `number`; a problem of a test file
-    read is one line on `err`."""
-    title, event = opened(state, number)
+def read(path):
+    """(base, `trace.Settings`, tests, problems) of the ledger at `path`: everything the
+    view reads that can be refused, so `--title` reads it before the lock (r1 B2)."""
     base = os.path.dirname(os.path.abspath(path))
     found = trace.settings(read_text(path), base)
-    numbers = trace.accepted(state)
     tests, problems = trace.read_tests(found.folders)
+    return base, found, tests, problems
+
+
+def view(path, state, number, err, given=None):
+    """R5: the lines of the view of the open milestone `number`; a problem of a test file
+    read is one line on `err`. `given` is `read(path)`'s result, read again when None."""
+    title, event = opened(state, number)
+    base, found, tests, problems = given or read(path)
+    numbers = trace.accepted(state)
     links = [trace.link(test, found.tags, state, numbers) for test in tests]
     for problem in problems:
         err.write(trace.relative(problem, base) + "\n")
@@ -142,8 +149,9 @@ def cmd_milestone(args, path, out, err):
     if args.title is not None:
         title = one_line(args.title, VERB, "--title")
         main_tree_only(path, VERB)
+        given = read(path)
         state = _open(path, number, title, err)
-        out.writelines(line + "\n" for line in view(path, state, number, err))
+        out.writelines(line + "\n" for line in view(path, state, number, err, given))
         from .render import gate_said
         gate_said(out, VERB, list_gates(path, err, VERB))
         return 0

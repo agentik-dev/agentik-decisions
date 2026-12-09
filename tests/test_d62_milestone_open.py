@@ -239,6 +239,19 @@ class Open(Base):
         git(self.repo, "checkout", "-q", "-b", "other")
         self.assertIn("branch other", self.refused("milestone", "open", "2", "--title", "T"))
 
+    def test_r4_a_front_matter_refusal_writes_nothing(self):
+        """r1 B2: the keys the view reads are read before the lock and the write."""
+        for key in ("tag-adr: Adr", "features: missing"):
+            with self.subTest(key=key):
+                self.build(True)
+                self.front(key)
+                with open(self.log, "rb") as handle:
+                    logged = handle.read()
+                said = self.refused("milestone", "open", "2", "--title", "T")
+                self.assertIn(key.split(":")[0], said)
+                with open(self.log, "rb") as handle:
+                    self.assertEqual(handle.read(), logged)
+
     def test_r4_a_format_1_ledger(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="decisions-d62-"))
         self.addCleanup(subprocess.run, ["rm", "-rf", self.tmp])
