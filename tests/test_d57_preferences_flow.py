@@ -308,6 +308,14 @@ COMMANDS = {
          ["propose", "--title", "History in SQLite here", "--area", "Queue",
           "--departs-from", "P1"]),
     ],
+    "decisions": [
+        ("agentik-decisions prefs", ["prefs"]),
+        ("agentik-decisions propose --title T --area A --drawn-from P<n>",
+         ["propose", "--title", "Queue files", "--area", "Queue", "--drawn-from", "P1"]),
+        ("agentik-decisions propose --title T --area A --departs-from P<n>",
+         ["propose", "--title", "History in SQLite here", "--area", "Queue",
+          "--departs-from", "P1"]),
+    ],
 }
 
 
@@ -365,3 +373,14 @@ class Skills(Fixture):
 
     def test_r4_instruct_commands_run(self):
         self.runs("instruct")
+
+    def test_r5_decisions_skill(self):
+        text = self.flat("decisions")
+        for needed in ("## 6. Preferences", "`agentik-decisions prefs` once when a design "
+                       "starts, never on every turn", "`drawn-from`", "`departs-from`",
+                       "a review cites the statement, `N.K`, never the preference",
+                       "bind nothing", "put the choice to the owner in the batch"):
+            self.assertIn(needed, text, needed)
+
+    def test_r5_decisions_commands_run(self):
+        self.runs("decisions")

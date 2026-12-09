@@ -115,3 +115,19 @@ adds a block to a file that holds none: it says so, exits 2 and names `init`. `a
 render --check` prints the diff and exits 1 when the file is stale, and a lint
 problem exits 1 in every mode. `--check` and `--lint` print the file's loaded bytes
 beside its ceiling; `--ceiling` makes the excess fail.
+
+## 6. Preferences
+
+A format-2 ledger may have a `PREFERENCES.md` beside its question file: paragraphs `P<n>`
+that guide design work and bind nothing.
+
+- Run `agentik-decisions prefs` once when a design starts, never on every turn: a
+  preference left in context is followed less as the context grows.
+- A design turns a preference into a statement of an ADR that names it in `drawn-from`,
+  which `agentik-decisions propose --title T --area A --drawn-from P<n>` writes. Once the
+  owner accepts the statement, a review cites the statement, `N.K`, never the preference.
+- A design may depart from a preference: its ADR names it in `departs-from`, which
+  `agentik-decisions propose --title T --area A --departs-from P<n>` writes, and its
+  context gives the reason.
+- When two preferences pull a design in different directions, put the choice to the owner
+  in the batch; the answer adds a yielding case to one of them.
