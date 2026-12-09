@@ -290,9 +290,9 @@ EXITS = {
                     "another form, an unreadable ADR folder, a --results file that is no "
                     "Cucumber JSON report or holds a uri that names several feature files")),
     "milestone": (("0", "the answer"),
-                  ("2", "usage, --skeleton with --title, a format-1 ledger, a lint problem, "
-                        "a milestone opened already or not above the log's, with --title a "
-                        "linked worktree or another branch, without it a milestone no line "
+                  ("2", "usage, --skeleton with --title, a format-1 ledger; with --title a "
+                        "lint problem, a milestone opened already or not above the log's, a "
+                        "linked worktree or another branch; without it a milestone no line "
                         "opens or one accepted; nothing written")),
     "accept": (("0", "the answer"),
                ("2", "usage, a format-1 ledger, a refused ADR, a linked worktree or another "

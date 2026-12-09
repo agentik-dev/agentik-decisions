@@ -181,6 +181,8 @@ no proof expected:
 stale: features/dumps.feature:4 cites 3.1
 ```
 
+`milestone open M --title T` logs milestone M in `decisions/log.jsonl`, then prints what it owes since the last milestone's acceptance: each statement added and each removed, as `trace` prints them, and each stale test. `milestone open M` prints that view again and writes nothing, and `milestone open M --skeleton` prints a `.feature` file with one tagged `Rule` for each statement owed. `trace --lint` also reports a `@milestone-M` that no line of the log opens. A log that holds a milestone line needs version 0.38.0 or later, since an older tool refuses the unknown event on every format-2 verb.
+
 One example per verb:
 
 ```
