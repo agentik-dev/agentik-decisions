@@ -10,10 +10,10 @@ import json
 import os
 from unittest import mock
 
-from decisions import cucumber
+from decisions import cucumber, gherkin
 from decisions.common import Refusal
 from decisions.cucumber import Result
-from tests.test_d60_trace import Base
+from tests.test_d60_trace import DIAG, Base
 
 NOTES = """@adr-4.1
 Feature: Release notes
@@ -324,3 +324,108 @@ class Reader(Fixture):
                b'"steps": [{"result": {"status": "passed", "duration": ' + b"2" * 5000
                + b"}}]}]}]")
         self.assertEqual(self.read(raw), [Result("x", 7, True)])
+
+
+class Outcomes(Fixture):
+    """Row 2: `cucumber.outcomes`."""
+
+    def feature_tests(self):
+        return gherkin.read_folder(os.path.join(self.repo, "features"))[0]
+
+    def outcomes(self, *reports):
+        """The states, keyed by (path relative to the repo, line), and the notes."""
+        states, notes = cucumber.outcomes(self.feature_tests(), list(reports))
+        return {(os.path.relpath(path, self.repo), line): state
+                for (path, line), state in states.items()}, notes
+
+    def test_r2_a_uri_names_the_file_three_ways(self):
+        self.fixture()
+        here = os.path.join(self.runs, "r.json")
+        for uri in ("features/diag.feature", "spoold/features/diag.feature",
+                    "features\\diag.feature", "./features/diag.feature",
+                    os.path.join(self.repo, "features", "diag.feature")):
+            with self.subTest(uri=uri):
+                self.assertEqual(self.outcomes((here, [Result(uri, 7, True)])),
+                                 ({("features/diag.feature", 7): "passed"}, []))
+
+    def test_r2_two_files_one_uri_names(self):
+        self.fixture(features=False)
+        self.front("features: app/features, web/features")
+        self.write("app/features/diag.feature", DIAG)
+        self.write("web/features/diag.feature", DIAG)
+        tests = gherkin.read_folder(os.path.join(self.repo, "app"))[0] + \
+            gherkin.read_folder(os.path.join(self.repo, "web"))[0]
+        result = [Result("features/diag.feature", 7, True)]
+        states, notes = cucumber.outcomes(tests, [(os.path.join(self.repo, "web", "r.json"),
+                                                   result)])
+        self.assertEqual((states, notes), ({(os.path.join(self.repo, "web", "features",
+                                                           "diag.feature"), 7): "passed"}, []))
+        with self.assertRaises(Refusal) as caught:
+            cucumber.outcomes(tests, [(os.path.join(self.runs, "r.json"), result)])
+        said = str(caught.exception)
+        for name in ("features/diag.feature names 2 feature files", "app/features/diag.feature",
+                     "web/features/diag.feature", "runs/r.json"):
+            self.assertIn(name, said)
+
+    def test_r2_notes(self):
+        self.fixture()
+        here = os.path.join(self.runs, "r.json")
+        states, notes = self.outcomes((here, [
+            Result("features/absent.feature", 7, True), Result("features/absent.feature", 9,
+                                                                True),
+            Result("features/diag.feature", 8, True), Result("features/diag.feature", 8, True),
+            Result("features/tags.feature", 8, True), Result("features/diag.feature", 7,
+                                                             True)]))
+        self.assertEqual(states, {("features/diag.feature", 7): "passed"})
+        self.assertEqual(notes, [here + ": features/absent.feature names no feature file read",
+                                 here + ": features/diag.feature:8 names no test",
+                                 here + ": features/tags.feature:8 names no test"])
+
+    def test_r2_tables(self):
+        self.fixture()
+        here = os.path.join(self.runs, "r.json")
+        owners, others = ("features/tags.feature", 8), ("features/tags.feature", 13)
+
+        def rows(*found):
+            return self.outcomes((here, [Result("features/tags.feature", line, passed)
+                                         for line, passed in found]))[0]
+
+        self.assertEqual(rows((10, True), (11, True), (15, True)),
+                         {owners: "passed", others: "passed"})
+        self.assertEqual(rows((10, True), (11, False)), {owners: "failed"})
+        self.assertEqual(rows((10, True), (15, False)), {others: "failed"})
+        self.assertEqual(rows((10, True)), {})
+        # pytest-bdd: each row at the outline's line gives both tables that result
+        self.assertEqual(rows((4, True), (4, True), (4, True)),
+                         {owners: "passed", others: "passed"})
+        self.assertEqual(rows((4, True), (4, False)), {owners: "failed", others: "failed"})
+        self.assertEqual(rows((4, True), (15, False)), {owners: "passed", others: "failed"})
+
+    def test_r2_the_shapes(self):
+        self.fixture()
+        here = os.path.join(self.runs, "r.json")
+        passed = {("features/diag.feature", 7): "passed", ("features/diag.feature", 15):
+                  "passed", ("features/notes.feature", 7): "passed",
+                  ("features/tags.feature", 8): "passed", ("features/tags.feature", 13):
+                  "passed"}
+        for shape in (godog, cucumber_js, pytest_bdd):
+            with self.subTest(shape=shape.__name__):
+                expected = dict(passed) if shape is godog else {
+                    key: value for key, value in passed.items() if "diag" not in key[0]}
+                self.assertEqual(self.outcomes((here, cucumber.read(self.report(
+                    "r.json", shape())))), (expected, []))
+        self.assertEqual(self.outcomes((here, cucumber.read(self.report("r.json", pytest_bdd(
+            {(4, 2): "failed"})))))[0], {
+                ("features/notes.feature", 7): "passed", ("features/tags.feature", 8): "failed",
+                ("features/tags.feature", 13): "failed"})
+
+    def test_r2_several_files_are_one_set(self):
+        self.fixture()
+        one, two = os.path.join(self.runs, "one.json"), os.path.join(self.runs, "two.json")
+        diag = "features/diag.feature"
+        self.assertEqual(self.outcomes((one, [Result(diag, 7, True)]),
+                                       (two, [Result(diag, 7, False)]))[0],
+                         {(diag, 7): "failed"})
+        self.assertEqual(self.outcomes((one, [Result("features/tags.feature", 10, True)]),
+                                       (two, [Result("features/tags.feature", 11, True)]))[0],
+                         {("features/tags.feature", 8): "passed"})

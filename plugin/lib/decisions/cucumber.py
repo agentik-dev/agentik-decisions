@@ -7,12 +7,15 @@ From a report the module reads only each feature's `uri`, each element's `line` 
 starts no process and writes no file (ADR 4.1).
 
     read(path) -> [Result]
+    outcomes(tests, reports) -> ({(path, line): "passed" | "failed"}, [note])
 """
 
 import json
+import os
 from typing import NamedTuple
 
 from .common import Refusal
+from .ledger import display
 
 # R1: the largest report read, in bytes; a report may embed screenshots
 MAX_BYTES = 32 * 1024 * 1024
@@ -112,3 +115,88 @@ def read(path):
             results.append(Result(uri, line, bool(steps)
                                   and all(_passed(entry) for entry in steps + hooks)))
     return results
+
+
+def _parts(uri):
+    """The components of the relative `uri`, `\\` read as `/`, less empty ones and `.`."""
+    return [part for part in uri.replace("\\", "/").split("/") if part not in ("", ".")]
+
+
+def _named(uri, report, paths):
+    """R2: the real paths of the files read, keys of `paths` {real path: path}, that the
+    `uri` of the result file `report` names: at most one, or a Refusal naming them all."""
+    uri_path = uri.replace("\\", "/")
+    if os.path.isabs(uri_path):
+        real = os.path.realpath(uri_path)
+        return [real] if real in paths else []
+    parts = _parts(uri_path)
+    found = [real for real in paths
+             if parts and real.split(os.sep)[-len(parts):] == parts]
+    if len(found) < 2:
+        return found
+    folder = os.path.dirname(os.path.realpath(report))
+    while True:
+        real = os.path.realpath(os.path.join(folder, *parts))
+        if real in found:
+            return [real]
+        if os.path.dirname(folder) == folder:
+            break
+        folder = os.path.dirname(folder)
+    raise Refusal("trace: %s: the uri %s names %d feature files read, and no folder above "
+                  "the file holds one of them at that path: %s"
+                  % (report, uri, len(found),
+                     ", ".join(sorted(display(paths[real]) for real in found))))
+
+
+def outcomes(tests, reports):
+    """R2: ({(path, line): "passed" | "failed"}, [note]) of the `gherkin.Test`s `tests`
+    from `reports` [(file, [Result])], read as one set. A test absent from the mapping has
+    no result. A plain scenario's line names it, a row's line its table, an outline's
+    line each table of the outline; each `uri` that names no file read and each line
+    that names no test is one note."""
+    paths, places, seen = {}, {}, {}
+    for test in tests:
+        real = os.path.realpath(test.path)
+        paths.setdefault(real, test.path)
+        key = (test.path, test.line)
+        seen[key] = {"failed": False, "any": False, "rows": set(), "outline": False}
+        found = places.setdefault(real, {})
+        if test.outline is None:
+            found[test.line] = [(key, None)]
+            continue
+        for row in test.rows:
+            found[row] = [(key, row)]
+        found.setdefault(test.outline, []).append((key, "outline"))
+    notes = []
+    for report, results in reports:
+        files, told = {}, set()
+        for result in results:
+            if result.uri not in files:
+                files[result.uri] = _named(result.uri, report, paths)
+            if not files[result.uri]:
+                note = "%s: %s names no feature file read" % (report, result.uri)
+            else:
+                named = places[files[result.uri][0]].get(result.line, [])
+                for key, part in named:
+                    held = seen[key]
+                    held["any"] = True
+                    held["failed"] |= not result.passed
+                    if part == "outline":
+                        held["outline"] = True
+                    elif part is not None:
+                        held["rows"].add(part)
+                if named:
+                    continue
+                note = "%s: %s:%d names no test" % (report, result.uri, result.line)
+            if note not in told:
+                told.add(note)
+                notes.append(note)
+    states = {}
+    for test in tests:
+        held = seen[(test.path, test.line)]
+        if held["failed"]:
+            states[(test.path, test.line)] = "failed"
+        elif held["any"] and (test.outline is None or held["outline"]
+                              or held["rows"] == set(test.rows)):
+            states[(test.path, test.line)] = "passed"
+    return states, notes
