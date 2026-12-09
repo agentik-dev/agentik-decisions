@@ -136,3 +136,23 @@ class Area(Base):
     def test_r3_fixture_n_keeps_its_refusal(self):
         self.fixture_n()
         self.assertEqual(self.no("show", "--area", "nothing"), N_AREA)
+
+
+class Find(Base):
+    """R4: `find WORD` and the legacy text."""
+
+    def test_r4_the_legacy_lines(self):
+        self.fixture(NOTES)
+        self.assertEqual(self.ok("find", "PRINTED"), "".join(
+            "L%d legacy 02.1 Old (legacy)\n" % self.at(ARCHIVED, line)
+            for line in ("The daemon once printed at once.", OLD_RULE)))
+        lines = self.ok("find", "job").splitlines()
+        self.assertEqual(lines[-1], "L%d Notes (legacy)" % self.at(
+            ARCHIVED, "A job once waited a day."))
+        self.assertTrue(lines[:-1] and all(" (Build) " in line or " (Every session) " in line
+                                           for line in lines[:-1]), lines)
+
+    def test_r4_fixture_n_prints_as_at_the_pin(self):
+        self.fixture_n()
+        self.assertEqual(self.ok("find", "spoold"), N_FIND)
+        self.assertEqual(self.ok("find", "printed"), "")

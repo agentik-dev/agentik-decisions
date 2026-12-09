@@ -507,7 +507,28 @@ def cmd_find(args, path, out, err):
         sentence, number, area = state.live[ident]
         if word in sentence.lower() or word in state.adrs[number].title.lower():
             out.write("%s (%s) %s\n" % (ident, area, sentence))
+    out.writelines(legacy_found(folder, word))
     return 0
+
+
+def legacy_found(folder, word):
+    """d66 R4: `L<line> <heading> (legacy)` for each block of the archive's legacy text that
+    holds `word`, as format 1's `find` prints it, the line the archive file's; a heading
+    shaped like `N.K` with `legacy` and a blank before it."""
+    found = legacy_of(folder)
+    if found is None:
+        return []
+    parsed, shaped = found
+    marker = parsed.legacy[0]
+    heads = {heading.line for heading, _level in lookup.legacy_areas(parsed)}
+    said, under = [], None
+    for line, heading, text in lookup.legacy_blocks(parsed):
+        under = line if line in heads else under
+        if word in text.lower():
+            name = "legacy " + heading if under is not None and \
+                under - marker - 1 in shaped else heading
+            said.append("L%d %s (legacy)\n" % (line, name))
+    return said
 
 
 def event_line(event, state):
