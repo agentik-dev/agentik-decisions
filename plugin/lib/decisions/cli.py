@@ -30,7 +30,7 @@ from .selector import cmd_ask
 from .common import VERSION, Refusal, records_reset
 from .doctor import cmd_doctor
 from .init import cmd_init
-from . import format2, format2_ask, format2_prefs, format2_questions, trace
+from . import format2, format2_ask, format2_prefs, format2_questions, milestone, trace
 from .ledger import FormatRefusal, display, locate
 from .lookup import cmd_find, cmd_show
 from .plug import answer_failure, cmd_describe
@@ -166,6 +166,15 @@ trace [--milestone M | --lint [PATH]] [--results FILE...]
     on stderr; not with --lint; runs no test and writes nothing; the front-matter keys
     tag-adr, tag-reverses, tag-milestone, tag-pending and tag-manual rename the tags adr,
     reverses-adr, milestone, pending and manual""",
+    "milestone": """\
+milestone open M [--title T | --skeleton]
+    a format-2 ledger's milestone M: --title T appends its open line to decisions/log.jsonl,
+    in the main working tree on the ledger's branch, for an M above every milestone the log
+    holds; then, and without --title, it prints what M owes since the last milestone's
+    acceptance: each statement added and each removed by replaces or retires, as trace
+    prints them, and each stale test; --skeleton prints a feature tagged @milestone-M with
+    one tagged Rule for each statement added, but those of a proof: none ADR, and for each
+    reversal owed; only --title writes, and no form runs a test""",
     "accept": """\
 accept N... (--source S | --preview) [--except N.K]...
     a format-2 ledger's drafts N... accepted, all or none: each moves to decisions/, one log
@@ -279,6 +288,11 @@ EXITS = {
               ("2", "usage, --results with --lint, a format-1 ledger, a front-matter key of "
                     "another form, an unreadable ADR folder, a --results file that is no "
                     "Cucumber JSON report or holds a uri that names several feature files")),
+    "milestone": (("0", "the answer"),
+                  ("2", "usage, --skeleton with --title, a format-1 ledger, a lint problem, "
+                        "a milestone opened already or not above the log's, with --title a "
+                        "linked worktree or another branch, without it a milestone no line "
+                        "opens or one accepted; nothing written")),
     "accept": (("0", "the answer"),
                ("2", "usage, a format-1 ledger, a refused ADR, a linked worktree or another "
                      "branch; nothing written")),
@@ -787,6 +801,18 @@ def build_parser(term_obj=None):
                          help="Cucumber JSON reports of one run, read so that a statement "
                          "reads proven or contradicted; not with --lint")
 
+    mile = add_verb("milestone", parents=[ledger],
+                    help="milestone open M [--title T | --skeleton]: a format-2 ledger's "
+                    "milestone opened, and what it owes")
+    mile.add_argument("action", choices=("open",), metavar="open")
+    mile.add_argument("number", type=trace.milestone_number, metavar="M")
+    opening = mile.add_mutually_exclusive_group()
+    opening.add_argument("--title", default=None, metavar="T",
+                         help="open M: append its line to the log, then print the view")
+    opening.add_argument("--skeleton", action="store_true",
+                         help="print a feature with one tagged Rule per statement added and "
+                         "per reversal owed; write nothing")
+
     accept = add_verb("accept", parents=[ledger],
                       help="a format-2 ledger's drafts accepted, all or none")
     accept.add_argument("numbers", nargs="+", type=int, metavar="N")
@@ -1175,9 +1201,15 @@ def format1_only(args, path):
     if args.verb == "ask" and any(isinstance(n, str) for n in args.numbers):
         raise Refusal("%s: ask P<n> asks about a preference, which only a format-2 ledger "
                       "holds; this one is format 1" % display(path, os.getcwd()))
-    if args.verb in WRITES2 + PREFS2:
+    # d62 R4: `milestone open --title` writes, its other forms read
+    writes = "milestone open" if args.verb == "milestone" and args.title is not None \
+        else args.verb if args.verb in WRITES2 + PREFS2 else None
+    if writes:
         raise Refusal("%s: %s writes a format-2 ledger; this one is format 1, where `new` "
-                      "asks and `answer` records" % (display(path, os.getcwd()), args.verb))
+                      "asks and `answer` records" % (display(path, os.getcwd()), writes))
+    if args.verb == "milestone":
+        raise Refusal("%s: milestone open reads a format-2 ledger; this one is format 1"
+                      % display(path, os.getcwd()))
     asked = args.verb if args.verb in ("log", "trace") else "show --full" if getattr(args, "full", False) \
         else "find --log" if getattr(args, "in_log", False) else None
     if asked:
@@ -1204,7 +1236,8 @@ VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.
           "accept": format2.cmd_accept, "reject": format2.cmd_reject,
           "new": format2_questions.cmd_new, "answer": format2_questions.cmd_answer,
           "ask": format2_ask.cmd_ask, "prefer": format2_prefs.cmd_prefer,
-          "prefs": format2_prefs.cmd_prefs, "trace": trace.cmd_trace}
+          "prefs": format2_prefs.cmd_prefs, "trace": trace.cmd_trace,
+          "milestone": milestone.cmd_milestone}
 # d53 R1: format 1's `answer` names where its entry lands, as argparse once required
 LANDS_REQUIRED = "one of the arguments --area --amends --no-entry is required"
 # d48: the verbs that write a format-2 ledger, in no help list as `log` is in none

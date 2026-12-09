@@ -1,0 +1,100 @@
+"""`milestone open` (packet d62, design d44 section 6): a milestone of a format-2 ledger,
+opened in its log, and what it owes since the last acceptance.
+
+`milestone open M --title T` appends the milestone's open line to `decisions/log.jsonl`,
+in the main working tree on the ledger's branch, then prints the view. `milestone open M`
+prints the view of an open milestone and writes nothing: each statement added since the
+last milestone's acceptance and each removed since, as `trace` prints them, then the stale
+tests. `milestone open M --skeleton` prints a feature with one tagged `Rule` per added
+statement and per reversal owed. The module starts no process but git, through
+`format2.main_tree_only`, and runs no test (ADR 4.1).
+
+    cmd_milestone(args, path, out, err) -> exit code
+"""
+
+import os
+
+from . import adrlog, trace
+from .common import Refusal, read_text
+from .format2 import _state, folder_of, ident_key
+
+VERB = "milestone open"
+# R5: the removals a milestone owes a reversing test for
+OWED = ("replaces", "retires")
+
+
+def last_acceptance(state):
+    """The accept line of `state`'s log with the greatest line number, or None."""
+    found = None
+    for event in state.events:
+        if event["event"] == "milestone-accept":
+            found = event
+    return found
+
+
+class Owed:
+    """R5: what the log owes since the last acceptance. `last` its accept event or None;
+    `added` the statements in force now that were not at it; `removed` {id: sentence} of
+    those in force at it and removed since by `replaces` or `retires`."""
+
+    def __init__(self, state):
+        self.last = last_acceptance(state)
+        if self.last is None:
+            self.added, self.removed = sorted(state.live, key=ident_key), {}
+            return
+        # R5: what was in force is the fold of the ADR events among the first `log` lines
+        then = adrlog._fold(state.adrs, state.events[:self.last["log"]])
+        self.added = sorted((ident for ident in state.live if ident not in then.live),
+                            key=ident_key)
+        self.removed = {ident: then.live[ident][0]
+                        for ident in sorted(then.live, key=ident_key)
+                        if ident in state.removed and state.removed[ident][0] in OWED}
+
+    def since(self, word):
+        """`<word> since milestone K's acceptance:`, or since the log's start."""
+        if self.last is None:
+            return "%s since the log's start:" % word
+        return "%s since milestone %d's acceptance:" % (word, self.last["milestone"])
+
+
+def opened(state, number):
+    """(title, open event) of milestone `number`; a Refusal when no line opens it or a line
+    accepts it."""
+    title, line, accepted = state.milestones.get(number, (None, None, None))
+    if line is None:
+        raise Refusal("%s: no line of the log opens milestone %d; `milestone open %d --title "
+                      "T` opens it" % (VERB, number, number))
+    if accepted is not None:
+        raise Refusal("%s: milestone %d was accepted on %s; an accepted milestone owes "
+                      "nothing" % (VERB, number, accepted[1]["date"]))
+    return title, line[1]
+
+
+def view(path, state, number, err):
+    """R5: the lines of the view of the open milestone `number`; a problem of a test file
+    read is one line on `err`."""
+    title, event = opened(state, number)
+    base = os.path.dirname(os.path.abspath(path))
+    found = trace.settings(read_text(path), base)
+    numbers = trace.accepted(state)
+    tests, problems = trace.read_tests(found.folders)
+    links = [trace.link(test, found.tags, state, numbers) for test in tests]
+    for problem in problems:
+        err.write(trace.relative(problem, base) + "\n")
+    owed = Owed(state)
+    lines = ["milestone %d: %s, opened %s" % (number, title, event["date"])]
+    added = trace.live_lines(owed.added, state, links, base)
+    if added:
+        lines += [owed.since("added")] + added
+    if owed.removed:
+        lines += [owed.since("removed")] + [trace.removed_line(ident, state, links, base)
+                                            for ident in owed.removed]
+    return lines + trace.stale_lines(links, base)
+
+
+def cmd_milestone(args, path, out, err):
+    """R4 to R6: `milestone open M`, with `--title T` or `--skeleton`; see the docstring."""
+    number = args.number
+    state = _state(folder_of(path), VERB)
+    out.writelines(line + "\n" for line in view(path, state, number, err))
+    return 0
