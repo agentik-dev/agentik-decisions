@@ -14,9 +14,9 @@ import os
 import re
 from typing import NamedTuple
 
-from . import gherkin
+from . import adrlog, gherkin
 from .common import Refusal, read_text
-from .format2 import front_value
+from .format2 import front_value, ident_key
 from .ledger import display
 
 # R1: the key naming the folders read, and its default
@@ -26,6 +26,9 @@ TAG_KEYS = (("tag-adr", "adr", "adr"), ("tag-reverses", "reverses", "reverses-ad
             ("tag-milestone", "milestone", "milestone"), ("tag-pending", "pending", "pending"),
             ("tag-manual", "manual", "manual"))
 TAG_NAME = re.compile(r"[a-z][a-z0-9-]*\Z")
+# R2: the tail of a citing or reversing tag, N or N.K, and of a milestone tag
+CITATION = re.compile(r"[1-9][0-9]*(?:\.(?:0|[1-9][0-9]*))?\Z")
+MILESTONE = re.compile(r"[1-9][0-9]*\Z")
 
 
 class Settings(NamedTuple):
@@ -64,13 +67,102 @@ def settings(text, base):
     return Settings(folders, tags)
 
 
+class Tags(NamedTuple):
+    """R2: what a test's tags say: the tails of its citing and reversing tags, its
+    milestones, whether it is pending or manual, and (tag, sentence) for each tag of a
+    known name whose tail has another form."""
+
+    cites: tuple
+    reverses: tuple
+    milestones: tuple
+    pending: bool
+    manual: bool
+    bad: tuple
+
+
+def read_tags(tags, names):
+    """R2: the `Tags` of `tags`, each with its `@`, under the tag `names` {role: name}. A
+    tag matches the longest name it starts with, then a `-`; any other tag is ignored."""
+    cites, reverses, milestones, bad = [], [], [], []
+    roles = sorted(((names[role], role) for role in ("adr", "reverses", "milestone")),
+                   key=lambda item: -len(item[0]))
+    for tag in tags:
+        for name, role in roles:
+            if not tag.startswith("@%s-" % name):
+                continue
+            tail = tag[len(name) + 2:]
+            if role == "milestone":
+                if MILESTONE.match(tail):
+                    milestones.append(int(tail))
+                else:
+                    bad.append((tag, "The tag `%s` holds no milestone number from 1." % tag))
+            elif CITATION.match(tail):
+                (cites if role == "adr" else reverses).append(tail)
+            else:
+                bad.append((tag, "The tag `%s` names no ADR N or statement N.K." % tag))
+            break
+    return Tags(tuple(cites), tuple(reverses), tuple(milestones),
+                "@" + names["pending"] in tags, "@" + names["manual"] in tags, tuple(bad))
+
+
+class Link(NamedTuple):
+    """R2: one test and what it links to: `cited` the statements in force its citations
+    resolve to, `reversed` the removed statements it reverses, `stale` the statements the
+    log knows that a citation of it names and that resolve to nothing in force, less those
+    it reverses."""
+
+    test: gherkin.Test
+    tags: Tags
+    cited: frozenset
+    reversed: frozenset
+    stale: tuple
+
+    @property
+    def state(self):
+        """`stale` when a citation is stale, else `anchored` when it cites a statement in
+        force or reverses a removed one, else `free`."""
+        return "stale" if self.stale else "anchored" if self.cited or self.reversed else "free"
+
+
+def accepted(state):
+    """The numbers of the ADRs `state` holds as accepted or superseded."""
+    return {number for number in state.logged
+            if number in state.adrs and state.status(number) != "rejected"}
+
+
+def named(tail, state, numbers):
+    """The statements the accepted ADRs `numbers` added that `tail`, N or N.K, names."""
+    number = int(tail.split(".")[0])
+    if number not in numbers:
+        return set()
+    adds = state.adrs[number].adds
+    return ({tail} & set(adds)) if "." in tail else set(adds)
+
+
+def link(test, names, state, numbers):
+    """R2: the `Link` of `test` under the tag `names`, against the fold `state` whose
+    accepted ADRs are `numbers`."""
+    tags = read_tags(test.tags, names)
+    reverses = set()
+    for tail in tags.reverses:
+        reverses |= {ident for ident in named(tail, state, numbers) if ident in state.removed}
+    cited, stale = set(), []
+    for tail in tags.cites:
+        found = adrlog.resolve(tail, state)
+        cited |= found
+        if not found:
+            stale += [ident for ident in sorted(named(tail, state, numbers), key=ident_key)
+                      if ident not in reverses and ident not in stale]
+    return Link(test, tags, frozenset(cited), frozenset(reverses), tuple(stale))
+
+
 def read_tests(folders):
     """([gherkin.Test], [problem line]) of `folders`, each a (path, named) pair: a default
     folder that does not exist gives nothing, and a named one a Refusal naming the key."""
     found, problems = [], []
-    for folder, named in folders:
+    for folder, given in folders:
         if not os.path.isdir(folder):
-            if named:
+            if given:
                 raise Refusal("trace: the key features names %s, which is not a folder"
                               % display(folder))
             continue

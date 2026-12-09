@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 import decisions
-from decisions import adr, adrlog, trace
+from decisions import adr, adrlog, gherkin, trace
 from decisions.common import Refusal
 from tests.hermetic import Hermetic
 from tests.test_d45_format_guard import snapshot
@@ -167,6 +167,40 @@ class Settings(Base):
     def test_r1_an_absent_default_folder_prints_nothing(self):
         self.base()
         self.assertEqual(self.run_cli("trace")[0], 0)
+
+
+class Tags(Base):
+    """R2, read through `read_tags` and `link`."""
+
+    NAMES = {"adr": "adr", "reverses": "reverses-adr", "milestone": "milestone",
+             "pending": "pending", "manual": "manual"}
+
+    def test_r2_read_tags(self):
+        found = trace.read_tags(("@adr-9", "@adr-9.1", "@adr-x", "@adrian-1", "@manual",
+                                 "@milestone-0", "@milestone-2", "@pending", "@pending-1",
+                                 "@reverses-adr-3.1", "@wip"), self.NAMES)
+        self.assertEqual((found.cites, found.reverses, found.milestones, found.pending,
+                          found.manual), (("9", "9.1"), ("3.1",), (2,), True, True))
+        self.assertEqual([tag for tag, _ in found.bad], ["@adr-x", "@milestone-0"])
+
+    def test_r2_the_longest_name_wins(self):
+        names = dict(self.NAMES, adr="d", reverses="d-gone")
+        found = trace.read_tags(("@d-gone-3.1", "@d-9.1"), names)
+        self.assertEqual((found.cites, found.reverses), (("9.1",), ("3.1",)))
+
+    def test_r2_link_states(self):
+        self.fixture()
+        state = adrlog.fold(os.path.join(self.repo, "decisions"))
+        tests, problems = gherkin.read_folder(os.path.join(self.repo, "features"))
+        self.assertEqual(problems, [])
+        found = {(os.path.basename(t.path), t.line): trace.link(
+            t, self.NAMES, state, trace.accepted(state)) for t in tests}
+        first, second = found[("diag.feature", 7)], found[("diag.feature", 15)]
+        stale = found[("dumps.feature", 4)]
+        self.assertEqual((first.state, first.cited), ("anchored", {"9.1"}))
+        self.assertEqual((second.state, second.cited, second.reversed),
+                         ("anchored", {"9.1"}, {"3.1"}))
+        self.assertEqual((stale.state, stale.stale), ("stale", ("3.1",)))
 
 
 class Proof(Hermetic):
