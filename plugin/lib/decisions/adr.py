@@ -43,8 +43,8 @@ A_DATE = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b")
 # d56 R4: the two keys that name preferences, and the attribute each is read into
 PREFERENCE_KEYS = (("drawn-from", "drawn_from"), ("departs-from", "departs_from"))
 PREFERENCE = r"(?:(?:user|tree):)?P[1-9][0-9]*"
-PREFERENCE_ID = re.compile(r"^%s$" % PREFERENCE)
-PREFERENCES = re.compile(r"^%s(?:, %s)*$" % (PREFERENCE, PREFERENCE))
+PREFERENCE_ID = re.compile(r"^%s\Z" % PREFERENCE)
+PREFERENCES = re.compile(r"^%s(?:, %s)*\Z" % (PREFERENCE, PREFERENCE))
 
 
 class Malformed(ValueError):

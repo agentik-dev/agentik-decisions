@@ -451,3 +451,11 @@ class ReviewOne(Fixture):
         parsed = adr.parse(text)
         self.assertEqual((parsed.drawn_from, parsed.departs_from), (("P1",), ("user:P4",)))
         self.assertEqual(adr.parse(self.read(self.placed(12))).drawn_from, ("P1",))
+
+    def test_r1_n4_an_identifier_ends_at_its_last_digit(self):
+        repo = self.made()
+        for value in ("P1\n", "P1, user:P4\n"):
+            self.assertIsNone(adr.PREFERENCES.match(value))
+        self.assertIsNone(adr.PREFERENCE_ID.match("P1\n"))
+        self.assertIn("is not P<n>", self.refused(repo, "propose", "--title", "T", "--area",
+                                                  "Queue", "--drawn-from", "P1\n"))
