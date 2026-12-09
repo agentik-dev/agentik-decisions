@@ -368,3 +368,33 @@ class Reversal(Fixture):
         out = self.reverse("P2")
         self.assertTrue(out.endswith("B\nprefs: no statement in force is drawn from P2\n"), out)
         self.assertNotIn("Statements in force", self.ok("prefer", "retire", "P2", "--source", "q"))
+
+
+class Render(Fixture):
+
+    def runs(self, repo):
+        found = [self.run_cli(*argv) for argv in (["render"], ["render", "--check"],
+                                                  ["render", "--lint"])]
+        return found, snapshot(repo)
+
+    def test_r1_render_reads_no_file_above(self):
+        repo = self.made()
+        self.ok(*REPLACING)
+        out = self.ok("propose", "--title", "Logs as events", "--area", "Queue",
+                      "--drawn-from", "user:P4", "--departs-from", "tree:P1")
+        draft = os.path.join(repo, out.split("wrote ")[1].split(",")[0])
+        number = int(os.path.basename(draft)[:4])
+        self.write(draft, self.read(draft).replace(
+            format2.PLACEHOLDER % number, "- %d.1 `spoold` MUST log each job as one event "
+            "line to `events.log`." % number))
+        self.ok("accept", str(number), "--source", "q")
+        with mock.patch("decisions.format2_prefs.above", side_effect=AssertionError) as reach:
+            present = self.runs(repo)
+        reach.assert_not_called()
+        self.assertEqual([code for code, _out, _err in present[0]], [0, 0, 0], present[0])
+        empty = os.path.join(self.tmp, "empty-home")
+        os.makedirs(empty)
+        os.remove(self.tree_claude)
+        with mock.patch.dict(os.environ, {"HOME": empty}):
+            absent = self.runs(repo)
+        self.assertEqual(present, absent)
