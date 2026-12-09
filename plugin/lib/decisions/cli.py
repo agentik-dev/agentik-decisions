@@ -401,7 +401,8 @@ PLAIN = re.compile(r"[A-Za-z0-9._-]+\Z")
 NEAR = 0.6  # difflib's cutoff, as the suite's (row sc4 R4)
 
 GROUPS = (
-    ("ledger", ("show", "find", "new", "ask", "answer", "render", "init", "migrate"),
+    ("ledger", ("show", "find", "new", "ask", "answer", "render", "init", "migrate",
+                "convert"),
      "read, ask, answer, and render DECISIONS.md"),
     ("records", ("backlog", "questions", "reply", "expire", "analyze", "audit", "rows"),
      "check and maintain repo records and build rows"),
@@ -1343,7 +1344,7 @@ VERBS = {"show": cmd_show, "find": cmd_find, "new": cmd_new, "ask": cmd_ask,
          "backlog": cmd_backlog, "questions": cmd_questions, "reply": cmd_reply,
          "expire": cmd_expire,
          "analyze": cmd_analyze, "audit": cmd_audit, "migrate": migrate.cmd_migrate,
-         "rows": cmd_rows, "describe": cmd_describe, "install-cli": cmd_install_cli}
+         "convert": convert.cmd_convert, "rows": cmd_rows, "describe": cmd_describe, "install-cli": cmd_install_cli}
 # d47 R1: the verbs of a format-2 ledger; `log` is theirs alone, so it is in no help list
 VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.cmd_render,
           "log": format2.cmd_log, "reply": cmd_reply, "propose": format2.cmd_propose,

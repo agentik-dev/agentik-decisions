@@ -5,7 +5,7 @@ d67c's test modules import it with `Base`. Rows r1, r2 and r2a are the packet's.
 
 import os
 
-from decisions import adr
+from decisions import adr, cli
 from tests.test_d64_migrate_plan import git
 from tests.test_d65_migrate_import import Base as D65Base
 
@@ -181,3 +181,28 @@ class Draft(Base):
         lines = self.check(1)
         self.assertTrue(any("ADR 2: one number names" in line for line in lines), lines)
 
+
+class Verb(Base):
+    """R2a: the verb's surface in this packet."""
+
+    def test_r2a_convert_without_draft(self):
+        self.converted_setup()
+        said = self.refused("convert", "2")
+        self.assertIn("--draft", said)
+        self.assertIn("nothing written", said)
+
+    def test_r2a_format_1_is_refused(self):
+        self.build()
+        said = self.refused("convert", "2", "--draft")
+        self.assertIn("format 1", said)
+
+    def test_r2a_help_and_exits(self):
+        code, out, _ = self.run_cli("--help")
+        self.assertEqual(code, 0)
+        line = next(line for line in out.splitlines() if line.startswith("  convert "))
+        self.assertIn("--draft", line)
+        code, out, _ = self.run_cli("convert", "--help")
+        self.assertEqual(code, 0)
+        self.assertIn("convert N --draft", out)
+        self.assertIn("--draft", " ".join(case for _c, case in cli.EXITS["convert"]))
+        self.assertIn("convert N --draft", cli.DETAIL["convert"])
