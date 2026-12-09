@@ -215,7 +215,7 @@ class Superseded(Base):
         names = sorted(n for n in os.listdir(self.path("decisions")) if n.endswith(".md"))
         self.assertEqual([int(n[:4]) for n in names], [1, 2, 3, 4, 6])
         for name in names:
-            self.assertNotIn("daily purge", self.read("decisions", name).decode("utf-8"))
+            self.assertNotIn(BULLET[2:], self.read("decisions", name).decode("utf-8"))
         self.assertEqual(self.read("decisions", "archive", "DECISIONS.md"),
                          LEDGER.encode("utf-8"))
 
