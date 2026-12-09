@@ -261,6 +261,43 @@ class Fixes(Base):
         self.check(0)
         self.assertLess(time.monotonic() - start, 5.0)
 
+    def test_n6_convert_runs_the_lint_first(self):
+        self.converted_setup()
+        os.rename(self.path("decisions", self.named(3)), self.path("decisions", "0007-zz.md"))
+        self.put("0007-zz.md", "another draft\n")
+        said = self.refused("convert", "3", "--draft")
+        self.assertTrue(said.startswith("✗ convert refused convert: ADR "), said)
+        self.assertIn("`agentik decisions render --check` lists every problem; nothing "
+                      "written", said)
+        self.assertEqual(self.read("decisions", "proposed", "0007-zz.md"), b"another draft\n")
+
+    def test_n6_convert_refuses_anything_at_the_drafts_path(self):
+        self.converted_setup()
+        draft = self.path("decisions", "proposed", D2_NAME)
+        elsewhere = os.path.join(self.tmp, "elsewhere.md")
+        for kind in ("dangling link", "link", "folder"):
+            with self.subTest(kind=kind):
+                shutil.rmtree(self.path("decisions", "proposed"), True)
+                os.makedirs(self.path("decisions", "proposed"))
+                if kind == "folder":
+                    os.makedirs(draft)
+                else:
+                    if kind == "link":
+                        with open(elsewhere, "w", encoding="utf-8") as handle:
+                            handle.write("elsewhere\n")
+                    os.symlink(elsewhere, draft)
+                code, out, err = self.run_cli("convert", "2", "--draft")
+                self.assertEqual((code, out), (2, ""), err)
+                self.assertIn("nothing written", err)
+                self.assertEqual(os.path.lexists(elsewhere), kind == "link")
+                if kind == "link":
+                    with open(elsewhere, encoding="utf-8") as handle:
+                        self.assertEqual(handle.read(), "elsewhere\n")
+                    os.remove(elsewhere)
+        said = " ".join(err.split())
+        self.assertIn("convert: decisions/proposed/%s is a folder already; nothing written"
+                      % D2_NAME, said)
+
     def test_b1_the_pins_line(self):
         self.converted_setup()
         self.put("0011-x.md", (OWN % "").replace("adr: 9", "adr: 3").replace(

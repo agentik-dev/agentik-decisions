@@ -50,6 +50,8 @@ def cmd_convert(args, path, out, err):
     number = args.number
     folder = format2.folder_of(path)
     with format2._lock(path, VERB, err):
+        # r1 N6: the lint every write runs, refused on a problem as `accept` refuses
+        format2._sound(path, VERB)
         state = format2._state(folder, VERB)
         name = _imported(folder, number)
         if number not in state.adrs or name is None:
@@ -70,6 +72,11 @@ def cmd_convert(args, path, out, err):
                 os.path.join(folder, name)))))
         place = os.path.join(folder, format2.DRAFTS)
         draft = os.path.join(place, name)
+        if os.path.lexists(draft):
+            # r1 N6: nothing is written over, or through, what stands at the draft's path
+            raise Refusal("%s: %s is a %s already; nothing written" % (
+                VERB, display(draft), "link" if os.path.islink(draft)
+                else "folder" if os.path.isdir(draft) else "file"))
         text = draft_text(parsed)
         try:
             os.makedirs(place, exist_ok=True)
