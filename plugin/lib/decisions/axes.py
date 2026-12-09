@@ -20,6 +20,8 @@ HEADING = re.compile(r"## +([0-9]+)\. +(\S.*?)\s*\Z")
 DESIGN = re.compile(r"- +(\S.*?)\s*\Z")
 SHOWS = re.compile(r"Shows in: +(\S.*?)\s*\Z")  # an empty one counts as missing
 # R1: a survey item carries no recommended option, so no design is marked as one
+# review r1 N2: a line ends at CR LF, CR or LF, never at a form feed or U+2028
+LINE_END = re.compile(r"\r\n|\r|\n")
 RECOMMENDED = re.compile(r"\(recommended\)", re.IGNORECASE)
 
 # An axis: its number and title as written, its designs, its `Shows in:` text or None, and
@@ -32,7 +34,7 @@ def _scan(text):
     and are no heading `## <n>. <Title>`). The lines after such a line, up to the next
     heading, belong to no axis."""
     found, broken, current = [], [], None
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(LINE_END.split(text), 1):
         heading = HEADING.match(line)
         if heading:
             found.append(Axis(int(heading.group(1)), heading.group(2), [], None, number, []))

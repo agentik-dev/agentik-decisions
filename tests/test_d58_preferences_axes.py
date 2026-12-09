@@ -134,6 +134,19 @@ class ReviewOne(unittest.TestCase):
                 self.assertEqual(found[0].shows, "two writers of one spool directory.")
 
 
+    def test_r1_n2_lines_end_at_cr_and_lf_only(self):
+        feed = SMALL.replace("\n## 2.", "\f\n\n## 2.")
+        self.assertEqual([a.line for a in axes.parse(feed)], [5, 12])
+        self.assertEqual(axes.problems(feed.replace("Wait for", "(Recommended) Wait for")),
+                         [(14, "a design of axis 2 holds (Recommended); no design is marked "
+                               "as the better one")])
+        split = SMALL.replace("Poll the spool directory.", "Poll the spool\u2028directory.")
+        found = axes.parse(split)
+        self.assertEqual(found[1].designs[0], "Poll the spool\u2028directory.")
+        self.assertEqual(found[1].shows, "a daemon that picks up new jobs.")
+        self.assertEqual(axes.problems(split), [])
+        self.assertEqual(axes.parse(SMALL.replace("\n", "\r\n")), axes.parse(SMALL))
+
 THIRTEEN = "# Design axes\n\nToo many.\n\n" + "".join(axis(n) for n in range(1, 14))
 
 
