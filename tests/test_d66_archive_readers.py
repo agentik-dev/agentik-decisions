@@ -187,3 +187,25 @@ class Count(Base):
         out = self.ok("render", "--lint")
         self.assertNotIn("imported", out)
         self.assertEqual(doctor.check_ledger(None, self.repo), N_DOCTOR)
+
+
+class Help(Base):
+    """R7: the help and the README source."""
+
+    def test_r7_the_help_and_the_readme_source(self):
+        clauses = {"show": "a number only the archive holds",
+                   "find": "the archive's legacy text",
+                   "render": "imported ADRs"}
+        top = self.ok("--help")
+        for verb, clause in clauses.items():
+            self.assertIn(clause, " ".join(self.ok(verb, "--help").split()), verb)
+            line = next(l for l in top.splitlines() if l.startswith("  %-18s" % verb))
+            self.assertIn(clause.split()[-1], line, verb)
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
+            migrate.__file__))), os.pardir, os.pardir, "design", "readme", "source.md")
+        with open(source, encoding="utf-8") as handle:
+            text = handle.read()
+        part = text.split("### Migration\n", 1)[1].split("\n### ", 1)[0]
+        for words in ("is no ADR; the archive holds it", "`legacy`",
+                      "imported ADRs are not converted"):
+            self.assertIn(words, part)

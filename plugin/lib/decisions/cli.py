@@ -74,12 +74,15 @@ DETAIL = {
     "show": """\
 show <n>... | --area NAME
     entries verbatim under their heading, or a whole `###` subsection (a case-insensitive
-    prefix; a leading "The " may be left out)""",
+    prefix; a leading "The " may be left out); on a format-2 ledger, a number only the
+    archive holds prints its lines in decisions/archive/, and --area also reads the
+    archive's legacy text, its numbered headings marked `legacy`""",
     "find": """\
 find WORD
     `N Title (area or section)` for each entry whose title or body holds WORD, ignoring
     case: the area for an entry in force, else its section; `L<line> <heading> (legacy)`
-    for a block below the legacy marker that holds it""",
+    for a block below the legacy marker that holds it; on a format-2 ledger, also each
+    block of the archive's legacy text that holds it""",
     "new": """\
 new --title T --stands S --choice C --option "L: E" ... --recommend R [--report P]
     the four-part question in OPEN-QUESTIONS.md, 2 to 4 options the first recommended, and
@@ -110,7 +113,9 @@ render [--scope tree] [--into PATH] [--check | --lint | --fold-tails] [--ceiling
     --scope tree writes the ledger's `Every session of the tree` alone, the whole file,
     into the CLAUDE.md of the folder that holds the repo; --check and --lint print the
     file's loaded bytes beside its ceiling, and --ceiling fails a file over it;
-    --fold-tails first writes each tail in force in form T2, once HEAD holds the ledger""",
+    --fold-tails first writes each tail in force in form T2, once HEAD holds the ledger;
+    on a format-2 ledger, --lint also prints the count of imported ADRs and their
+    numbers""",
     "log": """\
 log [N | N.K | --area A | --milestone M]
     a format-2 ledger's events from decisions/log.jsonl, oldest first, one line each: all,
@@ -654,14 +659,16 @@ def build_parser(term_obj=None):
         return sub
 
     show = add_verb("show", parents=[ledger],
-                           help="entries verbatim under their heading, or one area")
+                           help="entries under their heading, one area, or a number only "
+                           "the archive holds")
     show.add_argument("numbers", nargs="*", type=int, metavar="n")
     show.add_argument("--area", default=None)
     show.add_argument("--full", action="store_true",
                       help="format 2: also ADR N's `## Context` and `## Consequences`")
 
     find = add_verb("find", parents=[ledger],
-                           help="the title line of each entry holding a word")
+                           help="the title line of each entry holding a word, and the "
+                           "archive's legacy text")
     find.add_argument("word")
     find.add_argument("--log", dest="in_log", action="store_true",
                       help="format 2: every line of the files in decisions/, its proposed/ "
@@ -741,8 +748,8 @@ def build_parser(term_obj=None):
                         "render would change and its bytes beside the ceiling; write nothing")
 
     render = add_verb("render", parents=[ledger],
-                             help="the lint, then the generated block rewritten in a CLAUDE.md "
-                             "that holds one; `init` adds it")
+                             help="the lint (--lint counts imported ADRs), then the block "
+                             "rewritten in a CLAUDE.md; `init` adds it")
     render.add_argument("--into", default=None,
                         help="the target; the default is the CLAUDE.md beside the ledger, "
                         "or under --scope tree the folder's")
