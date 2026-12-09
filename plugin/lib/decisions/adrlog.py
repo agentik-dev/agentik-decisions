@@ -575,7 +575,8 @@ def _milestones(events):
 
 def _archive(folder, events):
     """d65 R5: one `migrate` line, the log's first; each file it names in `archive/` with
-    that digest, and no other file there. A log with no `migrate` line has no check."""
+    that digest, and no other file there. A log with no `migrate` line has no check, unless
+    it holds an `import` line (r1 N6)."""
     at = [number for number, event in enumerate(events, 1) if event["event"] == MIGRATE]
     problems = []
     for number in at:
@@ -585,7 +586,10 @@ def _archive(folder, events):
         elif number != 1:
             problems.append("%s:%d: the migrate line is not the log's first" % (LOG, number))
     if not at:
-        return problems
+        # r1 N6: an import line is the migrate line's; a log with neither has no check
+        imported = [n for n, event in enumerate(events, 1) if event["event"] == "import"]
+        return ["%s:%d: an import line in a log with no migrate line" % (LOG, imported[0])] \
+            if imported else problems
     named, place = events[at[0] - 1][ARCHIVE], os.path.join(folder, ARCHIVE)
     for name, digest in sorted(named.items()):
         path = os.path.join(place, name)

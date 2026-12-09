@@ -556,3 +556,15 @@ class Review1(Base):
         lines = self.imported().splitlines()
         self.assertEqual(lines[-2], self.TREE_LINE)
         self.assertEqual(lines.count(self.TREE_LINE), 1)
+
+    def test_n6_an_import_line_with_no_migrate_line(self):
+        self.build(claude=True)
+        self.imported()
+        lines = self.read("decisions", "log.jsonl").decode("utf-8").splitlines(keepends=True)
+        with open(self.path("decisions", "log.jsonl"), "w", encoding="utf-8") as handle:
+            handle.write("".join(lines[1:]))
+        code, out, err = self.run_cli("render", "--check")
+        self.assertEqual(code, 1, out + err)
+        said = "log.jsonl:1: an import line in a log with no migrate line"
+        self.assertEqual((out + err).count(said), 1, out + err)
+        self.assertEqual(adrlog.lint(self.path("decisions")), [said])
