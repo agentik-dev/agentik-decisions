@@ -163,6 +163,8 @@ An ADR names preferences in two front-matter keys, which `propose --drawn-from I
 
 At a count of two, `ask` puts a `Preference` question on `P1` between the open questions and `Accept`: `Add the exceptions` (recommended), `Keep P1` or `Reverse P1`. A batch holds at most four, and `ask P1` asks one alone. The `ask` skill enters each pick with `prefer confirm P1`, and files a drafted rewording or reversal as a new question.
 
+A session keeps `preferences/candidates.md` by hand, one line per preference inferred from one choice; no verb reads or writes it, and `prefs --lint` does not look at it.
+
 One example per verb:
 
 ```

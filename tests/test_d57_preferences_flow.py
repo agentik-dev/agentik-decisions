@@ -384,3 +384,15 @@ class Skills(Fixture):
 
     def test_r5_decisions_commands_run(self):
         self.runs("decisions")
+
+    def test_r6_candidates_read_by_no_verb(self):
+        repo = self.departed()
+        self.write(os.path.join(repo, "preferences", "candidates.md"), "not a log line\n")
+        self.assertEqual(self.run_cli("prefs", "--lint")[0], 0)
+        self.assertIn("Preference", self.ok("ask", "P1"))
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                               "design", "readme", "source.md"), encoding="utf-8") as handle:
+            readme = " ".join(handle.read().split())
+        self.assertIn("no verb reads or writes it, and `prefs --lint` does not look at it",
+                      readme)
+        self.assertIn("`prefer confirm P<n>`", readme)
