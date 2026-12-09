@@ -318,8 +318,11 @@ def _one_line(text):
 
 
 def _entry(written, p):
-    """d55's two lines of a preference, its identifier as `written`."""
-    return "%s %s (%s)\n%s\n" % (written, _one_line(p.title), p.section, _one_line(p.text))
+    """d55's two lines of a preference, its identifier as `written`; d56 R2: a title that
+    replaces a preference above ends as the render's does, `(in place of user:P<n>)`."""
+    tail = " (in place of %s)" % p.replaces if p.replaces else ""
+    return "%s %s%s (%s)\n%s\n" % (written, _one_line(p.title), tail, p.section,
+                                   _one_line(p.text))
 
 
 def _effective(out, groups):
@@ -329,6 +332,54 @@ def _effective(out, groups):
                         + "\n".join(_entry(written, p) for written, p in rows)
                         for label, ledger, rows in groups if rows))
     return 0
+
+
+def _replaced(groups):
+    """d56 R2: each `user:P<n>` or `tree:P<n>` that an add in force of a nearer file
+    replaces."""
+    found = set()
+    for label, _ledger, rows in groups:
+        for _written, p in rows:
+            match = QUALIFIED.match(p.replaces or "")
+            if match and match.group(1) and RANK[match.group(1)] < RANK[label]:
+                found.add(p.replaces)
+    return found
+
+
+def _in_force(groups):
+    """d56 R2: `groups` without each preference above that a nearer file replaces."""
+    gone = _replaced(groups)
+    return [(label, ledger, [(w, p) for w, p in rows if w not in gone])
+            for label, ledger, rows in groups]
+
+
+def _named(idents, path, events, out, err):
+    """d56 R2: the preferences `idents` name, P<n>, user:P<n> or tree:P<n>, each in force in
+    its file, in the order of the three files; a Refusal naming those that are not."""
+    hierarchy = Hierarchy(path, events, "prefs")
+    err.writelines("prefs: warning: %s\n" % note for note in hierarchy.notes)
+    missing = [ident for ident in idents if hierarchy.get(ident) is None]
+    if missing:
+        raise Refusal("prefs: %s %s not in force in the file %s"
+                      % (", ".join(missing), "is" if len(missing) == 1 else "are",
+                         "it names" if len(missing) == 1 else "each names"))
+    wanted = set(idents)
+    out.write("\n".join(_entry(written, p) for _label, _ledger, rows in hierarchy.groups()
+                        for written, p in rows if written in wanted))
+    return 0
+
+
+def _unmatched(path, events):
+    """d56 R2: one warning for each `replaces` in force in the file beside `path` that
+    names no preference in force above; the files above are read only when one is."""
+    replacing = [p for p in in_order(preferences.fold(events))
+                 if isinstance(p.replaces, str) and preferences.REPLACES.match(p.replaces)]
+    if not replacing:
+        return []
+    hierarchy = Hierarchy(path, events, "prefs")
+    return hierarchy.notes + ["%s replaces %s, which is not in force in the %s's file."
+                              % (p.id, p.replaces, QUALIFIED.match(p.replaces).group(1))
+                              for p in replacing if hierarchy.get(p.replaces) is None]
 
 
 def cmd_prefs(args, path, out, err):
@@ -342,7 +393,8 @@ def cmd_prefs(args, path, out, err):
             raise Refusal("prefs: --lint checks the whole file and takes no P<n>")
         found = problems(path, "prefs")
         out.writelines(problem + "\n" for problem in found)
-        err.writelines("prefs: warning: %s\n" % w for w in preferences.warnings(events))
+        err.writelines("prefs: warning: %s\n" % w for w in preferences.warnings(events)
+                       + _unmatched(path, events))
         return 1 if found else 0
     state = preferences.fold(events)
     shown = in_order(state)
@@ -351,7 +403,9 @@ def cmd_prefs(args, path, out, err):
         err.writelines("prefs: warning: %s\n" % note for note in hierarchy.notes)
         groups = hierarchy.groups()
         if any(rows for label, _ledger, rows in groups if label != "repo"):
-            return _effective(out, groups)
+            return _effective(out, _in_force(groups))
+    if any(QUALIFIED.match(ident) and ident[0] != "P" for ident in args.idents):
+        return _named(args.idents, path, events, out, err)
     if args.idents:
         missing = [ident for ident in args.idents if ident not in state.live]
         if missing:

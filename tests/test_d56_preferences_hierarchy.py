@@ -145,3 +145,44 @@ class Effective(Fixture):
         self.made(user=False)
         os.remove(self.tree_claude)
         self.assertEqual(self.ok("prefs"), REPO_PART)
+
+
+P3_TITLE = "Logs as events"
+P3_TEXT = ("`spoold` logs each job as one event line, even over a line of text, because the "
+           "queue's tools read it back. It yields for a crash before the log opens.")
+REPLACING = add_argv(P3_TITLE, P3_TEXT, "survey item 3", OPS, ["--replaces", "user:P4"])
+
+
+class Replaces(Fixture):
+
+    def test_r2_a_replaced_preference_is_left_out(self):
+        repo = self.made()
+        self.ok(*REPLACING)
+        out = self.ok("prefs")
+        self.assertNotIn("user:P4", out.replace("(in place of user:P4)", ""))
+        self.assertNotIn("user: ", out)
+        self.assertIn("P3 %s (in place of user:P4) (%s)\n" % (P3_TITLE, OPS), out)
+        self.assertIn("**P3. %s (in place of user:P4).** " % P3_TITLE,
+                      self.read(os.path.join(repo, "PREFERENCES.md")))
+        self.assertEqual(self.ok("prefs", "user:P4"),
+                         "user:P4 %s (%s)\n%s\n" % (P4_TITLE, OPS, P4_TEXT))
+        self.assertEqual(self.ok("prefs", "P2", "tree:P1", "user:P4"),
+                         "user:P4 %s (%s)\n%s\n\ntree:P1 %s (%s)\n%s\n\nP2 %s (%s)\n%s\n"
+                         % (P4_TITLE, OPS, P4_TEXT, T1_TITLE, OPS, T1_TEXT, P2_TITLE, STATE,
+                            P2_TEXT))
+        self.assertIn("tree:P9 is not in force", self.refused(repo, "prefs", "tree:P9"))
+        self.assertIn("user:P1, tree:P4 are not in force",
+                      self.refused(repo, "prefs", "user:P1", "tree:P4"))
+
+    def test_r2_lint_warns_for_a_replaces_with_nothing_above(self):
+        self.made()
+        self.ok(*REPLACING)
+        self.assertEqual(self.run_cli("prefs", "--lint"), (0, "", ""))
+        with open(self.user_log(), "a", encoding="utf-8") as handle:
+            handle.write(preferences.line({"event": "prefer", "id": "P4", "kind": "retire",
+                                           "date": "2026-11-02", "source": "q"}) + "\n")
+        code, out, err = self.run_cli("prefs", "--lint")
+        self.assertEqual((code, out), (0, ""), err)
+        self.assertEqual(err, "prefs: warning: P3 replaces user:P4, which is not in force in "
+                         "the user's file.\n")
+        self.assertNotIn("in place of", self.ok("prefs").split("P3 ")[0])
