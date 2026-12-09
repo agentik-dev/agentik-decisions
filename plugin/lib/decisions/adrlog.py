@@ -18,6 +18,8 @@ LOG = "log.jsonl"
 # The events of an ADR; d62 R1: a milestone's two events, which no ADR's fold reads
 EVENTS = ("accept", "reject")
 MILESTONE_EVENTS = ("milestone-open", "milestone-accept")
+# r1 B3: the highest milestone number, 9 digits as in a `@milestone-M` tag
+MILESTONE_MAX = 999999999
 # R5: a line's keys in this order; any other key follows them, sorted. d62 R1: a milestone
 # line's keys among them, which no ADR line holds
 ORDER = ("event", "adr", "milestone", "date", "digest", "title", "adds", "retires", "source",
@@ -99,9 +101,10 @@ def _count(value):
 def _milestone(path, number, event):
     """d62 R1: a `milestone-open` or `milestone-accept` line, or `Unreadable` at `number`."""
     kind = event["event"]
-    if not _count(event.get("milestone")):
-        raise Unreadable(path, number, "milestone must be an integer from 0, not %r"
-                         % (event.get("milestone"),))
+    # r1 B3: at most 9 digits, as a milestone tag's number
+    if not _count(event.get("milestone")) or event["milestone"] > MILESTONE_MAX:
+        raise Unreadable(path, number, "milestone must be an integer from 0 of at most 9 "
+                         "digits, not %r" % (event.get("milestone"),))
     if not isinstance(event.get("date"), str):
         raise Unreadable(path, number, "a %s line needs a date" % kind)
     if kind == "milestone-open":

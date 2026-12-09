@@ -12,6 +12,7 @@ statement and per reversal owed. The module starts no process but git, through
     cmd_milestone(args, path, out, err) -> exit code
 """
 
+import argparse
 import os
 
 from . import adrlog, trace
@@ -22,6 +23,15 @@ from .format2 import (_lock, _log_text, _sound, _state, folder_of, ident_key, li
 VERB = "milestone open"
 # R5: the removals a milestone owes a reversing test for
 OWED = ("replaces", "retires")
+
+
+def number(text):
+    """r1 B3: M of `milestone open M`, an integer from 0 of at most 9 digits; argparse's
+    usage error otherwise."""
+    if trace.DIGITS.match(text) and len(text.lstrip("0")) <= 9:
+        return int(text)
+    raise argparse.ArgumentTypeError("%r is no milestone number, an integer from 0 of at "
+                                     "most 9 digits" % text)
 
 
 def last_acceptance(state):

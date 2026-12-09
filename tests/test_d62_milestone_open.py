@@ -132,6 +132,32 @@ class Events(Base):
                 self.assertEqual(caught.exception.line, 2)
 
 
+class Bounds(Base):
+    """r1 B3: a milestone's number has at most 9 digits, as a milestone tag's has."""
+
+    def test_r1_a_ten_digit_milestone_is_unreadable(self):
+        self.build()
+        path = os.path.join(self.tmp, adrlog.LOG)
+        for value, readable in (("999999999", True), ("1234567890", False),
+                                ("1" + "0" * 30, False)):
+            with self.subTest(value=value):
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(OPEN1 + "\n" + OPEN1.replace('"milestone":1',
+                                                              '"milestone":' + value) + "\n")
+                if readable:
+                    self.assertEqual(adrlog.read(path)[1]["milestone"], int(value))
+                    continue
+                with self.assertRaises(adrlog.Unreadable) as caught:
+                    adrlog.read(path)
+                self.assertEqual(caught.exception.line, 2)
+
+    def test_r4_a_ten_digit_milestone_is_refused(self):
+        self.build(True)
+        self.refused("milestone", "open", "1234567890", "--title", "Big")
+        self.refused("milestone", "open", "1234567890")
+        self.ok("milestone", "open", "999999999", "--title", "Big")
+
+
 class NoAdrEvent(Base):
     """Row 2."""
 

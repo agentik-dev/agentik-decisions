@@ -806,7 +806,7 @@ def build_parser(term_obj=None):
                     help="milestone open M [--title T | --skeleton]: a format-2 ledger's "
                     "milestone opened, and what it owes")
     mile.add_argument("action", choices=("open",), metavar="open")
-    mile.add_argument("number", type=trace.milestone_number, metavar="M")
+    mile.add_argument("number", type=milestone.number, metavar="M")
     opening = mile.add_mutually_exclusive_group()
     opening.add_argument("--title", default=None, metavar="T",
                          help="open M: append its line to the log, then print the view")
