@@ -247,3 +247,29 @@ class LeftOut(Base):
         for word in ("proposed", "preamble", "legacy", "no number"):
             self.assertNotIn(word, said)
         self.assertIn("superseded, each an ADR with no statement: 6", said)
+
+
+class Numbers(Base):
+    """R5: the next free number, the Answered lines with no number, and the problems."""
+
+    def test_r5_the_next_free_number(self):
+        self.build()
+        lines = self.plan()
+        self.assertEqual(lines[12:], [
+            "next free number: 9, 1 past 8, an Answered line of OPEN-QUESTIONS.md",
+            "Answered lines with no number in OPEN-QUESTIONS.md: 1"])
+
+    def test_r5_with_no_question_file(self):
+        self.build(questions=None)
+        self.assertEqual(self.plan()[12:],
+                         ["next free number: 7, 1 past 6, a numbered line of DECISIONS.md"])
+
+    def test_r5_a_lint_problem_is_printed_last_and_exits_1(self):
+        self.build(LEDGER.replace(E3, "2." + E3[2:]))
+        lines = LEDGER.splitlines()
+        first, second = lines.index(E2) + 1, lines.index(E3) + 1
+        said = self.plan(code=1)
+        self.assertEqual(said[-2:], ["these lint problems block the import:",
+                                     "DECISIONS.md:%d: entry 2 repeats the number of line %d"
+                                     % (second, first)])
+        self.assertTrue(said[-3].startswith("Answered lines with no number"), said)

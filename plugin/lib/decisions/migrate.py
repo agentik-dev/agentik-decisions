@@ -10,8 +10,8 @@ worktree, on any branch and outside git, and every file is byte-identical after 
 import os
 import re
 
-from . import adr, ledger
-from .common import Refusal, read_text
+from . import adr, ledger, questions
+from .common import Refusal, read_text, records_of
 
 __all__ = ["cmd_migrate", "plan", "refuse_format2", "paragraph", "markers", "classify",
            "CLASSES"]
@@ -157,6 +157,35 @@ def left_out(found, text):
     return said
 
 
+def numbers(found, path, cwd):
+    """R5: the line on the next free number, and the one on the Answered lines with no
+    number, left out at 0. The question file is the one `records_of` finds, as
+    `format2.next_number` finds it; with none, the ledger's numbers alone count."""
+    taken = [(e.number, "a numbered line of %s" % found.path)
+             for e in found.entries if e.number is not None]
+    home = records_of(os.path.dirname(os.path.abspath(path)), "migrate")
+    asked = os.path.join(home, questions.NAME) if home is not None else None
+    bare = 0
+    if asked is not None and os.path.isfile(asked):
+        name, text = ledger.display(asked, cwd), read_text(asked)
+        taken += [(int(m.group(1)), "a question heading of %s" % name)
+                  for m in map(questions.QUESTION.match, text.splitlines()) if m]
+        for _n, line in questions.parse(text).answered:
+            found_number = questions.ANSWERED_LINE.match(line)
+            if found_number:
+                taken.append((int(found_number.group(1)), "an Answered line of %s" % name))
+            elif line.startswith("- "):
+                bare += 1
+    if not taken:
+        said = ["next free number: 1; no number is taken"]
+    else:
+        high, place = max(taken, key=lambda pair: pair[0])
+        said = ["next free number: %d, 1 past %d, %s" % (high + 1, high, place)]
+    if bare:
+        said.append("Answered lines with no number in %s: %d" % (name, bare))
+    return said
+
+
 def plan(found, path, cwd, number=None):
     """R1: (the plan's lines, its exit) for the Ledger `found` read from `path`."""
     in_force = [e for e in found.entries if e.section == ledger.IN_FORCE]
@@ -174,7 +203,13 @@ def plan(found, path, cwd, number=None):
     head = "%s: %s in force in %s, %s: %s; %s with an RFC 2119 keyword" % (
         found.path, plural(len(in_force), "entry", "entries"), plural(len(found.areas), "area"),
         plural(len(said), "sentence"), counts, plural(keyword, "sentence"))
-    return [head] + [row[1] for row in rows] + left_out(found, read_text(path)), 0
+    lines = [head] + [row[1] for row in rows] + left_out(found, read_text(path))
+    lines += numbers(found, path, cwd)
+    if not found.problems:
+        return lines, 0
+    # R5: the ledger's own lint problems, as the lint prints them, last
+    lines.append("these lint problems block the import:")
+    return lines + ["%s:%d: %s" % (found.path, n, m) for n, m in found.problems], 1
 
 
 def cmd_migrate(args, path, out, err):
