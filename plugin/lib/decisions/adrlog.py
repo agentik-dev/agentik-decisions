@@ -543,12 +543,13 @@ def _convert_lines(number, at, events, converts):
 def _listed(event, parsed, at):
     """N6: the problem of a log line whose `adds` and `retires` differ, as sets, from what
     its ADR file adds and removes, or None. A reject line is checked for the keys it has.
-    d67b R6: a convert line's `adds` alone, since its `retires` is the ADR's own `N.0`."""
+    d67b R6: a convert line's `adds` alone, since its `retires` is the ADR's own `N.0`; r1
+    B2a: as an accept line's, so a convert line with no `adds` lists none."""
     if parsed is None:
         return None
     pairs = [(key, set(event.get(key, [])), set(want))
              for key, want in (("adds", parsed.adds), ("retires", parsed.removes))
-             if (event["event"] in ("accept", "import") or key in event)
+             if (event["event"] in ("accept", "import", CONVERT) or key in event)
              and not (event["event"] == CONVERT and key == "retires")]
     if all(listed == want for _, listed, want in pairs):
         return None

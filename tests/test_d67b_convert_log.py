@@ -72,6 +72,13 @@ class Base(D67aBase):
     def append(self, event):
         adrlog.append(self.path("decisions", adrlog.LOG), event)
 
+    def set_line(self, index, event):
+        """The log's line at `index`, from 0, set to `event`."""
+        lines = self.read("decisions", adrlog.LOG).decode("utf-8").splitlines()
+        lines[index] = adrlog.line(event)
+        with open(self.path("decisions", adrlog.LOG), "w", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+
     def one_problem(self):
         lines = self.check(1)
         self.assertEqual(len(lines), 1, lines)
@@ -180,6 +187,13 @@ class Log(Base):
         self.append({"event": "convert", "adr": 2, "date": DATE, "adds": []})
         self.assertEqual(self.one_problem(),
                          "log.jsonl:7: a convert line needs a `sha256:` digest")
+
+    def test_r6_a_convert_line_with_no_adds_key(self):
+        # r1 B2a: the line's adds are checked as an accept line's: no key lists none
+        event = self.converted_2()
+        self.set_line(-1, {key: value for key, value in event.items() if key != "adds"})
+        self.assertEqual(self.one_problem(), "ADR 2: log.jsonl:7 lists adds none, where its "
+                         "file has adds [2.1, 2.2, 2.3]")
 
     def test_r6_record_refuses_an_unknown_event(self):
         with self.assertRaises(ValueError) as caught:
