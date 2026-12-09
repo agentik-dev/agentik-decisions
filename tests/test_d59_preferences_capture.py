@@ -23,6 +23,52 @@ ADD = 'agentik decisions prefer add --section S --title T --text X --source "sur
 LINES = [("agentik decisions prefs", 0), ("agentik decisions prefs --axes", 0),
          (ADD + " --preview", 0), (ADD, 0), ("agentik decisions prefs --lint", 0)]
 OPTIONS = ["`Keep (Recommended)`", "`Reword`", "`Too strong`", "`Drop`"]
+ENDS = "state the tool's sentence to the person and end the session."
+# R1: the page's five parts in order, and in each part's own text the sentences that carry
+# R1's rules
+RULES = {
+    "Before": [
+        "The session does this and nothing else.",
+        "On a format-1 ledger both exit 2: " + ENDS],
+    "1. Read what exists": [
+        "Read, in order of how deliberate each is:",
+        "Only a choice between alternatives counts;",
+        "A candidate you infer needs two occurrences, in different sessions and in different "
+        "weeks.",
+        "Word it at the narrowest scope its occurrences support, and take an occurrence against "
+        "it as its yielding case.",
+        "Order the candidates by their count of occurrences, never by your own confidence, and "
+        "keep at most eight.",
+        "An axis that a candidate or a preference in force already answers leaves the survey."],
+    "2. The survey": [
+        "Ask one item per axis left, at most 12, four items to an `AskUserQuestion` call.",
+        "Each item is a concrete situation in this project,",
+        "then `It depends on` last,",
+        "No survey option is marked as recommended.",
+        "No item asks for agreement with a sentence, or about a value in the abstract.",
+        "The last call holds four items: the reason behind two of the answers, and two axes "
+        "asked again in another situation.",
+        "An axis answered differently the second time is written with that difference as its "
+        "yielding case, or left out."],
+    "3. Draft and confirm once": [
+        "Draft one paragraph per axis with a stable answer and one per candidate, grouped in "
+        "three to five sections.",
+        "so that a refusal or a warning is met before the person sees the draft.",
+        "Show the person the whole draft, four paragraphs to an `AskUserQuestion` call, each "
+        "with the options `Keep (Recommended)`, `Reword`, `Too strong` and `Drop`, in that "
+        "order."],
+    "Write": [
+        "For each paragraph kept or reworded, run `%s`." % ADD,
+        "Then run `agentik decisions prefs --lint` and `agentik decisions prefs`.",
+        "State to the person each `prefer:` line the tool printed and each paragraph left out, "
+        "and end the session."],
+}
+# step 3's four outcomes, in OPTIONS' order, and what each writes
+OUTCOMES = ["the paragraph is written as drafted.",
+            "the paragraph is written in the person's wording.",
+            "no preference is written; the paragraph becomes a line of "
+            "`preferences/candidates.md`, with the date.",
+            "nothing is written."]
 
 
 def read(path):
@@ -73,10 +119,9 @@ class Page(unittest.TestCase):
         self.assertEqual(front["allowed-tools"],
                          "Bash(agentik decisions *), Bash(agentik-decisions *), AskUserQuestion")
         description = front["description"]
-        # one sentence: one full stop, at its end
+        # one sentence: one full stop, at its end, and no other mark that ends or joins one
         self.assertTrue(description.endswith("."), description)
-        self.assertEqual(description.count(". "), 0, description)
-        self.assertEqual(description.count("."), 1, description)
+        self.assertEqual(re.findall(r"[.!?;:]", description), ["."], description)
 
     def test_r1_size_and_names(self):
         with open(PAGE, "rb") as handle:
@@ -93,12 +138,29 @@ class Page(unittest.TestCase):
         self.assertNotIn(-1, places, places)
         self.assertEqual(places, sorted(places))
         self.assertEqual(text.count("(Recommended)"), 1)
-        self.assertLess(places[0], text.index("(Recommended)"))
 
     def test_r1_the_five_parts_in_order(self):
-        heads = re.findall(r"(?m)^## (.+)$", read(PAGE))
-        self.assertEqual(heads, ["Before", "1. Read what exists", "2. The survey",
-                                 "3. Draft and confirm once", "Write"])
+        found = parts(read(PAGE))
+        self.assertEqual(list(found), list(RULES))
+        for head, sentences in RULES.items():
+            for sentence in sentences:
+                with self.subTest(part=head, sentence=sentence):
+                    self.assertIn(sentence, flat(found[head]))
+
+    def test_r1_the_survey_marks_no_option_and_ends_on_it_depends(self):
+        survey = flat(parts(read(PAGE))["2. The survey"])
+        self.assertEqual(survey.lower().count("recommend"), 1, survey)
+        self.assertEqual(survey.count("`It depends on`"), 1, survey)
+
+    def test_r1_four_outcomes_each_with_what_it_writes(self):
+        draft = parts(read(PAGE))["3. Draft and confirm once"]
+        self.assertEqual(flat(draft).lower().count("recommend"), 1, draft)
+        bullets = [flat(b) for b in re.findall(r"(?m)^- (.+(?:\n  .+)*)", draft)]
+        self.assertEqual([b.split(":")[0] for b in bullets], [o.strip("`") .replace(
+            " (Recommended)", "") for o in OPTIONS], bullets)
+        for bullet, writes in zip(bullets, OUTCOMES):
+            with self.subTest(bullet=bullet):
+                self.assertIn(writes, bullet)
 
     def test_r1_the_page_names_these_command_lines(self):
         self.assertEqual(command_lines(read(PAGE)), [line for line, _ in LINES])
@@ -143,7 +205,8 @@ class Lines(Fixture):
         git(repo, "init", "-q", "-b", "main")
         os.chdir(repo)
         self.ok("init")
-        self.assertIn("On a format-1\nledger both exit 2: state the tool's sentence", read(PAGE))
+        self.assertIn("On a format-1 ledger both exit 2: " + ENDS,
+                      flat(parts(read(PAGE))["Before"]))
         for line in ("agentik decisions prefs", "agentik decisions prefs --axes"):
             with self.subTest(line=line):
                 said = self.refused(repo, *shlex.split(line)[2:])

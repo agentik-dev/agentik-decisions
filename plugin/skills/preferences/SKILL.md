@@ -67,8 +67,9 @@ candidate's question says where and when its occurrences were.
 - Keep: the paragraph is written as drafted.
 - Reword: the paragraph is written in the person's wording. When `prefer` refuses that
   wording, ask about it once more, with the refusal.
-- Too strong, Drop: no preference is written. A Too strong paragraph becomes a line of
+- Too strong: no preference is written; the paragraph becomes a line of
   `preferences/candidates.md`, with the date.
+- Drop: nothing is written.
 
 ## Write
 
