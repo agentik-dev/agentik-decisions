@@ -256,6 +256,28 @@ class Statements(Base):
             "en, the only one this reader knows."])
 
 
+class Milestone(Base):
+    """Row 3."""
+
+    def test_r4_milestone_2(self):
+        self.fixture()
+        self.assertEqual(self.ok("trace", "--milestone", "2"), (
+            "features/diag.feature:7 A UID outside the list is refused\n"
+            "features/diag.feature:15 A configuration that names the old listener\n"
+            "9.1   cited   features/diag.feature:7, :15\n"))
+
+    def test_r4_no_test_tagged(self):
+        self.fixture()
+        self.assertEqual(self.run_cli("trace", "--milestone", "7"),
+                         (0, "trace: no test is tagged @milestone-7\n", ""))
+
+    def test_r4_a_renamed_milestone_tag(self):
+        self.fixture()
+        self.front("tag-milestone: m")
+        self.assertEqual(self.ok("trace", "--milestone", "2"),
+                         "trace: no test is tagged @m-2\n")
+
+
 class Tags(Base):
     """R2, read through `read_tags` and `link`."""
 

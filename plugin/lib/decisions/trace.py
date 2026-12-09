@@ -227,6 +227,22 @@ def statements(state, links, base):
     return lines
 
 
+def milestone(number, names, links, base, out):
+    """R4: the tests tagged as milestone `number`, each as `<path>:<line> <name>`, then the
+    statements they cite, each as R3 prints it; with none, one line that says so."""
+    tagged = sorted((found for found in links if number in found.tags.milestones),
+                    key=lambda found: (found.test.path, found.test.line))
+    if not tagged:
+        out.write("trace: no test is tagged @%s-%d\n" % (names["milestone"], number))
+        return 0
+    for found in tagged:
+        out.write("%s:%d %s\n" % (display(found.test.path, base), found.test.line,
+                                   found.test.name))
+    for ident in sorted(set().union(*(found.cited for found in tagged)), key=ident_key):
+        out.write(statement_line(ident, links, base) + "\n")
+    return 0
+
+
 def fold(path):
     """The fold of the ADR folder beside the ledger at `path`, or a Refusal naming the file
     it cannot read."""
@@ -246,6 +262,8 @@ def cmd_trace(args, path, out, err):
     for problem in problems:
         err.write(relative(problem, base) + "\n")
     links = [link(test, found.tags, state, numbers) for test in tests]
+    if getattr(args, "milestone", None) is not None:
+        return milestone(args.milestone, found.tags, links, base, out)
     for line in statements(state, links, base):
         out.write(line + "\n")
     return 0
