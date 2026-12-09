@@ -354,3 +354,19 @@ class ReviewOne(Base):
         self.assertEqual(self.plan()[12],
                          "next free number: 91, 1 past 90, a numbered line of the legacy text "
                          "of DECISIONS.md")
+
+    def test_n6_legacy_headings_shaped_like_n_k(self):
+        below = ["### 2.1", "### 02.1.3 Old", "## 12.3 Title", "### v2.1", "### 2.1. Dotted",
+                 "### 3.4: Colon", "#### 5.6 Deep", "```", "### 7.8 Fenced", "```",
+                 "naive text"]
+        marker = "<!-- decisions: legacy below -->"
+        self.build(FORCE + E1 + "\n\n" + marker + "\n" + "\n".join(below) + "\n",
+                   questions=None)
+        said = [line for line in self.plan() if line.startswith("  legacy text")]
+        self.assertEqual(len(said), 1, said)
+        self.assertTrue(said[0].endswith("; 5 headings shaped like N.K: 2.1, 12.3, 2.1, and "
+                                         "more"), said)
+        from decisions import migrate
+        self.assertEqual([migrate.shaped(["### 3.4: Colon", "### 2.1. Dotted", "### 02.1.3",
+                                          "~~~", "### 7.8", "~~~"])],
+                         [["3.4", "2.1"]])

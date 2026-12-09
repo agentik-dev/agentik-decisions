@@ -35,7 +35,9 @@ ORDINALS = ("First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "
 ORDINAL = re.compile(r"\b(%s)," % "|".join(ORDINALS))
 # R4: a front-matter key, and a legacy heading's identifier shaped like `N.K`
 KEY = re.compile(r"^([A-Za-z0-9_][A-Za-z0-9_.-]*)[ \t]*:")
-SHAPED = re.compile(r"^([0-9]+\.[0-9]+)(?=\s|$)")
+# N6: `N.K` and then a blank, `.` or `:` (but `.` and a digit) or the line's end
+SHAPED = re.compile(r"^([0-9]+\.[0-9]+)(?=\s|$|:|\.(?![0-9]))")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 # N5: a numbered line of the legacy text
 NUMBERED = re.compile(r"^([0-9]+)\. ")
 
@@ -137,6 +139,26 @@ def size(lines):
                        plural(sum(len(line.encode("utf-8")) for line in kept), "byte"))
 
 
+def shaped(lines):
+    """R4 and N6: the `N.K` of each heading of `lines` shaped like one, outside a code
+    fence, in order."""
+    said, fence = [], None
+    for line in lines:
+        opens = FENCE.match(line)
+        if fence is not None:
+            if opens and opens.group(1)[0] == fence[0] and len(opens.group(1)) >= len(fence):
+                fence = None
+            continue
+        if opens:
+            fence = opens.group(1)
+            continue
+        head = ledger.HEADING.match(line.rstrip())
+        found = SHAPED.match(head.group(2)) if head else None
+        if found:
+            said.append(found.group(1))
+    return said
+
+
 def left_out(found, text):
     """R4: the lines on what the import would not make an ADR with a statement."""
     lines = text.splitlines()
@@ -166,13 +188,12 @@ def left_out(found, text):
         said.append("  preamble, its title and blank lines aside: %s" % size(preamble))
     if found.legacy and any(line.strip() for line in found.legacy[1]):
         marker, below = found.legacy
-        heads = [ledger.HEADING.match(line.rstrip()) for line in below]
-        shaped = [m.group(1) for m in (SHAPED.match(h.group(2)) for h in heads if h) if m]
+        heads = shaped(below)
         part = "  legacy text below the marker at line %d: %s" % (marker, size(below))
-        if shaped:
+        if heads:
             part += "; %s shaped like N.K: %s%s" % (
-                plural(len(shaped), "heading"), ", ".join(shaped[:3]),
-                ", and more" if len(shaped) > 3 else "")
+                plural(len(heads), "heading"), ", ".join(heads[:3]),
+                ", and more" if len(heads) > 3 else "")
         said.append(part)
     said.append("  front matter: %s" % ("none" if keys is None else "no key" if not keys else
                                         "%s %s" % ("key" if len(keys) == 1 else "keys",
