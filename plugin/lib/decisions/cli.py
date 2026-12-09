@@ -131,14 +131,19 @@ prefer reverse P<n> --title T --text X --source S
 prefer retire P<n> --source S
     a format-2 ledger's preference, P<n>, added, reworded, reversed or retired: one line
     appended to preferences/log.jsonl and PREFERENCES.md rendered from it, both in the
-    folder of the question file; add issues the next P<n>; --preview prints the line, the
-    four-part checklist, each warning and the file's diff, and writes nothing""",
+    folder of the question file; add issues the next P<n>; --replaces names a preference in
+    force in the user's or the tree's file; reverse lists the statements in force drawn
+    from P<n>; --preview prints the line, the four-part checklist, each warning and the
+    file's diff, and writes nothing""",
     "prefs": """\
-prefs [P<n>...] [--lint]
+prefs [ID...] [--lint] | --drawn ID | --departs ID
     a format-2 ledger's preferences in force, in the file's order, or those named: one line
-    `P<n> Title (section)`, then the paragraph; --lint checks PREFERENCES.md against its
-    render from the log (I6) and the log's events, and prints each warning on stderr;
-    writes nothing""",
+    `P<n> Title (section)`, then the paragraph; with the user's or the tree's file above,
+    each file under one line, the user's first, its IDs user:P<n> or tree:P<n>; --lint
+    checks PREFERENCES.md against its render from the log (I6) and the log's events, and
+    prints each warning on stderr; --drawn ID lists the accepted ADRs drawn from ID and
+    their statements in force; --departs ID counts those that depart from ID since its last
+    change; writes nothing""",
     "accept": """\
 accept N... (--source S | --preview) [--except N.K]...
     a format-2 ledger's drafts N... accepted, all or none: each moves to decisions/, one log
@@ -236,12 +241,13 @@ EXITS = {
             ("2", "usage, a format-1 ledger, an unknown ADR, statement or area")),
     "propose": (("0", "the answer"), ("2", "usage, a format-1 ledger, a refusal")),
     "prefer": (("0", "the answer"),
-               ("2", "usage, a format-1 ledger, a refused event, a log line that cannot be "
-                     "read or a log holding a refused event; nothing written")),
+               ("2", "usage, a format-1 ledger, a refused event, a --replaces not in force "
+                     "above, a log line that cannot be read or a log holding a refused event; "
+                     "nothing written")),
     "prefs": (("0", "the answer; no preferences too"),
               ("1", "`prefs --lint`: a problem, such as PREFERENCES.md differing from its "
                     "render"),
-              ("2", "usage, a format-1 ledger, a P<n> not in force, a log line that cannot "
+              ("2", "usage, a format-1 ledger, an ID not in force, a log line that cannot "
                     "be read")),
     "accept": (("0", "the answer"),
                ("2", "usage, a format-1 ledger, a refused ADR, a linked worktree or another "

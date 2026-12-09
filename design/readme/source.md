@@ -148,7 +148,7 @@ A preference is one paragraph of `PREFERENCES.md`: the choice the owner prefers,
 | verb | what it does |
 |---|---|
 | `prefer add --section S --title T --text X [--replaces user:P<n>\|tree:P<n>]`, `prefer reword P<n> [--section S] [--title T] [--text X]`, `prefer reverse P<n> --title T --text X`, `prefer retire P<n>`; each `--source S [--preview]` | one line on `preferences/log.jsonl`, and `PREFERENCES.md` rendered from it, beside the question file; `add` issues the next `P<n>`; a reused `P<n>` or a capital RFC 2119 keyword is refused; `--preview` prints the line, the checklist, each warning and the diff |
-| `prefs [P<n>...] [--lint]` | `P<n> Title (section)` and its paragraph, each in force or named; `--lint`: each problem, exit 1 |
+| `prefs [ID...] [--lint]`, `prefs --drawn ID`, `prefs --departs ID` | `P<n> Title (section)` and its paragraph, each in force or named; `--lint`: each problem, exit 1; `--drawn` and `--departs`: below |
 
 ```
 $ agentik decisions prefer add --section 'State and moving parts' --title 'Files before a service' --text '`spoold` keeps its state in plain files under one directory, even over an embedded database or a second daemon, because an operator can read, back up and repair a file with tools already on the host. This covers queue state, job metadata and history. It yields when several hosts write one queue at once.' --source 'survey item 1'
@@ -156,6 +156,10 @@ prefer: P1 add, Files before a service; PREFERENCES.md 594 B
 ```
 
 I6: `PREFERENCES.md`, where it exists, equals its render from the log; `render` writes it, and `render --check` names a hand edit's line.
+
+Three files may hold preferences: the user's, beside the ledger that the generated block of `~/.claude/CLAUDE.md` names; the tree's, beside the ledger that the block of the `CLAUDE.md` in the folder above the repo's checkout names; and the repo's. `prefs` prints the set in force, the user's file first, each as `user:P<n>`, `tree:P<n>` or `P<n>`. A repo's `add --replaces user:P4` leaves `user:P4` out of it. `render` reads no file above.
+
+An ADR names preferences in two front-matter keys, which `propose --drawn-from ID` and `--departs-from ID` write; the design's ADR 9 carries `drawn-from: P1`. `prefs --drawn P1` lists this ledger's accepted ADRs drawn from `P1` and their statements in force, and `prefer reverse P1` prints the same list. `prefs --departs P1` counts the accepted ADRs that depart from `P1` since its last change.
 
 One example per verb:
 
