@@ -14,7 +14,7 @@ import os
 import re
 import subprocess
 
-from . import adr, adrlog, questions
+from . import adr, adrlog, lookup, questions
 from .ask import LOCK, NEW_WAIT
 from .common import GIT_TIMEOUT, Refusal, bounded, commit_texts, held, read_text, records_of
 from .ledger import EVERY_SESSION, HEADING, TREE_SESSION, display, format_of, scalar, where
@@ -344,8 +344,13 @@ def cmd_show(args, path, out, err):
         raise Refusal("show: --full goes with an ADR number")
     found = dict(areas(state))
     if args.area is not None:
-        out.write("\n".join(area_text(area, found[area])
-                             for area in _pick_areas(state, args.area, "show")))
+        try:
+            picked = _pick_areas(state, args.area, "show")
+        except Refusal as exc:
+            # d66 R3: an area in force wins; else a heading of the archive's legacy text
+            out.write(legacy_area(folder, state, args.area, exc))
+            return 0
+        out.write("\n".join(area_text(area, found[area]) for area in picked))
         return 0
     if not args.numbers:
         out.write("\n".join(area_text(area, items) for area, items in areas(state)))
@@ -427,6 +432,46 @@ def archive_lines(folder, number):
         if numbered and int(numbered.group(1)) == number:
             found.append((answered, line_number, "Answered", line))
     return found
+
+
+def legacy_of(folder):
+    """d66 R3, R4: (Ledger, {index: N.K}) of the archived ledger and the headings of its
+    legacy text shaped like `N.K`, as d64's `migrate.shaped_at` finds them; None where the
+    archive holds no legacy text."""
+    from . import migrate  # migrate imports this module
+    archived = archived_ledger(folder)
+    if archived is None or archived[2].legacy is None:
+        return None
+    return archived[2], migrate.shaped_at(archived[2].legacy[1])
+
+
+def marked(line):
+    """d66 R3, R4: a heading line with `legacy` and a blank before its text."""
+    head = HEADING.match(line.rstrip())
+    return line[:head.start(2)] + "legacy " + line[head.start(2):]
+
+
+def legacy_area(folder, state, asked, refusal):
+    """d66 R3: the heading of the archive's legacy text that `asked` names, by
+    `lookup.pick_area`'s rule among those headings alone, and the text under it as
+    `lookup.legacy_text` gives it, each heading shaped like `N.K` marked. With no legacy
+    heading, `refusal`, the area in force's own, stands."""
+    found = legacy_of(folder)
+    headings = lookup.legacy_areas(found[0]) if found is not None else []
+    if not headings or not asked.strip():
+        raise refusal
+    parsed, shaped = found
+    area = lookup.pick_area(parsed._replace(areas=[]), asked, "show", absent=True)
+    if area is None:
+        raise Refusal("show: no area %r is in force or in the archive's legacy text; the "
+                      "areas are %s; the legacy headings are %s"
+                      % (asked, ", ".join(name for name, _ in areas(state)) or "none",
+                         ", ".join(heading.name for heading, _level in headings)))
+    level = dict((heading.line, level) for heading, level in headings)[area.line]
+    start = area.line - parsed.legacy[0] - 1
+    lines = lookup.legacy_text(parsed, area, level).split("\n")
+    return "\n".join(marked(line) if start + i in shaped else line
+                     for i, line in enumerate(lines))
 
 
 def _files(folder):

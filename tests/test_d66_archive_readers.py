@@ -108,3 +108,31 @@ class FindLog(Base):
         line = "- Printer count: one (2026-01-08; the owner)"
         self.assertEqual(self.ok("find", "--log", "Printer count"),
                          "%s:%d: %s\n" % (ANSWERED, self.at(ANSWERED, line), line))
+
+
+class Area(Base):
+    """R3: `show --area A` and the legacy text."""
+
+    def test_r3_a_heading_shaped_like_n_k(self):
+        self.fixture()
+        text = ("### legacy 02.1 Old\n\nThe daemon once printed at once.\n\n%s\n" % OLD_RULE)
+        self.assertEqual(self.ok("show", "--area", "02.1 Old"), text)
+        self.assertEqual(self.ok("show", "--area", "02.1"), text)
+
+    def test_r3_other_headings(self):
+        self.fixture(NOTES, name="notes")
+        self.assertEqual(self.ok("show", "--area", "notes"),
+                         "### Notes\n\nA job once waited a day.\n")
+        self.fixture("\n### Build\n\nOld build text.\n", name="build")
+        self.assertTrue(self.ok("show", "--area", "Build").startswith("### Build\n- 2.0 "))
+        self.fixture(NOTES + "\n### Notebook\n\nA page.\n", name="notebook")
+        err = self.no("show", "--area", "note")
+        self.assertIn("Notes", err)
+        self.assertIn("Notebook", err)
+        err = self.no("show", "--area", "nothing")
+        self.assertLess(err.index("Every session, Build"), err.index("02.1 Old"))
+        self.assertLess(err.index("02.1 Old"), err.index("Notebook"))
+
+    def test_r3_fixture_n_keeps_its_refusal(self):
+        self.fixture_n()
+        self.assertEqual(self.no("show", "--area", "nothing"), N_AREA)
