@@ -155,3 +155,43 @@ class Verb(Base):
         self.build()
         said = self.refused("migrate", "--plan", "--import")
         self.assertIn("not allowed with", said)
+
+
+class Files(Base):
+    """R2: an imported entry's file."""
+
+    def test_r2_entry_2(self):
+        self.build()
+        self.imported()
+        text = self.adr_file(2)
+        parsed = adr.parse(text)
+        self.assertEqual((parsed.status, parsed.area, parsed.date, parsed.keys["source"]),
+                         ("imported", "Build", "2026-01-03", "the owner; amended 2026-02-01, "
+                          "the review; amended 2026-03-01, the owner"))
+        tail = E2[E2.rindex(" (") + 1:]
+        self.assertEqual(parsed.sections["Context"], tail)
+        paragraph = E2[len("2. **Three limits.** "):E2.rindex(" (")]
+        self.assertEqual(parsed.adds, {"2.0": paragraph})
+        self.assertIn("\n- 2.0 %s\n" % paragraph, text)
+        self.assertTrue(os.path.isfile(self.path("decisions", "0002-three-limits.md")))
+
+    def test_r2_a_paragraph_that_ends_in_replaces_and_one_that_holds_bold(self):
+        odd = ("5. **Odd one.** The daemon keeps a **bold** word. (2026-01-09; the owner)",
+               "9. **Odd two.** The daemon keeps this (replaces 3.1) (2026-01-10; the owner)")
+        self.build(LEDGER.replace(E3, E3 + "\n\n" + odd[1]).replace(
+            "\n" + E1 + "\n", "\n" + E1 + "\n\n" + odd[0].replace("5.", "10.", 1) + "\n"))
+        self.imported()
+        self.assertEqual(adr.parse(self.adr_file(10)).adds,
+                         {"10.0": "The daemon keeps a **bold** word."})
+        nine = adr.parse(self.adr_file(9))
+        self.assertEqual((nine.adds, nine.removes, nine.sections["Context"]),
+                         ({"9.0": "The daemon keeps this (replaces 3.1)"}, {},
+                          "(2026-01-10; the owner)"))
+
+    def test_r2_an_empty_source_is_left_out(self):
+        from decisions import ledger
+        entry = ledger.parse("## In force\n\n### Build\n\n1. **One.** A rule. (2026-01-10)\n"
+                             ).entries[0]
+        parsed = adr.parse(migrate.entry_text(entry, "2026-12-09"))
+        self.assertEqual((parsed.date, parsed.adds), ("2026-01-10", {"1.0": "A rule."}))
+        self.assertNotIn("source", parsed.keys)
