@@ -442,3 +442,36 @@ class Named(Base):
         for name in ("`migrate --import`", "`N.0`", "`decisions/archive/`", "linked worktree",
                      "commits nothing", "refuses", "`convert`"):
             self.assertIn(name, part)
+
+
+class Review1(Base):
+    """Review 1's fix round: B1, B2 and N1 to N8 of its fix list."""
+
+    def test_b1_a_ledger_that_is_not_utf8(self):
+        self.build(questions=None)
+        with open(self.path("DECISIONS.md"), "wb") as handle:
+            handle.write(LEDGER.encode("utf-8").replace(b"spoold", b"spo\xffld", 1))
+        code, out, err = self.run_cli("migrate", "--plan")
+        self.assertEqual(code, 2, out + err)
+        for argv in (("--import",), ("--import", "--preview")):
+            self.assertEqual(self.refused("migrate", *argv), " ".join(err.split()))
+        self.assertFalse(os.path.exists(self.path("decisions")))
+
+    def test_b1_a_ledger_that_cannot_be_opened(self):
+        self.build(questions=None)
+        self.assertIn("NOSUCH.md", self.refused("--ledger", "NOSUCH.md", "migrate", "--import"))
+        ledger = self.path("DECISIONS.md")
+
+        def closed(name, *args, **kwargs):
+            if os.path.abspath(name) == ledger:
+                raise PermissionError(13, "Permission denied", name)
+            return real(name, *args, **kwargs)
+        real, before = open, snapshot(self.repo)
+        for argv in (("--plan",), ("--import",), ("--import", "--preview")):
+            with mock.patch("builtins.open", closed):
+                code, out, err = self.run_cli("migrate", *argv)
+            self.assertEqual((code, out), (2, ""), err)
+            self.assertIn("DECISIONS.md: unreadable: ", err)
+            self.assertIn("Permission denied", err)
+        self.assertEqual(snapshot(self.repo), before)
+        self.assertFalse(os.path.exists(self.path("decisions")))

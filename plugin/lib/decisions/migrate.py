@@ -395,11 +395,15 @@ class Import:
         place = os.path.dirname(os.path.abspath(path))
         self.folder = format2.folder_of(path)
         archive = os.path.join(self.folder, format2.ARCHIVE)
-        with open(path, "rb") as handle:
-            raw = handle.read()
-        old = raw.decode("utf-8")  # `ledger.load` below refuses a file that is not UTF-8
-        # R1: everything that refuses, in the ruling's order, before any text is built
+        # R1: everything that refuses, in the ruling's order, before any text is built;
+        # r1 B1: `ledger.load` refuses a ledger that cannot be opened or is not UTF-8 first
         found = ledger.load(path, cwd)
+        try:
+            with open(path, "rb") as handle:
+                raw = handle.read()
+            old = raw.decode("utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise Refusal("%s: unreadable: %s" % (path, exc))
         if found.problems:
             line, message = found.problems[0]
             raise Refusal("migrate: %s:%d: %s; `agentik decisions migrate --plan` lists every "
