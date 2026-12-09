@@ -4,6 +4,7 @@ d65's, imported in each test. Draft D2 converts ADR 2 to statements 2.1 to 2.3; 
 d67c's test modules import it with `Base`. Rows r1, r2 and r2a are the packet's."""
 
 import os
+import shutil
 
 from decisions import adr, cli
 from tests.test_d64_migrate_plan import git
@@ -180,6 +181,40 @@ class Draft(Base):
         self.write(os.path.join("decisions", "proposed", "0002-x.md"), D2)
         lines = self.check(1)
         self.assertTrue(any("ADR 2: one number names" in line for line in lines), lines)
+
+
+class Fixes(Base):
+    """Review 1's fix round (B1 to N9)."""
+
+    def put(self, name, text):
+        os.makedirs(self.path("decisions", "proposed"), exist_ok=True)
+        self.write(os.path.join("decisions", "proposed", name), text)
+
+    def named(self, number):
+        return next(name for name in sorted(os.listdir(self.path("decisions")))
+                    if name.startswith("%04d-" % number))
+
+    def test_b1_only_r2s_file_is_the_exception(self):
+        self.converted_setup()
+        three = (OWN % "").replace("adr: 9", "adr: 3").replace("# ADR 9", "# ADR 3").replace(
+            "- 9.1", "- 3.1")
+        for name, text, number in (
+                ("0011-x.md", three, 3), ("0002-x.md", three, 3),
+                (D2_NAME, D2.replace("status: proposed", "status: accepted"), 2),
+                (D2_NAME, D2.replace("status: proposed", "status: imported"), 2)):
+            with self.subTest(name=name, number=number):
+                shutil.rmtree(self.path("decisions", "proposed"), True)
+                self.put(name, text)
+                lines = self.check(1)
+                self.assertIn("ADR %d: one number names %s, proposed/%s"
+                              % (number, self.named(number), name), lines)
+
+    def test_b1_the_pins_line(self):
+        self.converted_setup()
+        self.put("0011-x.md", (OWN % "").replace("adr: 9", "adr: 3").replace(
+            "# ADR 9", "# ADR 3").replace("- 9.1", "- 3.1"))
+        self.assertEqual(self.check(1), ["ADR 3: one number names %s, proposed/0011-x.md"
+                                         % self.named(3)])
 
 
 class Verb(Base):

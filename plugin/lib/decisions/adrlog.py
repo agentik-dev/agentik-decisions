@@ -489,24 +489,30 @@ def _ids(found):
 
 def _numbers(folder, numbered, owners, adrs):
     """I3: a number names one file across `folder` and its `proposed/`; a statement is
-    added by one file. d67a R2: an imported ADR's number also names its one conversion
-    draft in `proposed/`."""
-    problems = []
+    added by one file. d67a R2, r1 B1: an imported ADR's number also names its one
+    conversion draft, `proposed/NNNN-*.md` with `adr: N` and `status: proposed`."""
+    problems, conversions = [], set()
     drafts = os.path.join(folder, PROPOSED)
     for name in sorted(os.listdir(drafts)) if os.path.isdir(drafts) else ():
         path = os.path.join(drafts, name)
         if not ADR_FILE.match(name) or not os.path.isfile(path):
             continue
+        keys = None
         try:
             with open(path, "rb") as handle:
-                number = adr.parse(handle.read().decode("utf-8")).number
+                text = handle.read().decode("utf-8")
+            keys = adr._front_matter([adr._bare(line) for line in adr._lines(text)])[0]
+            number = adr.parse(text).number
         except (OSError, UnicodeDecodeError, adr.Malformed):
             number = int(re.match(r"[0-9]+", name).group(0))
         numbered.setdefault(number, []).append("%s/%s" % (PROPOSED, name))
+        if keys is not None and keys["adr"] == str(number) and keys["status"] == "proposed" \
+                and name.startswith("%04d-" % number):
+            conversions.add("%s/%s" % (PROPOSED, name))
     for number, names in sorted(numbered.items()):
         drafts_of = [name for name in names if name.startswith(PROPOSED + "/")]
-        if len(names) == 2 and len(drafts_of) == 1 and number in adrs \
-                and adrs[number].status == "imported":
+        if len(names) == 2 and len(drafts_of) == 1 and drafts_of[0] in conversions \
+                and number in adrs and adrs[number].status == "imported":
             continue
         if len(names) > 1:
             problems.append("ADR %d: one number names %s" % (number, ", ".join(names)))
