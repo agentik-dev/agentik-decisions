@@ -338,3 +338,13 @@ class ReviewOne(Base):
             decisions.ledger.load(os.path.join(self.build(), "DECISIONS.md"), self.tmp)
             .entries[2])[0]),
             "ordinals First to Second")
+
+    def test_b2_a_byte_order_mark_hides_no_title(self):
+        self.build(questions=None)
+        want = self.plan()
+        self.build("﻿" + LEDGER, questions=None, name="marked")
+        nbytes = sum(len(line.encode("utf-8")) for line in PREAMBLE)
+        said = self.plan()
+        self.assertIn("  preamble, its title and blank lines aside: 2 lines, %d bytes" % nbytes,
+                      said)
+        self.assertEqual(said, want)

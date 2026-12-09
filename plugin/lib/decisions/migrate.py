@@ -138,6 +138,9 @@ def size(lines):
 def left_out(found, text):
     """R4: the lines on what the import would not make an ADR with a statement."""
     lines = text.splitlines()
+    if lines and lines[0].startswith("﻿"):
+        # B2: one leading byte order mark is dropped, so the title is found behind it
+        lines[0] = lines[0][1:]
     start, keys = front(lines)
     numbered = [e for e in found.entries if e.number is not None]
     superseded = [e.number for e in numbered if e.section == ledger.SUPERSEDED]
