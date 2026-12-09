@@ -554,3 +554,22 @@ class Deleted(Base):
                     os.remove(os.path.join(self.repo, "features", "extra.feature"))
                 self.assertEqual(self.reasons("--results", self.report()),
                                  ["features/extra.feature is deleted"])
+
+
+class Twice(Base):
+    """Review 1 N2: a result file named twice is read once."""
+
+    def test_n2_one_file_named_twice_and_two_files_with_the_same_bytes(self):
+        self.build_d()
+        report = self.report()
+        with open(report, "rb") as handle:
+            data = handle.read()
+        event = self.accepted("--results", report, report)
+        self.assertEqual(event["results"], ["sha256:" + sha(data)])
+        self.build_d()
+        report = self.report()
+        copy = os.path.join(self.tmp, "copy.json")
+        with open(copy, "wb") as handle:
+            handle.write(data)
+        event = self.accepted("--results", report, copy)
+        self.assertEqual(event["results"], ["sha256:" + sha(data)] * 2)

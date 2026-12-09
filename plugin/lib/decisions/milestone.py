@@ -510,8 +510,13 @@ def _read_accept(args, path):
     main_tree_only(path, ACCEPT)
     base = os.path.dirname(os.path.abspath(path))
     found = _as(ACCEPT, trace.settings, read_text(path), base)
-    reports, digests = [], []
+    reports, digests, seen = [], [], set()
     for given in args.results or ():
+        # r1 N2: a file named twice is read once; two files with the same bytes stay two
+        identity = _identity(given)
+        if identity in seen:
+            continue
+        seen.add(identity)
         reports.append((given, _as(ACCEPT, cucumber.read, given)))
         try:
             with open(given, "rb") as handle:
