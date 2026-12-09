@@ -568,3 +568,15 @@ class Review1(Base):
         said = "log.jsonl:1: an import line in a log with no migrate line"
         self.assertEqual((out + err).count(said), 1, out + err)
         self.assertEqual(adrlog.lint(self.path("decisions")), [said])
+
+    def test_n7_a_dot_file_in_the_archive(self):
+        self.build(claude=True)
+        self.imported()
+        with open(self.path("decisions", "archive", ".DS_Store"), "wb") as handle:
+            handle.write(b"\0")
+        self.check()
+        self.assertEqual(adrlog.lint(self.path("decisions")), [])
+        with open(self.path("decisions", "archive", "notes.md"), "wb") as handle:
+            handle.write(b"notes\n")
+        self.assertEqual(adrlog.lint(self.path("decisions")), [
+            "log.jsonl:1: archive/notes.md is a file the migrate line does not name"])

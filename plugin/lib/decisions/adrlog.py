@@ -603,7 +603,8 @@ def _archive(folder, events):
             problems.append("%s:%d: %s/%s differs from the digest the migrate line holds"
                             % (LOG, at[0], ARCHIVE, name))
     for name in sorted(os.listdir(place)) if os.path.isdir(place) else ():
-        if name not in named:
+        # r1 N7: a name that starts with `.` is a file manager's, no archive file
+        if name not in named and not name.startswith("."):
             problems.append("%s:%d: %s/%s is a file the migrate line does not name"
                             % (LOG, at[0], ARCHIVE, name))
     return problems
