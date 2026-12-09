@@ -90,7 +90,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.37.1`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.38.2`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -171,7 +171,7 @@ First capture: `init` writes no preferences file, and the skill `/decisions:pref
 
 ### Acceptance tests
 
-A test in a `.feature` file names the statements it proves with `@` names: `@adr-9.1` or `@adr-9` cites, `@reverses-adr-3.1` shows a removed statement gone, and `@milestone-2`, `@pending` and `@manual` mark the test. The ledger's front matter may name the folders read (`features: a, b`, default `features`) and rename each `@` name, as `trace --help` lists. `trace` prints each statement in force as `cited`, `pending` or `uncited`, the uncited ones of an ADR with `proof: none` apart, each removed statement with its reversing tests, and each stale test. `trace --milestone M` lists the tests marked `@milestone-M` and the statements they cite. `trace --lint [PATH]` prints each refused file and each `@` name that names no ADR or statement, or reverses one in force, as `path:line: sentence`, exit 1; a stale test is a warning. The tool reads only the keywords, names, `@` names and line numbers of a `.feature` file, and runs no test and no runner. `trace --results FILE...` reads the Cucumber JSON report of one run, which `godog` (`--godog.format=cucumber`), Cucumber.js (`--format json`) and `pytest-bdd` (`--cucumberjson`) write. A statement then reads `proven` when a test that cites it passed and none failed, and `contradicted` when one failed, with `failed` after that test's place. The result of a `@pending` test is not read.
+A test in a `.feature` file names the statements it proves with `@` names: `@adr-9.1` or `@adr-9` cites, `@reverses-adr-3.1` shows a removed statement gone, and `@milestone-2`, `@pending` and `@manual` mark the test. The ledger's front matter may name the folders read (`features: a, b`, default `features`) and rename each `@` name, as `trace --help` lists. `trace` prints each statement in force as `cited`, `pending` or `uncited`, the uncited ones of an ADR with `proof: none` apart, each removed statement with its reversing tests, and each stale test. `trace --milestone M` lists the tests marked `@milestone-M` and the statements they cite. `trace --lint [PATH]` prints each refused file and each `@` name that names no ADR or statement, or reverses one in force, as `path:line: sentence`, exit 1; a stale test is a warning. `milestone open M --title T` logs milestone M in `decisions/log.jsonl`, then prints what it owes since the last milestone's acceptance: each statement added and each removed, as `trace` prints them, and each stale test. `milestone open M` prints that view again and writes nothing, and `milestone open M --skeleton` prints a `.feature` file with one tagged `Rule` for each statement owed. `trace --lint` also reports a `@milestone-M` that no line of the log opens. A log that holds a milestone line needs version 0.38.0 or later, since an older tool refuses the unknown event on every format-2 verb. The tool reads only the keywords, names, `@` names and line numbers of a `.feature` file, and runs no test and no runner. `trace --results FILE...` reads the Cucumber JSON report of one run, which `godog` (`--godog.format=cucumber`), Cucumber.js (`--format json`) and `pytest-bdd` (`--cucumberjson`) write. A statement then reads `proven` when a test that cites it passed and none failed, and `contradicted` when one failed, with `failed` after that test's place. The result of a `@pending` test is not read.
 
 ```
 9.1   cited   features/diag.feature:7, :15
@@ -368,7 +368,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.37.1`, rendered `2026-12-08`, `1529` unittest cases.
+Status: version `0.38.2`, rendered `2026-12-08`, `1559` unittest cases.
 
 | Surface | State |
 |---|---|

@@ -21,7 +21,7 @@ from decisions import cucumber, gherkin, trace
 from decisions.common import Refusal
 from decisions.cucumber import Result
 from tests.test_d45_format_guard import snapshot
-from tests.test_d60_trace import DIAG, Base
+from tests.test_d60_trace import DIAG, Base, opened
 
 NOTES = """@adr-4.1
 Feature: Release notes
@@ -521,6 +521,7 @@ class Trace(Fixture):
 
     def test_r3_without_results_the_bytes_of_the_pin(self):
         self.fixture()
+        opened(self.repo, 2)
         for form, found in PIN.items():
             with self.subTest(form=form):
                 self.assertEqual(self.run_cli(*form), found)
@@ -570,6 +571,7 @@ class Unchanged(Fixture):
 
     def test_unchanged_files_and_ignored_keys(self):
         self.fixture()
+        opened(self.repo, 2)
         first = self.outputs(self.report("r.json", godog({15: "failed"})))
         self.assertEqual([code for code, _, _ in first], [0, 0, 0, 0, 0, 2])
         report = godog({15: "failed"})
