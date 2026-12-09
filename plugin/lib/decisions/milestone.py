@@ -292,14 +292,15 @@ def _above(path):
 
 
 def _changed(top, folder, base):
-    """R3 reason 7: {identity: "modified" | "untracked"} of each file or folder git reports
-    below `folder` in the repo at `top`, staged changes among them; `??` and `!!` read
-    untracked (r1 B1)."""
+    """R3 reason 7: ({identity: "modified" | "untracked"} of each file or folder git
+    reports below `folder` in the repo at `top`, staged changes among them, `??` and `!!`
+    read untracked (r1 B1); [path] of each `.feature` file reported deleted that no longer
+    exists (r1 N1))."""
     said = _git(["--no-optional-locks", "status", "--porcelain=v1", "-z",
                  "--untracked-files=all", "--ignored=matching", "--", "."], folder)
     if said is None or said[0] != 0:
         raise _failed("status", said or (1, "", ""), folder, base)
-    found = {}
+    found, deleted = {}, []
     entries = said[1].split("\0")
     index = 0
     while index < len(entries):
@@ -310,10 +311,31 @@ def _changed(top, folder, base):
         code, rel = entry[:2], entry[3:]
         if code[0] in "RC":
             index += 1  # a rename's or copy's source path follows
-        identity = _identity(os.path.join(top, rel))
+        path = os.path.join(top, rel)
+        identity = _identity(path)
         if identity is not None:
             found.setdefault(identity, "untracked" if code in ("??", "!!") else "modified")
-    return found
+        elif "D" in code and rel.endswith(".feature") and not os.path.lexists(path):
+            deleted.append(path)
+    return found, deleted
+
+
+def _gone(path, folder):
+    """r1 N1: `path`, deleted, as below `folder`, or None where it is not below it. Its
+    place is found from its nearest existing parent, by identity."""
+    tail, here = [], path
+    while not os.path.lexists(here):
+        tail.insert(0, os.path.basename(here))
+        here = os.path.dirname(here)
+    mark, names = _identity(folder), []
+    while True:
+        if _identity(here) == mark:
+            return os.path.join(folder, *(names + tail))
+        up = os.path.dirname(here)
+        if up == here:
+            return None
+        names.insert(0, os.path.basename(here))
+        here = up
 
 
 def _word(file, changed):
@@ -340,7 +362,11 @@ class Owners:
             return None
         if own not in self.changed:
             self.changed[own] = _changed(own, own, self.base)
-        return _word(file, self.changed[own])
+        return _word(file, self.changed[own][0])
+
+    def deleted(self):
+        """r1 N1: each path the repos asked report deleted."""
+        return [path for _found, gone in self.changed.values() for path in gone]
 
 
 def _digest(texts):
@@ -421,11 +447,16 @@ class Acceptance:
         commits, owners = {}, Owners(base)
         for folder, name in folders:
             top, commits[name] = _repo(folder, base)
-            changed = _changed(top, folder, base) if top is not None else {}
+            changed, deleted = _changed(top, folder, base) if top is not None else ({}, [])
             for file in gherkin.feature_paths(folder):
                 word = owners.word(file, top) or _word(file, changed)
                 if word:
                     self.reasons.append("%s is %s" % (display(file, base), word))
+            # r1 N1: a file deleted and not committed, which the commit holds and the
+            # digest lacks
+            gone = {_gone(path, folder) for path in deleted + owners.deleted()}
+            self.reasons += ["%s is deleted" % display(path, base)
+                             for path in sorted(gone - {None})]
         if self.reasons:
             return
         self.proven = [] if no_results else sorted(

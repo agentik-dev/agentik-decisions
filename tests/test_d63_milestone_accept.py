@@ -537,3 +537,20 @@ class Nested(Base):
         self.write("features/lib/sub.feature", EXTRA + "    And one more step\n")
         self.assertEqual(self.reasons("--results", self.report()),
                          ["features/lib/sub.feature is modified"])
+
+
+class Deleted(Base):
+    """Review 1 N1: a `.feature` file git reports as deleted below a folder read refuses."""
+
+    def test_n1_a_feature_deleted_and_not_committed(self):
+        for name in ("working tree", "git rm"):
+            with self.subTest(case=name):
+                self.build_d()
+                self.write("features/extra.feature", EXTRA)
+                self.committed()
+                if name == "git rm":
+                    git(self.repo, "rm", "-q", "features/extra.feature")
+                else:
+                    os.remove(os.path.join(self.repo, "features", "extra.feature"))
+                self.assertEqual(self.reasons("--results", self.report()),
+                                 ["features/extra.feature is deleted"])
