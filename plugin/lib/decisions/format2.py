@@ -407,7 +407,13 @@ def cmd_find(args, path, out, err):
 
 
 def event_line(event, state):
-    """R9: `<date> <event> ADR N Title: adds 9.1; removes 3.1, 3.2`."""
+    """R9: `<date> <event> ADR N Title: adds 9.1; removes 3.1, 3.2`; d62 R7: `<date>
+    milestone-open M <title>` and `<date> milestone-accept M <source>; log <N>`."""
+    if event["event"] == "milestone-open":
+        return "%s milestone-open %d %s" % (event["date"], event["milestone"], event["title"])
+    if event["event"] == "milestone-accept":
+        return "%s milestone-accept %d %s; log %d" % (event["date"], event["milestone"],
+                                                      event["source"], event["log"])
     number = event["adr"]
     parsed = state.adrs.get(number)
     parts = (["adds " + ", ".join(event["adds"])] if event.get("adds") else []) + \
@@ -432,13 +438,15 @@ def _context(event, state):
 
 def cmd_log(args, path, out, err):
     """R9: the log's events, oldest first; those naming ADR N or a statement of it; statement
-    N.K's adding and removing events, each with its ADR's context; an area's ADRs."""
+    N.K's adding and removing events, each with its ADR's context; an area's ADRs. d62 R7:
+    the milestone lines print in the first form alone."""
     folder = folder_of(path)
     state = _state(folder, "log")
     target, area = args.target, args.area
     if target is not None and area is not None:
         raise Refusal("log: name N, N.K or --area, not two of them")
-    events = state.events
+    # d62 R2: `log N`, `log N.K` and `log --area` read the ADR events alone
+    events = [event for _line, event in adrlog.adr_events(state.events)]
     lines = []
     if area is not None:
         numbers = {n for n, parsed in state.adrs.items()
@@ -447,7 +455,7 @@ def cmd_log(args, path, out, err):
             raise Refusal("log: no ADR in %s has the area %r" % (display(folder), area))
         lines = [event_line(e, state) for e in events if e["adr"] in numbers]
     elif target is None:
-        lines = [event_line(e, state) for e in events]
+        lines = [event_line(e, state) for e in state.events]
     elif adrlog.WHOLE_ADR.match(target.strip()):
         number = int(target)
         if number not in state.adrs and number not in state.logged and \
@@ -537,7 +545,8 @@ def next_number(path):
             if match:
                 numbers.append(int(match.group(1)))
     try:
-        numbers += [event["adr"] for event in adrlog.read(os.path.join(folder, adrlog.LOG))]
+        numbers += [event["adr"] for _line, event in
+                    adrlog.adr_events(adrlog.read(os.path.join(folder, adrlog.LOG)))]
     except adrlog.Unreadable as exc:
         raise Refusal("%s; `agentik decisions render --check` lints the folder" % exc)
     home = records_of(os.path.dirname(os.path.abspath(path)), "propose")

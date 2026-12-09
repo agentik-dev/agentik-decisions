@@ -251,33 +251,53 @@ def statement_line(ident, links, base, states=None):
                                                   failed))
 
 
-def statements(state, links, base, states=None):
-    """R3: the lines of the statements view: each statement in force, the uncited ones of
-    an ADR that holds `proof: none` apart, each removal but an unbuilt one, each stale
-    test and statement."""
+def live_lines(idents, state, links, base, states=None):
+    """R3: the lines of the statements in force `idents`, the uncited ones of an ADR that
+    holds `proof: none` apart, after `no proof expected:`; d62 R5 prints those a milestone
+    added."""
     lines, apart = [], []
-    for ident in sorted(state.live, key=ident_key):
+    for ident in sorted(idents, key=ident_key):
         line = statement_line(ident, links, base, states)
         none = state.adrs[state.live[ident][1]].proof == "none"
         (apart if none and not any(ident in found.cited for found in links)
          else lines).append(line)
     if apart:
         lines += ["no proof expected:"] + apart
-    numbers = accepted(state)
-    known = {ident for number in numbers for ident in state.adrs[number].adds}
-    for ident in sorted(state.removed, key=ident_key):
-        kind, _by, number = state.removed[ident]
-        # r1 N1: a rewording keeps the meaning and owes no reversing test
-        if kind in ("unbuilt", "rewords") or ident not in known:
-            continue
-        reversing = [found.test for found in links if ident in found.reversed]
-        lines.append("%s   %s by ADR %d; %s" % (
-            ident, REMOVED[kind], number,
-            "reversed by " + places(reversing, base) if reversing else "no reversing test"))
+    return lines
+
+
+def removed_line(ident, state, links, base):
+    """R3: the line of the removed statement `ident` with its reversing tests."""
+    kind, _by, number = state.removed[ident]
+    reversing = [found.test for found in links if ident in found.reversed]
+    return "%s   %s by ADR %d; %s" % (
+        ident, REMOVED[kind], number,
+        "reversed by " + places(reversing, base) if reversing else "no reversing test")
+
+
+def stale_lines(links, base):
+    """R3: one line for each stale citation of each test, by path and line."""
+    lines = []
     for found in sorted(links, key=lambda found: (found.test.path, found.test.line)):
         lines += ["stale: %s:%d cites %s" % (display(found.test.path, base), found.test.line,
                                              ident) for ident in found.stale]
     return lines
+
+
+def statements(state, links, base, states=None):
+    """R3: the lines of the statements view: each statement in force, the uncited ones of
+    an ADR that holds `proof: none` apart, each removal but an unbuilt one, each stale
+    test and statement."""
+    lines = live_lines(state.live, state, links, base, states)
+    numbers = accepted(state)
+    known = {ident for number in numbers for ident in state.adrs[number].adds}
+    for ident in sorted(state.removed, key=ident_key):
+        kind = state.removed[ident][0]
+        # r1 N1: a rewording keeps the meaning and owes no reversing test
+        if kind in ("unbuilt", "rewords") or ident not in known:
+            continue
+        lines.append(removed_line(ident, state, links, base))
+    return lines + stale_lines(links, base)
 
 
 def milestone(number, names, links, base, out, states=None):
@@ -298,7 +318,8 @@ def milestone(number, names, links, base, out, states=None):
 
 def tag_problems(tags, names, state, numbers):
     """R5: (tag, sentence) for each citing or reversing tag that names no accepted ADR or no
-    statement one added, and each reversing tag whose statements are all in force."""
+    statement one added, and each reversing tag whose statements are all in force; d62 R7:
+    each milestone tag whose milestone no line of the log opens."""
     for role, tails in (("adr", tags.cites), ("reverses", tags.reverses)):
         for tail in tails:
             tag, number = "@%s-%s" % (names[role], tail), int(tail.split(".")[0])
@@ -309,6 +330,12 @@ def tag_problems(tags, names, state, numbers):
                 yield tag, "The tag `%s` names no statement ADR %d added." % (tag, number)
             elif role == "reverses" and all(adrlog.resolve(ident, state) for ident in found):
                 yield tag, _in_force(tag, tail, number, state)
+    # d62 R7: a milestone tag names a milestone that a line of the log opens
+    opened = {number for number, (_title, line, _accept) in state.milestones.items() if line}
+    for number in tags.milestones:
+        if number not in opened:
+            tag = "@%s-%d" % (names["milestone"], number)
+            yield tag, "%s names no milestone the log opens" % tag
 
 
 def _in_force(tag, tail, number, state):

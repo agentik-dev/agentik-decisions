@@ -11,13 +11,22 @@ import re
 
 from . import adr
 
-__all__ = ["Unreadable", "State", "LOG", "EVENTS", "ORDER", "read", "line", "append", "record",
-           "fold", "resolve", "check_accept", "lint"]
+__all__ = ["Unreadable", "State", "LOG", "EVENTS", "MILESTONE_EVENTS", "ORDER", "read", "line",
+           "append", "record", "fold", "resolve", "check_accept", "lint", "adr_events"]
 
 LOG = "log.jsonl"
+# The events of an ADR; d62 R1: a milestone's two events, which no ADR's fold reads
 EVENTS = ("accept", "reject")
-# R5: a line's keys in this order; any other key follows them, sorted.
-ORDER = ("event", "adr", "date", "digest", "adds", "retires", "source")
+MILESTONE_EVENTS = ("milestone-open", "milestone-accept")
+# r1 B3: the highest milestone number, 9 digits as in a `@milestone-M` tag
+MILESTONE_MAX = 999999999
+# r1 N2: what a milestone line's title, source or date never holds: a C0 control
+# character, DEL, NEL or a Unicode line or paragraph separator
+CONTROL = re.compile("[\x00-\x1f\x7f\x85\u2028\u2029]")
+# R5: a line's keys in this order; any other key follows them, sorted. d62 R1: a milestone
+# line's keys among them, which no ADR line holds
+ORDER = ("event", "adr", "milestone", "date", "digest", "title", "adds", "retires", "source",
+         "commits", "log")
 # R6: the ADR files of a folder, `[0-9]*.md` directly in it.
 ADR_FILE = re.compile(r"^[0-9][^/]*\.md$")
 WHOLE_ADR = re.compile(r"^[1-9][0-9]*$")
@@ -70,9 +79,11 @@ def _event(path, number, raw):
         raise Unreadable(path, number, "not JSON (%s)" % exc)
     if not isinstance(event, dict):
         raise Unreadable(path, number, "not a JSON object")
+    if event.get("event") in MILESTONE_EVENTS:
+        return _milestone(path, number, event)
     if event.get("event") not in EVENTS:
         raise Unreadable(path, number, "the event %r is not one of %s"
-                         % (event.get("event"), ", ".join(EVENTS)))
+                         % (event.get("event"), ", ".join(EVENTS + MILESTONE_EVENTS)))
     number_of = event.get("adr")
     if isinstance(number_of, bool) or not isinstance(number_of, int) or number_of < 1:
         raise Unreadable(path, number, "adr must be an integer from 1, not %r" % (number_of,))
@@ -82,6 +93,44 @@ def _event(path, number, raw):
         value = event.get(key, [])
         if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
             raise Unreadable(path, number, "%s must be a list of statement identifiers" % key)
+    return event
+
+
+def _count(value):
+    """True when `value` is an integer from 0; a boolean is no integer."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _milestone(path, number, event):
+    """d62 R1: a `milestone-open` or `milestone-accept` line, or `Unreadable` at `number`."""
+    kind = event["event"]
+    # r1 B3: at most 9 digits, as a milestone tag's number
+    if not _count(event.get("milestone")) or event["milestone"] > MILESTONE_MAX:
+        raise Unreadable(path, number, "milestone must be an integer from 0 of at most 9 "
+                         "digits, not %r" % (event.get("milestone"),))
+    if not isinstance(event.get("date"), str):
+        raise Unreadable(path, number, "a %s line needs a date" % kind)
+    for key in ("title", "source", "date"):
+        if isinstance(event.get(key), str) and CONTROL.search(event[key]):
+            raise Unreadable(path, number, "the %s of a %s line holds a control character"
+                             % (key, kind))
+    if kind == "milestone-open":
+        if not isinstance(event.get("title"), str) or not event["title"].strip():
+            raise Unreadable(path, number, "a milestone-open line needs a title that is not "
+                             "blank")
+        return event
+    if not isinstance(event.get("digest"), str) or not event["digest"].startswith("sha256:"):
+        raise Unreadable(path, number, "a milestone-accept line needs a `sha256:` digest")
+    if not isinstance(event.get("source"), str):
+        raise Unreadable(path, number, "a milestone-accept line needs a source")
+    if not _count(event.get("log")):
+        raise Unreadable(path, number, "log must be an integer from 0, not %r"
+                         % (event.get("log"),))
+    commits = event.get("commits")
+    if not isinstance(commits, dict) or not all(value is None or isinstance(value, str)
+                                                for value in commits.values()):
+        raise Unreadable(path, number, "commits must be an object whose values are strings "
+                         "or null")
     return event
 
 
@@ -140,20 +189,39 @@ def record(kind, parsed, text, date, source=None):
     return event
 
 
+def adr_events(events):
+    """d62 R2: (line, event) of each ADR event of `events`, the log's in file order, so a
+    line number stays the file's when milestone lines are among them."""
+    return [(number, event) for number, event in enumerate(events, 1)
+            if event["event"] in EVENTS]
+
+
 class State:
     """The fold of one decisions folder (R6).
 
     `adrs` {N: Adr} of every ADR file directly in the folder; `events` the log's events in
-    file order and `logged` {N: [(line, event)]}; `live` {id: (sentence, N, area)} of the
-    statements in force; `removed` {id: (kind, adding_id_or_None, removing_N)};
-    `reworded` {old_id: {new_id}}."""
+    file order, milestone lines among them, and `logged` {N: [(line, event)]} of the ADR
+    events; `live` {id: (sentence, N, area)} of the statements in force; `removed` {id:
+    (kind, adding_id_or_None, removing_N)}; `reworded` {old_id: {new_id}}. d62 R2:
+    `milestones` {M: (title, (line, open event), (line, accept event))}, the first line of
+    each kind, None where no line of that kind names M."""
 
     def __init__(self, adrs, events, live, removed, reworded):
         self.adrs, self.events = adrs, events
         self.live, self.removed, self.reworded = live, removed, reworded
         self.logged = {}
-        for number, event in enumerate(events, 1):
+        for number, event in adr_events(events):
             self.logged.setdefault(event["adr"], []).append((number, event))
+        found = {}
+        for number, event in enumerate(events, 1):
+            if event["event"] in MILESTONE_EVENTS:
+                kinds = found.setdefault(event["milestone"], {})
+                kinds.setdefault(event["event"], (number, event))
+        self.milestones = {}
+        for number, kinds in found.items():
+            opened = kinds.get("milestone-open")
+            self.milestones[number] = (opened[1]["title"] if opened else None, opened,
+                                       kinds.get("milestone-accept"))
 
     def status(self, number):
         """`rejected` from a reject line; `superseded` when ADR `number` added a statement
@@ -213,7 +281,7 @@ def _files(folder):
 def _fold(adrs, events):
     """The `State` of the parsed `adrs` and the log's `events`."""
     verdicts = {}
-    for event in events:
+    for _line, event in adr_events(events):
         verdicts.setdefault(event["adr"], set()).add(event["event"])
     accepted = sorted(n for n, kinds in verdicts.items()
                       if n in adrs and "accept" in kinds and "reject" not in kinds)
@@ -295,8 +363,9 @@ def lint(folder):
     line's `adds` and `retires` are what its file adds and removes (N6); I2
     a line for each file and a file for each line, named `NNNN-slug.md`; I3 a number names
     one file across the folder and `proposed/`, a statement is added once; I4 a statement
-    is removed at most once, by another ADR, after the accept line of the ADR that added it.
-    A `status:` line is checked against the fold once the log and the files agree, and
+    is removed at most once, by another ADR, after the accept line of the ADR that added it;
+    d62 R3: a milestone is opened once and accepted once, after a line that opens it, with a
+    `log` below the accept line's number. A `status:` line is checked against the fold once the log and the files agree, and
     `proposed` outside `proposed/` is a problem."""
     try:
         events = read(os.path.join(folder, LOG))
@@ -326,6 +395,7 @@ def lint(folder):
     problems += _numbers(folder, numbered, owners)
     state = _fold(adrs, events)
     problems += _removals(adrs, events)
+    problems += _milestones(events)
     for number, parsed in sorted(adrs.items()):
         if parsed.status == "proposed":
             problems.append("ADR %d: status: proposed, outside proposed/" % number)
@@ -339,7 +409,7 @@ def _against_the_log(adrs, texts, events, broken):
     """I1 and I2: one digest line per ADR, its file's digest, a file for each line and a
     line for each file."""
     problems, lines = [], {}
-    for number, event in enumerate(events, 1):
+    for number, event in adr_events(events):
         lines.setdefault(event["adr"], []).append(number)
     for number, at in sorted(lines.items()):
         for extra in at[1:]:
@@ -354,7 +424,7 @@ def _against_the_log(adrs, texts, events, broken):
                             % (number, LOG, at[0]))
     for number in sorted(set(adrs) - set(lines)):
         problems.append("ADR %d: its file has no line in %s" % (number, LOG))
-    for at, event in enumerate(events, 1):
+    for at, event in adr_events(events):
         problem = _listed(event, adrs.get(event["adr"]), at)
         if problem:
             problems.append(problem)
@@ -410,7 +480,7 @@ def _removals(adrs, events):
     """I4: a statement is removed at most once, by another ADR, and the accept line of the
     ADR that added it comes before the line of the ADR that removes it."""
     accepted, rejected = {}, set()
-    for number, event in enumerate(events, 1):
+    for number, event in adr_events(events):
         if event["event"] == "reject":
             rejected.add(event["adr"])
         elif event["adr"] in adrs:
@@ -440,6 +510,34 @@ def _removals(adrs, events):
         problems.append("ADR %d: its line %s:%d comes before ADR %d's accept line %s:%d, yet "
                         "it removes %s" % (number, LOG, accepted[number], owner, LOG,
                                            accepted[owner], ", ".join(olds)))
+    return problems
+
+
+def _milestones(events):
+    """d62 R3: a milestone opened twice or accepted twice, each at the later line; an accept
+    line whose milestone no earlier line opens (r1 N3); an accept line whose `log` is not
+    below its own line number."""
+    problems, first, opened = [], {}, set()
+    for number, event in enumerate(events, 1):
+        kind = event["event"]
+        if kind not in MILESTONE_EVENTS:
+            continue
+        milestone = event["milestone"]
+        verb = "opened" if kind == "milestone-open" else "accepted"
+        earlier = first.setdefault((kind, milestone), number)
+        if earlier != number:
+            problems.append("%s:%d: milestone %d is %s again; its first %s line is line %d"
+                            % (LOG, number, milestone, verb, kind, earlier))
+        if kind != "milestone-accept":
+            opened.add(milestone)
+            continue
+        if milestone not in opened:
+            problems.append("%s:%d: milestone %d is accepted, and no earlier line opens it"
+                            % (LOG, number, milestone))
+        if event["log"] >= number:
+            problems.append("%s:%d: the milestone-accept line names log %d, which is not "
+                            "below its own line number %d" % (LOG, number, event["log"],
+                                                              number))
     return problems
 
 
