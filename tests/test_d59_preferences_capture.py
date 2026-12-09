@@ -11,6 +11,7 @@ import unittest
 
 from tests.test_d45_format_guard import snapshot
 from tests.test_d48_format2_writes import git
+from tests.test_d53_format2_questions import S1, Fixture as Questions, new_argv
 from tests.test_d56_preferences_hierarchy import Fixture
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -34,6 +35,24 @@ def front_matter(text):
     lines = text.splitlines()
     end = lines.index("---", 1)
     return dict(line.split(": ", 1) for line in lines[1:end] if ": " in line)
+
+
+def flat(text):
+    """`text` with each run of white space made one space."""
+    return " ".join(text.split())
+
+
+def parts(text):
+    """Each `## ` part of a page, by its heading, as written."""
+    pieces = re.split(r"(?m)^## (.+)\n", text)
+    return dict(zip(pieces[1::2], pieces[2::2]))
+
+
+def source(number):
+    """Step 1's source `number`, as one line."""
+    body = parts(read(PAGE))["1. Read what exists"]
+    found = dict(re.findall(r"(?m)^(\d)\. (.+(?:\n   .+)*)", body))
+    return flat(found[str(number)])
 
 
 def command_lines(text):
@@ -129,6 +148,24 @@ class Lines(Fixture):
             with self.subTest(line=line):
                 said = self.refused(repo, *shlex.split(line)[2:])
                 self.assertIn("this one is format 1", said)
+
+
+class Sources(Questions):
+    """Step 1's sources, where a format-2 ledger keeps them: d53's question 4 on `spoold`,
+    whose recommended option is `Admin socket`."""
+
+    def test_b1_the_answers_file_the_page_names_holds_the_answer(self):
+        repo = self.made(accept=(3,))
+        self.ok(*new_argv(extra=["--area", "Transport", "--statement", S1, "--retires", "3.1"]))
+        # the person takes the option that is not recommended
+        self.ok("answer", "4", "--pick", "Keep TCP", "--source", "2027-01-02")
+        self.assertNotIn("OPEN-QUESTIONS.md", read(PAGE), "the page names the question file")
+        named = re.findall(r"`([^`]+)`", source(2))
+        self.assertEqual(named, ["decisions/answered.md", "decisions/proposed/"], source(2))
+        self.assertIn("4. Diagnostics socket: Keep TCP", self.read(os.path.join(repo, named[0])))
+        drafts = os.listdir(os.path.join(repo, named[1]))
+        self.assertEqual([n for n in drafts if n.startswith("0004-")],
+                         ["0004-diagnostics-socket.md"], drafts)
 
 
 class Plugin(unittest.TestCase):
