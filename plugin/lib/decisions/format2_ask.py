@@ -15,16 +15,24 @@ part past `LIMIT` on, gets one stderr line naming it and why; a draft whose ques
 is open gets none. With one draft or more ready, the payload's last question asks them, its
 text the batch as `accept --preview` prints it. Each N goes to its part, an open
 question's or a draft's; an N that is neither exits 2. With no N, both parts are whole.
+
+d57 R2: between the two, one `Preference` question for each preference in force of the
+repo's own file with two departures or more since its last log line, as `prefs --departs`
+counts them, in identifier order, at most `PREFERENCES` of them; each one past that gets one
+stderr line and enters the next batch. `ask P<n>` asks P<n> alone, and exits 2 when it has
+fewer than two. A preference whose last log line holds no date gets one stderr line and is
+not asked; a log that cannot be read gets one stderr line and no preference is asked. With
+no log, the output is as before.
 """
 
 import json
 import os
 
-from . import ask, format2, questions, selector
+from . import ask, format2, format2_prefs, preferences, questions, selector
 from .common import Refusal, read_text, records_of
 from .ledger import display
 
-__all__ = ["cmd_ask", "ready", "accept_question", "LIMIT"]
+__all__ = ["cmd_ask", "ready", "accept_question", "preference_question", "LIMIT"]
 
 LIMIT = 30
 HEADER = "Accept"
@@ -33,6 +41,17 @@ OPTIONS = (("Accept all", "Records each statement above as worded."),
            ("Accept all but", "Name the statements to leave out. Each stays in a draft, and "
                               "the rest are recorded."),
            ("Discuss first", "Records nothing. The drafts stay as they are."))
+# d57 R2: the preference question; %s is the preference's identifier
+PREFERENCES = 4
+PREFERENCE = "Preference"
+DEPARTED = 2
+ASKED = "%d ADRs depart from %s since %s. Does %s hold as worded?"
+PREFERENCE_OPTIONS = (
+    ("Add the exceptions", "%s gains these cases as where it yields. The session drafts the "
+                           "rewording as a question for the next batch."),
+    ("Keep %s", "%s stands as worded."),
+    ("Reverse %s", "The other side now holds. The session drafts the reversal as a question "
+                   "for the next batch."))
 
 
 def draft_numbers(folder):
@@ -84,15 +103,80 @@ def ready(path, numbers, err):
 def accept_question(text, fmt="claude"):
     """The acceptance question over the batch `text`, in the form `selector.question_of`
     gives a block, or `selector.question_of_agy`'s with `fmt` agy."""
-    body = text + CLOSE
+    return _choice(OPTIONS, fmt, HEADER, text + CLOSE)
+
+
+def _choice(options, fmt, header, body):
+    """One question over `body` with `options`, [(label, description)], the first
+    recommended, in `selector.question_of`'s form or, with `fmt` agy, its agy form."""
     if fmt == "agy":
-        options = ["%s%s: %s" % ("(Recommended) " if i == 0 else "", label, description)
-                   for i, (label, description) in enumerate(OPTIONS)]
-        return {"question": "[%s] %s" % (HEADER, body), "options": options,
+        items = ["%s%s: %s" % ("(Recommended) " if i == 0 else "", label, description)
+                 for i, (label, description) in enumerate(options)]
+        return {"question": "[%s] %s" % (header, body), "options": items,
                 "is_multi_select": False}
-    options = [{"label": label + (questions.RECOMMENDED if i == 0 else ""),
-                "description": description} for i, (label, description) in enumerate(OPTIONS)]
-    return {"header": HEADER, "question": body, "options": options, "multiSelect": False}
+    items = [{"label": label + (questions.RECOMMENDED if i == 0 else ""),
+              "description": description} for i, (label, description) in enumerate(options)]
+    return {"header": header, "question": body, "options": items, "multiSelect": False}
+
+
+def preference_question(found, fmt="claude"):
+    """d57 R2: the question on `found`, a `format2_prefs.Departures`: its paragraph as
+    `prefs P<n>` prints it, each departure as `prefs --departs` prints it, then the count."""
+    ident = found.preference.id
+    body = (format2_prefs.entry(ident, found.preference)
+            + "".join(format2_prefs.departure(n, adr) + "\n" for n, adr in found.adrs)
+            + ASKED % (len(found.adrs), ident, found.since, ident))
+    options = [(label.replace("%s", ident), description.replace("%s", ident))
+               for label, description in PREFERENCE_OPTIONS]
+    return _choice(options, fmt, PREFERENCE, body)
+
+
+def _preferences(path, home, named, err):
+    """d57 R2: the `Departures` to ask, in identifier order and at most PREFERENCES, of the
+    repo's own log in the folder `home`; `named`, the P<n> given, or None for all. A named
+    P<n> not in force, with no date or with fewer than two departures is a Refusal."""
+    log = format2_prefs.paths(home)[1]
+    if not os.path.exists(log):
+        if named:
+            raise Refusal("ask: %s: no preference is in force beside this ledger"
+                          % ", ".join(named))
+        return []
+    try:
+        state = preferences.fold(preferences.read(log))
+        found = format2_prefs.departures(path, state, "ask")
+    except (preferences.Unreadable, Refusal) as exc:
+        if named:
+            raise Refusal("ask: %s" % format2_prefs._bare(str(exc), "ask"))
+        err.write("ask: no preference is asked: %s\n" % format2_prefs._bare(str(exc), "ask"))
+        return []
+    if named:
+        missing = [ident for ident in named if ident not in found]
+        if missing:
+            raise Refusal("ask: %s %s not in force beside this ledger"
+                          % (", ".join(missing), "is" if len(missing) == 1 else "are"))
+    taken = []
+    for ident in sorted(named or found, key=lambda i: int(i[1:])):
+        one = found[ident]
+        if one.since is None:
+            said = ("%s is not asked: the last line of %s holds no date YYYY-MM-DD, so its "
+                    "departures have no day to count from" % (ident, display(log)))
+            if named:
+                raise Refusal("ask: " + said)
+            err.write("ask: preference %s\n" % said)
+            continue
+        if len(one.adrs) < DEPARTED:
+            if named:
+                raise Refusal("ask: %s has %d departure%s since %s, fewer than %d, so it is "
+                              "not asked" % (ident, len(one.adrs),
+                                             "" if len(one.adrs) == 1 else "s", one.since,
+                                             DEPARTED))
+            continue
+        if len(taken) == PREFERENCES:
+            err.write("ask: preference %s is not asked: at most %d preference questions are "
+                      "asked in a batch; it enters the next batch\n" % (ident, PREFERENCES))
+            continue
+        taken.append(one)
+    return taken
 
 
 def cmd_ask(args, path, out, err):
@@ -102,18 +186,23 @@ def cmd_ask(args, path, out, err):
     text = read_text(path_q) if os.path.exists(path_q) else ""
     open_numbers = {b.number for b in questions.parse(text).blocks}
     drafts = [n for n in draft_numbers(format2.folder_of(path)) if n not in open_numbers]
-    named = set(args.numbers)
+    idents = sorted({n for n in args.numbers if isinstance(n, str)}, key=lambda i: int(i[1:]))
+    named = {n for n in args.numbers if not isinstance(n, str)}
     unknown = sorted(named - open_numbers - set(drafts))
     if unknown:
         raise Refusal("ask: %s %s no open question in %s and no draft in %s/%s/" % (
             ", ".join(map(str, unknown)), "is" if len(unknown) == 1 else "are",
             display(path_q), format2.FOLDER, format2.DRAFTS))
-    asked = selector.asked_blocks(path, path_q, text, (named & open_numbers) if named
+    some = bool(named or idents)
+    # d57 R2: a named P<n> is checked before any write, so its refusal writes nothing
+    prefs = _preferences(path, os.path.dirname(path_q), idents, err) if idents or not some \
+        else []
+    asked = selector.asked_blocks(path, path_q, text, (named & open_numbers) if some
                                   else open_numbers, err, ledger=False)
     fmt = getattr(args, "format", "claude") or "claude"
     fn = selector.question_of_agy if fmt == "agy" else selector.question_of
-    calls = [fn(b) for b in asked]
-    batch = ready(path, [n for n in drafts if not named or n in named], err)
+    calls = [fn(b) for b in asked] + [preference_question(one, fmt) for one in prefs]
+    batch = ready(path, [n for n in drafts if not some or n in named], err)
     if batch is not None:
         _rules, codes = format2.vocabulary(path)
         calls.append(accept_question(format2.batch_text(batch, codes), fmt))
