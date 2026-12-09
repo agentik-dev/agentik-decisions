@@ -5,6 +5,7 @@ unbuilt), the design's `features/diag.feature` and a `features/dumps.feature` wh
 scenario at line 4 cites 3.1. The project is the made-up print daemon `spoold`. Rows r1 to
 r6 are the packet's."""
 
+import ast
 import io
 import os
 import subprocess
@@ -350,6 +351,52 @@ class Lint(Base):
         self.fixture()
         code, out, _err = self.run_cli("trace", "--lint", "nowhere")
         self.assertEqual((code, out), (1, "nowhere:1: The folder does not exist.\n"))
+
+
+class Unchanged(Base):
+    """Row 6."""
+
+    FORMS = (("trace",), ("trace", "--milestone", "2"), ("trace", "--lint"))
+
+    def outputs(self):
+        found = []
+        for form in self.FORMS:
+            before = snapshot(self.repo)
+            found.append(self.run_cli(*form))
+            self.assertEqual(snapshot(self.repo), before, form)
+        return found
+
+    def test_unchanged_steps_and_cells_change_no_byte(self):
+        self.fixture()
+        self.write("features/release.feature", OUTLINE)
+        first = self.outputs()
+        self.write("features/diag.feature", DIAG.replace("names the key", "names debug_listen"))
+        self.write("features/release.feature", OUTLINE.replace("guest", "visitor"))
+        self.assertEqual(self.outputs(), first)
+        self.assertEqual([code for code, _, _ in first], [0, 0, 0])
+
+    def test_unchanged_trace_starts_no_process(self):
+        with open(trace.__file__, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
+                    for alias in node.names}
+        imported |= {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+                     and node.module}
+        self.assertNotIn("subprocess", imported)
+        self.assertFalse({"system", "popen", "spawnv", "execv"} & {
+            node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)})
+
+    def test_unchanged_a_format_1_ledger_exits_2(self):
+        self.repo = os.path.join(self.tmp, "spoold")
+        os.makedirs(self.repo)
+        subprocess.run(["git", "-C", self.repo, "init", "-q", "-b", "main"], check=True)
+        os.chdir(self.repo)
+        self.ok("init")
+        self.write("features/diag.feature", DIAG)
+        for form in self.FORMS:
+            with self.subTest(form=form):
+                self.assertIn("trace reads a format-2 ledger; this one is format 1",
+                              self.refused(*form))
 
 
 class Tags(Base):

@@ -161,6 +161,18 @@ Three files may hold preferences. The user's file sits beside the ledger that th
 
 An ADR names preferences in two front-matter keys, which `propose --drawn-from ID` and `--departs-from ID` write; the design's ADR 9 carries `drawn-from: P1`. `prefs --drawn P1` lists this ledger's accepted ADRs drawn from `P1` and their statements in force, and `prefer reverse P1` prints the same list. `prefs --departs P1` counts the accepted ADRs that depart from `P1` since its last change.
 
+### Acceptance tests
+
+A test in a `.feature` file names the statements it proves with `@` names: `@adr-9.1` or `@adr-9` cites, `@reverses-adr-3.1` shows a removed statement gone, and `@milestone-2`, `@pending` and `@manual` mark the test. The ledger's front matter may name the folders read (`features: a, b`, default `features`) and rename each `@` name, as `trace --help` lists. `trace` prints each statement in force as `cited`, `pending` or `uncited`, the uncited ones of an ADR with `proof: none` apart, each removed statement with its reversing tests, and each stale test. `trace --milestone M` lists the tests marked `@milestone-M` and the statements they cite. `trace --lint [PATH]` prints each refused file and each `@` name that names no ADR or statement, or reverses one in force, as `path:line: sentence`, exit 1; a stale test is a warning. The tool reads keywords, names and line numbers alone, and runs no test and no runner.
+
+```
+9.1   cited   features/diag.feature:7, :15
+no proof expected:
+4.1   uncited
+3.1   retired by ADR 9; reversed by features/diag.feature:15
+stale: features/dumps.feature:4 cites 3.1
+```
+
 One example per verb:
 
 ```

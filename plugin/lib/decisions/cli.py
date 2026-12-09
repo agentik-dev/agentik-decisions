@@ -151,7 +151,9 @@ trace [--milestone M | --lint [PATH]]
     as cited, pending or uncited with the tests' lines, each removed statement with its
     reversing tests, and each stale test; --milestone M lists the tests tagged @milestone-M
     and the statements they cite; --lint checks the tags of PATH or the folders, one
-    `path:line: sentence` each; runs no test and writes nothing""",
+    `path:line: sentence` each; runs no test and writes nothing; the front-matter keys
+    tag-adr, tag-reverses, tag-milestone, tag-pending and tag-manual rename the tags adr,
+    reverses-adr, milestone, pending and manual""",
     "accept": """\
 accept N... (--source S | --preview) [--except N.K]...
     a format-2 ledger's drafts N... accepted, all or none: each moves to decisions/, one log
@@ -1137,7 +1139,7 @@ def format1_only(args, path):
     if args.verb in WRITES2 + PREFS2:
         raise Refusal("%s: %s writes a format-2 ledger; this one is format 1, where `new` "
                       "asks and `answer` records" % (display(path, os.getcwd()), args.verb))
-    asked = "log" if args.verb == "log" else "show --full" if getattr(args, "full", False) \
+    asked = args.verb if args.verb in ("log", "trace") else "show --full" if getattr(args, "full", False) \
         else "find --log" if getattr(args, "in_log", False) else None
     if asked:
         raise Refusal("%s: %s reads a format-2 ledger; this one is format 1"
