@@ -58,7 +58,11 @@ def settings(text, base):
             raise Refusal("trace: the key features holds %r; it names one or more folders "
                           "relative to the ledger's folder, separated by a comma and a space"
                           % raw)
-        folders = tuple((os.path.join(base, part), True) for part in parts)
+        folders = tuple((os.path.normpath(os.path.join(base, part)), True) for part in parts)
+        # r1 N4: a folder named twice would be read twice
+        for index, (folder, _) in enumerate(folders):
+            if folder in [earlier for earlier, _ in folders[:index]]:
+                raise Refusal("trace: the key features names %s twice" % parts[index])
     tags, owner = {}, {}
     for key, role, default in TAG_KEYS:
         value = front_value(text, key)

@@ -185,6 +185,8 @@ class Settings(Base):
     def test_r1_refusals_name_the_key(self):
         cases = (("tag-adr: Adr", "tag-adr"), ("features:", "features"),
                  ("features: a,b", "features"), ("features: /abs", "features"),
+                 ("features: features, features", "features"),
+                 ("features: a/b, more, ./a//b/", "features"),
                  ("tag-pending: hold\ntag-manual: hold", "tag-pending and tag-manual"),
                  ("tag-milestone: adr", "tag-adr and tag-milestone"),
                  ("tag-pending: adr-3", "tag-adr and tag-pending"),
