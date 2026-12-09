@@ -14,7 +14,7 @@ import os
 import re
 from typing import NamedTuple
 
-from . import adrlog, gherkin
+from . import adr, adrlog, gherkin
 from .common import Refusal, read_text
 from .format2 import front_value, ident_key
 from .ledger import display
@@ -29,6 +29,8 @@ TAG_NAME = re.compile(r"[a-z][a-z0-9-]*\Z")
 # R2: the tail of a citing or reversing tag, N or N.K, and of a milestone tag
 CITATION = re.compile(r"[1-9][0-9]*(?:\.(?:0|[1-9][0-9]*))?\Z")
 MILESTONE = re.compile(r"[1-9][0-9]*\Z")
+# R3: how a removal reads in its line
+REMOVED = {"rewords": "reworded", "replaces": "replaced", "retires": "retired"}
 
 
 class Settings(NamedTuple):
@@ -178,11 +180,72 @@ def relative(line, base):
     return line[len(head):] if line.startswith(head) else line
 
 
+def places(tests, base):
+    """R3: `path:line, :line, path:line` of `tests` by path and line, each path relative to
+    `base` and written once."""
+    parts, last = [], None
+    for path, line in sorted({(display(test.path, base), test.line) for test in tests}):
+        parts.append(":%d" % line if path == last else "%s:%d" % (path, line))
+        last = path
+    return ", ".join(parts)
+
+
+def statement_line(ident, links, base):
+    """R3: `<id>   <state>   <places>` of the statement in force `ident`, from every link."""
+    citing = [found for found in links if ident in found.cited]
+    if not citing:
+        return "%s   uncited" % ident
+    word = "pending" if all(found.tags.pending for found in citing) else "cited"
+    return "%s   %s   %s" % (ident, word, places([found.test for found in citing], base))
+
+
+def statements(state, links, base):
+    """R3: the lines of the statements view: each statement in force, the uncited ones of
+    an ADR that holds `proof: none` apart, each removal but an unbuilt one, each stale
+    test and statement."""
+    lines, apart = [], []
+    for ident in sorted(state.live, key=ident_key):
+        line = statement_line(ident, links, base)
+        none = state.adrs[state.live[ident][1]].proof == "none"
+        (apart if none and not any(ident in found.cited for found in links)
+         else lines).append(line)
+    if apart:
+        lines += ["no proof expected:"] + apart
+    numbers = accepted(state)
+    known = {ident for number in numbers for ident in state.adrs[number].adds}
+    for ident in sorted(state.removed, key=ident_key):
+        kind, _by, number = state.removed[ident]
+        if kind == "unbuilt" or ident not in known:
+            continue
+        reversing = [found.test for found in links if ident in found.reversed]
+        lines.append("%s   %s by ADR %d; %s" % (
+            ident, REMOVED[kind], number,
+            "reversed by " + places(reversing, base) if reversing else "no reversing test"))
+    for found in sorted(links, key=lambda found: (found.test.path, found.test.line)):
+        lines += ["stale: %s:%d cites %s" % (display(found.test.path, base), found.test.line,
+                                             ident) for ident in found.stale]
+    return lines
+
+
+def fold(path):
+    """The fold of the ADR folder beside the ledger at `path`, or a Refusal naming the file
+    it cannot read."""
+    try:
+        return adrlog.fold(os.path.join(os.path.dirname(os.path.abspath(path)), "decisions"))
+    except (adrlog.Unreadable, adr.Malformed) as exc:
+        raise Refusal("trace: %s; `agentik decisions render --check` lints the folder" % exc)
+
+
 def cmd_trace(args, path, out, err):
     """R3: the statements view of the ledger at `path`; see the module docstring."""
     base = os.path.dirname(os.path.abspath(path))
     found = settings(read_text(path), base)
-    _tests, problems = read_tests(found.folders)
+    state = fold(path)
+    numbers = accepted(state)
+    tests, problems = read_tests(found.folders)
     for problem in problems:
         err.write(relative(problem, base) + "\n")
+    links = [link(test, found.tags, state, numbers) for test in tests]
+    for line in statements(state, links, base):
+        out.write(line + "\n")
     return 0

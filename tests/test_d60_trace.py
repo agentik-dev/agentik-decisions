@@ -51,6 +51,23 @@ DUMPS = """Feature: Job dumps
     When a client connects to port 7070
     Then it reads the dump
 """
+# R3: an outline whose two tables cite 4.1 from the feature and 9.1 from the outline
+OUTLINE = """@adr-4
+Feature: Release tags
+
+  @adr-9.1
+  Scenario Outline: A tag pushed by <who>
+    When <who> pushes a tag
+    Then the push is <result>
+
+    Examples: owners
+      | who   | result   |
+      | owner | accepted |
+
+    Examples: others
+      | who   | result   |
+      | guest | refused  |
+"""
 # ADR 9's digest computed with adr.py at f1322e8
 PIN_DIGEST_9 = "sha256:6073890f9aee9c410e6ad8da245297f19eb4408290273e9ffa091649314326cb"
 OUTPUT = ("9.1   cited   features/diag.feature:7, :15\n"
@@ -167,6 +184,76 @@ class Settings(Base):
     def test_r1_an_absent_default_folder_prints_nothing(self):
         self.base()
         self.assertEqual(self.run_cli("trace")[0], 0)
+
+
+class Statements(Base):
+    """Rows 1 and 2, through the verb."""
+
+    def test_r3_the_fixture(self):
+        self.fixture()
+        code, out, err = self.run_cli("trace")
+        self.assertEqual((code, out, err), (0, OUTPUT, ""))
+
+    def test_r1_defaults_read_features_alone(self):
+        self.fixture()
+        self.write("tests/other.feature", DUMPS.replace("@adr-3.1", "@adr-4.1"))
+        self.assertEqual(self.ok("trace"), OUTPUT)
+
+    def test_r1_two_folders_are_read(self):
+        self.fixture(features=False)
+        self.front("features: tests/features, more")
+        self.write("tests/features/diag.feature", DIAG)
+        self.write("more/dumps.feature", DUMPS)
+        self.assertEqual(self.ok("trace"), OUTPUT.replace(
+            "features/diag", "tests/features/diag").replace("features/dumps", "more/dumps"))
+
+    def test_r1_a_renamed_citing_tag(self):
+        self.fixture()
+        self.front("tag-adr: decision")
+        self.write("features/diag.feature", DIAG.replace("@adr-9.1", "@decision-9.1"))
+        self.assertEqual(self.ok("trace"), (
+            "9.1   cited   features/diag.feature:7\n"
+            "no proof expected:\n"
+            "4.1   uncited\n"
+            "3.1   retired by ADR 9; reversed by features/diag.feature:15\n"))
+
+    def test_r3_all_pending_reads_pending(self):
+        self.fixture()
+        self.write("features/diag.feature", DIAG.replace("@milestone-2", "@milestone-2 @pending"))
+        self.assertEqual(self.ok("trace").splitlines()[0],
+                         "9.1   pending   features/diag.feature:7, :15")
+        self.write("features/diag.feature", DIAG.replace("@adr-9.1", "@adr-9.1 @pending"))
+        self.assertEqual(self.ok("trace").splitlines()[0],
+                         "9.1   cited   features/diag.feature:7, :15")
+
+    def test_r3_a_table_cites_with_its_outline_and_feature(self):
+        self.fixture()
+        self.write("features/release.feature", OUTLINE)
+        self.assertEqual(self.ok("trace").splitlines()[:2], [
+            "4.1   cited   features/release.feature:9, :13",
+            "9.1   cited   features/diag.feature:7, :15, features/release.feature:9, :13"])
+
+    def test_r3_a_reworded_statement(self):
+        self.fixture(adrs=((3, ADR3), (4, ADR4), (5, ADR5), (9, ADR9), (11, ADR11)))
+        self.write("features/queue.feature", "Feature: Queue\n\n  @adr-5.1\n"
+                   "  Scenario: A full queue\n    Then it refuses\n")
+        self.assertEqual(self.ok("trace"), (
+            "9.1   cited   features/diag.feature:7, :15\n"
+            "11.1   cited   features/queue.feature:4\n"
+            "no proof expected:\n"
+            "4.1   uncited\n"
+            "3.1   retired by ADR 9; reversed by features/diag.feature:15\n"
+            "5.1   reworded by ADR 11; no reversing test\n"
+            "stale: features/dumps.feature:4 cites 3.1\n"))
+
+    def test_r3_a_non_english_file_is_one_line(self):
+        self.fixture()
+        self.write("features/fr.feature", "# language: fr\nFonctionnalit\u00e9: Files\n")
+        code, out, err = self.run_cli("trace")
+        self.assertEqual((code, out), (0, OUTPUT))
+        self.assertEqual(err.splitlines(), [
+            "features/fr.feature:1: The `# language: fr` header names a dialect other than "
+            "en, the only one this reader knows."])
 
 
 class Tags(Base):
