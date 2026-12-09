@@ -256,6 +256,25 @@ class After(Base):
         code, out, err = self.run_cli("render", "--lint")
         self.assertIn("render: 2 imported ADRs are not converted: 1, 2\n", out)
 
+    def test_r7_show_full_prints_no_coverage_of_an_adr_not_converted(self):
+        # r1 B1: a draft or a rejected ADR that holds the section prints as at the pin
+        self.converted_setup()
+        code, out, err = self.run_cli("propose", "--title", "Limits as set", "--area", "Build")
+        self.assertEqual(code, 0, out + err)
+        name = os.listdir(self.path("decisions", "proposed"))[0]
+        self.write(os.path.join("decisions", "proposed", name),
+                   OWN % "\n## Coverage\n- 9.1: The limits move to a file.\n")
+        tail = "\n## Context\nThe limits move to a file.\n\n## Consequences\n\n"
+        for status in ("proposed", "rejected"):
+            if status == "rejected":
+                code, out, err = self.run_cli("reject", "9", "--reason", "not wanted")
+                self.assertEqual(code, 0, out + err)
+                self.assertIn("## Coverage", self.adr_file(9))
+            code, out, err = self.run_cli("show", "9", "--full")
+            self.assertEqual((code, err), (0, ""))
+            self.assertTrue(out.startswith("ADR 9: Limits as set (Build; %s)\n" % status), out)
+            self.assertTrue(out.endswith(tail), out)
+
     def test_r7_a_milestone_opened_before_the_conversion_owes_nothing(self):
         self.converted_setup()
         os.makedirs(self.path("features"))
