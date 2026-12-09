@@ -70,6 +70,14 @@ def settings(text, base):
             raise Refusal("trace: the keys %s and %s both name the tag %s; each needs its own"
                           % (owner[value], key, value))
         tags[role], owner[value] = value, key
+    # r1 N3: a bare tag that starts with a prefix tag's name and `-` would be read as both
+    for bare in ("pending", "manual"):
+        for prefix in ("adr", "reverses", "milestone"):
+            if tags[bare].startswith(tags[prefix] + "-"):
+                raise Refusal("trace: the keys %s and %s overlap: the tag @%s also reads as "
+                              "@%s-<tail>; each needs a name the other does not start"
+                              % (owner[tags[prefix]], owner[tags[bare]], tags[bare],
+                                 tags[prefix]))
     return Settings(folders, tags)
 
 

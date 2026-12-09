@@ -186,7 +186,11 @@ class Settings(Base):
         cases = (("tag-adr: Adr", "tag-adr"), ("features:", "features"),
                  ("features: a,b", "features"), ("features: /abs", "features"),
                  ("tag-pending: hold\ntag-manual: hold", "tag-pending and tag-manual"),
-                 ("tag-milestone: adr", "tag-adr and tag-milestone"))
+                 ("tag-milestone: adr", "tag-adr and tag-milestone"),
+                 ("tag-pending: adr-3", "tag-adr and tag-pending"),
+                 ("tag-manual: milestone-x", "tag-milestone and tag-manual"),
+                 ("tag-adr: d\ntag-manual: d-gone-1", "tag-adr and tag-manual"),
+                 ("tag-pending: reverses-adr", "tag-reverses and tag-pending"))
         for line, key in cases:
             with self.subTest(line=line):
                 self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="decisions-d60-"))
