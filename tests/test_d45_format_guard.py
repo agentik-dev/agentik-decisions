@@ -171,7 +171,8 @@ class Doctor(Base):
         repo = self.repo("orchard", SHAPE_B)
         status, detail = doctor.check_ledger(None, repo)
         self.assertEqual(status, "fail")
-        self.assertRegex(detail, SENTENCE)
+        # c4 R1: a format-2 file with no decisions/ fails with the verbs' line
+        self.assertRegex(detail, FOLDERLESS)
 
     def test_r4_describe_config(self):
         repo = self.repo("orchard", SHAPE_A)
