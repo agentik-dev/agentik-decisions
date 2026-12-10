@@ -157,6 +157,35 @@ class R1FixB2(D45Base):
                 shutil.rmtree(os.path.join(self.tmp, "spoold"))
 
 
+class R1FixN3(D45Base):
+    """Review 1 N3: the alias check turns on for a `format` key only; a front matter whose
+    only `format` is inside a word, a value or a comment writes, as at 25e0314."""
+
+    refused, writes = R1Guard.refused, R1FixB2.writes
+
+    def test_r1_n3_a_format_substring_with_an_alias(self):
+        self.writes("---\nnote: information\ntags: &t [a]\nmore: *t\n---\n")
+
+    def test_r1_n3_a_format_value_or_comment_with_an_alias(self):
+        for head in ["---\nnote: format\ntags: &t [a]\nmore: *t\n---\n",
+                     "---\ntags: &t [a] # format: 2\nmore: *t\n---\n",
+                     "---\nlayout: preformatted text\ntags: &t [a]\nmore: *t\n---\n"]:
+            with self.subTest(head=head):
+                self.writes(head)
+                os.chdir(self.tmp)
+                shutil.rmtree(os.path.join(self.tmp, "spoold"))
+
+    def test_r1_n3_a_format_key_turns_the_check_on(self):
+        for body, line, quoted in [("\"format\": 1\nmore: *t", 4, "more: *t"),
+                                   ("Format: 1\nmore: *t", 4, "more: *t"),
+                                   ("base: {format: 1}\nmore: *t", 4, "more: *t"),
+                                   ("? format\n: *t", 4, ": *t")]:
+            with self.subTest(body=body):
+                self.refused("---\ntags: &t [a]\n%s\n---\n" % body, line, quoted, ANCHOR)
+                os.chdir(self.tmp)
+                shutil.rmtree(os.path.join(self.tmp, "spoold"))
+
+
 class R2Records(Records):
     """R2 (n283, N4): in a records repo, the refusal of a question heading's number names
     the questions file in the records folder, as the refusal of a sixth question does."""

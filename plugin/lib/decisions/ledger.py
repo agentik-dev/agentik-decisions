@@ -377,6 +377,9 @@ EXPLICIT_VALUE = re.compile(r"[ \t]*:(?:[ \t]+(.*))?$")
 NODE = re.compile(r"<<[ \t]*:|\*[^\s,\[\]{}]")
 LEAD = re.compile(r"[ \t]*(?:[-?:](?:[ \t]+|$))*")
 PROPERTY = re.compile(r"[&!][^\s,\[\]{}]*(?:[ \t]+|$)")
+# e5 r1 N3: a `format` key, in any case or quoted, at a line's start or in a flow mapping,
+# followed by `:` and a blank, a flow indicator or the line's end; or an explicit `? format`
+NAMED = re.compile(r"(?:^|[ \t{,\[])([\"']?)format\1[ \t]*:(?:[ \t,\]}]|$)", re.IGNORECASE)
 QUOTED = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'")
 
 
@@ -475,8 +478,9 @@ def refuse_format(path, text, cwd=None, write=False):
     front matter's `---`, the key in another case, indented under no less indented line,
     or quoted, or a flow mapping that holds it; a line of a block scalar is no key (r1 B1).
     e5 R1: also a flow mapping over several lines, an explicit `? format` key, a value YAML
-    1.1 reads as the integer 2, and, in a closed front matter that holds `format`, a merge
-    key or an alias, which this tool does not follow. The refusal names the file and the
+    1.1 reads as the integer 2, and, in a closed front matter that holds a `format` key
+    (r1 N3: a key, not the word inside a value or a comment), a merge key or an alias, which
+    this tool does not follow. The refusal names the file and the
     line; a form over several lines is named by its first line and quoted on one."""
     value = format_of(text)
     if value != READ_FORMAT:
@@ -504,7 +508,8 @@ def refuse_format(path, text, cwd=None, write=False):
                                 "by `---`; nothing written" % (display(path, cwd), n,
                                                                span or line.strip()))
     close = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
-    if close is None or not any("format" in line.lower() for line in lines[1:close]):
+    if close is None or not any(NAMED.search(uncommented(line)) or EXPLICIT.match(line)
+                                for line in lines[1:close]):
         return
     depth = 0
     for n, line in root_lines(lines, every=True):
