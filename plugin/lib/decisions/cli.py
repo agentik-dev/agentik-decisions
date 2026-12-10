@@ -1226,6 +1226,10 @@ def main(argv=None, out=None, err=None):
             words = args.verb in ("rows", "describe")
             if extra and words and not any(w.startswith("-") for w in extra):
                 args.words = list(args.words or []) + extra
+            elif extra and args.verb in PREFS2:
+                # s4f2 R6: the verb's own --help lists its forms; the top one lists neither
+                raise _UsageRefusal("unrecognized arguments: %s" % " ".join(extra),
+                                    "agentik decisions %s" % args.verb)
             elif extra:
                 parser.error("unrecognized arguments: %s" % " ".join(extra))
     except _HelpDone as exc:
@@ -1348,7 +1352,7 @@ def format1_only(args, path):
                       "holds; this one is format 1" % display(path, os.getcwd()))
     # d62 R4: `milestone open --title` writes, its other forms read
     writes = "milestone open" if args.verb == "milestone" and args.title is not None \
-        else args.verb if args.verb in WRITES2 + PREFS2 else None
+        else args.verb if args.verb in WRITES2 + ("prefer",) else None
     # d63 R1: `milestone accept` writes
     if args.verb == "milestone" and getattr(args, "action", None) == "accept":
         writes = "milestone accept"
@@ -1358,7 +1362,9 @@ def format1_only(args, path):
     if args.verb == "milestone":
         raise Refusal("%s: milestone open reads a format-2 ledger; this one is format 1"
                       % display(path, os.getcwd()))
-    asked = args.verb if args.verb in ("log", "trace") else "show --full" if getattr(args, "full", False) \
+    # s4f2 R6: `prefs` writes nothing, so it is refused as a read
+    asked = args.verb if args.verb in ("log", "trace", "prefs") else "show --full" \
+        if getattr(args, "full", False) \
         else "find --log" if getattr(args, "in_log", False) else None
     if asked:
         raise Refusal("%s: %s reads a format-2 ledger; this one is format 1"

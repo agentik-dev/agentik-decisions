@@ -372,12 +372,16 @@ class Wiring(Fixture):
         repo = self.format1()
         said = self.refused(repo, "propose", "--title", "T", "--area", "A")
         self.assertIn("propose writes a format-2 ledger; this one is format 1", said)
-        for argv in (["prefs"], ["prefs", "--lint"], ["prefs", "P1"], add_argv(),
-                     add_argv(extra=["--preview"]),
+        for argv in (add_argv(), add_argv(extra=["--preview"]),
                      ["prefer", "retire", "P1", "--source", "s"]):
             with self.subTest(argv=argv):
                 self.assertEqual(self.refused(repo, *argv),
                                  said.replace("propose", argv[0]))
+        # s4f2 R6: `prefs` writes nothing, so it is refused as a read
+        for argv in (["prefs"], ["prefs", "--lint"], ["prefs", "P1"]):
+            with self.subTest(argv=argv):
+                self.assertIn("prefs reads a format-2 ledger; this one is format 1",
+                              self.refused(repo, *argv))
         self.assertFalse(os.path.exists(os.path.join(repo, "preferences")))
 
     def test_r1_linked_worktree_on_another_branch_writes(self):
@@ -512,9 +516,13 @@ class Render(Fixture):
         self.both(repo)
         with open(self.log_path, "a", encoding="utf-8") as handle:
             handle.write("{\n")
-        for argv in (["render"], ["render", "--check"], ["render", "--lint"]):
+        self.assertIn("log.jsonl:3: not JSON", self.refused(repo, "render"))
+        for argv in (["render", "--check"], ["render", "--lint"]):
             with self.subTest(argv=argv):
-                self.assertIn("log.jsonl:3: not JSON", self.refused(repo, *argv))
+                # s4f2 R6: a log that cannot be read is one problem of the check, exit 1
+                code, out, err = self.run_cli(*argv)
+                self.assertEqual(code, 1, out + err)
+                self.assertIn("log.jsonl:3: not JSON", out)
 
 
 SOURCE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "design",
@@ -577,7 +585,13 @@ class ReviewOne(Fixture):
         for argv in (["prefs"], ["prefs", "--lint"], ["render", "--check"],
                      add_argv("Third", "a even over b")):
             with self.subTest(argv=argv):
-                said = self.refused(repo, *argv)
+                if argv == ["render", "--check"]:
+                    # s4f2 R6: one problem of the check, exit 1
+                    code, out, err = self.run_cli(*argv)
+                    self.assertEqual(code, 1, out + err)
+                    said = " ".join((out + err).split())
+                else:
+                    said = self.refused(repo, *argv)
                 self.assertIn("log.jsonl:3: not UTF-8: the byte 0xff", said)
                 self.assertNotIn("position", said)
         # CRLF line ends count as the text mode's read counts them

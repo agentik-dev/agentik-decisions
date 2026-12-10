@@ -242,3 +242,97 @@ class R5Cut(Base):
             text = handle.read()
         self.assertIn("`accept` runs only in the main working tree, on the ledger's branch",
                       text)
+
+
+class R6Prefs(d55.Fixture):
+
+    def test_r6_format1_prefs_is_a_read(self):
+        repo = os.path.join(self.tmp, "one")
+        os.makedirs(repo)
+        git(repo, "init", "-q", "-b", "main")
+        os.chdir(repo)
+        self.ok("init")
+        for argv in (["prefs"], ["prefs", "--lint"], ["prefs", "--axes"]):
+            with self.subTest(argv=argv):
+                said = self.refused(repo, *argv)
+                self.assertIn("prefs reads a format-2 ledger; this one is format 1", said)
+                self.assertNotIn("writes", said)
+
+    def test_r6_prefs_collapses_line_breaks_alone(self):
+        self.made()
+        text = d55.P1_TEXT.replace(" ", "  ", 1) + "\nIt yields to a tested library."
+        self.ok(*d55.add_argv(text=text))
+        out = self.ok("prefs")
+        para = preferences._one_line(text)
+        self.assertIn("  ", para)
+        self.assertIn("\n%s\n" % para, out)
+        self.assertIn(para, self.read(self.target))
+
+    def test_r6_crlf_file_is_a_problem(self):
+        self.made()
+        self.ok(*d55.add_argv())
+        with open(self.target, "rb") as handle:
+            data = handle.read()
+        with open(self.target, "wb") as handle:
+            handle.write(data.replace(b"\n", b"\r\n"))
+        for argv in (["prefs", "--lint"], ["render", "--check"]):
+            with self.subTest(argv=argv):
+                code, out, err = self.run_cli(*argv)
+                self.assertEqual(code, 1, out + err)
+                self.assertIn("PREFERENCES.md differs from its render from the log: its lines "
+                              "end in CRLF", out)
+
+    def test_r6_prefer_warns_on_a_hand_edit(self):
+        repo = self.made()
+        self.ok(*d55.add_argv())
+        with open(self.target, "a", encoding="utf-8") as handle:
+            handle.write("A hand-written line.\n")
+        warning = ("prefer: warning: PREFERENCES.md differs from its render from the log; "
+                   "this write replaces the hand edit\n")
+        before = snapshot(repo)
+        code, out, err = self.run_cli(*d55.P2_ADD + ["--preview"])
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(snapshot(repo), before)
+        self.assertIn(warning, out)
+        code, out, err = self.run_cli(*d55.P2_ADD)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn(warning, err)
+        self.rendered()
+        code, out, err = self.run_cli("prefer", "confirm", "P1", "--source", "s")
+        self.assertNotIn("warning", err)
+
+    def test_r6_usage_points_at_the_verbs_help(self):
+        repo = self.made()
+        for argv, verb in ((["prefs", "--bogus"], "prefs"),
+                           (["prefer", "retire", "P1", "P2", "--source", "s"], "prefer")):
+            with self.subTest(argv=argv):
+                said = self.refused(repo, *argv)
+                self.assertIn("agentik decisions %s --help" % verb, said)
+        said = self.refused(repo, "show", "--bogus")
+        self.assertIn("fix agentik decisions --help", said)
+
+    def test_r6_unreadable_log_is_one_problem(self):
+        self.made()
+        self.ok(*d55.add_argv())
+        with open(self.log_path, "a", encoding="utf-8") as handle:
+            handle.write("{not json\n")
+        for flag in ("--check", "--lint"):
+            with self.subTest(flag=flag):
+                code, out, err = self.run_cli("render", flag)
+                self.assertEqual(code, 1, out + err)
+                self.assertIn("log.jsonl", out)
+                self.assertEqual(len(out.splitlines()), 1, out)
+
+    def test_r6_i6_names_the_records_path(self):
+        repo = self.made()
+        records = os.path.join(self.tmp, "records", "spoold")
+        os.makedirs(records)
+        git(repo, "config", "agentik.records", records)
+        self.ok(*d55.add_argv())
+        target = os.path.join(records, "PREFERENCES.md")
+        with open(target, "a", encoding="utf-8") as handle:
+            handle.write("A hand-written line.\n")
+        code, out, err = self.run_cli("render", "--check")
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("%s differs from its render from the log" % display(target), out)
+        self.assertNotIn("\nPREFERENCES.md differs", "\n" + out)

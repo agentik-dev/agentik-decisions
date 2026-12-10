@@ -227,7 +227,7 @@ class Prefs(Fixture):
         self.ok("init")
         said = self.refused(repo, "prefs", "--axes")
         self.assertEqual(said, self.refused(repo, "prefs"))
-        self.assertIn("prefs writes a format-2 ledger; this one is format 1", said)
+        self.assertIn("prefs reads a format-2 ledger; this one is format 1", said)
 
     def test_r3_render_ignores_an_axes_file(self):
         repo = self.made()

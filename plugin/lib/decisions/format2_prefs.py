@@ -284,10 +284,13 @@ def cmd_prefer(args, path, out, err):
     home, _asked = _records(path, "prefer")
     target, log = paths(home)
     if args.preview:
-        preview(out, target, *_built(args, log, path))
+        events, event, warnings = _built(args, log, path)
+        preview(out, target, events, event, _edited(target, events) + warnings)
         return _reversal(out, err, path, args)
     with held(os.path.join(home, ask.LOCK), ask.NEW_WAIT, err):
         events, event, warnings = _built(args, log, path)
+        # s4f2 R6: a hand edit is named before the write replaces it
+        err.writelines("prefer: warning: %s\n" % edit for edit in _edited(target, events))
         old = read_text(log) if os.path.exists(log) else ""
         if old and not old.endswith("\n"):
             old += "\n"
@@ -315,6 +318,15 @@ def cmd_prefer(args, path, out, err):
                                                 _title(after, event["id"]), NAME,
                                                 os.path.getsize(target)))
     return _reversal(out, err, path, args)
+
+
+def _edited(target, events):
+    """s4f2 R6: one warning when PREFERENCES.md is there and differs from its render from
+    `events`, the log before this event; else none."""
+    if not os.path.exists(target) or read_text(target) == preferences.render(events):
+        return []
+    return ["%s differs from its render from the log; this write replaces the hand edit"
+            % display(target)]
 
 
 REVERSAL = "Statements in force drawn from %s, each stays in force:"
@@ -346,8 +358,22 @@ def problems(path, verb):
     target, log = paths(home)
     if not os.path.exists(log):
         return [NO_LOG] if os.path.exists(target) else []
-    events = events_of(log, verb, "")
-    return preferences.lint(read_text(target) if os.path.exists(target) else "", events)
+    try:
+        events = preferences.read(log)
+    except preferences.Unreadable as exc:
+        return [str(exc)]  # s4f2 R6: one problem, exit 1, as a malformed ADR is
+    name = display(target)
+    found = []
+    if os.path.exists(target):
+        with open(target, "rb") as handle:
+            if b"\r\n" in handle.read():
+                # s4f2 R6: the render writes LF; `read_text` would hide a CRLF file
+                found.append("%s differs from its render from the log: its lines end in "
+                             "CRLF, and the render's in LF." % name)
+    # s4f2 R6: the file named by its path, which may be in a records folder elsewhere
+    return found + [name + problem[len(NAME):] if problem.startswith(NAME + " differs")
+                    else problem for problem in preferences.lint(
+                        read_text(target) if os.path.exists(target) else "", events)]
 
 
 def in_order(state):
@@ -359,7 +385,8 @@ def in_order(state):
 
 
 def _one_line(text):
-    return " ".join((text or "").split())
+    """s4f2 R6: line breaks collapsed as the file collapses them, other blanks kept."""
+    return preferences._one_line(text)
 
 
 def entry(written, p):
