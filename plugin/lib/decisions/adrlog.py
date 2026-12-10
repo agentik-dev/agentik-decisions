@@ -27,10 +27,13 @@ MIGRATE = "migrate"
 ARCHIVE = "archive"
 # r1 B3: the highest milestone number, 9 digits as in a `@milestone-M` tag
 MILESTONE_MAX = 999999999
+# s4a r1 B1: the most digits of a number in `archive/` that the lint compares with `next`
+LONG = 30
 # r1 N2: what a milestone line's title, source or date never holds: a C0 control
 # character, DEL, NEL or a Unicode line or paragraph separator
 CONTROL = re.compile("[\x00-\x1f\x7f\x85\u2028\u2029]")
-# R5: a line's keys in this order; any other key follows them, sorted. d62 R1: a milestone
+# R5: a line's keys in this order; s4a R5: any other key follows them in the order the
+# event holds it. d62 R1: a milestone
 # line's keys among them, which no ADR line holds
 ORDER = ("event", "adr", "milestone", "date", "digest", "title", "adds", "retires", "source",
          "commits", "log")
@@ -100,6 +103,10 @@ def _event(path, number, raw):
     if not isinstance(event.get("digest"), str) or not event["digest"].startswith("sha256:"):
         raise Unreadable(path, number, "%s %s line needs a `sha256:` digest"
                          % ("a" if event["event"] == CONVERT else "an", event["event"]))
+    if not isinstance(event.get("date"), str):
+        # s4a R8: `log` prints each ADR event's date
+        raise Unreadable(path, number, "%s %s line needs a date"
+                         % ("an" if event["event"][0] in "aeiou" else "a", event["event"]))
     for key in ("adds", "retires"):
         value = event.get(key, [])
         if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
@@ -175,12 +182,12 @@ def _unique(pairs):
 
 
 def line(event):
-    """The one text of `event` as a log line: keys in `ORDER`, then any other key sorted,
-    compact separators, non-ASCII kept, but every C0 control character and every
-    character `str.splitlines` breaks on written as a `\\uXXXX` escape, so the line holds
-    no line break of any kind."""
+    """The one text of `event` as a log line: keys in `ORDER`, then any other key in the
+    order `event` holds it (s4a R5), compact separators, non-ASCII kept, but every C0
+    control character and every character `str.splitlines` breaks on written as a
+    `\\uXXXX` escape, so the line holds no line break of any kind."""
     keys = [key for key in ORDER if key in event]
-    keys += sorted(key for key in event if key not in ORDER)
+    keys += [key for key in event if key not in ORDER]
     text = json.dumps({key: event[key] for key in keys}, ensure_ascii=False,
                       separators=(",", ":"))
     text = SHORT_ESCAPE.sub(lambda m: "%s\\u%04x" % (m.group(1), ord(SHORT[m.group(2)])),
@@ -482,7 +489,7 @@ def lint(folder):
 def _against_the_log(adrs, texts, events, broken):
     """I1 and I2: one digest line per ADR, its file's digest, a file for each line and a
     line for each file."""
-    problems, lines = [], {}
+    problems, lines, named = [], {}, set()
     for number, event in adr_events(events):
         lines.setdefault(event["adr"], []).append(number)
     converts = converted(events)
@@ -490,6 +497,8 @@ def _against_the_log(adrs, texts, events, broken):
         # d67b R6: the digest in force is the import line's until its convert line
         found, in_force = _convert_lines(number, at, events, converts)
         problems += found
+        # s4a R9: each of these problems opens `log.jsonl:L:`, L the line it names
+        named.update(int(problem.split(":")[1]) for problem in found)
         if number in broken:
             continue
         if number not in adrs:
@@ -513,7 +522,16 @@ def _against_the_log(adrs, texts, events, broken):
             # d67b R6: the file is the convert line's now, no longer the import line's; r1
             # B3b: `_convert_lines` names an import line that does not add N.0 alone
             continue
-        problem = _listed(event, adrs.get(event["adr"]), at)
+        if at in named:
+            # s4a R9: a line `_convert_lines` names gets that one problem
+            continue
+        parsed = adrs.get(event["adr"])
+        if event["event"] == "accept" and parsed is not None and \
+                "%d.0" % parsed.number in parsed.adds:
+            # s4a R6: N.0 is added by an import line alone
+            problems.append("ADR %d: %s:%d accepts it, and its file adds %d.0, which an "
+                            "import line alone adds" % (parsed.number, LOG, at, parsed.number))
+        problem = _listed(event, parsed, at)
         if problem:
             problems.append(problem)
     return problems
@@ -586,12 +604,14 @@ def _ids(found):
 def _numbers(folder, numbered, owners, adrs):
     """I3: a number names one file across `folder` and its `proposed/`; a statement is
     added by one file. d67a R2, r1 B1: an imported ADR's number also names its one
-    conversion draft, `proposed/NNNN-*.md` with `adr: N` and `status: proposed`."""
+    conversion draft, `proposed/NNNN-*.md` with `adr: N` and `status: proposed`. s4a R3:
+    every `*.md` of `proposed/`, whatever its name; one that does not parse is numbered by
+    its leading digits, and one with none is passed over."""
     problems, conversions = [], set()
     drafts = os.path.join(folder, PROPOSED)
     for name in sorted(os.listdir(drafts)) if os.path.isdir(drafts) else ():
         path = os.path.join(drafts, name)
-        if not ADR_FILE.match(name) or not os.path.isfile(path):
+        if not name.endswith(".md") or not os.path.isfile(path):
             continue
         keys = None
         try:
@@ -600,7 +620,10 @@ def _numbers(folder, numbered, owners, adrs):
             keys = adr._front_matter([adr._bare(line) for line in adr._lines(text)])[0]
             number = adr.parse(text).number
         except (OSError, UnicodeDecodeError, adr.Malformed):
-            number = int(re.match(r"[0-9]+", name).group(0))
+            leading = re.match(r"[0-9]+", name)
+            if leading is None:
+                continue
+            number = int(leading.group(0))
         numbered.setdefault(number, []).append("%s/%s" % (PROPOSED, name))
         if keys is not None and keys["adr"] == str(number) and keys["status"] == "proposed" \
                 and name.startswith("%04d-" % number):
@@ -699,7 +722,7 @@ def _milestones(events):
 def _archive(folder, events):
     """d65 R5: one `migrate` line, the log's first; each file it names in `archive/` with
     that digest, and no other file there. A log with no `migrate` line has no check, unless
-    it holds an `import` line (r1 N6)."""
+    it holds an `import` line (r1 N6) or `archive/` holds a file `show N` reads (s4a R10)."""
     at = [number for number, event in enumerate(events, 1) if event["event"] == MIGRATE]
     problems = []
     for number in at:
@@ -709,11 +732,30 @@ def _archive(folder, events):
         elif number != 1:
             problems.append("%s:%d: the migrate line is not the log's first" % (LOG, number))
     if not at:
-        # r1 N6: an import line is the migrate line's; a log with neither has no check
+        # r1 N6: an import line is the migrate line's; s4a R10: so is `archive/`
         imported = [n for n, event in enumerate(events, 1) if event["event"] == "import"]
-        return ["%s:%d: an import line in a log with no migrate line" % (LOG, imported[0])] \
-            if imported else problems
+        if imported:
+            problems.append("%s:%d: an import line in a log with no migrate line"
+                            % (LOG, imported[0]))
+        else:
+            # the import line's problem names the one missing line already; else a file
+            # `show N` reads from `archive/`, where no other file there is the import's
+            from . import format2  # format2 imports this module
+            read = [name for name in (format2.LEDGER_NAME, format2.ANSWERED)
+                    if os.path.isfile(os.path.join(folder, ARCHIVE, name))]
+            if read:
+                problems.append("%s/ holds %s, which show N reads, and %s holds no migrate "
+                                "line" % (ARCHIVE, " and ".join(read), LOG))
+        return problems
     named, place = events[at[0] - 1][ARCHIVE], os.path.join(folder, ARCHIVE)
+    problems += _next(folder, events, at[0])
+    try:
+        listed = sorted(os.listdir(place)) if os.path.isdir(place) else []
+    except OSError as exc:
+        # s4a r1 N6: one problem, no traceback; no file in it can be checked
+        problems.append("%s:%d: %s/ cannot be listed: %s"
+                        % (LOG, at[0], ARCHIVE, exc.strerror or exc))
+        return problems
     for name, digest in sorted(named.items()):
         path = os.path.join(place, name)
         if not os.path.isfile(path):
@@ -731,12 +773,48 @@ def _archive(folder, events):
         if found != digest:
             problems.append("%s:%d: %s/%s differs from the digest the migrate line holds"
                             % (LOG, at[0], ARCHIVE, name))
-    for name in sorted(os.listdir(place)) if os.path.isdir(place) else ():
+    for name in listed:
         # r1 N7: a name that starts with `.` is a file manager's, no archive file
         if name not in named and not name.startswith("."):
             problems.append("%s:%d: %s/%s is a file the migrate line does not name"
                             % (LOG, at[0], ARCHIVE, name))
     return problems
+
+
+def _next(folder, events, at):
+    """s4a R6: the problem of a `migrate` line at `at` whose `next` is not above every
+    number the archive holds, as `migrate --import` counts them, and every number an import
+    line names; else none."""
+    from . import format2, migrate, questions  # format2 imports this module
+    archived, numbers, held = format2.archived_ledger(folder), [], []
+    if archived is not None:
+        parsed, on = archived[1], archived[3]
+        numbers += [entry.number for entry in parsed.entries if entry.number is not None]
+        for index, text in enumerate(parsed.legacy[1] if parsed.legacy else ()):
+            match = migrate.NUMBERED.match(text)
+            if match:
+                held.append((match.group(1), format2.LEDGER_NAME, on[parsed.legacy[0] + index]))
+    answered = format2.file_lines(os.path.join(folder, ARCHIVE, format2.ANSWERED))
+    for index, text in enumerate(answered[1] if answered is not None else ()):
+        match = questions.ANSWERED_LINE.match(text)
+        if match:
+            held.append((match.group(1), format2.ANSWERED, index))
+    problems = []
+    for digits, name, index in held:
+        # s4a r1 B1: a number's length is read before `int`, as R7 reads a range's
+        if len(digits) > LONG:
+            problems.append("%s:%d: %s/%s:%d holds a number of %d digits, more than the %d "
+                            "the lint compares" % (LOG, at, ARCHIVE, name, index + 1,
+                                                   len(digits), LONG))
+        else:
+            numbers.append(int(digits))
+    imported = [event["adr"] for event in events if event["event"] == "import"]
+    high = max(numbers + imported, default=0)
+    if events[at - 1]["next"] > high:
+        return problems
+    return problems + ["%s:%d: the migrate line's next %d is not above %d, a number %s"
+                       % (LOG, at, events[at - 1]["next"], high,
+                          "the archive holds" if high in numbers else "an import line names")]
 
 
 def _order(problem):

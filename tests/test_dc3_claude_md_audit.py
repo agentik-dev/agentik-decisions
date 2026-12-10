@@ -92,8 +92,8 @@ class Audit(Fixture):
                 code, out, err = self.run_cli("init")
                 self.assertEqual((code, err), (0, ""), out)
                 lines = out.splitlines(keepends=True)
-                self.assertEqual(lines[-3:], [gate, LINE % ("init", "CLAUDE.md", "79"), NEXT])
-                self.assertEqual(len(lines), 5, out)
+                self.assertEqual(lines[-4:-1], [gate, LINE % ("init", "CLAUDE.md", "79"), NEXT])
+                self.assertEqual(len(lines), 6, out)
 
     def test_1_a_large_text_prints_its_figure_with_a_comma(self):
         self.write(self.claude, "# Mine\n\n" + "A line a session reads here.\n" * 40)

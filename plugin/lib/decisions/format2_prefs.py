@@ -467,7 +467,8 @@ def cmd_prefs(args, path, out, err):
         hierarchy = Hierarchy(path, events, "prefs")
         err.writelines("prefs: warning: %s\n" % note for note in hierarchy.notes)
         groups = hierarchy.groups()
-        if any(rows for label, _ledger, rows in groups if label != "repo"):
+        # s4a R4: a `label: ledger` line for each file that holds any, the repo's too
+        if any(rows for _label, _ledger, rows in groups):
             return _effective(out, _in_force(groups))
     if any(QUALIFIED.match(ident) and ident[0] != "P" for ident in args.idents):
         return _named(args.idents, path, events, out, err)

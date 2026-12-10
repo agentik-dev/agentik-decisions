@@ -1353,12 +1353,18 @@ def preview(path, batch, codes, out, left=()):
     """R6: the batch as the design's section 7 shows it, then one `left in a draft:` line
     for each statement of `left` [(N.K, sentence)] (d54 R3), then the diff of
     `DECISIONS.md` and of each block, and the block's bytes; writes nothing."""
-    from .render import growth, keeps_crlf
     if batch.refusals:
         raise Refusal("accept: %s Nothing written." % " ".join(batch.refusals))
     out.write(batch_text(batch, codes))
     out.writelines("left in a draft: %s %s\n" % pair for pair in left)
-    staged = _stage(path, read_text(path), batch.after, "accept")
+    return staged_diff(path, batch.after, "accept", out)
+
+
+def staged_diff(path, state, verb, out):
+    """The diff of `DECISIONS.md` and of each block that `state` renders, and the block's
+    bytes, as `accept --preview` prints them (d67c R4: `convert --preview` too)."""
+    from .render import growth, keeps_crlf
+    staged = _stage(path, read_text(path), state, verb)
     for dest, old, new in staged:
         name = display(dest)
         out.writelines(difflib.unified_diff(old.splitlines(keepends=True),

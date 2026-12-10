@@ -188,8 +188,12 @@ class Classes(Base):
         self.build()
         lines = self.plan("4")
         self.assertEqual(lines[0], self.plan()[4])
+        # s4c r1 N1: the question file's line follows, as the whole plan prints it
         self.assertEqual(lines[1:], ["  history: " + S4[0], "  evidence: " + S4[1],
-                                     "  normative: " + S4[2], "  normative: " + S4[3]])
+                                     "  normative: " + S4[2], "  normative: " + S4[3],
+                                     "OPEN-QUESTIONS.md has 2 lint problems of its own, which "
+                                     "block the import; `agentik decisions render --lint` "
+                                     "lists them"])
 
     def test_r3_an_entry_not_in_force_is_refused(self):
         self.build()
@@ -200,7 +204,7 @@ class Classes(Base):
 
     def test_r3_each_class(self):
         from decisions import migrate
-        for sentence, kind in (("Landed in 0a1b2c3d.", "evidence"),
+        for sentence, kind in (("Landed in 0a1b2c3d.", "history"),
                                ("TestSpoolQueue covers it.", "evidence"),
                                ("test_spool covers it.", "evidence"),
                                ("It was verified by hand.", "evidence"),
@@ -208,7 +212,7 @@ class Classes(Base):
                                ("The daemon formerly printed.", "history"),
                                ("Retired on 2026-01-01.", "history"),
                                ("It was kept until `2026-01-01`.", "normative"),
-                               ("Read `0a1b2c3d` and \"retired\" jobs.", "normative"),
+                               ("Read `0a1b2c3d` and \"retired\" jobs.", "evidence"),
                                ("It reads design/d44.md.", "normative"),
                                ("Keep 1234567 and deadbeef jobs.", "normative")):
             with self.subTest(sentence=sentence):
@@ -257,7 +261,9 @@ class Numbers(Base):
         lines = self.plan()
         self.assertEqual(lines[12:], [
             "next free number: 9, 1 past 8, an Answered line of OPEN-QUESTIONS.md",
-            "Answered lines with no number in OPEN-QUESTIONS.md: 1"])
+            "Answered lines with no number in OPEN-QUESTIONS.md: 1",
+            "OPEN-QUESTIONS.md has 2 lint problems of its own, which block the import; "
+            "`agentik decisions render --lint` lists them"])
 
     def test_r5_with_no_question_file(self):
         self.build(questions=None)
@@ -272,7 +278,7 @@ class Numbers(Base):
         self.assertEqual(said[-2:], ["these lint problems block the import:",
                                      "DECISIONS.md:%d: entry 2 repeats the number of line %d"
                                      % (second, first)])
-        self.assertTrue(said[-3].startswith("Answered lines with no number"), said)
+        self.assertTrue(said[-4].startswith("Answered lines with no number"), said)
 
 
 class Named(Base):

@@ -131,16 +131,20 @@ migrate --plan [N] | --import [--into PATH] [--preview]
     then for each entry in force its bytes, sentences, clause markers, amendments and
     sentences by class (normative, history or evidence); what would not become an ADR with a
     statement; the next free number; and the ledger's lint problems, which block the import;
-    N prints entry N's line and each of its sentences with its class; writes nothing, takes
-    no lock, and runs in any checkout or outside git
+    N prints entry N's line and each of its sentences with its class, then the question
+    file's line on its own lint problems and the count of the problems that block the
+    import: the ledger's lint problems and the numbers too long to hold in its legacy text
+    or question file, if any; writes nothing, takes no lock, and runs in any checkout or
+    outside git
     --import: the import in one write, under the write lock, in any checkout: each entry in
     force becomes ADR N with one statement N.0, its paragraph verbatim; each numbered
     Superseded line an ADR with none; the old file and the Answered lines of a question file
     beside it go to decisions/archive/; the log gets a migrate line and one import line per
     ADR; DECISIONS.md becomes the live view and the block is rendered; refused, with nothing
     written, on a format-2 ledger, a lint problem of the ledger or its question file, a
-    decisions/ folder already present, an entry numbered 0, an entry whose tail holds no
-    date, or an --into file with no block; --into names the file that holds the block;
+    number too long to hold in the legacy text or the question file, a decisions/ folder
+    that holds a file or cannot be listed, an entry numbered 0, an entry whose tail holds
+    no date, or an --into file with no block; --into names the file that holds the block;
     --preview writes nothing; commits nothing""",
     "convert": """\
 convert N --draft
@@ -149,7 +153,22 @@ convert N --draft
     line in ## Decision, and a ## Coverage section of one `- ?: <sentence>` row per
     sentence of N.0; in any checkout, under the write lock; refused, with nothing written,
     without --draft, on a format-1 ledger, with no ADR N, an ADR N that is not imported, or
-    a draft of N present; commits nothing""",
+    a draft of N present; commits nothing
+convert N --preview
+    checks the draft of imported ADR N and prints the conversion: the rows of N.0 and where
+    each goes, the dropped rows first, the preference rows, each statement with its
+    warnings, and the diff of DECISIONS.md and each block; writes nothing; refused, with
+    exit 2, for no draft, a draft that does not parse, another area, a ## Decision that is
+    not N.1 to N.k in order or that removes a statement, a statement the precision check
+    refuses, no ## Coverage section, a row with the target ?, rows that do not rebuild N.0
+    (the refusal names the first character that differs), a row naming a statement the
+    draft does not add, or with --source
+convert N --source S
+    the same checks, then one write in the main working tree on the ledger's branch, under
+    the write lock: the imported file with the draft's text, source S and its status, the
+    log's convert line, DECISIONS.md and each block; the draft is removed; a preference row
+    is printed for `agentik decisions prefer add` and not written; one ADR a run; refused
+    elsewhere, and without --source, --preview or --draft; commits nothing""",
     "init": """\
 init
     an empty ledger at the git top, or at --ledger, and its block in the CLAUDE.md beside
@@ -350,18 +369,26 @@ EXITS = {
     "init": (("0", "the answer"), ("2", "usage, a refusal")),
     "migrate": (("0", "`migrate --plan`: the plan; `migrate --import`: the import, written, "
                       "or with --preview printed"),
-                ("1", "`migrate --plan`: a plan that lists lint problems of the ledger, which "
-                      "block the import"),
-                ("2", "usage, `migrate` without --plan or --import or with both, a format-2 "
-                      "ledger, an N that names no entry in force, an unreadable ledger; "
+                ("1", "`migrate --plan`: a plan that lists lint problems of the ledger, or a "
+                      "number too long to hold in its legacy text or question file, which "
+                      "block the import; `migrate "
+                      "--plan N`: entry N's plan and the count of those problems"),
+                ("2", "usage, `migrate` without --plan or --import or with both, no ledger, "
+                      "a format-2 ledger, an N that names no entry in force, an unreadable "
+                      "ledger, an unreadable question file, a records key that does not "
+                      "resolve; "
                       "`migrate --import`: a lint problem of the ledger or its question file, "
-                      "a decisions/ folder present, an entry numbered 0, a tail with no "
+                      "a number too long to hold in the legacy text or the question file, "
+                      "a decisions/ folder that holds a file, an entry numbered 0, a tail with no "
                       "date, an --into file with no block, a failed check, a failed write; "
                       "nothing written")),
-    "convert": (("0", "`convert N --draft`: the draft, written"),
-                ("2", "usage, `convert N` without --draft, a format-1 ledger, no ADR N, an "
-                      "ADR N that is not imported, a draft of N present, an unreadable "
-                      "ledger, a failed write; nothing written")),
+    "convert": (("0", "`convert N --draft`: the draft, written; `convert N --preview`: the "
+                      "conversion, printed; `convert N --source S`: the ADR, converted"),
+                ("2", "usage, `convert N` without --draft, --preview or --source, --preview "
+                      "with --source, --draft with either, a format-1 ledger, no ADR N, an "
+                      "ADR N that is not imported, a draft of N present (--draft) or absent, "
+                      "a check of the draft failed, a linked worktree or another branch "
+                      "(--source), an unreadable ledger, a failed write; nothing written")),
     "doctor": (("0", "the answer; a `warn` or `note` never changes the exit"),
                ("1", "a failed check (a `--ledger` naming an absent file fails)"),
                ("2", "usage"),
@@ -799,7 +826,8 @@ def build_parser(term_obj=None):
     # d64 R1, d65 R1: exactly one of `--plan` and `--import`; `--plan` is False when absent,
     # since a bare `--plan` gives None and argparse counts a value equal to the default as
     # not given
-    migrate_p = add_verb("migrate", parents=[ledger],
+    # s4c R3: no flag of `migrate` is read from an abbreviation
+    migrate_p = add_verb("migrate", parents=[ledger], allow_abbrev=False,
                          help="--plan [N]: what an import of this format-1 ledger would do; "
                          "--import: the import, in one write")
     which = migrate_p.add_mutually_exclusive_group(required=True)
@@ -813,13 +841,18 @@ def build_parser(term_obj=None):
     migrate_p.add_argument("--preview", action="store_true",
                            help="with --import: what it would write; writes nothing")
 
-    # d67a R2, R2a: `convert N --draft` alone; d67c adds the conversion itself
+    # d67a R2, R2a: `convert N --draft`; d67c R8: `--preview` and `--source`
     convert_p = add_verb("convert", parents=[ledger],
-                         help="N --draft: the conversion draft of imported ADR N, one coverage "
-                         "row a sentence; format 2")
+                         help="N --draft, --preview or --source S: imported ADR N's draft, "
+                         "preview or rewrite; format 2")
     convert_p.add_argument("number", type=int, metavar="N")
     convert_p.add_argument("--draft", action="store_true",
                            help="write the conversion draft in decisions/proposed/")
+    convert_p.add_argument("--preview", action="store_true",
+                           help="check the draft and print the conversion; writes nothing")
+    convert_p.add_argument("--source", default=None, metavar="S",
+                           help="who accepted the conversion: rewrite the imported ADR from "
+                           "its draft, in one write; commits nothing")
 
     init_p = add_verb("init", parents=[ledger],
                       help="an empty ledger and its block in the CLAUDE.md beside it; "

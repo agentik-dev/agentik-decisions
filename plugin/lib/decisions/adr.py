@@ -28,6 +28,8 @@ TARGETS = ("statements", "context", "preference", "dropped", "?")
 KINDS = ("adds", "rewords", "replaces", "retires", "unbuilt")
 
 FENCE = "---"
+# s4a R1: a UTF-8 byte-order mark, as `str` decoding with "utf-8" keeps it
+BOM = "﻿"
 BLANKS = " \t"
 KEY = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(.*))?$")
 NUMBER = re.compile(r"^[1-9][0-9]*$")
@@ -43,7 +45,14 @@ IMPORTED = re.compile(r"^- ([0-9]+\.0) (.+)$")
 STRAY = re.compile(r"\((?:rewords|replaces)\b", re.IGNORECASE)
 # R3: `MUST NOT` and `SHOULD NOT` are one keyword each, tried before `MUST` and `SHOULD`.
 KEYWORD = re.compile(r"\b(?:MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)\b")
-VERIFIED = re.compile(r"\bverified(?:\s+by\b|\s*:)", re.IGNORECASE)
+# s4a R2: `precise`'s keyword. `_MUST_` and `__MUST__` count, as `*MUST*` does; a keyword
+# joined by `-` to a word, as `MUST-NOT`, is not that keyword. `migrate` keeps `KEYWORD`.
+# r1 N2: underscores count in pairs alone, any number on each side, so `___MUST___` counts
+# and a one-sided `_MUST` or `MUST_` is no keyword
+PRECISE_KEYWORD = re.compile(r"(?<![\w-])(_*)(MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)\1"
+                             r"(?![\w-])")
+# s4a R2: `verified-by` is the clause too
+VERIFIED = re.compile(r"\bverified(?:(?:\s+|-)by\b|\s*:)", re.IGNORECASE)
 TEST_SHAPED = re.compile(r"\b(?:Test[A-Z][A-Za-z0-9_]*|test_[A-Za-z0-9_]+)\b")
 A_DATE = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b")
 # d56 R4: the two keys that name preferences, and the attribute each is read into
@@ -117,7 +126,10 @@ class Adr:
 def parse(text):
     """The `Adr` of one file's `text`, or `Malformed` naming the first line at fault. A line
     ends at `\n` and nowhere else, a `\r` before it belonging to the ending, as in `digest`
-    and `with_status`."""
+    and `with_status`. s4a R1: a byte-order mark at the start is `Malformed` at line 1."""
+    if text.startswith(BOM):
+        raise Malformed(1, "the file starts with a UTF-8 byte-order mark, and an ADR file "
+                        "holds none")
     lines = [_bare(line) for line in _lines(text)]
     keys, body = _front_matter(lines)
     expected = "# ADR %s: %s" % (keys["adr"], keys["title"])
@@ -162,10 +174,20 @@ def _front_matter(lines):
                         % (keys["status"], ", ".join(STATUSES)))
     if not _is_date(keys["date"]):
         raise Malformed(lines_of["date"], "date %r is not YYYY-MM-DD" % keys["date"])
+    for key in keys:
+        # s4a R4: a key that differs from a preference key in case or `_` for `-` alone
+        like = key.lower().replace("_", "-")
+        if key not in dict(PREFERENCE_KEYS) and like in dict(PREFERENCE_KEYS):
+            raise Malformed(lines_of[key], "the key %r is spelled %r" % (key, like))
     for key, _name in PREFERENCE_KEYS:
         if key in keys and not PREFERENCES.match(keys[key]):
             raise Malformed(lines_of[key], "%s holds P<n>, user:P<n> or tree:P<n>, separated "
                             "by a comma and a space, not %r" % (key, keys[key]))
+        named = keys[key].split(", ") if key in keys else []
+        twice = next((ident for at, ident in enumerate(named) if ident in named[:at]), None)
+        if twice is not None:
+            # s4a R4: an identifier is named once in a key
+            raise Malformed(lines_of[key], "%s names %s twice" % (key, twice))
     if PROOF in keys and keys[PROOF] not in PROOFS:
         raise Malformed(lines_of[PROOF], "proof holds none, or the key is absent, not %r"
                         % keys[PROOF])
@@ -246,7 +268,8 @@ def _coverage(lines, span):
                         raise Malformed(index + 1, "the coverage row's range %s names more "
                                         "statements than the file's %d lines can hold"
                                         % (match.group(1), len(lines)))
-                elif int(high) > int(low):
+                elif len(high) > len(low) or (len(high) == len(low) and high > low):
+                    # s4a R7: the start compared by its length first, as the end is
                     statements = tuple("%s.%d" % (first.group(1), k)
                                        for k in range(int(low), int(high) + 1))
         # r1 N9: a dropped row's reason holds at least one character that is no blank
@@ -261,9 +284,10 @@ def _coverage(lines, span):
     return rows
 
 
-def _ident(raw, line, number=None, imported=False):
+def _ident(raw, line, number=None):
     """`raw` as a canonical identifier `N.K`; an added one (`number` given) must be
-    `number.K` with K from 1, or `number.0` where `imported` (d65 R3)."""
+    `number.K`. s4a R6: `IMPORTED` reads every `- N.0 text` line first, so an added `N.0`
+    reaches here from that line alone (d65 R3)."""
     match = IDENT.match(raw.strip())
     if not match:
         raise Malformed(line, "%r is not a statement identifier N.K" % raw.strip())
@@ -271,8 +295,6 @@ def _ident(raw, line, number=None, imported=False):
         if int(match.group(1)) != number:
             raise Malformed(line, "statement %s is not ADR %d's: an ADR adds %d.K only"
                             % (raw, number, number))
-        if match.group(2) == "0" and not imported:
-            raise Malformed(line, "statement %s: K counts from 1 (N.0 is the import's)" % raw)
     return match.group(0)
 
 
@@ -287,7 +309,7 @@ def _operations(number, lines, span):
         retire, add, whole = RETIRE.match(raw), ADD.match(raw), IMPORTED.match(raw)
         if whole and not retire:
             # d65 R3: no parenthetical is read from an imported statement's sentence
-            ident = _ident(whole.group(1), line, number, imported=True)
+            ident = _ident(whole.group(1), line, number)
             op = Operation("adds", ident, (), whole.group(2), line)
             added.add(ident)
         elif retire:
@@ -323,11 +345,12 @@ def _operations(number, lines, span):
 
 def precise(sentence, rules=None):
     """(refusals, warnings) of one statement's `sentence` (R3). Code spans and double-quoted
-    text are set aside first, as `vocab` sets them aside; `rules` is
+    text are set aside first, s4a R2: each that opens and closes in order; `rules` is
     `vocab.load_vocabulary`'s result. `parse` never runs it: a draft may be imprecise."""
-    bare = _set_aside(sentence)
+    bare = vocab.in_order_aside(sentence)
     refusals, warnings = [], []
-    keywords = [" ".join(word.split()) for word in KEYWORD.findall(bare)]
+    keywords = [" ".join(match.group(2).split())
+                for match in PRECISE_KEYWORD.finditer(bare)]
     if not keywords:
         refusals.append("no RFC 2119 keyword (MUST, MUST NOT, SHOULD, SHOULD NOT or MAY, "
                         "in capitals)")
@@ -384,10 +407,11 @@ def digest(text):
 
 def with_status(text, status):
     """`text` with its front matter's `status:` line set to `status`, every other byte
-    kept; `Malformed` when the front matter holds no such line."""
+    kept; `Malformed` when the front matter holds no such line. s4a R3: `text` is str, or
+    bytes decoded as UTF-8, as `digest` takes it; a str is returned."""
     if status not in STATUSES:
         raise ValueError("status %r is not one of %s" % (status, ", ".join(STATUSES)))
-    lines = _lines(text)
+    lines = _lines(text.decode("utf-8") if isinstance(text, bytes) else text)
     index = _status_index(lines)
     if index is None:
         raise Malformed(1, "the front matter holds no `status:` line")
