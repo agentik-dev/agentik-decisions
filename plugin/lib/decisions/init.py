@@ -16,7 +16,7 @@ from .ledger import (IN_FORCE, PROPOSED, SUPERSEDED, display, in_the_way, lint, 
                      where)
 from .render import (AGENTS_TARGET, TARGET, _checkout_top, apply, block, gate_said, growth,
                      hand_said, holds_markers, is_ledger, list_gate, one_block,
-                     refuse_another, seed_agents_text)
+                     refuse_another, refuse_link_to_nothing, seed_agents_text)
 from .tree import shell_word
 
 __all__ = ["cmd_init", "EMPTY"]
@@ -26,6 +26,9 @@ EMPTY = "# Decisions\n\n## %s\n\n## %s\n\n## %s\n" % (IN_FORCE, PROPOSED, SUPERS
 
 def cmd_init(args, out, err):
     path = where(getattr(args, "ledger", None), os.getcwd())
+    if getattr(args, "format", None) != "1" and linked_format2(path):
+        # e5 R3 (n281): as `render` refuses it; `--format 1` refuses as before
+        refuse_link_to_nothing(os.path.join(os.path.dirname(path), TARGET), "init")
     if getattr(args, "format", None) != "1" and unmarked_format2(path):
         # e1 R3 (c2 N5), with or without `--format 2`; r1 N2: `--format 1` refuses as before
         if getattr(args, "agents_md", False):
@@ -201,6 +204,17 @@ def next_act2(out, target):
     out.write("init: next, `agentik decisions propose --title T --area A` writes a draft ADR, "
               "and `agentik decisions accept N --source S` records it and reaches %s\n"
               % display(target))
+
+
+def linked_format2(path):
+    """e5 R3 (n281): True where the file at `path` is a format-2 ledger this version reads
+    and the CLAUDE.md beside it is a link to nothing."""
+    from . import format2
+    target = os.path.join(os.path.dirname(path), TARGET)
+    if not os.path.islink(target) or os.path.exists(target) or not os.path.isfile(path) \
+            or os.path.basename(path).casefold() == TARGET.casefold():
+        return False
+    return format2.located(path, os.path.dirname(path)) is not None
 
 
 def unmarked_format2(path):

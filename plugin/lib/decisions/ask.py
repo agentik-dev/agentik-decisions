@@ -28,8 +28,8 @@ import re
 
 from .common import Refusal, commit_texts, held, read_text, records_of
 from . import vocab
-from .ledger import (LEGACY, PROPOSED, SUPERSEDED, bold_title, check_entry, display, parse,
-                     section_of)
+from .ledger import (LEGACY, NAME as LEDGER, PROPOSED, SUPERSEDED, bold_title, check_entry,
+                     display, parse, section_of)
 from .questions import (ANSWERED, ANSWERED_LINE, DECIDED, LABELS, OPEN_CAP, OPTIONS_MAX,
                         OPTIONS_MIN, RECOMMENDED)
 from . import questions as questions_file
@@ -72,22 +72,35 @@ def clean(text):
     return " ".join((text or "").split())
 
 
-def legacy_numbers(ledger_text):
-    """The numbers of the `N.` lines below the legacy marker."""
+def legacy_numbers(ledger_text, name=LEDGER):
+    """The numbers of the `N.` lines below the legacy marker. e5 R3: a number longer than
+    `migrate.MAX_DIGITS` is measured before it is converted and refused, naming the ledger
+    as `name` and the line, as `next_number` refuses a question's."""
+    from .migrate import MAX_DIGITS  # migrate imports this module's readers
     lines = ledger_text.splitlines()
     marker = next((i for i, l in enumerate(lines) if l.strip() == LEGACY), len(lines))
-    return [int(m.group(1)) for m in map(LEGACY_ENTRY.match, lines[marker + 1:]) if m]
+    rows = [(n, m) for n, m in enumerate(map(LEGACY_ENTRY.match, lines[marker + 1:]),
+                                         marker + 2) if m]
+    for n, m in rows:
+        if len(m.group(1)) > MAX_DIGITS:
+            raise Refusal("new: %s:%d: a legacy ledger line's number has %d digits, more than "
+                          "the %d a number of the ledger can hold; nothing written"
+                          % (name, n, len(m.group(1)), MAX_DIGITS))
+    return [int(m.group(1)) for _n, m in rows]
 
 
-def next_number(ledger, questions_text, ledger_text=""):
+def next_number(ledger, questions_text, ledger_text="", questions_name=QUESTIONS,
+                ledger_name=LEDGER):
     """One more than the highest number in the ledger (its legacy part read from
     `ledger_text`), the open questions and the Answered lines, so an answered
     number stays retired. e2 R3: a heading's or an Answered line's number is measured
     before it is converted, as `questions.parse` measures it: one longer than
-    `migrate.MAX_DIGITS` is a refusal that names its line."""
+    `migrate.MAX_DIGITS` is a refusal that names its line. e5 R2: the refusal names the
+    questions file as `questions_name`, which `cmd_new` passes as `check_open` shows it.
+    e5 R3: a legacy line's number is measured too, the ledger named as `ledger_name`."""
     from .migrate import MAX_DIGITS  # migrate imports this module's readers
     numbers = [e.number for e in ledger.entries if e.number is not None]
-    numbers += legacy_numbers(ledger_text)
+    numbers += legacy_numbers(ledger_text, ledger_name)
     rows = [(n, m, "a question heading's")
             for n, m in enumerate(map(QUESTION.match, questions_text.splitlines()), 1) if m]
     answered = questions_file.parse(questions_text).answered
@@ -97,7 +110,7 @@ def next_number(ledger, questions_text, ledger_text=""):
         if len(m.group(1)) > MAX_DIGITS:
             raise Refusal("new: %s:%d: %s number has %d digits, more than the %d a number of "
                           "the ledger can hold; nothing written"
-                          % (QUESTIONS, n, what, len(m.group(1)), MAX_DIGITS))
+                          % (questions_name, n, what, len(m.group(1)), MAX_DIGITS))
     numbers += [int(m.group(1)) for _n, m, _what in rows]
     return max(numbers, default=0) + 1
 
@@ -249,7 +262,8 @@ def cmd_new(args, path, out, err):
         ledger_text = read_text(path)
         old_questions = read_text(questions) if os.path.exists(questions) else FRESH
         check_open(old_questions, questions)
-        number = next_number(parse(ledger_text), old_questions, ledger_text)
+        number = next_number(parse(ledger_text), old_questions, ledger_text,
+                             display(questions), display(path))
         line = proposed_line(number, heading, sentence)
         commit_texts([(questions, insert_question(old_questions,
                                                   question(number, title, parts, options,

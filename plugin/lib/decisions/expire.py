@@ -23,21 +23,21 @@ in the view, and `--write` refuses the call.
 With `--write`, a line break of that kind in any repo given, even one with nothing to
 move, refuses every repo before any write. Then every repo with something to move is
 checked before any is written: NICE_TO_HAVE.md's real path lies inside the repo and in
-its git repo, not a nested one, HEAD holds the bytes the view was parsed from, the archive reads, and its real path lies
-inside the repo (so no two repos share either file through a link); else nothing is
-written (exit 2). A repo named twice, by any
-spelling of one real path, is taken once. Then, under the repo's lock, NICE_TO_HAVE.md is
-read once as bytes, and those bytes are the ones compared (with the view's, so with
-HEAD's blob), parsed and cut; the archive is read there too. The items' lines, with
-a bullet's indented ones, are appended byte for byte to the archive under one dated
-heading, rows under the NICE header, then bullets; the archive is made when absent
-and its bytes are never rewritten. An item whose lines the archive already holds, as
-one run of lines no indented line continues, is not appended again and leaves
+its git repo, not a nested one, HEAD holds the bytes the view was parsed from, the
+archive reads, and its real path lies inside the repo (so no two repos share either
+file through a link); else nothing is written (exit 2). A repo named twice, by any
+spelling of one real path, is taken once. Then, under the repo's lock, NICE_TO_HAVE.md
+is read once as bytes, and those bytes are the ones compared (with the view's, so with
+HEAD's blob), parsed and cut; the archive is read there too. The items' lines, with a
+bullet's indented ones, are appended byte for byte to the archive under one dated
+heading, rows under the NICE header, then bullets; the archive is made when absent and
+its bytes are never rewritten. An item whose lines the archive already holds, as one
+run of lines no indented line continues, is not appended again and leaves
 NICE_TO_HAVE.md all the same, so a rerun never appends an item twice. Two atomic
 replaces, no rollback: the archive first, then NICE_TO_HAVE.md, each through a temp
 file in its own directory, flushed, then `os.replace`. A failed or stopped second
-write leaves the items in both files and nothing lost; the next run finishes the
-move. Exit 0 when the view printed or the move was made, 2 for usage, a REPO not a
+write leaves the items in both files and nothing lost; the next run finishes the move.
+Exit 0 when the view printed or the move was made, 2 for usage, a REPO not a
 directory, a file unreadable, a refusal or a failed write; never 1.
 """
 
@@ -321,7 +321,7 @@ def replaced(path, data):
 
 def git_top_of(folder):
     """The real path of the git top level above `folder`, or None; git's repository
-    variables are dropped, so the answer is the repository that holds `folder` (n43)."""
+    variables are dropped, so the answer is the repository that holds `folder`."""
     env = {key: value for key, value in os.environ.items() if key not in REPO_VARIABLES}
     try:
         code, out = bounded(["git", "rev-parse", "--show-toplevel"], GIT_TIMEOUT,

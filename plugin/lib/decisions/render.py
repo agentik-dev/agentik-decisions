@@ -564,6 +564,23 @@ def hand_said(out, verb, target, text):
               % (verb, display(target), "{:,}".format(loaded_bytes(target, text))))
 
 
+def beside(target, path):
+    """e5 R3: True when `target` is the CLAUDE.md in the folder of the ledger at `path`."""
+    return os.path.basename(target) == TARGET and \
+        os.path.realpath(os.path.dirname(os.path.abspath(target))) == \
+        os.path.realpath(os.path.dirname(os.path.abspath(path)))
+
+
+def refuse_link_to_nothing(target, verb):
+    """e5 R3 (n281): a Refusal of `verb` when `target` is a link to nothing, naming the link
+    and the missing file it ends at; `render` and `init` refuse alike on a format-2 ledger,
+    and neither names the other."""
+    if os.path.islink(target) and not os.path.exists(target):
+        raise Refusal("%s: %s is a link to %s, which is not there; remove the link or create "
+                      "its target; nothing written"
+                      % (verb, display(target), display(os.path.realpath(target))))
+
+
 def one_block(text, target, verb):
     """The backstop (dc1 r3 F1): `text`, about to be written to `target`, must hold exactly
     one BEGIN and one END in order by `markers`, or `verb` refuses and writes nothing."""
@@ -799,6 +816,8 @@ def render_block(args, ledger, path, out, err):
     if is_ledger(target, path):
         raise Refusal("render: the target %s is the ledger itself; nothing written"
                       % display(target))
+    if getattr(ledger, "block_lines", None) is not None and beside(target, path):
+        refuse_link_to_nothing(target, "render")  # e5 R3 (n281), format 2 only
     old = read_text(target) if os.path.exists(target) else ""
     if format_of(old) != READ_FORMAT:
         # s4e R6, r1 B3: a ledger of another format, by its front matter and whatever its
