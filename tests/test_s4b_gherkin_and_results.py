@@ -380,5 +380,27 @@ class B1(Folder):
         self.assertEqual(results.statuses([], given, self.repo), [])
 
 
+class N2(Folder):
+    """Review 1's N2, amending R3: a result at an outline's own line passes no row; a failed
+    one fails each row that has no result of its own, so a failure is never hidden."""
+
+    def test_n2_a_failed_result_at_the_outline_line(self):
+        self.write("features/o.feature", OUTLINE)
+        test = gherkin.read_folder(self.path("features"))[0][0]
+        uri = "features/o.feature"
+        for given, want in (
+                ([(2, "failed")], "failed"),
+                ([(2, "failed"), (7, "passed"), (8, "passed")], "failed"),
+                ([(2, "failed"), (7, "passed"), (8, "passed"), (9, "passed")], "passed"),
+                ([(2, "failed"), (7, "passed"), (8, "passed"), (9, "other")], "other"),
+                ([(2, "passed")], "not run"),
+                ([(2, "other")], "not run"),
+                ([(2, "passed"), (7, "passed"), (8, "passed")], "other")):
+            with self.subTest(given=given):
+                found = [results.Result(uri, line, state) for line, state in given]
+                self.assertEqual(results.status(test, found, self.repo), want)
+                self.assertEqual(results.statuses([test], found, self.repo), [want])
+
+
 if __name__ == "__main__":
     unittest.main()

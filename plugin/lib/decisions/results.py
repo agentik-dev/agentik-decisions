@@ -179,8 +179,9 @@ def status(test, results, root):
     """`passed`, `failed`, `not run` or `other` for one `gherkin.Test`. A result counts when
     its uri, read against `root`, names the test's file (read against `root` too), the
     same file by `os.stat`; a `file:` uri is read as its path. A plain scenario takes the
-    results at its line; a table those at its row lines alone (s4b R3), so a result at its
-    outline's line passes no row, and a table with none reads `not run`."""
+    results at its line; a table those at its row lines (s4b R3), so a result at its
+    outline's line passes no row, and a table with none reads `not run`; a failed result
+    at the outline's line fails each row with no result of its own (s4b review 1, N2)."""
     return statuses([test], results, root)[0]
 
 
@@ -192,9 +193,12 @@ def _one(test, mine):
         found, rows = [one for one in mine if one.line in test.rows], test.rows
     if any(one.status == "failed" for one in found):
         return "failed"
+    covered = set(one.line for one in found)
+    if any(row not in covered for row in rows) and any(
+            one.line == test.outline and one.status == "failed" for one in mine):
+        return "failed"
     if not found:
         return "not run"
-    covered = set(one.line for one in found)
     if all(one.status == "passed" for one in found) and all(row in covered for row in rows):
         return "passed"
     return "other"
