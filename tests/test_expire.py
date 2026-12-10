@@ -111,8 +111,10 @@ class Fixture(Hermetic):
         super().setUp()
         TODAY = DATE.today()       # s4e R5: once a test
         NICE = nice()
-        self.enterContext(mock.patch("decisions.expire.datetime",
-                                     types.SimpleNamespace(date=fixed(TODAY))))
+        patch = mock.patch("decisions.expire.datetime",
+                           types.SimpleNamespace(date=fixed(TODAY)))
+        patch.start()                  # enterContext is 3.11; the floor is 3.9
+        self.addCleanup(patch.stop)
         self.fresh()
 
     def fresh(self):
@@ -738,7 +740,9 @@ class R5Midnight(Fixture):
     ages, the view's today and the archive's heading on the fixture's day."""
 
     def setUp(self):
-        self.enterContext(mock.patch.object(datetime, "date", Midnight))
+        patch = mock.patch.object(datetime, "date", Midnight)
+        patch.start()
+        self.addCleanup(patch.stop)
         self.addCleanup(setattr, Midnight, "crossed", False)
         super().setUp()
         Midnight.crossed = True
