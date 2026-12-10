@@ -4,7 +4,7 @@ fixtures are d64's and d65's fixture L, a temp git repo holding the made-up spoo
 
 import os
 
-from tests.test_d64_migrate_plan import LEDGER, QUESTIONS as BROKEN
+from tests.test_d64_migrate_plan import E1, LEDGER, QUESTIONS as BROKEN
 from tests.test_d65_migrate_import import QUESTIONS, Base
 
 # R1: a second entry 1, and an entry 5 whose paragraph ends in a parenthetical with no date
@@ -71,3 +71,74 @@ class R1(Base):
         lines = self.plan(code=1)
         self.assertEqual(lines[-4], "these lint problems block the import:")
         self.assertTrue(os.path.isfile(self.path("DECISIONS.md")))
+
+
+# R2: a quotation that holds two sentence ends, in entry 1's place
+NOTE = "`spoold` keeps the note \"it landed. Then it was retired.\" as it is."
+QUOTED = "1. **Queue first.** %s (2026-01-02; the owner)" % NOTE
+
+
+class R2(Base):
+    """R2 (n248): the classes, a sentence's code spans and quoted text set aside."""
+
+    def test_r2_a_sentence_cut_inside_a_span_is_joined(self):
+        from decisions import ledger, migrate
+        text = "Read `spoold --once. Then exit` at start. It stays."
+        self.assertEqual(ledger.sentences(text), ["Read `spoold --once.", "Then exit` at start.",
+                                                  "It stays."])
+        self.assertEqual(migrate.sentences(text), ["Read `spoold --once. Then exit` at start.",
+                                                   "It stays."])
+        self.assertEqual(migrate.sentences('It says "it landed. Then it was retired." now.'),
+                         ['It says "it landed. Then it was retired." now.'])
+        self.assertEqual(migrate.sentences("Use a flag, e.g. --once, to run once. It stays."),
+                         ["Use a flag, e.g. --once, to run once.", "It stays."])
+        self.assertEqual(migrate.sentences("An open ` span. Then more."),
+                         ["An open ` span.", "Then more."])
+
+    def test_r2_the_plan_judges_a_joined_sentence(self):
+        self.build(LEDGER.replace(E1, QUOTED))
+        lines = self.plan("1")
+        self.assertIn(", 1 sentence, ", lines[0])
+        self.assertEqual(lines[1:], ["  normative: " + NOTE])
+
+    def test_r2_a_compound_or_quoted_word_is_no_history(self):
+        from decisions import migrate
+        for sentence, kind in (("The landed-on date stays.", "normative"),
+                               ("A well-measured limit holds.", "normative"),
+                               ("The word 'landed' is a word.", "normative"),
+                               ("It landed in March.", "history"),
+                               ("It was measured once.", "history")):
+            with self.subTest(sentence=sentence):
+                self.assertEqual(migrate.classify(sentence), kind)
+
+    def test_r2_a_hex_word_is_a_commit_in_a_span_or_after_commit(self):
+        from decisions import migrate
+        for sentence, kind in (("Keep cafe123 jobs.", "normative"),
+                               ("Keep added12 jobs.", "normative"),
+                               ("Commit cafe123 holds it.", "evidence"),
+                               ("It is in commit added12.", "evidence"),
+                               ("Read `3f2a9c1` first.", "evidence"),
+                               ("Read `git show 3f2a9c1` first.", "evidence"),
+                               ("Read `1234567` first.", "normative"),
+                               ("Read `deadbeef` first.", "normative"),
+                               ("Read `3f2a9c` first.", "normative"),
+                               ("Commit 3f2a9c1 holds the change.", "evidence")):
+            with self.subTest(sentence=sentence):
+                self.assertEqual(migrate.classify(sentence), kind)
+
+    def test_r2_testflight_and_test_paths(self):
+        from decisions import migrate
+        for sentence, kind in (("Ship it through TestFlight.", "normative"),
+                               ("TestSpoolQueue covers it.", "evidence"),
+                               ("test_spool covers it.", "evidence"),
+                               ("See test_plan.md for it.", "normative"),
+                               ("See test_cli.py for it.", "evidence"),
+                               ("See tests/test_cli.py for it.", "evidence"),
+                               ("See docs/test_plan.md for it.", "evidence")):
+            with self.subTest(sentence=sentence):
+                self.assertEqual(migrate.classify(sentence), kind)
+
+    def test_r2_the_two_cases_moved(self):
+        from decisions import migrate
+        self.assertEqual(migrate.classify("Landed in 0a1b2c3d."), "history")
+        self.assertEqual(migrate.classify("Read `0a1b2c3d` and \"retired\" jobs."), "evidence")

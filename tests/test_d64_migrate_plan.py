@@ -200,7 +200,7 @@ class Classes(Base):
 
     def test_r3_each_class(self):
         from decisions import migrate
-        for sentence, kind in (("Landed in 0a1b2c3d.", "evidence"),
+        for sentence, kind in (("Landed in 0a1b2c3d.", "history"),
                                ("TestSpoolQueue covers it.", "evidence"),
                                ("test_spool covers it.", "evidence"),
                                ("It was verified by hand.", "evidence"),
@@ -208,7 +208,7 @@ class Classes(Base):
                                ("The daemon formerly printed.", "history"),
                                ("Retired on 2026-01-01.", "history"),
                                ("It was kept until `2026-01-01`.", "normative"),
-                               ("Read `0a1b2c3d` and \"retired\" jobs.", "normative"),
+                               ("Read `0a1b2c3d` and \"retired\" jobs.", "evidence"),
                                ("It reads design/d44.md.", "normative"),
                                ("Keep 1234567 and deadbeef jobs.", "normative")):
             with self.subTest(sentence=sentence):

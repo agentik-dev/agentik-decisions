@@ -27,12 +27,23 @@ __all__ = ["cmd_migrate", "plan", "refuse_format2", "paragraph", "markers", "cla
 
 # R3: the three classes, in the order a line counts them
 CLASSES = ("normative", "history", "evidence")
-# R3: 7 to 40 hexadecimal digits, a digit and a letter among them
-HASH = re.compile(r"\b(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b", re.IGNORECASE)
+# s4c R2: a commit is a word of 7 or more hexadecimal digits, a digit and a letter `a` to `f`
+# among them, inside a code span or after the word `commit`
+HEX = re.compile(r"(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,}")
+AFTER_COMMIT = re.compile(r"\bcommit\s+([0-9A-Za-z]+)\b", re.IGNORECASE)
+WORD = re.compile(r"[0-9A-Za-z]+")
 VERIFIED = re.compile(r"\bverified\b", re.IGNORECASE)
-# R3 and the packet's choices: a path, `was` and `until` are no sign of history
+# R3 and the packet's choices: a path, `was` and `until` are no sign of history; s4c R2: nor
+# a word joined to another by a hyphen, nor a word in single quotes
 HISTORY = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b"
-                     r"|\b(?:measured|landed|retired|formerly)\b", re.IGNORECASE)
+                     r"|(?<![\w'\u2018-])(?:measured|landed|retired|formerly)(?![\w'\u2019-])",
+                     re.IGNORECASE)
+# s4c R2: a test class, `TestFlight` aside, and a test name or a path that holds `test_`
+TEST_CLASS = re.compile(r"\bTest[A-Z][A-Za-z0-9_]*\b")
+NOT_TESTS = ("TestFlight",)
+TEST_WORD = re.compile(r"\S*\btest_[A-Za-z0-9_]+\S*")
+# s4c R2: a sentence that ends in one of these is joined to the next
+ABBREVIATIONS = ("e.g.", "i.e.")
 # R2 as review 1's B1 corrects it: `(k)` is a mention, and no clause, when the word before
 # it, code spans kept, is an identifier with no punctuation after it: a code span, or a word
 # that holds a digit, or a capital letter after its first letter
@@ -96,10 +107,54 @@ def markers(text):
     return "no clause marker"
 
 
+def sentences(text):
+    """s4c R2: `ledger.sentences(text)`, each sentence cut inside a code span or quoted text,
+    or after `e.g.` or `i.e.`, joined back to the next; a span that never closes is no span."""
+    cut, found = ledger.sentences(text), []
+    i = 0
+    while i < len(cut):
+        current = cut[i]
+        i += 1
+        while i < len(cut) and opens(current, " ".join(cut[i:])):
+            current += " " + cut[i]
+            i += 1
+        found.append(current)
+    return found
+
+
+def opens(said, rest):
+    """s4c R2: whether the sentence `said` leaves a code span or a quotation open that `rest`
+    closes, or ends in an abbreviation."""
+    if said.split()[-1].lower() in ABBREVIATIONS:
+        return True
+    return any(said.count(mark) % 2 and mark in rest for mark in "`\"")
+
+
+def commit(sentence, bare):
+    """s4c R2: whether `sentence` names a commit: a hexadecimal word inside a code span of it,
+    or after `commit` in its text `bare`, code spans and quoted text set aside."""
+    words = [w for span in vocab.CODE_SPAN.findall(sentence) for w in WORD.findall(span)]
+    words += [m.group(1) for m in AFTER_COMMIT.finditer(bare)]
+    return any(HEX.fullmatch(word) for word in words)
+
+
+def tested(bare):
+    """s4c R2: whether `bare` names a test: a test class, `TestFlight` aside; a test name; or a
+    path that holds `test_` with a `/` or a `.py`."""
+    if any(m.group(0) not in NOT_TESTS for m in TEST_CLASS.finditer(bare)):
+        return True
+    for found in TEST_WORD.finditer(bare):
+        word = found.group(0).strip("\"'()[],;:!?").rstrip(".")
+        if "/" in word or word.endswith(".py") or "." not in word:
+            return True
+    return False
+
+
 def classify(sentence):
-    """R3: the class of `sentence`, code spans and quoted text set aside, the first that fits."""
+    """R3: the class of `sentence`, code spans and quoted text set aside, the first that fits;
+    s4c R2: a commit is sought inside a code span too."""
     bare = adr._set_aside(sentence)
-    if HASH.search(bare) or adr.TEST_SHAPED.search(bare) or VERIFIED.search(bare):
+    if commit(sentence, bare) or tested(bare) or VERIFIED.search(bare):
         return "evidence"
     if HISTORY.search(bare):
         return "history"
@@ -109,7 +164,7 @@ def classify(sentence):
 def entry_line(entry):
     """R2: the plan's line for `entry`, and its sentences, each (class, sentence)."""
     text, tail = paragraph(entry, dated=True)
-    said = [(classify(s), s) for s in ledger.sentences(text)]
+    said = [(classify(s), s) for s in sentences(text)]
     count = ledger.amended(tail or "")
     amended = ("not amended" if not count else "amended once" if count == 1
                else "amended %d times" % count)
