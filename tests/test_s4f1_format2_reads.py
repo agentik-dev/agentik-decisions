@@ -223,6 +223,16 @@ class R4(D48Base):
         text = self.read(os.path.join(self.decisions, "proposed", drafts[0]))
         self.assertIn("\ntitle: ---\n", text)
 
+    def test_r4_no_title_after_the_double_dash(self):
+        """review r1 B3: a word after `--` is never read as `--title`'s value."""
+        self.repo(drafts={})
+        for argv in (("find", "--", "--title", "---"), ("log", "--", "--title", "---"),
+                     ("propose", "--area", "Transport", "--", "--title", "---")):
+            code, out, err = self.run_cli(*argv)
+            self.assertEqual(code, 2, argv)
+            self.assertNotIn("--title=", out + err, argv)
+        self.assertEqual(os.listdir(os.path.join(self.decisions, "proposed")), [])
+
     def test_r4_readme_preview_as_printed(self):
         self.repo()
         self.ok("accept", "3", "5", "--source", "s")

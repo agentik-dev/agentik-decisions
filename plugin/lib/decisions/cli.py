@@ -1317,9 +1317,12 @@ DASHES = re.compile(r"-{3,}\Z")
 
 def dashed_titles(argv):
     """s4f1 R4: `argv` with each `--title` followed by a word of three or more dashes joined
-    as `--title=<word>`, so `--title ---` names the title `---`, as `--title=---` does."""
+    as `--title=<word>`, so `--title ---` names the title `---`, as `--title=---` does.
+    Review r1 B3: the words from `--` on are positional, and stay as they are."""
     out, i = [], 0
     while i < len(argv):
+        if argv[i] == "--":
+            return out + argv[i:]
         if argv[i] == "--title" and i + 1 < len(argv) and DASHES.match(argv[i + 1]):
             out.append("--title=" + argv[i + 1])
             i += 2
