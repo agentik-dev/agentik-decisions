@@ -101,6 +101,10 @@ def _event(path, number, raw):
     if not isinstance(event.get("digest"), str) or not event["digest"].startswith("sha256:"):
         raise Unreadable(path, number, "%s %s line needs a `sha256:` digest"
                          % ("a" if event["event"] == CONVERT else "an", event["event"]))
+    if not isinstance(event.get("date"), str):
+        # s4a R8: `log` prints each ADR event's date
+        raise Unreadable(path, number, "%s %s line needs a date"
+                         % ("an" if event["event"][0] in "aeiou" else "a", event["event"]))
     for key in ("adds", "retires"):
         value = event.get(key, [])
         if not isinstance(value, list) or not all(isinstance(item, str) for item in value):

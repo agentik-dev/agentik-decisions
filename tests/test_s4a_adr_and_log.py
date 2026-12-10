@@ -159,5 +159,30 @@ class R7(unittest.TestCase):
             adr.parse(D2 + "- 2.%s to 2.3: x\n" % ("1" * 5000))
         self.assertTrue(caught.exception.message.startswith("not a coverage row"))
 
+
+class R8(Base):
+    """R8: an ADR event with no `date` is `Unreadable`."""
+
+    def test_r8_read_refuses_each_event_with_no_date(self):
+        place = tempfile.mkdtemp(prefix="decisions-s4a-")
+        self.addCleanup(shutil.rmtree, place, True)
+        log = os.path.join(place, adrlog.LOG)
+        for kind in ("accept", "reject", "import", "convert"):
+            with open(log, "w", encoding="utf-8") as handle:
+                handle.write('{"event":"%s","adr":2,"digest":"sha256:0"}\n' % kind)
+            with self.assertRaises(adrlog.Unreadable) as caught:
+                adrlog.read(log)
+            self.assertEqual(str(caught.exception), "%s:1: a%s %s line needs a date"
+                             % (log, "n" if kind[0] in "ai" else "", kind))
+
+    def test_r8_log_refuses(self):
+        self.converted_2()
+        event = dict(self.log()[6])
+        del event["date"]
+        self.set_line(6, event)
+        self.assertEqual(self.check(1), ["log.jsonl:7: a convert line needs a date"])
+        for argv in (("log",), ("log", "2"), ("log", "2.0")):
+            self.assertIn("log.jsonl:7: a convert line needs a date", self.refused(*argv))
+
 if __name__ == "__main__":
     unittest.main()
