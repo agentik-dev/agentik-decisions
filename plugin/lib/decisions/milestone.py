@@ -532,12 +532,15 @@ class Acceptance:
             self.event["manual"] = manual
 
     def passed(self, found):
-        """R2: whether the test of the link `found` counts as passed."""
+        """R2: whether the test of the link `found` counts as passed. m1 R2: `--manual`
+        counts a `@manual` test that no report read shows failed; `--no-results` alone
+        counts no `@manual` test."""
+        got = self.states.get((found.test.path, found.test.line))
         if found.tags.manual and self.manual:
-            return True
+            return got != "failed"
         if self.no_results:
-            return not found.tags.pending
-        return self.states.get((found.test.path, found.test.line)) == "passed"
+            return not found.tags.pending and not found.tags.manual
+        return got == "passed"
 
     def place(self, test):
         return "%s:%d" % (display(test.path, self.base), test.line)

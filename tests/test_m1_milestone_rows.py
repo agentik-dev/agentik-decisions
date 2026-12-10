@@ -5,6 +5,7 @@ made-up print daemon `spoold`. Classes R1 to R5 are the packet's rulings."""
 
 import os
 
+from tests.test_d63_milestone_accept import DIAG, Base as D63Base
 from tests.test_d64_migrate_plan import git
 from tests.test_d67a_coverage_draft import SENTENCE2
 from tests.test_d67b_convert_log import D2, D3, Base as D67bBase
@@ -106,3 +107,27 @@ class R1(D67bBase):
         self.assertIn("2.4   in force\n", log)
         self.assertNotIn("2.0", log)
 
+
+class R2(D63Base):
+    """R2 (n243): `--manual` counts a `@manual` test that no report shows failed;
+    `--no-results` alone counts none."""
+
+    def test_r2_manual_counts_no_failed_manual_test(self):
+        self.build_d()
+        self.edit(DIAG, "  @adr-9.1\n", "  @adr-9.1 @manual\n")
+        self.assertEqual(self.reasons("--results", self.report((15,), (7,)), "--manual",
+                                      "an operator"),
+                         ["features/diag.feature:7 did not pass"])
+
+    def test_r2_no_results_alone_counts_no_manual_test(self):
+        self.build_d()
+        self.edit(DIAG, "  @adr-9.1\n", "  @adr-9.1 @manual\n")
+        self.assertEqual(self.reasons("--no-results"),
+                         ["features/diag.feature:7 is @manual, and --manual names who "
+                          "checked it"])
+
+    def test_r2_no_results_with_manual_counts_it(self):
+        self.build_d()
+        self.edit(DIAG, "  @adr-9.1\n", "  @adr-9.1 @manual\n")
+        event = self.accepted("--no-results", "--manual", "an operator")
+        self.assertEqual(event["manual"], "an operator")
