@@ -476,6 +476,40 @@ class R7FormatTwo(d45.Base):
         self.assertIn("cannot be opened or decoded makes `reply` exit 2 and write nothing",
                       said)
 
+    # r1 N8: each verb of either list, its words enough to pass its own usage check
+    VERB_ARGV = {
+        "show": ["1"], "find": ["spool"], "new": PARTS, "ask": [],
+        "answer": ["1", "--pick", "Pin", "--source", "chat", "--no-entry"],
+        "render": [], "init": [], "reply": ["1", "--pick", "Pin"],
+        "audit": [], "migrate": ["--plan"], "convert": ["1"], "log": ["1"],
+        "propose": ["--title", "Spool", "--area", "Spool"],
+        "accept": ["1", "--preview"], "reject": ["1", "--reason", "spoold keeps one queue"],
+        "prefer": ["retire", "P1", "--source", "chat"], "prefs": [], "trace": [],
+        "milestone": ["open", "1"]}
+
+    def test_r7_the_readme_source_names_each_verb_a_format_3_ledger_stops(self):
+        """r1 N8: every verb that exits 2 over a format-3 ledger, past its usage check, and
+        writes nothing is named in the README source's list, and the list names no other."""
+        with open(self.SOURCE, encoding="utf-8") as handle:
+            line = next(l for l in handle if l.startswith("`format: 2` with `decisions/`"))
+        said = line[line.index("Any other but `1`"):]
+        named = said[said.index("(") + 1:said.index(")")]
+        listed = {w.strip(" `") for w in named.split(",")}
+        three = "---\nformat: 3\n---\n" + d45.EMPTY
+        stopped = set()
+        for verb in sorted(set(cli.VERBS) | set(cli.VERBS2)):
+            if verb not in self.VERB_ARGV:
+                continue
+            with self.subTest(verb=verb):
+                repo = self.repo("spoold-%s" % verb, three)
+                before = d45.snapshot(repo, os.environ["HOME"])
+                code, out, err = self.run_cli(verb, *self.VERB_ARGV[verb])
+                said = " ".join((out + err).split())
+                self.assertNotIn("usage", said)
+                if code == 2 and d45.snapshot(repo, os.environ["HOME"]) == before:
+                    stopped.add(verb)
+        self.assertEqual(sorted(stopped), sorted(listed))
+
 
 if __name__ == "__main__":
     import unittest
