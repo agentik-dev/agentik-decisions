@@ -12,6 +12,7 @@ from decisions import adr, axes, cli, preferences, vocab
 from decisions.common import Refusal
 from tests import test_d58_preferences_axes as d58
 from tests.test_d50_preferences_log import ADD1, P1_TEXT, SEQUENCE, add
+from tests.test_d55_preferences_verbs import Fixture
 
 # The line ends `str.splitlines` splits on beside CR and LF
 LINE_ENDS = (" ", " ", "\x85", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e")
@@ -269,6 +270,49 @@ class B1(unittest.TestCase):
     def test_b1_the_phrase_beside_a_code_span_still_counts(self):
         self.assertEqual(preferences.check([], dict(ADD1, text="Prefer `files` even over `a "
                                                                "service`."))[1], [])
+
+
+NO_ID = "This reword line lacks id, which a line of its kind holds."
+# An id that is not a string, as `read` accepts it from a JSON line
+NOT_STRINGS = (["P1"], {"P": 1}, 1, None)
+
+
+class B2(Fixture):
+    """Review 1, B2: an id that is not a string is refused as lacking, before any lookup."""
+
+    def reword(self, ident):
+        return {"event": "prefer", "id": ident, "kind": "reword", "date": "2099-01-01",
+                "text": "New, even over old.", "source": "q"}
+
+    def test_b2_check_refuses_an_id_that_is_not_a_string(self):
+        for ident in NOT_STRINGS:
+            with self.subTest(ident=ident):
+                self.assertEqual(refusals([ADD1], self.reword(ident)), [NO_ID])
+
+    def test_b2_lint_names_the_line(self):
+        for ident in NOT_STRINGS:
+            with self.subTest(ident=ident):
+                events = [ADD1, self.reword(ident)]
+                problems = preferences.lint(preferences.render(events), events)
+                self.assertEqual(problems, ["The log line 2 (%r, reword) would have been "
+                                            "refused: %s" % (ident, NO_ID)])
+
+    def test_b2_the_verbs_exit_with_the_refusal(self):
+        repo = self.made()
+        self.both(repo)
+        with open(self.log_path, "a", encoding="utf-8") as handle:
+            handle.write('{"event":"prefer","id":["P1"],"kind":"reword","date":"2099-01-01",'
+                         '"text":"New, even over old.","source":"q"}\n')
+        said = "The log line 3 (['P1'], reword) would have been refused: " + NO_ID
+        for argv in (["prefs", "--lint"], ["render", "--lint"]):
+            with self.subTest(argv=argv):
+                code, out, err = self.run_cli(*argv)
+                self.assertEqual((code, err), (1, ""))
+                self.assertIn(said + "\n", out)
+        code, out, err = self.run_cli("prefer", "retire", "P2", "--source", "q")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn(said, err)
+        self.assertIn("nothing written", err)
 
 
 if __name__ == "__main__":

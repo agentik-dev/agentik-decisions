@@ -308,8 +308,9 @@ def _refusals(acc, event):
             and event["date"] < acc.revised):
         refusals.append("The date %s is before %s, the date of the line ahead of it; a line "
                         "is dated on or after the line before it." % (event["date"], acc.revised))
-    if kind == "reword" and event.get("id") in acc.live and _unchanged(acc.live[event["id"]],
-                                                                      event):
+    # review r1 B2: an id that is not a string is never looked up; `_short` names it lacking
+    if (kind == "reword" and _given(event, "id") and event["id"] in acc.live
+            and _unchanged(acc.live[event["id"]], event)):
         refusals.append("This reword of %s changes nothing; a reword changes the section, the "
                         "title or the text." % event["id"])
     section = _bad_section(event)
