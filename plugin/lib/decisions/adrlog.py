@@ -30,7 +30,8 @@ MILESTONE_MAX = 999999999
 # r1 N2: what a milestone line's title, source or date never holds: a C0 control
 # character, DEL, NEL or a Unicode line or paragraph separator
 CONTROL = re.compile("[\x00-\x1f\x7f\x85\u2028\u2029]")
-# R5: a line's keys in this order; any other key follows them, sorted. d62 R1: a milestone
+# R5: a line's keys in this order; s4a R5: any other key follows them in the order the
+# event holds it. d62 R1: a milestone
 # line's keys among them, which no ADR line holds
 ORDER = ("event", "adr", "milestone", "date", "digest", "title", "adds", "retires", "source",
          "commits", "log")
@@ -175,12 +176,12 @@ def _unique(pairs):
 
 
 def line(event):
-    """The one text of `event` as a log line: keys in `ORDER`, then any other key sorted,
-    compact separators, non-ASCII kept, but every C0 control character and every
-    character `str.splitlines` breaks on written as a `\\uXXXX` escape, so the line holds
-    no line break of any kind."""
+    """The one text of `event` as a log line: keys in `ORDER`, then any other key in the
+    order `event` holds it (s4a R5), compact separators, non-ASCII kept, but every C0
+    control character and every character `str.splitlines` breaks on written as a
+    `\\uXXXX` escape, so the line holds no line break of any kind."""
     keys = [key for key in ORDER if key in event]
-    keys += sorted(key for key in event if key not in ORDER)
+    keys += [key for key in event if key not in ORDER]
     text = json.dumps({key: event[key] for key in keys}, ensure_ascii=False,
                       separators=(",", ":"))
     text = SHORT_ESCAPE.sub(lambda m: "%s\\u%04x" % (m.group(1), ord(SHORT[m.group(2)])),

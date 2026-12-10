@@ -115,5 +115,16 @@ class R4(d56.Fixture):
         self.assertEqual(self.ok("prefs"), "repo: %s\n%s" % (
             self.tilde(os.path.join(self.repo_path, "DECISIONS.md")), d56.REPO_PART))
 
+
+class R5(unittest.TestCase):
+    """R5: keys in `ORDER`, then the rest in the event's order."""
+
+    def test_r5_other_keys_keep_their_order(self):
+        event = {"zeta": 1, "event": "accept", "log": 3, "adr": 2, "title": "t", "alpha": 2,
+                 "date": DATE, "digest": "sha256:0"}
+        self.assertEqual(adrlog.line(event),
+                         '{"event":"accept","adr":2,"date":"2026-12-09","digest":"sha256:0",'
+                         '"title":"t","log":3,"zeta":1,"alpha":2}')
+
 if __name__ == "__main__":
     unittest.main()
