@@ -376,6 +376,27 @@ class R6Guards(d45.Base):
                               % os.path.join(two, self.LEDGER), said)
                 self.assertEqual(d45.snapshot(one, two, os.environ["HOME"]), before)
 
+    def test_r6_render_into_decides_by_the_content_not_the_name(self):
+        """r1 B3: the review's C.test_case_folded_target, and a ledger by any name."""
+        one = self.repo("one", self.ONE)
+        two = os.path.join(os.path.dirname(one), "two")
+        os.makedirs(two)
+        three = "---\nformat: 3\n---\n" + d45.EMPTY + "\n" + self.BARE
+        for name, text, value in ((self.LEDGER.lower(), d45.SHAPE_A + "\n" + self.BARE, "2"),
+                                  ("ledger.md", d45.SHAPE_A + "\n" + self.BARE, "2"),
+                                  ("ledger.md", three, "3")):
+            with self.subTest(name=name, format=value):
+                target = os.path.join(two, name)
+                self.write(target, text)
+                before = d45.snapshot(one, two, os.environ["HOME"])
+                code, out, err = self.run_cli("render", "--into", "../two/" + name)
+                said = " ".join((out + err).split())
+                self.assertEqual(code, 2, said)
+                self.assertIn("render: the target %s is a format-%s ledger; render writes no "
+                              "block into a ledger; nothing written" % (target, value), said)
+                self.assertEqual(d45.snapshot(one, two, os.environ["HOME"]), before)
+                os.remove(target)
+
     def test_r6_render_into_another_file_of_that_repo_still_writes(self):
         one = self.repo("one", self.ONE)
         two = os.path.join(os.path.dirname(one), "two")
