@@ -817,6 +817,11 @@ def build_parser(term_obj=None):
     convert_p.add_argument("number", type=int, metavar="N")
     convert_p.add_argument("--draft", action="store_true",
                            help="write the conversion draft in decisions/proposed/")
+    convert_p.add_argument("--preview", action="store_true",
+                           help="check the draft and print the conversion; writes nothing")
+    convert_p.add_argument("--source", default=None, metavar="S",
+                           help="who accepted the conversion: rewrite the imported ADR from "
+                           "its draft, in one write; commits nothing")
 
     init_p = add_verb("init", parents=[ledger],
                       help="an empty ledger and its block in the CLAUDE.md beside it; "

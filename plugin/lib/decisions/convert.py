@@ -4,8 +4,11 @@ The draft is `decisions/proposed/` under the imported file's name: its front mat
 `status: proposed`, its heading and context, `propose`'s placeholder line in `## Decision`,
 an empty `## Consequences`, and a `## Coverage` of one `- ?: <sentence>` row per sentence
 of `N.0` as `ledger.sentences` cuts it. The verb reads and checks everything first, then
-writes the one file under the write lock, in any checkout. d67c builds `convert N`, which
-checks a draft and rewrites the imported file.
+writes the one file under the write lock, in any checkout.
+
+d67c: `convert N --preview` and `convert N --source S` check the draft (R3); the preview
+prints the conversion and writes nothing (R4); `--source` rewrites the imported file in
+place once, appends its `convert` line and renders, in one write (R5).
 """
 
 import os
@@ -43,10 +46,14 @@ def _imported(folder, number):
 
 def cmd_convert(args, path, out, err):
     """R2: `convert N --draft` writes the conversion draft of imported ADR N; it refuses,
-    with nothing written, no ADR N, an ADR N that is not imported and a draft of N present."""
+    with nothing written, no ADR N, an ADR N that is not imported and a draft of N present.
+    d67c: `--preview` and `--source` are `_convert`'s."""
+    preview, source = getattr(args, "preview", False), getattr(args, "source", None)
     if not args.draft:
-        raise Refusal("%s: only `convert N --draft` is built, which writes the conversion "
-                      "draft of imported ADR N; nothing written" % VERB)
+        return _convert(args.number, path, preview, source, out, err)
+    if preview or source is not None:
+        raise Refusal("%s: --draft writes the conversion draft, and takes neither --preview "
+                      "nor --source; nothing written" % VERB)
     number = args.number
     folder = format2.folder_of(path)
     with format2._lock(path, VERB, err):
@@ -91,3 +98,139 @@ def cmd_convert(args, path, out, err):
         if rows == 1 else "%d coverage rows, one per sentence of %d.0, each with the "
         "target `?`" % (rows, number)))
     return 0
+
+
+def _imported_adr(folder, state, number):
+    """(file name, Adr) of imported ADR `number`; a Refusal for no ADR `number`, one that is
+    not imported, and a file that cannot be read or parsed."""
+    name = _imported(folder, number)
+    if number not in state.adrs or name is None:
+        raise Refusal("%s: no ADR %d is in %s; nothing written" % (VERB, number, display(folder)))
+    status = state.status(number) if number in state.logged else state.adrs[number].status
+    if status != "imported":
+        raise Refusal("%s: ADR %d is %s, and only an imported ADR converts; nothing written"
+                      % (VERB, number, status))
+    return name, state.adrs[number]
+
+
+def _at(draft, line):
+    return "%s:%d" % (display(draft), line)
+
+
+def _first_difference(found, wanted):
+    """The index of the first character where `found` and `wanted` differ, or None."""
+    for index, (one, other) in enumerate(zip(found, wanted)):
+        if one != other:
+            return index
+    return None if len(found) == len(wanted) else min(len(found), len(wanted))
+
+
+def _snippet(text, index):
+    part = text[index:index + 24]
+    return '"%s"' % part if part else "the end"
+
+
+def _check_rows(draft, parsed, imported, number):
+    """R3's coverage checks of `parsed`, the draft at `draft`, against `imported`'s N.0."""
+    rows = parsed.coverage
+    for row in rows:
+        if row.kind == "?":
+            raise Refusal("%s: %s: the coverage row's target is `?`; give it a "
+                          "statement, a range N.K to N.M, context, preference or dropped "
+                          "(<reason>); nothing written" % (VERB, _at(draft, row.line)))
+    wanted = " ".join(imported.adds.get("%d.0" % number, "").split())
+    joined = " ".join(row.text for row in rows)
+    index = _first_difference(joined, wanted)
+    if index is not None:
+        # a place at the end of the joined rows is after the last row, not in it
+        start, place = 0, None
+        for row in rows if index < len(joined) else rows[:-1]:
+            if index <= start + len(row.text):
+                place = "in the row at %s" % _at(draft, row.line)
+                break
+            start += len(row.text) + 1
+        if place is None:
+            place = "after the last row, at %s" % _at(draft, rows[-1].line) if rows else \
+                "and the section holds no row"
+        raise Refusal("%s: the coverage rows, joined by one blank, differ from %d.0 at "
+                      "character %d, %s: the rows read %s, %d.0 reads %s; nothing written"
+                      % (VERB, number, index + 1, place, _snippet(joined, index), number,
+                         _snippet(wanted, index)))
+    for row in rows:
+        for ident in row.statements:
+            if ident not in parsed.adds:
+                raise Refusal("%s: %s: the coverage row names %s, which the draft does not "
+                              "add; nothing written" % (VERB, _at(draft, row.line), ident))
+
+
+def _check_decision(draft, parsed, number, rules):
+    """R3's checks of the draft's `## Decision`: `N.1` to `N.k` in order, each added once
+    and precise, and nothing removed."""
+    expected = 1
+    for op in parsed.operations:
+        if op.kind in ("retires", "unbuilt"):
+            raise Refusal("%s: %s: `- retires %s`: a conversion draft removes nothing, since "
+                          "its log line retires %d.0 alone; nothing written"
+                          % (VERB, _at(draft, op.line), op.removes[0], number))
+        if op.kind != "adds":
+            raise Refusal("%s: %s: `(%s %s)` on %s: a conversion draft adds its statements "
+                          "and removes nothing, since its log line retires %d.0 alone; "
+                          "nothing written" % (VERB, _at(draft, op.line), op.kind,
+                                               ", ".join(op.removes), op.adds, number))
+        want = "%d.%d" % (number, expected)
+        if op.adds != want:
+            raise Refusal("%s: %s: the draft adds %s where %s is next; a conversion adds "
+                          "%d.1 to %d.k in order, each once; nothing written"
+                          % (VERB, _at(draft, op.line), op.adds, want, number, number))
+        expected += 1
+    for ident, sentence in parsed.adds.items():
+        refused = adr.precise(sentence, rules)[0]
+        if refused:
+            raise Refusal("%s: statement %s is refused: %s; nothing written"
+                          % (VERB, ident, "; ".join(refused)))
+
+
+class Plan:
+    """R3: imported ADR `number`'s draft, checked against `state`. `draft` its path, `text`
+    its bytes, `parsed` its Adr; `name` the imported file's name, `imported` its Adr."""
+
+    def __init__(self, path, number, rules):
+        folder = format2.folder_of(path)
+        self.state = state = format2._state(folder, VERB)
+        self.name, self.imported = _imported_adr(folder, state, number)
+        draft = format2._draft_of(folder, number, VERB)
+        if draft is None:
+            raise Refusal("%s: no draft of ADR %d is in %s/%s/; `agentik decisions convert %d "
+                          "--draft` writes one; nothing written"
+                          % (VERB, number, format2.FOLDER, format2.DRAFTS, number))
+        self.draft, self.text = draft, format2._bytes_text(draft)
+        try:
+            self.parsed = parsed = adr.parse(self.text)
+        except adr.Malformed as exc:
+            raise Refusal("%s: %s; nothing written" % (VERB, exc.at(display(draft))))
+        if parsed.number != number:
+            raise Refusal("%s: the draft %s holds ADR %d, not ADR %d; nothing written"
+                          % (VERB, display(draft), parsed.number, number))
+        if parsed.area != self.imported.area:
+            raise Refusal("%s: the draft's area is %s, and ADR %d's is %s; an ADR changes "
+                          "area only by a new ADR; nothing written"
+                          % (VERB, parsed.area, number, self.imported.area))
+        _check_decision(draft, parsed, number, rules)
+        if adr.COVERAGE not in parsed.sections:
+            raise Refusal("%s: the draft %s holds no `## Coverage` section, which maps each "
+                          "sentence of %d.0; nothing written" % (VERB, display(draft), number))
+        _check_rows(draft, parsed, self.imported, number)
+        self.number = number
+
+
+def _convert(number, path, preview, source, out, err):
+    """d67c R3 to R5: the preview, or the conversion of imported ADR `number`."""
+    rules, _codes = format2.vocabulary(path)
+    if preview:
+        if source is not None:
+            raise Refusal("%s: --preview writes nothing, so it takes no --source" % VERB)
+        format2._sound(path, VERB)
+        Plan(path, number, rules)
+        return 0
+    raise Refusal("%s: name who accepted the conversion with --source, print it with "
+                  "--preview, or write its draft with --draft; nothing written" % VERB)
