@@ -17,6 +17,7 @@ from decisions import answer, cli, questions, selector, speak
 from tests.hermetic import SAMPLE
 from tests import test_answer
 from tests import test_d45_format_guard as d45
+from tests import test_d54_format2_batch as d54
 from tests.test_answer_head import Repo
 from tests.test_ask import REWORDS
 from tests.test_new import PARTS, SAMPLE_QUESTIONS, Base, sha
@@ -509,6 +510,52 @@ class R7FormatTwo(d45.Base):
                 if code == 2 and d45.snapshot(repo, os.environ["HOME"]) == before:
                     stopped.add(verb)
         self.assertEqual(sorted(stopped), sorted(listed))
+
+    def test_r7_describe_config_answers_a_key_the_ledger_does_not_set(self):
+        """r1 R7: over a format-3 ledger, a key that does not depend on the ledger answers;
+        `ledger`, `format` and the whole list stay refused."""
+        repo = self.repo("spoold-config", "---\nformat: 3\n---\n" + d45.EMPTY)
+        before = d45.snapshot(repo, os.environ["HOME"])
+        for key in ("cap.in_force", "expire.days", "ceiling.repo", "rows.root",
+                    "respeak.root"):
+            with self.subTest(key=key):
+                code, out, err = self.run_cli("describe", "config", "--json", key)
+                self.assertEqual(code, 0, out + err)
+                got = json.loads(out)
+                self.assertTrue(got["ok"])
+                self.assertEqual([s["key"] for s in got["settings"]], [key])
+        for argv in (["ledger"], ["format"], []):
+            with self.subTest(argv=argv):
+                code, out, err = self.run_cli("describe", "config", "--json", *argv)
+                self.assertEqual(code, 2, out + err)
+                got = json.loads(out)
+                self.assertEqual((got["ok"], got["error"]["code"]), (False, "refused"))
+                self.assertIn("format 3 is not read", got["error"]["message"])
+        self.assertEqual(d45.snapshot(repo, os.environ["HOME"]), before)
+
+    def test_r7_ask_help_names_no_format_for_again(self):
+        """r1 R7: --again is on both formats, so its help names neither."""
+        code, out, err = self.run_cli("ask", "--help")
+        said = " ".join((out + err).split())
+        self.assertIn("--again", said)
+        self.assertNotIn("format 1", said)
+
+
+class R7AgainFormatTwo(d54.Ask):
+    """r1 R7: `ask --again` on a format-2 ledger renders a kept render once more."""
+
+    def test_r7_again_reaches_the_render_on_format_2(self):
+        self.made(drafts={}, accept=())
+        old = self.block(1)
+        reworded = old.text.replace("to any peer", "to every peer")
+        with mock.patch.object(selector, "render",
+                               return_value=(reworded + "\n", None)) as render:
+            self.ask()
+            self.assertEqual(render.call_count, 1)
+            self.ask()
+            self.assertEqual(render.call_count, 1)
+            self.ask("--again")
+            self.assertEqual(render.call_count, 2)
 
 
 if __name__ == "__main__":

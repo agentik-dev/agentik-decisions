@@ -95,8 +95,8 @@ ask [N... | P<n>...] [--format claude|agy] [--again]
     format-2 ledger, the question file alone is written; a `Preference` question asks
     about each preference with two departures or more since its last change, at most
     four, and P<n> asks one alone; a last `Accept` question asks the drafts ready to
-    accept, as `accept --preview` prints them; on format 1, --again renders each asked
-    question again, a kept render too""",
+    accept, as `accept --preview` prints them; --again renders each asked question
+    again, a kept render too""",
     "answer": """\
 answer N (--pick L | --other T) --source S [--text P | --add S]
     (--area A | --amends M [--shorter] [--title T] [--move-to A] | --no-entry)
@@ -718,7 +718,7 @@ def build_parser(term_obj=None):
                       help="JSON shape: claude (AskUserQuestion, default) or agy "
                            "(Antigravity ask_question)")
     asks.add_argument("--again", action="store_true",
-                      help="format 1: render each asked question again, a kept render too")
+                      help="render each asked question again, a kept render too")
 
     answer = add_verb("answer", parents=[ledger],
                              help="the owner's answer to question N, into the ledger")
