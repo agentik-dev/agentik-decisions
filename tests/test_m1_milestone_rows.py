@@ -1,0 +1,108 @@
+"""m1 (design/packets/m1-milestone-rows.md): a milestone's view across a conversion, and the
+S4 rows of `milestone`. R1 uses fixture L, d65's, imported, and draft D2, d67a's, converted
+by hand as d67b's `Base.by_hand` does; R2 to R5 use d63's fixture D. The project is the
+made-up print daemon `spoold`. Classes R1 to R5 are the packet's rulings."""
+
+import os
+
+from tests.test_d64_migrate_plan import git
+from tests.test_d67a_coverage_draft import SENTENCE2
+from tests.test_d67b_convert_log import D2, D3, Base as D67bBase
+
+SOURCE = "the owner"
+# D2 with a statement that rewrites no sentence of 2.0
+S24 = "`spoold` MUST log each job it drops."
+D2_NEW = D2.replace("as `age_max` sets.\n\n", "as `age_max` sets.\n- 2.4 %s\n\n" % S24, 1)
+LIMITS = ("@milestone-1 @milestone-2 @milestone-3\nFeature: Limits\n\n"
+          "  Scenario: A job waits\n    Then the job waits\n")
+REVERSAL = ("\n  @reverses-adr-2.0\n  Scenario: The settings file is not restated\n"
+            "    Then nothing restates it\n")
+ADDED = "2.4   uncited"
+DROPPED = "2.0   dropped by ADR 2's conversion; no reversing test"
+
+
+class R1(D67bBase):
+    """R1 (n261): before N's convert line a milestone's view holds N.0, rebuilt from the
+    coverage rows."""
+
+    def milestone(self, *argv, code=0):
+        said = self.run_cli("milestone", *argv)
+        self.assertEqual(said[0], code, (argv,) + said)
+        return said
+
+    def log_of(self, number):
+        code, out, err = self.run_cli("log", "--milestone", str(number))
+        self.assertEqual((code, err), (0, ""), out)
+        return out
+
+    def commit(self, *rels):
+        git(self.repo, "add", *rels)
+        git(self.repo, "commit", "-q", "-m", "fixture")
+
+    def first(self):
+        """Fixture L imported, milestone 1 opened and accepted on `features/limits.feature`."""
+        self.converted_setup()
+        os.makedirs(self.path("features"))
+        self.write("features/limits.feature", LIMITS)
+        self.commit("features")
+        self.milestone("open", "1", "--title", "First")
+        self.milestone("accept", "1", "--source", SOURCE, "--no-results")
+        self.commit("decisions")
+
+    def convert(self):
+        """ADR 2 converted to 2.1 to 2.4, 2.4 from no sentence of 2.0; ADR 3 to none."""
+        self.by_hand(2, D2_NEW)
+        self.by_hand(3, D3)
+        self.commit("decisions", "DECISIONS.md", "CLAUDE.md")
+
+    def test_r1_log_milestone_is_the_same_after_a_conversion(self):
+        self.first()
+        before = self.log_of(1)
+        for ident in ("1.0", "2.0", "3.0", "4.0"):
+            self.assertIn("%s   in force\n" % ident, before)
+        self.convert()
+        self.assertEqual(self.log_of(1), before)
+
+    def test_r1_the_first_milestone_opened_after_owes_new_and_dropped(self):
+        self.first()
+        self.convert()
+        out = self.milestone("open", "2", "--title", "Second")[1]
+        lines = out.splitlines()
+        self.assertEqual(lines[1:5], ["added since milestone 1's acceptance:", ADDED,
+                                      "removed since milestone 1's acceptance:", DROPPED])
+        for ident in ("2.1", "2.2", "2.3", "3.0"):
+            self.assertNotIn(ident, out)
+        self.assertEqual(self.milestone("open", "2")[1], "\n".join(lines[:5]) + "\n"
+                         + "".join(line + "\n" for line in lines[5:]
+                                   if not line.startswith("gate")))
+        skeleton = self.milestone("open", "2", "--skeleton")[1].splitlines()
+        self.assertEqual(skeleton[2:], ["", "  @adr-2.4", "  Rule: 2.4 " + S24, "",
+                                        "  @reverses-adr-2.0",
+                                        "  Rule: 2.0 no longer holds: " + SENTENCE2])
+        self.commit("decisions")
+        said = self.milestone("accept", "2", "--source", SOURCE, "--no-results", code=2)
+        self.assertIn("milestone accept: 2.0 dropped by ADR 2's conversion; no reversing test "
+                      "passed\n", said[2])
+        self.write("features/limits.feature", LIMITS + REVERSAL)
+        self.commit("features")
+        out = self.milestone("open", "2")[1]
+        self.assertIn("2.0   dropped by ADR 2's conversion; reversed by "
+                      "features/limits.feature:8\n", out)
+        self.milestone("accept", "2", "--source", SOURCE, "--no-results")
+
+    def test_r1_a_milestone_opened_before_owes_nothing_and_the_next_owes_it(self):
+        self.first()
+        self.milestone("open", "2", "--title", "Second")
+        self.commit("decisions")
+        self.convert()
+        out = self.milestone("open", "2")[1]
+        self.assertNotIn("since", out)
+        self.milestone("accept", "2", "--source", SOURCE, "--no-results")
+        self.milestone("open", "3", "--title", "Third")
+        out = self.milestone("open", "3")[1].splitlines()
+        self.assertEqual(out[1:5], ["added since milestone 2's acceptance:", ADDED,
+                                    "removed since milestone 2's acceptance:", DROPPED])
+        log = self.log_of(2)
+        self.assertIn("2.4   in force\n", log)
+        self.assertNotIn("2.0", log)
+

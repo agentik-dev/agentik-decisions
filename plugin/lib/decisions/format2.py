@@ -633,7 +633,8 @@ def cmd_log(args, path, out, err):
                  if e["event"] in adrlog.MILESTONE_EVENTS and e["milestone"] == number]
         if accepted is not None:
             event = accepted[1]
-            then = adrlog._fold(state.adrs, state.events[:event["log"]])
+            # m1 R1: an ADR converted later holds its N.0 in this view
+            then = adrlog.before(state, event["log"])
             proven = event.get("proven")
             proven = {i for i in proven if isinstance(i, str)} if isinstance(proven, list) \
                 else set()

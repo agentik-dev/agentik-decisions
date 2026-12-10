@@ -14,7 +14,7 @@ from . import adr
 
 __all__ = ["Unreadable", "State", "LOG", "EVENTS", "MILESTONE_EVENTS", "MIGRATE", "CONVERT",
            "ORDER", "read", "line", "append", "record", "fold", "resolve", "check_accept",
-           "lint", "adr_events", "converted"]
+           "lint", "adr_events", "converted", "rebuilt", "before"]
 
 LOG = "log.jsonl"
 # The events of an ADR; d62 R1: a milestone's two events, which no ADR's fold reads
@@ -373,6 +373,22 @@ def _fold(adrs, events):
                 (by,) if by is not None else adrs[number].adds)
     live = {ident: value for ident, value in added.items() if ident not in removed}
     return State(adrs, events, live, removed, reworded)
+
+
+def rebuilt(parsed):
+    """m1 R1: the imported ADR that the converted file `parsed` was: its one statement `N.0`,
+    the coverage rows' texts joined by one blank, as `convert` checks them."""
+    sentence = " ".join(row.text for row in parsed.coverage)
+    return adr.Adr(parsed.keys, parsed.sections,
+                   [adr.Operation("adds", "%d.0" % parsed.number, (), sentence, 0)])
+
+
+def before(state, count):
+    """m1 R1: the fold of the first `count` lines of `state`'s log. An ADR whose convert
+    line comes later holds `N.0`, rebuilt from its coverage rows, not its statements now."""
+    adrs = {number: rebuilt(parsed) if state.converted.get(number, 0) > count else parsed
+            for number, parsed in state.adrs.items()}
+    return _fold(adrs, state.events[:count])
 
 
 def resolve(ident, state):

@@ -58,33 +58,82 @@ class Owed:
     """R5: what the log owes since the last acceptance. `last` its accept event or None;
     `added` the statements in force now that were not at it; `removed` {id: sentence} of
     those removed since by `replaces` or `retires` that were in force at it or reworded one
-    that was (r1 N1)."""
+    that was (r1 N1). m1 R1: the view at the last acceptance holds `N.0` of each ADR
+    converted later; milestone `number`, the first opened after a convert line, owes the
+    ADR's statements that no coverage row names as added and its `dropped` rows as removed,
+    under `N.0`; `dropped` {`N.0`: N} of those."""
 
-    def __init__(self, state):
-        self.last = last_acceptance(state)
+    def __init__(self, state, number=None):
+        self.last, self.dropped = last_acceptance(state), {}
         if self.last is None:
             self.added, self.removed = sorted(state.live, key=ident_key), {}
             return
-        # R5: what was in force is the fold of the ADR events among the first `log` lines
-        then = adrlog._fold(state.adrs, state.events[:self.last["log"]])
-        self.added = sorted((ident for ident in state.live if ident not in then.live),
+        # R5: what was in force is the fold of the ADR events among the first `log` lines;
+        # m1 R1: with `N.0` for each ADR converted after them
+        then = adrlog.before(state, self.last["log"])
+        owes = _owes(state, number)
+        later = {n for n, line in state.converted.items() if line > self.last["log"]}
+        rewrites = {ident for n in later | set(owes) for ident in state.adrs[n].adds}
+        new = {ident for n in owes for ident in _unnamed(state.adrs[n]) if ident in state.live}
+        self.added = sorted({ident for ident in state.live
+                             if ident not in then.live and ident not in rewrites} | new,
                             key=ident_key)
         # r1 N1: a removal is owed when the statement was in force then, or reworded,
         # through one rewording or several, one that was: its meaning was delivered
-        self.removed = {}
+        removed = {}
         for ident in sorted(state.removed, key=ident_key):
             if state.removed[ident][0] not in OWED:
                 continue
             if ident in then.live:
-                self.removed[ident] = then.live[ident][0]
+                removed[ident] = then.live[ident][0]
             elif ident not in then.removed and _rewords(ident, state, then):
-                self.removed[ident] = _sentence(ident, state)
+                removed[ident] = _sentence(ident, state)
+        # m1 R1: the sentences of N.0 the coverage rows drop, owed under N.0
+        for n in owes:
+            dropped = [row.text for row in state.adrs[n].coverage if row.kind == "dropped"]
+            if dropped:
+                removed["%d.0" % n] = " ".join(dropped)
+                self.dropped["%d.0" % n] = n
+        self.removed = {ident: removed[ident] for ident in sorted(removed, key=ident_key)}
 
     def since(self, word):
         """`<word> since milestone K's acceptance:`, or since the log's start."""
         if self.last is None:
             return "%s since the log's start:" % word
         return "%s since milestone %d's acceptance:" % (word, self.last["milestone"])
+
+
+def _owes(state, number):
+    """m1 R1: {N: line} of each convert line that falls after the open line of every
+    milestone opened before milestone `number`, and before its own."""
+    _title, line, _accepted = state.milestones.get(number, (None, None, None))
+    if line is None:
+        return {}
+    earlier = max((each[1][0] for each in state.milestones.values()
+                   if each[1] is not None and each[1][0] < line[0]), default=0)
+    return {n: at for n, at in state.converted.items() if earlier < at < line[0]}
+
+
+def _unnamed(parsed):
+    """m1 R1: the statements the converted ADR `parsed` adds that no coverage row names."""
+    named = {ident for row in parsed.coverage for ident in row.statements}
+    return [ident for ident in parsed.adds if ident not in named]
+
+
+def _reversing(ident, links):
+    """m1 R1: the tests that reverse `ident`, a dropped `N.0`, by name."""
+    return [found for found in links if ident in found.tags.reverses]
+
+
+def removed_line(ident, owed, state, links, base):
+    """R3's line of the removal `ident` that `owed` lists; m1 R1: a dropped `N.0` with the
+    tests that reverse it by name."""
+    if ident not in owed.dropped:
+        return trace.removed_line(ident, state, links, base)
+    reversing = [found.test for found in _reversing(ident, links)]
+    return "%s   dropped by ADR %d's conversion; %s" % (
+        ident, owed.dropped[ident],
+        "reversed by " + trace.places(reversing, base) if reversing else "no reversing test")
 
 
 def _rewords(ident, state, then):
@@ -158,13 +207,13 @@ def view(path, state, number, err, given=None):
     links = [trace.link(test, found.tags, state, numbers) for test in tests]
     for problem in problems:
         err.write(trace.relative(problem, base) + "\n")
-    owed = Owed(state)
+    owed = Owed(state, number)
     lines = ["milestone %d: %s, opened %s" % (number, title, event["date"])]
     added = trace.live_lines(owed.added, state, links, base)
     if added:
         lines += [owed.since("added")] + added
     if owed.removed:
-        lines += [owed.since("removed")] + [trace.removed_line(ident, state, links, base)
+        lines += [owed.since("removed")] + [removed_line(ident, owed, state, links, base)
                                             for ident in owed.removed]
     return lines + trace.stale_lines(links, base)
 
@@ -176,7 +225,7 @@ def skeleton(path, state, number):
     title, _event = opened(state, number)
     base = os.path.dirname(os.path.abspath(path))
     names = _ours(trace.settings, read_text(path), base).tags
-    owed = Owed(state)
+    owed = Owed(state, number)
     lines = ["@%s-%d" % (names["milestone"], number), "Feature: %s" % title]
     for ident in owed.added:
         sentence, adding, _area = state.live[ident]
@@ -436,7 +485,15 @@ class Acceptance:
         # reason 5: each stale test
         self.reasons += trace.stale_lines(self.links, base)
         # reason 6: each removal owed with no reversing test that counted as passed
-        for ident in Owed(state).removed:
+        owed = Owed(state, number)
+        for ident in owed.removed:
+            if ident in owed.dropped:
+                # m1 R1: a dropped N.0, reversed by name
+                if not any(not each.tags.pending and self.passed(each)
+                           for each in _reversing(ident, self.links)):
+                    self.reasons.append("%s dropped by ADR %d's conversion; no reversing "
+                                        "test passed" % (ident, owed.dropped[ident]))
+                continue
             if not any(ident in each.reversed and not each.tags.pending
                        and self.passed(each) for each in self.links):
                 kind, _adding, by = state.removed[ident]
