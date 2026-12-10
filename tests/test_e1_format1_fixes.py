@@ -232,6 +232,29 @@ class R3NoMarkers(Base):
         self.assertIn("format 2 is not read by", err)
         self.assertEqual(snapshot(self.tmp), before)
 
+    def test_r3_agents_md_refused(self):
+        # r1 N3: `--agents-md` on that path names the flag, exit 2, nothing written
+        repo = self.repo(folder=self.home("my work"))
+        claude = os.path.join(repo, TARGET)
+        self.write(claude, HAND)
+        os.chdir(self.tmp)
+        named = "~/my work/spoold/DECISIONS.md"
+        for argv in (["init", "--agents-md", "--ledger", named],
+                     ["init", "--format", "2", "--agents-md", "--ledger", named]):
+            with self.subTest(argv=argv):
+                before = snapshot(self.tmp)
+                code, out, err = self.run_cli(*argv)
+                self.assertEqual((code, out), (2, ""), err)
+                self.assertIn("init: --agents-md seeds no AGENTS.md beside a format-2 ledger "
+                              "that is already there; nothing written; `agentik decisions init "
+                              "--ledger ~/'my work/spoold/DECISIONS.md'` adds the block to "
+                              "~/my work/spoold/CLAUDE.md\n", err)
+                self.assertEqual(snapshot(self.tmp), before)
+        command = shlex.split("agentik decisions init --ledger ~/'my work/spoold/DECISIONS.md'")
+        self.assertEqual(self.run_cli(*command[2:])[0], 0)
+        self.assertTrue(self.read(claude).startswith(HAND + "\n" + render.BEGIN))
+        self.assertFalse(os.path.lexists(os.path.join(repo, "AGENTS.md")))
+
     def test_r3_both_formats_and_the_refusals(self):
         # format 1: the named init adds the block, as at the pin
         one = self.home("work", "one")

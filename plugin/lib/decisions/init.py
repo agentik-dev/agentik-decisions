@@ -28,6 +28,13 @@ def cmd_init(args, out, err):
     path = where(getattr(args, "ledger", None), os.getcwd())
     if getattr(args, "format", None) != "1" and unmarked_format2(path):
         # e1 R3 (c2 N5), with or without `--format 2`; r1 N2: `--format 1` refuses as before
+        if getattr(args, "agents_md", False):
+            # r1 N3: the flag is named, never dropped in silence
+            named = getattr(args, "ledger", None)
+            raise Refusal("init: --agents-md seeds no AGENTS.md beside a format-2 ledger that is "
+                          "already there; nothing written; `agentik decisions init%s` adds the "
+                          "block to %s" % (" --ledger %s" % shell_word(named) if named else "",
+                                           display(os.path.join(os.path.dirname(path), TARGET))))
         return add_block2(path, out, err)
     if getattr(args, "format", None) == "2":
         return init_format2(args, out, err)
