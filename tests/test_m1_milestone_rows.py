@@ -5,6 +5,7 @@ made-up print daemon `spoold`. Classes R1 to R5 are the packet's rulings."""
 
 import os
 
+from decisions import adrlog
 from tests.test_d63_milestone_accept import DIAG, Base as D63Base
 from tests.test_d64_migrate_plan import git
 from tests.test_d67a_coverage_draft import SENTENCE2
@@ -131,3 +132,18 @@ class R2(D63Base):
         self.edit(DIAG, "  @adr-9.1\n", "  @adr-9.1 @manual\n")
         event = self.accepted("--no-results", "--manual", "an operator")
         self.assertEqual(event["manual"], "an operator")
+
+
+class R3(D63Base):
+    """R3 (n244): `log --milestone M` on a log that accepts M twice."""
+
+    def test_r3_a_milestone_accepted_twice(self):
+        self.build_d()
+        event = self.accepted("--no-results")
+        adrlog.append(self.log, dict(event, date="2027-04-01"))
+        code, out, err = self.run_cli("render", "--check")
+        said = [line for line in (out + err).splitlines() if "accepted again" in line]
+        self.assertEqual(len(said), 1, out + err)
+        line = said[0][said[0].index(adrlog.LOG):]
+        self.assertEqual(self.run_cli("log", "--milestone", "2"), (1, "", "log: %s\n" % line))
+        self.assertEqual(self.run_cli("log", "--milestone", "1")[0], 0)
