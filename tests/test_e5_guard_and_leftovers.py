@@ -96,6 +96,25 @@ class R1Guard(D45Base):
                 self.assertEqual(code, 0, out + err)
 
 
+class R1FixB1(D45Base):
+    """Review 1 B1: a flow mapping over two lines whose `format` key or value is quoted is
+    read from its raw lines, comments cut, as the one-line form is; `new` refuses."""
+
+    refused = R1Guard.refused
+
+    def test_r1_b1_a_quoted_value_over_two_lines(self):
+        self.refused("---\n{status: current,\n format: '2'}\n---\n", 2,
+                     "{status: current, format: '2'}")
+
+    def test_r1_b1_a_quoted_key_over_two_lines(self):
+        self.refused("---\n{status: current,\n \"format\": 2}\n---\n", 2,
+                     "{status: current, \"format\": 2}")
+
+    def test_r1_b1_a_comment_is_cut(self):
+        self.refused("---\n{status: '#1', # a note: } ,\n format: 2} # format: 1\n---\n", 2,
+                     "{status: '#1', format: 2}")
+
+
 class R2Records(Records):
     """R2 (n283, N4): in a records repo, the refusal of a question heading's number names
     the questions file in the records folder, as the refusal of a sixth question does."""

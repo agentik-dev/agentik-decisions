@@ -385,6 +385,14 @@ def bare(line):
     return text[:cut.start()] if cut else text
 
 
+def uncommented(line):
+    """`line` with its comment cut and its quoted strings kept (e5 r1 B1): a `#` inside a
+    quoted string starts no comment."""
+    masked = QUOTED.sub(lambda quoted: "'" * len(quoted.group(0)), line)
+    cut = COMMENT.search(masked)
+    return line[:cut.start()] if cut else line
+
+
 def reads_two(raw):
     """True when a YAML reader takes the value `raw` as 2: the text "2", quoted or not, as
     e2 R1 read it; e5 R1: or, unquoted, an integer YAML 1.1 reads as 2 (`02`, `+2`, `0x2`,
@@ -413,14 +421,16 @@ def flow_pairs(text):
 
 def flow_span(lines, k):
     """e5 R1: the flow mapping that opens at `lines[k]` and closes on a later line, its lines
-    joined by one space, else None."""
+    joined by one space, else None. e5 r1 B1: the raw lines are joined, comments cut, so a
+    quoted key or value is read as on one line; quoted strings are left out only to count
+    braces."""
     depth, joined = 0, []
     for line in lines[k:]:
         if line.strip() == "---" or (joined and depth <= 0):
             break
         text = bare(line)
         depth += text.count("{") - text.count("}")
-        joined.append(text.strip())
+        joined.append(uncommented(line).strip())
     return " ".join(joined) if len(joined) > 1 and depth == 0 else None
 
 
