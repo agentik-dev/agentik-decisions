@@ -347,8 +347,11 @@ def _changed(top, folder, base):
     reports below `folder` in the repo at `top`, staged changes among them, `??` and `!!`
     read untracked (r1 B1); [path] of each `.feature` file reported deleted that no longer
     exists (r1 N1))."""
+    # m1 R5: a submodule is reported when its commit differs from the one recorded, never
+    # for a change inside it, which its own repo reports
     said = _git(["--no-optional-locks", "status", "--porcelain=v1", "-z",
-                 "--untracked-files=all", "--ignored=matching", "--", "."], folder)
+                 "--untracked-files=all", "--ignored=matching", "--ignore-submodules=dirty",
+                 "--", "."], folder)
     if said is None or said[0] != 0:
         raise _failed("status", said or (1, "", ""), folder, base)
     found, deleted = {}, []
@@ -369,6 +372,24 @@ def _changed(top, folder, base):
         elif "D" in code and rel.endswith(".feature") and not os.path.lexists(path):
             deleted.append(path)
     return found, deleted
+
+
+def _links(folder, base):
+    """m1 R5: the top folder of each repo checked out at a gitlink, a submodule's among
+    them, that the index of the repo holding `folder` records below it."""
+    said = _git(["ls-files", "-s", "-z", "--", "."], folder)
+    if said is None or said[0] != 0:
+        raise _failed("ls-files", said or (1, "", ""), folder, base)
+    found = []
+    for entry in said[1].split("\0"):
+        mode, _space, rest = entry.partition(" ")
+        if mode != "160000" or "\t" not in rest:
+            continue
+        path = os.path.join(folder, rest.split("\t", 1)[1])
+        top = _top(path, base) if os.path.isdir(path) else None
+        if top is not None and _identity(top) == _identity(path):
+            found.append(top)
+    return found
 
 
 def _gone(path, folder):
@@ -411,9 +432,17 @@ class Owners:
         own = self.tops[here]
         if own is None or (top is not None and _identity(own) == _identity(top)):
             return None
-        if own not in self.changed:
-            self.changed[own] = _changed(own, own, self.base)
+        self.ask(own)
         return _word(file, self.changed[own][0])
+
+    def ask(self, own):
+        """What the repo at `own` reports, and, m1 R5, each repo at a gitlink below it, so a
+        deletion in one where no file is read is seen."""
+        if own in self.changed:
+            return
+        self.changed[own] = _changed(own, own, self.base)
+        for link in _links(own, self.base):
+            self.ask(link)
 
     def deleted(self):
         """r1 N1: each path the repos asked report deleted."""
@@ -507,6 +536,9 @@ class Acceptance:
         for folder, name in folders:
             top, commits[name] = _repo(folder, base)
             changed, deleted = _changed(top, folder, base) if top is not None else ({}, [])
+            # m1 R5: each repo at a gitlink below the folder is asked, files read or none
+            for link in _links(folder, base) if top is not None else ():
+                owners.ask(link)
             for file in gherkin.feature_paths(folder):
                 word = owners.word(file, top) or _word(file, changed)
                 if word:

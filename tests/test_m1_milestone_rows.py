@@ -7,7 +7,7 @@ import os
 
 from decisions import adrlog
 from tests.test_d45_format_guard import snapshot
-from tests.test_d63_milestone_accept import DIAG, Base as D63Base
+from tests.test_d63_milestone_accept import DIAG, EXTRA, Base as D63Base
 from tests.test_d64_migrate_plan import git
 from tests.test_d67a_coverage_draft import SENTENCE2
 from tests.test_d67b_convert_log import D2, D3, Base as D67bBase
@@ -194,3 +194,48 @@ class R4(D63Base):
             self.assertEqual(len(process_reaches(source + "\n\ndef _x():\n    %s\n" % call)),
                              1, call)
         self.assertEqual(process_reaches(source + "\nimport subprocess\n"), ["subprocess"])
+
+
+class R5(D63Base):
+    """R5 (n246): a `.feature` file below a submodule, asked of the submodule's own repo."""
+
+    def submodule(self, *files):
+        lib = os.path.join(self.tmp, "lib")
+        os.makedirs(lib)
+        for name, text in (("sub.feature", EXTRA),) + files:
+            with open(os.path.join(lib, name), "w", encoding="utf-8") as handle:
+                handle.write(text)
+        git(lib, "init", "-q", "-b", "main")
+        git(lib, "add", ".")
+        git(lib, "-c", "user.name=t", "-c", "user.email=t", "commit", "-q", "-m", "lib")
+        git(self.repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", lib,
+            "features/lib")
+        self.committed()
+        return os.path.join(self.repo, "features", "lib")
+
+    def test_r5_a_submodule_changed_in_another_file(self):
+        self.build_d()
+        lib = self.submodule(("notes.txt", "notes\n"))
+        with open(os.path.join(lib, "notes.txt"), "a", encoding="utf-8") as handle:
+            handle.write("more\n")
+        self.accepted("--no-results")
+
+    def test_r5_a_submodule_whose_last_feature_is_deleted(self):
+        for how in ("working tree", "git rm"):
+            with self.subTest(how=how):
+                self.build_d()
+                lib = self.submodule()
+                if how == "git rm":
+                    git(lib, "rm", "-q", "sub.feature")
+                else:
+                    os.remove(os.path.join(lib, "sub.feature"))
+                self.assertEqual(self.reasons("--no-results"),
+                                 ["features/lib/sub.feature is deleted"])
+
+    def test_r5_a_submodule_at_another_commit(self):
+        self.build_d()
+        lib = self.submodule()
+        with open(os.path.join(lib, "sub.feature"), "a", encoding="utf-8") as handle:
+            handle.write("    And one more step\n")
+        git(lib, "-c", "user.name=t", "-c", "user.email=t", "commit", "-q", "-a", "-m", "more")
+        self.assertEqual(self.reasons("--no-results"), ["features/lib/sub.feature is modified"])
