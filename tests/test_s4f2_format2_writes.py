@@ -13,6 +13,7 @@ from decisions.ledger import display
 from tests.test_d45_format_guard import snapshot
 from tests.test_d46_adr_log import S91, make
 from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR10, Base, git
+from tests import test_d47_format2_reads as d47
 from tests import test_d53_format2_questions as d53
 from tests import test_d55_preferences_verbs as d55
 
@@ -395,4 +396,33 @@ class ReviewOneB1(d55.Fixture):
                       "this write replaces the hand edit\n", err)
         self.lf()
         code, out, err = self.run_cli("render", "--check")
+        self.assertEqual(code, 0, out + err)
+
+
+class ReviewOneB2(d47.Base):
+    """Review 1 B2: `render --scope tree` writes the tree file in the ledger's one write."""
+
+    tree_repo = d47.ReviewR1.tree_repo
+
+    def test_b2_failed_ledger_write_leaves_the_tree_file(self):
+        repo, target = self.tree_repo()
+        self.ok("render")
+        self.ok("render", "--scope", "tree")
+        ledger = os.path.join(repo, "DECISIONS.md")
+        self.write(ledger, self.read(ledger).replace("plain words", "plain wordz", 1))
+        self.write(target, self.read(target).replace("plain words", "plain wordz", 1))
+        before = snapshot(os.path.dirname(target))
+        real = os.replace
+
+        def replace(src, dst):
+            if os.path.basename(dst) == "DECISIONS.md":
+                raise OSError(28, "No space left on device")
+            return real(src, dst)
+        with mock.patch("os.replace", side_effect=replace):
+            code, out, err = self.run_cli("render", "--scope", "tree")
+        self.assertEqual(code, 2, out + err)
+        self.assertEqual(snapshot(os.path.dirname(target)), before)
+        out = self.ok("render", "--scope", "tree")
+        self.assertIn("render: wrote %s" % display(target), out)
+        code, out, err = self.run_cli("render", "--check", "--scope", "tree")
         self.assertEqual(code, 0, out + err)
