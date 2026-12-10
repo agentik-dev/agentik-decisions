@@ -196,11 +196,11 @@ class Check(unittest.TestCase):
     def test_r5_each_refusal(self):
         retired = [ADD1, ADD2, SEQUENCE[3]]
         self.refused([ADD1], dict(ADD2, id="P1"), "P1")
-        self.refused(retired, dict(ADD2, id="P1"), "P1")
+        self.refused(retired, dict(ADD2, id="P1", date="2027-03-02"), "P1")
         for ident in ("P0", "X1", "P01", "p3"):
             self.refused([], dict(ADD1, id=ident), ident)
         self.refused([ADD1], dict(SEQUENCE[0], id="P9"), "P9")
-        self.refused(retired, dict(SEQUENCE[2], id="P1"), "P1")
+        self.refused(retired, dict(SEQUENCE[2], id="P1", date="2027-03-02"), "P1")
         self.refused([ADD1], dict(SEQUENCE[3], id="P9"), "P9")
         self.refused([], {k: v for k, v in ADD1.items() if k != "text"}, "text")
         self.refused([ADD1], {"event": "prefer", "id": "P1", "kind": "reword",

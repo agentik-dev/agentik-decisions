@@ -32,6 +32,10 @@ CHANGES = {"add": ("section", "title", "text"), "reword": ("section", "title", "
            "reverse": ("title", "text"), "retire": (), "confirm": ()}
 # d57 R1: the keys a `confirm` line never holds
 UNCONFIRMED = ("section", "title", "text", "replaces")
+# s4d R3: the keys every line holds, and the keys a line of each kind may hold beside them
+COMMON = ("event", "id", "kind", "date", "source")
+MAY_HOLD = {"add": ("section", "title", "text", "replaces"), "reword": CHANGES["reword"],
+            "reverse": CHANGES["reverse"], "retire": (), "confirm": ()}
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 IDENT = re.compile(r"P[1-9][0-9]*\Z")
 REPLACES = re.compile(r"(?:user|tree):P[1-9][0-9]*\Z")
@@ -292,9 +296,22 @@ def _refusals(acc, event):
     if unknown:
         refusals.append("A preferences line holds no key %s; its keys are %s."
                         % (", ".join(unknown), ", ".join(KEYS)))
+    extra = [key for key in KEYS if key in event and key not in COMMON + MAY_HOLD[kind]]
+    if extra and kind != "confirm":
+        holds = ("beside %s, it holds %s" % (_and(COMMON), _and(MAY_HOLD[kind]))
+                 if MAY_HOLD[kind] else "it holds %s alone" % _and(COMMON))
+        refusals.append("A %s line holds no %s; %s." % (kind, _and(extra), holds))
     short = _short(event)
     if short:
         refusals.append(short)
+    if (_dated(event) and isinstance(acc.revised, str) and DATE.match(acc.revised)
+            and event["date"] < acc.revised):
+        refusals.append("The date %s is before %s, the date of the line ahead of it; a line "
+                        "is dated on or after the line before it." % (event["date"], acc.revised))
+    if kind == "reword" and event.get("id") in acc.live and _unchanged(acc.live[event["id"]],
+                                                                      event):
+        refusals.append("This reword of %s changes nothing; a reword changes the section, the "
+                        "title or the text." % event["id"])
     section = _bad_section(event)
     if section:
         refusals.append(section)
@@ -325,6 +342,21 @@ def _refusals(acc, event):
         refusals.append("replaces %r names no preference of a file above, which is written "
                         "user:P<n> or tree:P<n>." % (event["replaces"],))
     return refusals
+
+
+def _and(names):
+    """`names` written as a list: `a`, `a and b`, `a, b and c`."""
+    names = list(names)
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _unchanged(paragraph, event):
+    """s4d R3: True when the reword `event` gives at least one part and each part it gives
+    is the paragraph's as it stands, a section compared as it is stored."""
+    given = [key for key in CHANGES["reword"] if _given(event, key)]
+    return bool(given) and all(
+        (_section(event[key]) if key == "section" else event[key]) == paragraph[key]
+        for key in given)
 
 
 def _paragraph_warnings(ident, p):
