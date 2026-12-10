@@ -101,6 +101,13 @@ class R2(D47Base):
                 self.assertNotIn("'Printing'", said)
                 self.assertNotIn('"it\'s"', said)
 
+    def test_r2_log_area_quotes_the_value_stripped(self):
+        """review r1 N3: the refusal quotes the area as matching reads it."""
+        self.repo()
+        said = self.refused("log", "--area", "  Printing ")
+        self.assertIn("log: no ADR in decisions has the area `Printing`", said)
+        self.assertNotIn("` Printing", said)
+
     def test_r2_log_target_quotes_in_backticks(self):
         self.repo()
         for target in ("abc", "it's", "9.x"):

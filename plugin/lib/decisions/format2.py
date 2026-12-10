@@ -861,9 +861,10 @@ def cmd_log(args, path, out, err):
         numbers = {n for n, parsed in state.adrs.items()
                    if parsed.area.casefold() == area.strip().casefold()}
         if not numbers:
-            # e3 R2: a value quoted as `quoted` quotes it
+            # e3 R2: a value quoted as `quoted` quotes it; review r1 N3: stripped, as the
+            # match reads it
             raise Refusal("log: no ADR in %s has the area %s" % (_named(folder, folder),
-                                                                  quoted(area)))
+                                                                  quoted(area.strip())))
         lines = [event_line(e, state) for e in events if e["adr"] in numbers]
     elif target is None:
         lines = [event_line(e, state) for e in by_date(state.events)]
