@@ -11,7 +11,7 @@ from unittest import mock
 from decisions import adr, axes, cli, preferences, vocab
 from decisions.common import Refusal
 from tests import test_d58_preferences_axes as d58
-from tests.test_d50_preferences_log import ADD1, P1_TEXT, SEQUENCE, STATE, add
+from tests.test_d50_preferences_log import ADD1, P1_TEXT, SEQUENCE, add
 
 # The line ends `str.splitlines` splits on beside CR and LF
 LINE_ENDS = (" ", " ", "\x85", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e")
