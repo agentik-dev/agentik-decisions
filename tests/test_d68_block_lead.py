@@ -1,0 +1,109 @@
+"""d68 (design/packets/d68-block-lead-and-question-voice.md): a format-2 block's first line
+names the ADR folder and the propose verb, its second part's lead drops `other` when no
+`Every session` statement stands before it, a tree's file from a format-2 ledger takes the
+same sentence, and the skill pages hold one rule for the voice of a question. Fixture N is
+d66's: `init --format 2` with one accepted ADR in an area; fixture E adds an accepted ADR
+in `Every session`; fixture F is test_tree_scope's format-1 ledger with its block. The
+project is the made-up spool daemon `spoold`. Rows r1 to r5 are the packet's."""
+
+import os
+import re
+import subprocess
+import unittest
+
+from decisions import render, speak, tree
+from tests.hermetic import SAMPLE
+from tests.test_d47_format2_reads import ADR1, ADR3, ADR9, FRONT
+from tests.test_d47_format2_reads import Base as D47Base
+from tests.test_d66_archive_readers import Base as D66Base
+from tests.test_tree_scope import SAMPLE_BLOCK, TREE_FILE, Tree
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PLUGIN = os.path.join(ROOT, "plugin")
+TARGET = render.TARGET
+FIRST = ("Generated from `%s` by `%s`; change a rule with `%s`, never by editing this block "
+         "or `%s`.")
+EVERY = ("---\nadr: 10\ntitle: Plain words\nstatus: proposed\narea: Every session\n"
+         "date: 2026-12-02\n---\n# ADR 10: Plain words\n\n## Context\nWords drift.\n\n"
+         "## Decision\n- 10.1 Every session MUST use plain words.\n\n## Consequences\n")
+RULE = "the voice of a question"
+SHOW = "`agentik decisions show N`"
+
+
+def inside(text):
+    return text.split(render.BEGIN + "\n")[1].split(render.END)[0].splitlines()
+
+
+def beside():
+    return FIRST % ("decisions/", "agentik decisions render", "agentik decisions propose",
+                    "DECISIONS.md")
+
+
+class Block(D66Base):
+    """R1, R2, R4 on fixture N and E."""
+
+    def block(self):
+        return inside(self.read(TARGET).decode("utf-8"))
+
+    def fixture_e(self):
+        self.fixture_n()
+        draft = self.path("decisions", "proposed", "0010-plain-words.md")
+        with open(draft, "w", encoding="utf-8") as handle:
+            handle.write(EVERY)
+        self.ok("accept", "10", "--source", "s")
+
+    def test_r1_beside_the_ledger(self):
+        self.fixture_n()
+        self.assertEqual(self.block()[0], beside())
+
+    def test_r1_elsewhere(self):
+        self.fixture_n()
+        other = os.path.join(self.tmp, "other", TARGET)
+        os.makedirs(os.path.dirname(other))
+        with open(other, "w", encoding="utf-8") as handle:
+            handle.write("%s\n%s\n" % (render.BEGIN, render.END))
+        ledger = self.path("DECISIONS.md")
+        self.ok("render", "--ledger", ledger, "--into", other)
+        with open(other, encoding="utf-8") as handle:
+            first = inside(handle.read())[0]
+        source = tree.tilde(ledger)
+        self.assertEqual(first, FIRST % (
+            tree.tilde(self.path("decisions")) + "/",
+            "agentik decisions render --ledger %s --into %s" % (source, tree.tilde(other)),
+            "agentik decisions propose --ledger %s" % source, source))
+        # tree.SOURCE reads the ledger from R1's line
+        self.assertEqual(tree.named_ledger("%s\n%s\n%s\n" % (render.BEGIN, first, render.END),
+                                           other, render.BEGIN, render.END),
+                         os.path.realpath(ledger))
+
+class ThisRepo(unittest.TestCase):
+    """R4: this repo's own block, rendered by the worktree's tool."""
+
+class Areas(D47Base):
+    """R2 with `block: areas`."""
+
+class TreeFile(D47Base):
+    """R3: a tree's file from a format-2 ledger with the tree's area."""
+
+class FormatOne(Tree):
+    """Fixture F: a format-1 ledger's block (R1) and tree's file (R3) as at the pin."""
+
+    def test_r1_format_one(self):
+        self.write(self.ledger, self.read(SAMPLE))
+        code, _, err = self.render()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.read(os.path.join(self.repo, TARGET)), SAMPLE_BLOCK)
+
+def page(*parts):
+    with open(os.path.join(PLUGIN, *parts), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def description(text):
+    return text.split("\n---\n")[0]
+
+
+class Voice(unittest.TestCase):
+    """R5, R6, R8: the rule in the `decisions` skill, one pointer in each other page, the
+    render's contract and the README source."""
+

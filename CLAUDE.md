@@ -16,7 +16,7 @@ The plugin `decisions@agentik` and its stdlib Python tool, run as `agentik decis
 @plugin/respeak-include.md
 
 <!-- BEGIN GENERATED: decisions -->
-Generated from `DECISIONS.md` by `agentik decisions render`; edit the ledger and rerun it, never this block.
+Generated from `decisions/` by `agentik decisions render`; change a rule with `agentik decisions propose`, never by editing this block or `DECISIONS.md`.
 
 The other ADRs in force, one line each; `agentik decisions show N` reads one.
 

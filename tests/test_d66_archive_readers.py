@@ -24,8 +24,8 @@ N_SHOW_99 = REFUSED % "show: no ADR 99 is in decisions or its proposed/"
 N_AREA = REFUSED % "show: no area 'nothing' is in force; the areas are Build"
 N_FIND = "9.1 (Build) `spoold` MUST read `spoold.conf`.\n"
 N_DOCTOR = ("ok", "DECISIONS.md: format 2: 1 ADRs, 1 statements in force")
-N_LINT = ("render: the block for CLAUDE.md is 285 B; it is loaded on every turn\n"
-          "render: CLAUDE.md loads 215 B, comments aside and imports included; the ceiling "
+N_LINT = ("render: the block for CLAUDE.md is 330 B; it is loaded on every turn\n"
+          "render: CLAUDE.md loads 260 B, comments aside and imports included; the ceiling "
           "for a repo's file is 3,072 B\n")
 
 

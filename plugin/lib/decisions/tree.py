@@ -202,8 +202,17 @@ def tree_text(ledger, path, short_tail, begin, end):
     return target, text
 
 
+def first_line(folder, command, propose, ledger):
+    """d68 R1: the first line of a format-2 ledger's block, and of a tree's file from one."""
+    return ("Generated from `%s` by `%s`; change a rule with `%s`, never by editing this "
+            "block or `%s`." % (folder, command, propose, ledger))
+
+
 ENTRY_OF = re.compile(r"^Each is an entry of `([^`]+)`;")
-SOURCE = re.compile(r"^(?:<!--\s*)?Generated from `([^`]+)` by `")
+# The source a block names: the ledger of the line before d68, or the last code span of
+# d68 R1's line, which names the ledger after its ADR folder
+SOURCE = re.compile(r"^(?:<!--\s*)?Generated from `([^`]+)` by `(?:[^`]+`; change a rule "
+                    r"with `[^`]+`, never by editing this block or `([^`]+)`\.)?")
 
 
 def settle(scan):
@@ -271,7 +280,7 @@ def named_ledger(text, target, begin, end):
         found = ENTRY_OF.match(line.strip()) if is_tree_file(text, begin, end) else \
             SOURCE.match(line.strip())
         if found:
-            name = os.path.expanduser(found.group(1))
+            name = os.path.expanduser(found.group(found.lastindex))
             if not os.path.isabs(name):
                 name = os.path.join(os.path.dirname(os.path.realpath(target)), name)
             return os.path.realpath(name)
