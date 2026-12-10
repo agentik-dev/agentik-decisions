@@ -106,6 +106,19 @@ class Areas(D47Base):
 class TreeFile(D47Base):
     """R3: a tree's file from a format-2 ledger with the tree's area."""
 
+    def test_r3_format_two(self):
+        folder = os.path.join(self.tmp, "suite")
+        os.makedirs(folder)
+        tree_adr = ADR9.replace("area: Transport", "area: Every session of the tree")
+        self.assertNotEqual(tree_adr, ADR9)
+        self.repo("suite-hq", folder=folder, adrs=[(3, ADR3), (9, tree_adr)])
+        self.ok("render", "--scope", "tree")
+        first = inside(self.read(os.path.join(folder, TARGET)))[0]
+        self.assertEqual(first, "<!-- %s -->" % FIRST % (
+            "suite-hq/decisions/", "agentik decisions render --scope tree",
+            "agentik decisions propose", "suite-hq/DECISIONS.md"))
+
+
 class FormatOne(Tree):
     """Fixture F: a format-1 ledger's block (R1) and tree's file (R3) as at the pin."""
 
@@ -114,6 +127,12 @@ class FormatOne(Tree):
         code, _, err = self.render()
         self.assertEqual(code, 0, err)
         self.assertEqual(self.read(os.path.join(self.repo, TARGET)), SAMPLE_BLOCK)
+
+    def test_r3_format_one(self):
+        code, out, err = self.render("--scope", "tree")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.read(self.target), TREE_FILE)
+
 
 def page(*parts):
     with open(os.path.join(PLUGIN, *parts), encoding="utf-8") as handle:

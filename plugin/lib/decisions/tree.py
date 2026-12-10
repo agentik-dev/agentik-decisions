@@ -15,6 +15,7 @@ four, each file once. The ceilings are in CEILINGS and nowhere else.
 """
 
 import os
+import posixpath
 import re
 import subprocess
 
@@ -183,6 +184,11 @@ def tree_text(ledger, path, short_tail, begin, end):
     entries = getattr(ledger, "tree_lines", None)  # d47 R4: a format-2 ledger passes its own
     if entries is None:
         entries = [short_tail(e.text) for e in ordered([e for e in ledger.entries if is_tree(e)])]
+        said = "Generated from %s by `%s`; edit the ledger and rerun it, never this block." % (
+            source, SCOPE_COMMAND)
+    else:  # d68 R3: R1's sentence, from the repo's ADR folder
+        folder = posixpath.join(posixpath.dirname(source), "decisions") + "/"
+        said = first_line(folder, SCOPE_COMMAND, "agentik decisions propose", source)
     text = (
         "<!-- %s: loaded by every session started in a repo of this folder or in a worktree "
         "under one, and by their helpers.\n"
@@ -191,13 +197,12 @@ def tree_text(ledger, path, short_tail, begin, end):
         "     Change it through /decisions:instruct. -->\n"
         "# The %s tree\n\n"
         "%s\n"
-        "<!-- Generated from %s by `%s`; edit the ledger and rerun it, never this block. -->\n"
+        "<!-- %s -->\n"
         "## Rules for every session in this tree\n\n"
         "Each is an entry of `%s`; `agentik decisions show N --ledger` with that path reads "
         "one.\n\n"
         "%s"
-        "%s\n" % (tilde(target), repo, repo, tree, begin, source, SCOPE_COMMAND,
-                  tilde(os.path.join(main, rel)),
+        "%s\n" % (tilde(target), repo, repo, tree, begin, said, tilde(os.path.join(main, rel)),
                   "".join(e + "\n" for e in entries), end))
     return target, text
 
