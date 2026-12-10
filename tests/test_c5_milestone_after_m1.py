@@ -20,6 +20,16 @@ def retiring(ident):
                               "from `spoold.conf`.\n- retires %s\n" % ident, 1)
 
 
+def _committed_repo(path, name, text):
+    """A new repo at `path` with one committed file `name`."""
+    os.makedirs(path)
+    with open(os.path.join(path, name), "w", encoding="utf-8") as handle:
+        handle.write(text)
+    git(path, "init", "-q", "-b", "main")
+    git(path, "add", name)
+    git(path, "-c", "user.name=t", "-c", "user.email=t", "commit", "-q", "-m", name)
+
+
 class Fixture(D67bBase):
     """m1's fixture L with milestone 1 accepted, and its conversion of ADR 2."""
 
@@ -162,6 +172,26 @@ class R3(D63Base):
                         os.remove(os.path.join(lib, "sub.feature"))
                     self.assertEqual(self.reasons("--no-results"),
                                      ["features/lib/sub.feature is deleted"])
+
+    def test_r3_a_gitlink_of_a_nested_repo_holds_an_untracked_file(self):
+        """r1 B1: `features/lib`, a nested repo no gitlink records, untracked or ignored,
+        holds at `sub` a gitlink with x.feature. No commit the acceptance records holds
+        x.feature, so it stays untracked, as at the pin."""
+        for ignored in (False, True):
+            with self.subTest(ignored=ignored):
+                self.build_d()
+                lib = os.path.join(self.repo, "features", "lib")
+                _committed_repo(lib, "notes.txt", "notes\n")
+                _committed_repo(os.path.join(lib, "sub"), "x.feature", EXTRA)
+                git(lib, "add", "sub")
+                git(lib, "-c", "user.name=t", "-c", "user.email=t", "commit", "-q", "-m", "sub")
+                if ignored:
+                    with open(os.path.join(self.repo, ".gitignore"), "a",
+                              encoding="utf-8") as handle:
+                        handle.write("features/lib/\n")
+                    self.committed()
+                self.assertEqual(self.reasons("--no-results"),
+                                 ["features/lib/sub/x.feature is untracked"])
 
     def test_r3_a_nested_repo_with_the_deletion_committed_adds_no_reason(self):
         self.build_d()

@@ -615,13 +615,15 @@ class Acceptance:
             # m1 R5: each repo at a gitlink below the folder is asked, files read or none
             for link, recorded in _links(folder, base) if top is not None else ():
                 owners.ask(link, recorded)
-            # c5 R3: and each repo below it that no gitlink records, untracked or ignored
-            for own in _nested(folder, base) if top is not None else ():
-                owners.ask(own)
             for file in gherkin.feature_paths(folder):
                 word = owners.word(file, top, changed)
                 if word:
                     self.reasons.append("%s is %s" % (display(file, base), word))
+            # c5 R3: each repo below the folder that no gitlink records, untracked or
+            # ignored, is asked for deletions; r1 B1: after the word loop, so a file in a
+            # gitlink of such a repo stays untracked
+            for own in _nested(folder, base) if top is not None else ():
+                owners.ask(own)
             # r1 N1: a file deleted and not committed, which the commit holds and the
             # digest lacks
             gone = {_gone(path, folder) for path in deleted + owners.deleted()}
