@@ -38,6 +38,8 @@ gates:
 # prints its line after the venv run and counts as a floor run that exits 2.
 # Review 1 B1: once both runs start, INT, TERM or HUP kills both runs, waits for them,
 # and exits 130, 143 or 129, since a non-interactive sh starts its & jobs with INT ignored.
+# N1: on such a signal, or any exit before the output prints, the EXIT trap prints what
+# each run wrote so far, in the same order, before it removes $$tmp.
 FLOOR ?= /usr/bin/python3
 FLOOR_TESTS = $(patsubst %.py,%,$(subst /,.,$(filter-out tests/test_bounded.py,$(wildcard tests/test_*.py))))
 test:
@@ -48,13 +50,15 @@ test:
 	>"$$tmp/venv.out" 2>"$$tmp/venv.err" & venv=$$!; floor=; \
 	if [ -x "$(FLOOR)" ]; then PYTHONPATH=plugin/lib $(FLOOR) "$$tmp/tests/run.py" \
 	--skips-allow "$$tmp/tests/skips.allow" $(FLOOR_TESTS) >"$$tmp/floor.out" 2>"$$tmp/floor.err" & floor=$$!; fi; \
+	shown=; show() { shown=1; cat "$$tmp/venv.err" >&2; cat "$$tmp/venv.out"; \
+	if [ -z "$$floor" ]; then echo "test: the floor unrun, no $(FLOOR)" >&2; else \
+	echo "test: the floor, $(FLOOR), tests/test_bounded.py excepted"; \
+	cat "$$tmp/floor.err" >&2; cat "$$tmp/floor.out"; fi; }; \
+	trap '[ -n "$$shown" ] || show; rm -rf "$$tmp"' EXIT; \
 	stop() { trap '' INT TERM HUP; kill $$venv $$floor 2>/dev/null; wait; exit $$1; }; \
 	trap 'stop 130' INT; trap 'stop 143' TERM; trap 'stop 129' HUP; \
 	wait $$venv; code=$$?; fcode=0; [ -z "$$floor" ] || { wait $$floor; fcode=$$?; }; \
-	cat "$$tmp/venv.err" >&2; cat "$$tmp/venv.out"; \
-	if [ -z "$$floor" ]; then echo "test: the floor unrun, no $(FLOOR)" >&2; fcode=2; else \
-	echo "test: the floor, $(FLOOR), tests/test_bounded.py excepted"; \
-	cat "$$tmp/floor.err" >&2; cat "$$tmp/floor.out"; fi; \
+	show; [ -n "$$floor" ] || fcode=2; \
 	[ $$code -eq 0 ] || exit $$code; exit $$fcode
 
 lint:
