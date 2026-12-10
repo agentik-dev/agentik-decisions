@@ -266,7 +266,8 @@ def _coverage(lines, span):
                         raise Malformed(index + 1, "the coverage row's range %s names more "
                                         "statements than the file's %d lines can hold"
                                         % (match.group(1), len(lines)))
-                elif int(high) > int(low):
+                elif len(high) > len(low) or (len(high) == len(low) and high > low):
+                    # s4a R7: the start compared by its length first, as the end is
                     statements = tuple("%s.%d" % (first.group(1), k)
                                        for k in range(int(low), int(high) + 1))
         # r1 N9: a dropped row's reason holds at least one character that is no blank

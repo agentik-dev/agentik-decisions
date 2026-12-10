@@ -150,5 +150,14 @@ class R6(Base):
         self.assertEqual(adr.parse(DOC.replace("9.1", "9.0")).adds,
                          {"9.0": "`spoold` MUST read its limits from `spoold.conf`."})
 
+
+class R7(unittest.TestCase):
+    """R7: a range's start is compared by its length first."""
+
+    def test_r7_a_start_of_5000_digits(self):
+        with self.assertRaises(adr.Malformed) as caught:
+            adr.parse(D2 + "- 2.%s to 2.3: x\n" % ("1" * 5000))
+        self.assertTrue(caught.exception.message.startswith("not a coverage row"))
+
 if __name__ == "__main__":
     unittest.main()
