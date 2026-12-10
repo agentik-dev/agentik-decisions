@@ -62,8 +62,8 @@ class R2(D65Base):
                 out = self.imported()
                 self.assertEqual(self.read(".gitattributes").decode("utf-8"),
                                  "*.md text\n" + line + "\n")
-                # the scan line names `.gitattributes` in every repo (s4c R4); no line says
-                # the run wrote it
+                # the run writes no `.gitattributes`, so no line says it wrote it and the
+                # scan line does not name it (e3 R5)
                 self.assertNotIn("merge=union", out)
                 self.assertFalse(any(line.startswith("migrate: wrote .gitattributes")
                                      for line in out.splitlines()), out)
