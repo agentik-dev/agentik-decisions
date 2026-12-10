@@ -206,6 +206,19 @@ class R2NoClaude(Base):
                       out)
         self.said(out, err)
 
+    def test_r2_a_ledger_named_with_a_tilde(self):
+        # c2 r1 N2: the hints keep a named ledger's leading `~/` outside the quotes
+        repo = self.repo(folder=self.home("work"))
+        os.remove(os.path.join(repo, TARGET))
+        named = "~/work/spoold/DECISIONS.md"
+        code, out, err = self.run_cli("render", "--check", "--ledger", named)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("; `agentik decisions render --ledger %s` writes it holding the block "
+                      "alone\n" % named, out)
+        code, out, err = self.run_cli("init", "--format", "2", "--ledger", named)
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("; `agentik decisions render --ledger %s` writes its block" % named, err)
+
     def test_r2_format_one_check_as_at_the_pin(self):
         # c2 r1 B1: --check on a format-1 ledger names init, as at 78dc301
         ledger = self.format_one(self.home("my work", "spoold"))

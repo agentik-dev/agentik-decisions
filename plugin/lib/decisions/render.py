@@ -821,7 +821,7 @@ def render_block(args, ledger, path, out, err):
         if alone:
             named = getattr(args, "ledger", None)
             after = "`agentik decisions render%s` writes it holding the block alone" % (
-                " --ledger %s" % shlex.quote(named) if named else "")
+                " --ledger %s" % shell_word(named) if named else "")
         if args.check:
             out.write("render: %s %s; %s\n" % (display(target), state, after))
             measure(out, target, apply(old, block(ledger, path, target), display(target)),
