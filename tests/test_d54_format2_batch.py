@@ -95,7 +95,9 @@ class R1(Ask):
             asked, _err = self.ask()
         now = self.block(1)
         self.assertIn("to every peer", now.text)
-        self.assertEqual(now.base, questions.digests(now.text) + (questions.MARK,))
+        tag = selector.render_tag(os.path.dirname(self.asked),  # s4e R1, r1 N4: its mark
+                                  selector.renderer_version(selector.renderer()))
+        self.assertTrue(questions.is_rendered(now, tag))
         self.assertEqual(asked, [selector.question_of(now)])
         self.assertEqual(self.read(self.ledger), ledger)
 
