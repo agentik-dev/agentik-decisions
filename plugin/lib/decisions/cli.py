@@ -130,16 +130,20 @@ migrate --plan [N] | --import [--into PATH] [--preview]
     then for each entry in force its bytes, sentences, clause markers, amendments and
     sentences by class (normative, history or evidence); what would not become an ADR with a
     statement; the next free number; and the ledger's lint problems, which block the import;
-    N prints entry N's line and each of its sentences with its class; writes nothing, takes
-    no lock, and runs in any checkout or outside git
+    N prints entry N's line and each of its sentences with its class, then the question
+    file's line on its own lint problems and the count of the problems that block the
+    import: the ledger's lint problems and the numbers too long to hold in its legacy text
+    or question file, if any; writes nothing, takes no lock, and runs in any checkout or
+    outside git
     --import: the import in one write, under the write lock, in any checkout: each entry in
     force becomes ADR N with one statement N.0, its paragraph verbatim; each numbered
     Superseded line an ADR with none; the old file and the Answered lines of a question file
     beside it go to decisions/archive/; the log gets a migrate line and one import line per
     ADR; DECISIONS.md becomes the live view and the block is rendered; refused, with nothing
     written, on a format-2 ledger, a lint problem of the ledger or its question file, a
-    decisions/ folder already present, an entry numbered 0, an entry whose tail holds no
-    date, or an --into file with no block; --into names the file that holds the block;
+    number too long to hold in the legacy text or the question file, a decisions/ folder
+    that holds a file or cannot be listed, an entry numbered 0, an entry whose tail holds
+    no date, or an --into file with no block; --into names the file that holds the block;
     --preview writes nothing; commits nothing""",
     "convert": """\
 convert N --draft
@@ -364,12 +368,17 @@ EXITS = {
     "init": (("0", "the answer"), ("2", "usage, a refusal")),
     "migrate": (("0", "`migrate --plan`: the plan; `migrate --import`: the import, written, "
                       "or with --preview printed"),
-                ("1", "`migrate --plan`: a plan that lists lint problems of the ledger, which "
-                      "block the import"),
-                ("2", "usage, `migrate` without --plan or --import or with both, a format-2 "
-                      "ledger, an N that names no entry in force, an unreadable ledger; "
+                ("1", "`migrate --plan`: a plan that lists lint problems of the ledger, or a "
+                      "number too long to hold in its legacy text or question file, which "
+                      "block the import; `migrate "
+                      "--plan N`: entry N's plan and the count of those problems"),
+                ("2", "usage, `migrate` without --plan or --import or with both, no ledger, "
+                      "a format-2 ledger, an N that names no entry in force, an unreadable "
+                      "ledger, an unreadable question file, a records key that does not "
+                      "resolve; "
                       "`migrate --import`: a lint problem of the ledger or its question file, "
-                      "a decisions/ folder present, an entry numbered 0, a tail with no "
+                      "a number too long to hold in the legacy text or the question file, "
+                      "a decisions/ folder that holds a file, an entry numbered 0, a tail with no "
                       "date, an --into file with no block, a failed check, a failed write; "
                       "nothing written")),
     "convert": (("0", "`convert N --draft`: the draft, written; `convert N --preview`: the "
@@ -814,7 +823,8 @@ def build_parser(term_obj=None):
     # d64 R1, d65 R1: exactly one of `--plan` and `--import`; `--plan` is False when absent,
     # since a bare `--plan` gives None and argparse counts a value equal to the default as
     # not given
-    migrate_p = add_verb("migrate", parents=[ledger],
+    # s4c R3: no flag of `migrate` is read from an abbreviation
+    migrate_p = add_verb("migrate", parents=[ledger], allow_abbrev=False,
                          help="--plan [N]: what an import of this format-1 ledger would do; "
                          "--import: the import, in one write")
     which = migrate_p.add_mutually_exclusive_group(required=True)
