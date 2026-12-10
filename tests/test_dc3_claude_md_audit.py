@@ -35,7 +35,8 @@ PAGE = os.path.join(PLUGIN, "skills", "audit-claude-md", "SKILL.md")
 # the owner, 2026-12-08: the heading over the numbered steps is "The steps"
 # c7 R1: step 2 takes its findings from `agentik consult review --yes`
 # c7 r1 B1 and N6: `--json`, the findings on its `output` page, the draft from `proposed`
-PAGE_SHA = "8832244475159d10808798773c1cd4dfb021b223196c12d52a002afc83e612fe"
+# e4 R2: step 6 writes the edit-gates list first for a file no list names
+PAGE_SHA = "ff65731a5784c9e50a02cd4c77666ffafbb48a64e48b2c8f03146cd9196e4318"
 NAMES = ("rule", "twice", "stale", "one act", "in the repo", "for people", "import", "keeps")
 DRAFTED = re.compile(r"(?m)^render: as drafted in (\S+), (\S+) would load ([\d,]+) B, comments "
                      r"aside and imports included; the ceiling for a repo's file is 3,072 B$")
