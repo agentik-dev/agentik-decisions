@@ -290,6 +290,6 @@ class Surface(Base):
         # writes a preference row's text, which no packet builds, never the conversion
         for sentence in part.split(". "):
             if "not built" in sentence:
-                self.assertIn("the verb that writes a preference row's text", sentence)
+                self.assertIn("a verb that writes a preference row's text", sentence)
         for form in ("convert N --preview", "convert N --source"):
             self.assertIn(form, part)
