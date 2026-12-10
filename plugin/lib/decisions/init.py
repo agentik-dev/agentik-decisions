@@ -87,6 +87,14 @@ def scan_said(out, verb, path, files):
 FRONT2 = "---\nformat: 2\n---\n"
 
 
+def union_held(text):
+    """s4f1 R4: True when a line of the `.gitattributes` text `text` is the union line once
+    its blanks are made one space and a leading `/` is dropped."""
+    from . import format2
+    return any(" ".join(line.split()).lstrip("/") == format2.UNION
+               for line in text.splitlines())
+
+
 def init_format2(args, out, err):
     """d48 R1: where format 1's `init` writes its ledger, `DECISIONS.md` with `format: 2` and
     the empty live view, `decisions/proposed/`, an empty `decisions/log.jsonl` and the block
@@ -138,7 +146,7 @@ def init_format2(args, out, err):
     union = None
     if _checkout_top(os.path.abspath(path)) is not None:
         old = read_text(attributes) if os.path.exists(attributes) else ""
-        if format2.UNION not in (line.strip() for line in old.splitlines()):
+        if not union_held(old):
             union = old + ("\n" if old and not old.endswith("\n") else "") + format2.UNION + "\n"
             texts.append((attributes, union))
     made = [p for p in (adrs, os.path.join(adrs, format2.DRAFTS)) if not os.path.isdir(p)]

@@ -1197,6 +1197,7 @@ def main(argv=None, out=None, err=None):
         fallback.refusal_card(label="decisions", state="refused", why=msg,
                               fix="agentik decisions --json")
         return term.EXIT_USAGE
+    rest = dashed_titles(rest)
     t = term.Term(
         no_color=flags["no_color"],
         env=os.environ,
@@ -1310,6 +1311,22 @@ def main(argv=None, out=None, err=None):
 
 
 IDENT = re.compile(r"P[1-9][0-9]*\Z")
+# s4f1 R4: a title of dashes alone, which argparse would read as an option
+DASHES = re.compile(r"-{3,}\Z")
+
+
+def dashed_titles(argv):
+    """s4f1 R4: `argv` with each `--title` followed by a word of three or more dashes joined
+    as `--title=<word>`, so `--title ---` names the title `---`, as `--title=---` does."""
+    out, i = [], 0
+    while i < len(argv):
+        if argv[i] == "--title" and i + 1 < len(argv) and DASHES.match(argv[i + 1]):
+            out.append("--title=" + argv[i + 1])
+            i += 2
+            continue
+        out.append(argv[i])
+        i += 1
+    return out
 
 
 def asked_arg(text):

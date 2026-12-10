@@ -170,3 +170,44 @@ class R3(D47Base):
         self.assertNotEqual(code, 0, out + err)
         with open(target, "rb") as handle:
             self.assertEqual(handle.read(), text.encode("utf-8"))
+
+
+class R4(D48Base):
+    """n230: the union line matched after spaces and a leading `/`; `--title ---`; the README
+    source's preview example as the tool prints it."""
+
+    def test_r4_union_line_matched_loosely(self):
+        for name, line in (("two", "decisions/log.jsonl  merge=union"),
+                           ("slash", "/decisions/log.jsonl merge=union"),
+                           ("tab", "decisions/log.jsonl\tmerge=union")):
+            repo = os.path.join(self.tmp, name)
+            os.makedirs(repo)
+            subprocess.run(["git", "-C", repo, "init", "-q", "-b", "main"], check=True)
+            os.chdir(repo)
+            self.write(os.path.join(repo, ".gitattributes"), "*.md text\n" + line + "\n")
+            out = self.ok("init", "--format", "2")
+            self.assertEqual(self.read(os.path.join(repo, ".gitattributes")),
+                             "*.md text\n" + line + "\n")
+            self.assertNotIn(".gitattributes", out)
+
+    def test_r4_title_of_dashes(self):
+        self.repo(drafts={})
+        self.ok("propose", "--title", "---", "--area", "Transport")
+        drafts = os.listdir(os.path.join(self.decisions, "proposed"))
+        self.assertEqual(len(drafts), 1, drafts)
+        text = self.read(os.path.join(self.decisions, "proposed", drafts[0]))
+        self.assertIn("\ntitle: ---\n", text)
+
+    def test_r4_readme_preview_as_printed(self):
+        self.repo()
+        self.ok("accept", "3", "5", "--source", "s")
+        printed = self.ok("accept", "9", "10", "--preview").splitlines()
+        with open(os.path.join(REPO, "design", "readme", "source.md"), encoding="utf-8") as h:
+            source = h.read()
+        block = source.split("`accept 9 10 --preview` on another ledger prints:\n\n```\n",
+                             1)[1].split("```", 1)[0].splitlines()
+        self.assertEqual(block, printed[:len(block)])
+        self.assertIn("  9.1  " + S91, block)
+        self.assertIn("  10.1 " + S101, block)
+        self.assertIn("  10.2 " + S102 + "  [no identifier]", block)
+        self.assertNotIn("…", "\n".join(block))

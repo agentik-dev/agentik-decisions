@@ -126,7 +126,7 @@ Recorded: ADR 4.
 ```
 Accept: 2 ADRs, 3 statements.
 ADR 9  Diagnostics go through the admin socket (Transport)
-  9.1  `spoold` MUST serve `Diag.Dump` only on the Unix socket `admin.sock`, …
+  9.1  `spoold` MUST serve `Diag.Dump` only on the Unix socket `admin.sock`, to a peer whose UID is in `admin_uids`, and refuse any other peer with `not_admin`.
   retires 3.1 (a reversal is owed at the next milestone); retires 3.2 (unbuilt)
 ADR 10 A full queue has its own exit status (CLI)
   10.1 `spool submit` MUST exit 3 when `spoold` answers `queue_full`.
