@@ -404,6 +404,7 @@ def cmd_show(args, path, out, err):
             picked = _pick_areas(state, args.area, "show")
         except Refusal as exc:
             # d66 R3: an area in force wins; else a heading of the archive's legacy text
+            _archive_utf8(folder, "show", (LEDGER_NAME,))
             out.write(legacy_area(folder, state, args.area, exc))
             return 0
         out.write("\n".join(area_text(area, found[area]) for area in picked))
@@ -421,6 +422,7 @@ def cmd_show(args, path, out, err):
         elif number in drafts:
             parsed, status = drafts[number], "proposed"
         else:
+            _archive_utf8(folder, "show", (LEDGER_NAME, ANSWERED))
             held_ = archive_lines(folder, number)
             if not held_:
                 raise Refusal(_no_adr(folder, number))
@@ -479,6 +481,20 @@ def file_lines(path):
         on += [i] * len(piece.splitlines() if last else (piece + "\n").splitlines())
     return (raw.replace("\r\n", "\n").replace("\r", "\n"),
             [piece.rstrip("\r") for piece in pieces], on)
+
+
+def _archive_utf8(folder, verb, names):
+    """c4 R5: a Refusal in `verb`'s voice naming the first file of `names` in `archive/`
+    that is there and is not UTF-8, so a reader never takes it as holding nothing."""
+    for name in names:
+        found = os.path.join(folder, ARCHIVE, name)
+        try:
+            with open(found, "rb") as handle:
+                handle.read().decode("utf-8")
+        except OSError:
+            continue  # a file not there holds nothing; the lint names the rest
+        except UnicodeDecodeError as exc:
+            raise Refusal("%s: %s: not UTF-8 (%s)" % (verb, _named(folder, found), exc))
 
 
 def archived_ledger(folder):
@@ -673,6 +689,7 @@ def cmd_find(args, path, out, err):
                     out.write("%s:%d: %s\n" % (display(found), number, line))
         return 0
     state = _read(folder, "find")
+    _archive_utf8(folder, "find", (LEDGER_NAME,))
     for ident in sorted(state.live, key=ident_key):
         sentence, number, area = state.live[ident]
         if word in sentence.lower() or word in state.adrs[number].title.lower():
