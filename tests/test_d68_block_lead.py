@@ -173,3 +173,21 @@ class Voice(unittest.TestCase):
     """R5, R6, R8: the rule in the `decisions` skill, one pointer in each other page, the
     render's contract and the README source."""
 
+    def test_r5_the_rule(self):
+        text = page("skills", "decisions", "SKILL.md")
+        self.assertEqual(text.lower().count(RULE), 1)
+        rule = re.search(r"\*\*The voice of a question\.\*\*(.*?)(?=\n- |\n#)", text, re.S)
+        self.assertIsNotNone(rule)
+        body = " ".join(rule.group(1).split())
+        for word in ("third person", "`the owner`", "`the session`", "outcome", "possessive",
+                     "since "):
+            self.assertIn(word, body)
+
+    def test_r5_no_description_grows(self):
+        # each page's front matter in bytes at the pin, d67c5e5
+        for parts, size in ((("commands", "new.md"), 301),
+                            (("skills", "instruct", "SKILL.md"), 454),
+                            (("skills", "ask", "SKILL.md"), 240),
+                            (("skills", "decisions", "SKILL.md"), 231)):
+            self.assertLessEqual(len(description(page(*parts)).encode()), size, parts)
+
