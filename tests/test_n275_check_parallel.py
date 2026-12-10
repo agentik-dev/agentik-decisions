@@ -13,11 +13,14 @@ other run's marker: in series the first run waits in vain and fails.
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 
+from tests.hermetic import REPO
 from tests.test_makefile import Gate
 
 MEET = """import os
@@ -188,3 +191,159 @@ class R3Fixture(Parallel):
         left = [line for line in self.git("status", "--porcelain").splitlines()
                 if "__pycache__" not in line]
         self.assertEqual(left, [])
+
+
+HANG = """import os
+import sys
+import time
+import unittest
+
+RUN = os.environ.get("N275_RUN", "venv")
+
+
+class Hang(unittest.TestCase):
+
+    def test_hang(self):
+        sys.stderr.write("suite: the %s run, test_hang is running\\n" % RUN)
+        sys.stderr.flush()
+        name = "%s-%d-%d" % (RUN, os.getpid(), os.getppid())
+        open(os.path.join(os.environ["N275_PIDS"], name), "w").close()
+        time.sleep(40)
+"""
+
+# The run as the recipe starts it: exec, so the run's pid is the recipe's $!.
+EXEC = """#!/bin/sh
+N275_RUN=%(name)s
+export N275_RUN
+exec "%(python)s" "$@"
+"""
+
+
+class Hung(Parallel):
+    """Both runs hang in tests/test_hang.py until a signal ends the recipe."""
+
+    def setUp(self):
+        super().setUp()
+        self.write(os.path.join("tests", "test_hang.py"), HANG)
+        self.commit("hang")
+        self.pids = tempfile.mkdtemp(prefix="decisions-n275-pids-")
+        self.addCleanup(shutil.rmtree, self.pids, True)
+        self.addCleanup(self.reap)
+
+    def execer(self, name):
+        path = os.path.join(self.bin, name)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(EXEC % {"name": name, "python": sys.executable})
+        os.chmod(path, stat.S_IRWXU)
+        return path
+
+    def start(self, wall=None):
+        """`make test` in its own process group; returns once both runs hang."""
+        argv = ["make", "--no-print-directory", "PY=" + self.execer("venv"),
+                "FLOOR=" + self.execer("floor"), "test"]
+        env = dict(os.environ, N275_PIDS=self.pids)
+        if wall:
+            argv = [sys.executable, os.path.join(REPO, "scripts", "bounded"), "--wall", str(wall),
+                    "--"] + argv
+            env["BOUNDED_GRACE"] = "2"
+        proc = subprocess.Popen(argv, cwd=self.root, env=env, start_new_session=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.addCleanup(self.kill_group, proc)
+        deadline = time.monotonic() + 30
+        while len(os.listdir(self.pids)) < 2 and proc.poll() is None:
+            self.assertLess(time.monotonic(), deadline, "the runs never started")
+            time.sleep(0.05)
+        return proc
+
+    def kill_group(self, proc):
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        proc.communicate()
+
+    def runs(self):
+        """{run: (pid, the recipe shell's pid)} from the pid files."""
+        found = {}
+        for name in os.listdir(self.pids):
+            run, pid, ppid = name.split("-")
+            found[run] = (int(pid), int(ppid))
+        return found
+
+    def alive(self):
+        """The runs still alive 3 s after make ended at most."""
+        deadline = time.monotonic() + 3
+        while True:
+            left = []
+            for run, (pid, _) in sorted(self.runs().items()):
+                try:
+                    os.kill(pid, 0)
+                    left.append(run)
+                except ProcessLookupError:
+                    pass
+            if not left or time.monotonic() > deadline:
+                return left
+            time.sleep(0.05)
+
+    def reap(self):
+        for pid, _ in self.runs().values():
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+    def finish(self, proc):
+        out, _ = proc.communicate(timeout=30)
+        return out
+
+
+class B1Signals(Hung):
+    """B1: once both runs start, INT, TERM or HUP ends both runs, and the recipe exits
+    130, 143 or 129."""
+
+    def test_b1_int_to_the_group_leaves_no_run(self):
+        proc = self.start()
+        self.assertEqual(sorted(self.runs()), ["floor", "venv"])
+        os.killpg(proc.pid, signal.SIGINT)
+        out = self.finish(proc)
+        self.assertEqual(self.alive(), [], out)
+
+    def test_b1_term_to_make_alone_leaves_no_run(self):
+        proc = self.start()
+        os.kill(proc.pid, signal.SIGTERM)
+        out = self.finish(proc)
+        self.assertEqual(self.alive(), [], out)
+
+    def test_b1_each_signal_to_the_recipe_gives_its_exit(self):
+        for sig, code in ((signal.SIGINT, 130), (signal.SIGTERM, 143), (signal.SIGHUP, 129)):
+            with self.subTest(signal=sig):
+                self.reap()
+                for name in os.listdir(self.pids):
+                    os.remove(os.path.join(self.pids, name))
+                proc = self.start()
+                shells = {ppid for _, ppid in self.runs().values()}
+                self.assertEqual(len(shells), 1, self.runs())
+                os.kill(shells.pop(), sig)
+                out = self.finish(proc)
+                self.assertEqual(proc.returncode, 2, out)
+                self.assertIn("make: *** [test] Error %d\n" % code, out)
+                self.assertEqual(self.alive(), [], out)
+
+
+class N1Partial(Hung):
+    """N1: a signal or an early exit prints what each run wrote so far, the venv run first."""
+
+    def assertPartial(self, out):
+        self.assertOrder(out, "suite: the venv run, test_hang is running\n",
+                         "test: the floor, %s, tests/test_bounded.py excepted\n"
+                         % os.path.join(self.bin, "floor"),
+                         "suite: the floor run, test_hang is running\n")
+
+    def test_n1_the_wall_leaves_each_runs_output_in_the_log(self):
+        proc = self.start(wall=4)
+        self.assertPartial(self.finish(proc))
+
+    def test_n1_int_to_the_group_leaves_each_runs_output_in_the_log(self):
+        proc = self.start()
+        os.killpg(proc.pid, signal.SIGINT)
+        self.assertPartial(self.finish(proc))
