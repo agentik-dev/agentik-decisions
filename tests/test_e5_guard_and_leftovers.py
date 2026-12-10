@@ -186,3 +186,58 @@ class R3Link(C2Base):
         self.assertEqual(code, 2, out + err)
         self.assertNotIn("which is not there", out + err)
 
+
+class R4InitFormat2(C2Base):
+    """R4 (e1's leftover): `init --format 2` on a format-2 ledger refuses as 0.46.1 (82dff41)
+    did, though `cmd_init` now calls `where()` before the `--format 2` branch."""
+
+    def refused(self, argv, text):
+        before = snapshot(self.tmp)
+        code, out, err = self.run_cli(*argv)
+        self.assertEqual((code, out), (2, ""), err)
+        self.assertIn(text, said("", err))
+        self.assertEqual(snapshot(self.tmp), before)
+
+    def test_r4_with_its_block(self):
+        repo = self.repo()
+        self.refused(["init", "--format", "2"], "init: a ledger is already at %s; nothing "
+                     "written; `agentik decisions render` writes its block"
+                     % os.path.join(repo, "DECISIONS.md"))
+
+    def test_r4_with_no_claude_md(self):
+        repo = self.repo()
+        os.remove(os.path.join(repo, "CLAUDE.md"))
+        self.refused(["init", "--format", "2"], "init: a ledger is already at %s; nothing "
+                     "written; `agentik decisions render` writes its block"
+                     % os.path.join(repo, "DECISIONS.md"))
+
+    def test_r4_a_ledger_named(self):
+        repo = self.repo()
+        os.chdir(self.tmp)
+        path = os.path.join(repo, "DECISIONS.md")
+        self.refused(["init", "--format", "2", "--ledger", path], "init: a ledger is already "
+                     "at %s; nothing written; `agentik decisions render --ledger %s` writes "
+                     "its block" % (path, path))
+
+    def test_r4_no_adr_folder(self):
+        repo = self.repo()
+        shutil.rmtree(os.path.join(repo, "decisions"))
+        self.refused(["init", "--format", "2"], "init: a ledger is already at %s; nothing "
+                     "written; `agentik decisions render` writes its block"
+                     % os.path.join(repo, "DECISIONS.md"))
+
+    def test_r4_a_claude_md_folder(self):
+        repo = self.repo()
+        os.remove(os.path.join(repo, "CLAUDE.md"))
+        claude = os.path.join(repo, "CLAUDE.md")
+        os.mkdir(claude)
+        self.refused(["init", "--format", "2"], "%s: unreadable: [Errno 21] Is a directory: "
+                     "'%s'" % (claude, claude))
+
+    def test_r4_outside_a_work_tree(self):
+        self.repo()
+        away = os.path.join(self.tmp, "away")
+        os.mkdir(away)
+        os.chdir(away)
+        self.refused(["init", "--format", "2"], "no ledger: %s is outside a git work tree; "
+                     "name one with --ledger" % away)
