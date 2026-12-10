@@ -211,3 +211,47 @@ class R4(D48Base):
         self.assertIn("  10.1 " + S101, block)
         self.assertIn("  10.2 " + S102 + "  [no identifier]", block)
         self.assertNotIn("…", "\n".join(block))
+
+
+class R5(D66Base):
+    """n257: the archive's readers and fences, the area in force first, `07.`, the printed
+    form of a legacy heading, one quote style."""
+
+    def test_r5_a_fenced_heading_is_not_read(self):
+        self.fixture("\n```\n### Fenced\n\nA fenced job.\n```\n", name="fenced")
+        self.no("show", "--area", "Fenced")
+        found = self.ok("find", "fenced").splitlines()
+        self.assertTrue(found, found)
+        self.assertTrue(all(line.endswith(" legacy 02.1 Old (legacy)") for line in found),
+                        found)
+        self.fixture("\n```\n### Open\n\nOpen text.\n", name="open")
+        self.no("show", "--area", "Open")
+        found = self.ok("find", "open").splitlines()
+        self.assertFalse([line for line in found if "Open (legacy)" in line], found)
+
+    def test_r5_the_area_in_force_first(self):
+        self.fixture("\n### Build\n\nOld build text.\n", name="build")
+        self.assertTrue(self.ok("show", "--area", "The Build").startswith("### Build\n- 2.0 "))
+        self.assertTrue(self.ok("show", "--area", "Build").startswith("### Build\n- 2.0 "))
+
+    def test_r5_zero_seven_and_a_fenced_seven(self):
+        self.fixture("\n07. a zero seven\n\n```\n7. a fenced seven\n```\n", name="seven")
+        err = self.no("show", "7")
+        self.assertNotIn("seven", err)
+        self.assertIn(OLD_RULE, self.ok("show", "90"))
+
+    def test_r5_the_printed_form(self):
+        self.fixture()
+        text = "### legacy 02.1 Old\n\nThe daemon once printed at once.\n\n%s\n" % OLD_RULE
+        self.assertEqual(self.ok("show", "--area", "legacy 02.1 Old"), text)
+        self.assertEqual(self.ok("show", "--area", "02.1 Old"), text)
+
+    def test_r5_one_quote_style(self):
+        self.fixture("\n### Notes\n\nA.\n\n### Notebook\n\nB.\n", name="quotes")
+        for asked in ("nothing", "note"):
+            err = flat(self.no("show", "--area", asked))
+            self.assertIn("`%s`" % asked, err)
+            self.assertNotIn("'%s'" % asked, err)
+        self.fixture_n()
+        err = flat(self.no("show", "--area", "nothing"))
+        self.assertIn("show: no area `nothing` is in force; the areas are Build", err)

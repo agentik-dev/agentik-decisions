@@ -17,7 +17,7 @@ import subprocess
 from . import adr, adrlog, lookup, questions
 from .ask import LOCK, NEW_WAIT
 from .common import GIT_TIMEOUT, Refusal, bounded, commit_texts, held, read_text, records_of
-from .ledger import EVERY_SESSION, HEADING, TREE_SESSION, display, format_of, scalar, where
+from .ledger import EVERY_SESSION, HEADING, TREE_SESSION, Area, display, format_of, scalar, where
 from .ledger import NAME as LEDGER_NAME, parse as parse_ledger
 
 __all__ = ["FOLDER", "folder_of", "located", "front_matter", "front_value", "live_view",
@@ -362,7 +362,8 @@ def _pick_areas(state, asked, verb):
     found = [name for name in names if name == wanted] or \
         [name for name in names if name.casefold() == wanted.casefold()]
     if not found:
-        raise Refusal("%s: no area %r is in force; the areas are %s"
+        # s4f1 R5: a name quoted in backticks, as lookup.pick_area quotes it
+        raise Refusal("%s: no area `%s` is in force; the areas are %s"
                       % (verb, asked, ", ".join(names) or "none"))
     return found
 
@@ -504,10 +505,12 @@ def archive_lines(folder, number):
                 at = on[entry.line - 1]
                 found.append((name, at + 1, where_, lines[at]))
         marker, below = parsed.legacy or (0, [])
+        inner = fenced(below)
         for i, line in enumerate(below):
-            numbered = migrate.NUMBERED.match(line)
+            # s4f1 R5: a line inside a code fence, or numbered `07. `, is not entry 7
+            numbered = None if i in inner else migrate.NUMBERED.match(line)
             at = on[marker + i]
-            if numbered and int(numbered.group(1)) == number and \
+            if numbered and numbered.group(1) == str(number) and \
                     (name, at + 1, "legacy", lines[at]) not in found:
                 found.append((name, at + 1, "legacy", lines[at]))
     answered = os.path.join(folder, ARCHIVE, ANSWERED)
@@ -530,6 +533,38 @@ def legacy_of(folder):
     return archived[1], migrate.shaped_at(archived[1].legacy[1]), archived[3]
 
 
+def fenced(lines):
+    """s4f1 R5: the indexes of `lines` inside a code fence, its fence lines included; a
+    fence left open runs to the end. The fence is d64's `migrate.FENCE`, as `shaped_at`
+    reads it."""
+    from . import migrate  # migrate imports this module
+    inner, fence = set(), None
+    for i, line in enumerate(lines):
+        opens = migrate.FENCE.match(line)
+        if fence is not None:
+            inner.add(i)
+            if opens and opens.group(1)[0] == fence[0] and len(opens.group(1)) >= len(fence):
+                fence = None
+        elif opens:
+            inner.add(i)
+            fence = opens.group(1)
+    return inner
+
+
+def unfenced(parsed):
+    """s4f1 R5: the archived Ledger `parsed` with each heading line of its legacy text that
+    lies in a code fence indented by four blanks, so `lookup`'s readers take it as text."""
+    marker, below = parsed.legacy
+    inner = fenced(below)
+    return parsed._replace(legacy=(marker, [
+        "    " + line if i in inner and HEADING.match(line.rstrip()) else line
+        for i, line in enumerate(below)]))
+
+
+# s4f1 R5: the word `show` and `find` print before a legacy heading shaped like `N.K`
+LEGACY = "legacy "
+
+
 def marked(line):
     """d66 R3, R4: a heading line with `legacy` and a blank before its text."""
     head = HEADING.match(line.rstrip())
@@ -542,21 +577,39 @@ def legacy_area(folder, state, asked, refusal):
     `lookup.legacy_text` gives it, each heading shaped like `N.K` marked. With no legacy
     heading, `refusal`, the area in force's own, stands."""
     found = legacy_of(folder)
-    headings = lookup.legacy_areas(found[0]) if found is not None else []
+    # s4f1 R5: a heading inside a code fence is text, never a heading
+    headings = lookup.legacy_areas(unfenced(found[0])) if found is not None else []
     if not headings or not asked.strip():
         raise refusal
     parsed, shaped, _on = found
-    area = lookup.pick_area(parsed._replace(areas=[]), asked, "show", absent=True)
+    # s4f1 R5: an area in force that `pick_area`'s rule names wins over a legacy heading
+    live = dict(areas(state))
+    own = lookup.pick_area(parsed._replace(areas=[Area(name, ("### " + name,), 0)
+                                                  for name in live]),
+                           asked, "show", legacy=False, absent=True)
+    if own is not None:
+        return area_text(own.name, live[own.name])
+    pool = parsed._replace(areas=[heading for heading, _level in headings])
+    area = lookup.pick_area(pool, asked, "show", legacy=False, absent=True)
+    rest = asked.strip()[len(LEGACY):].strip()
+    if area is None and asked.strip().lower().startswith(LEGACY) and rest:
+        # s4f1 R5: the form `show` prints, `legacy 02.1 Old`, names the heading `02.1 Old`
+        area = lookup.pick_area(pool, rest, "show", legacy=False, absent=True)
     if area is None:
-        raise Refusal("show: no area %r is in force or in the archive's legacy text; the "
+        raise Refusal("show: no area `%s` is in force or in the archive's legacy text; the "
                       "areas are %s; the legacy headings are %s"
-                      % (asked, ", ".join(name for name, _ in areas(state)) or "none",
+                      % (asked, ", ".join(live) or "none",
                          ", ".join(heading.name for heading, _level in headings)))
     level = dict((heading.line, level) for heading, level in headings)[area.line]
-    start = area.line - parsed.legacy[0] - 1
-    lines = lookup.legacy_text(parsed, area, level).split("\n")
+    marker, below = parsed.legacy
+    inner = fenced(below)
+    start = area.line - marker - 1
+    stop = next((i for i in range(start + 1, len(below)) if i not in inner
+                 and HEADING.match(below[i].rstrip())
+                 and len(HEADING.match(below[i].rstrip()).group(1)) <= level), len(below))
+    lines = "\n".join(line.rstrip() for line in below[start:stop]).rstrip("\n").split("\n")
     return "\n".join(marked(line) if start + i in shaped else line
-                     for i, line in enumerate(lines))
+                     for i, line in enumerate(lines)) + "\n"
 
 
 def inside(path, folder):
@@ -616,6 +669,7 @@ def legacy_found(folder, word):
         return []
     parsed, shaped, on = found
     marker = parsed.legacy[0]
+    parsed = unfenced(parsed)  # s4f1 R5: a heading inside a code fence is text
     heads = {heading.line for heading, _level in lookup.legacy_areas(parsed)}
     said, under = [], None
     for line, heading, text in lookup.legacy_blocks(parsed):
