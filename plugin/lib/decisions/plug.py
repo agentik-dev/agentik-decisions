@@ -70,9 +70,9 @@ VARIABLE = ("The variable holds for that one run and is saved nowhere; a RESPEAK
             "%s gives no renderer, and `ask` keeps its text." % RENDER)
 ENV = "RESPEAK_ROOT"
 PATHS = ("ledger", "respeak.root", "rows.root")
-# c4 R3 (n228): a format-2 ledger has no in-force cap, so the key is null there and its type
-# says so; the ledger's front matter sets `format`, a line a person edits
-NULLABLE = "integer or null"
+# c4 R3 (n228): a format-2 ledger has no in-force cap, so the key's value and default are null
+# there, its type `integer` (the guide allows null under any type); the ledger's front matter
+# sets `format`, a line a person edits
 FORMAT_NOTE = ("An edit of the line converts no ADR; `agentik decisions migrate --import` "
                "converts a format-1 ledger.")
 # The plug's other reads (READS' argvs), by verb: the schema each answers.
@@ -160,8 +160,6 @@ def settings(cwd, env):
                      command="agentik decisions expire --days VALUE", note=FLAG),
             _setting("cap.in_force", "fixed", None if form else IN_FORCE_CAP,
                      None if form else IN_FORCE_CAP)]
-    if form:
-        rows[-1]["type"] = NULLABLE
     for name in ("global", "tree", "hq", "repo"):
         figure = CEILINGS[name][0]
         rows.append(_setting("ceiling." + name, "fixed", figure, figure))

@@ -76,12 +76,12 @@ class R3(D47Base):
         got = json.loads(self.ok("describe", "config", "--json"))
         return got, {s["key"]: s for s in got["settings"]}
 
-    def test_r3_cap_in_force_null_with_a_nullable_type(self):
+    def test_r3_cap_in_force_null_with_its_integer_type(self):
         self.repo()
         _got, settings = self.settings()
         cap = settings["cap.in_force"]
         self.assertIsNone(cap["value"])
-        self.assertEqual(cap["type"], "integer or null")
+        self.assertEqual(cap["type"], "integer")   # the guide's seven types; null under any
         self.assertIsNone(cap["default"])
         self.assertEqual(cap["values"], [])
 
