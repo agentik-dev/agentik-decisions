@@ -233,6 +233,15 @@ class R4(D48Base):
             self.assertNotIn("--title=", out + err, argv)
         self.assertEqual(os.listdir(os.path.join(self.decisions, "proposed")), [])
 
+    def test_r4_the_rewrite_only_for_a_verb_with_title(self):
+        """review r1 N1: a verb that takes no `--title` names the words as given."""
+        self.repo(drafts={})
+        for verb in ("show", "log", "find"):
+            argv = (verb, "--title", "---") if verb != "find" else (verb, "x", "--title", "---")
+            code, out, err = self.run_cli(*argv)
+            self.assertEqual(code, 2, argv)
+            self.assertIn("unrecognized arguments: --title ---", flat(err), argv)
+
     def test_r4_readme_preview_as_printed(self):
         self.repo()
         self.ok("accept", "3", "5", "--source", "s")

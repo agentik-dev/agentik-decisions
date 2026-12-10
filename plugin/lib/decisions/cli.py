@@ -1197,7 +1197,6 @@ def main(argv=None, out=None, err=None):
         fallback.refusal_card(label="decisions", state="refused", why=msg,
                               fix="agentik decisions --json")
         return term.EXIT_USAGE
-    rest = dashed_titles(rest)
     t = term.Term(
         no_color=flags["no_color"],
         env=os.environ,
@@ -1210,6 +1209,10 @@ def main(argv=None, out=None, err=None):
     )
     records_reset()  # rr4: each call resolves a repo's records afresh
     word = first_word(rest)
+    # s4f1 R4: `--title ---`; review r1 N1: only for a verb that takes --title, so every
+    # other verb's usage error names the words as given
+    if word in TITLED:
+        rest = dashed_titles(rest)
     if word == "help":
         return _handle_builtin_help(rest, t)
     if word == "version":
@@ -1313,6 +1316,8 @@ def main(argv=None, out=None, err=None):
 IDENT = re.compile(r"P[1-9][0-9]*\Z")
 # s4f1 R4: a title of dashes alone, which argparse would read as an option
 DASHES = re.compile(r"-{3,}\Z")
+# review r1 N1: the verbs that take --title
+TITLED = ("new", "answer", "propose", "prefer", "milestone")
 
 
 def dashed_titles(argv):
