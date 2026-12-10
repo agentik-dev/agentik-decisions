@@ -14,6 +14,7 @@ import json
 import os
 import re
 
+from . import ask
 from .common import Refusal
 from .vocab import MARKDOWN_CODE_SPAN, in_order_aside
 
@@ -268,9 +269,11 @@ def _rendered(state):
         for ident in idents:
             p = state.live[ident]
             tail = " (in place of %s)" % p.replaces if p.replaces else ""
-            title = _one_line(p.title)
-            title = title[:-1] if title.endswith(".") else title    # s4d R2: one full stop
-            out += ["", "**%s. %s%s.** %s" % (ident, title, tail, _one_line(p.text))]
+            # s4d R2, c3 R1, c3 r1 N1: one stop after the tail, the title's own `?` or `.`
+            title = _one_line(p.title).rstrip()
+            stop = title[-1] if title.endswith(("?", ".")) else "."
+            title = title[:-1] if title.endswith(("?", ".")) else title
+            out += ["", "**%s. %s%s%s** %s" % (ident, title, tail, stop, _one_line(p.text))]
     return "\n".join(out) + "\n"
 
 
@@ -318,7 +321,8 @@ def _refusals(acc, event):
             and _unchanged(acc.live[event["id"]], event)):
         refusals.append("This reword of %s changes nothing; a reword changes the section, the "
                         "title or the text." % event["id"])
-    section = _bad_section(event)
+    # c3 r1 N5: only a kind that may hold section has it judged; another's is refused above
+    section = _bad_section(event) if "section" in MAY_HOLD[kind] else None
     if section:
         refusals.append(section)
     ident = event.get("id")
@@ -343,8 +347,9 @@ def _refusals(acc, event):
                                 "write a newline or a space." % (key, ord(other.group(0))))
     if isinstance(event.get("title"), str) and "**" in event["title"]:
         refusals.append("The title holds **, which would end the bold of the rendered title.")
-    if "replaces" in event and not (isinstance(event["replaces"], str)
-                                    and REPLACES.match(event["replaces"])):
+    # c3 R2: only a kind that may hold replaces has it judged; another kind's is refused above
+    if "replaces" in event and "replaces" in MAY_HOLD[kind] and not (
+            isinstance(event["replaces"], str) and REPLACES.match(event["replaces"])):
         refusals.append("replaces %r names no preference of a file above, which is written "
                         "user:P<n> or tree:P<n>." % (event["replaces"],))
     return refusals
@@ -417,13 +422,17 @@ def _set_warnings(acc):
 def check(events, event, rules=None):
     """(refusals, warnings) of `event` appended to the log `events`, each one sentence.
     A refused event is not applied, so it has no warnings. `rules` is kept for a later
-    vocabulary check and not read here."""
-    acc = _folded(events)
+    vocabulary check and not read here. c3 R5, c3 r1 B1: a line ahead dated after today is
+    one warning; `prefer` dates the new line no earlier than it."""
+    acc, today = _folded(events), ask.today()
     refusals = _refusals(acc, event)
     if refusals:
         return refusals, []
+    early = (["The line ahead of it is dated %s, after today, %s; this line is dated %s to keep "
+              "the log in date order." % (acc.revised, today, event["date"])]
+             if _calendar(acc.revised) and acc.revised > today else [])
     acc.apply(event)
-    return [], _warnings(acc, event)
+    return [], early + _warnings(acc, event)
 
 
 def next_id(events):
@@ -456,7 +465,8 @@ def lint(file_text, events):
 def append(path, event):
     """Append `event`'s line and a newline to the log at `path`; onto a log whose last line
     lacks its newline, a newline first, so that line stays one event. s4d R2: a Refusal,
-    with nothing written, for a line UTF-8 cannot encode and for a folder that is missing."""
+    with nothing written, for a line UTF-8 cannot encode and for a folder that is missing;
+    c3 R3: for a file where a folder of the path is, and for a path that is a folder."""
     text = line(event)
     try:
         data = (text + "\n").encode("utf-8")
@@ -465,9 +475,19 @@ def append(path, event):
                       "written." % (text.encode("utf-8", "backslashreplace").decode("utf-8"),
                                     ord(exc.object[exc.start])))
     folder = os.path.dirname(os.path.abspath(path))
+    # c3 R3: the nearest part of the path that exists names a file parent as a file
+    found = folder
+    while not os.path.exists(found) and os.path.dirname(found) != found:
+        found = os.path.dirname(found)
+    if os.path.exists(found) and not os.path.isdir(found):
+        raise Refusal("The path %s is a file, not a folder, so the preferences log cannot "
+                      "be written; nothing is written." % found)
     if not os.path.isdir(folder):
         raise Refusal("The folder %s does not exist, so the preferences log cannot be "
                       "written; nothing is written." % folder)
+    if os.path.isdir(path):
+        raise Refusal("The path %s is a folder, not a file, so the preferences log cannot "
+                      "be written; nothing is written." % os.path.abspath(path))
     with open(path, "ab+") as handle:
         handle.seek(0, os.SEEK_END)
         if handle.tell():
