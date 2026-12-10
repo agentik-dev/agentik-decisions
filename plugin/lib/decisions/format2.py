@@ -44,7 +44,9 @@ def located(ledger, cwd, refuse=False):
     this version reads: `format: 2` in its front matter and a `decisions/` folder beside it.
     None otherwise, and the caller keeps d45's refusal: a format-2 file with no ADR folder
     is not a ledger these verbs can read, and `render` would empty it. s4f1 R1: with
-    `refuse`, a format-2 file with no ADR folder is a Refusal naming the folder."""
+    `refuse`, a format-2 file with no ADR folder is a Refusal naming the folder. c4 R4: it
+    names the ledger as `--ledger` gave it, else relative to the repo, and the folder beside
+    it, never by an absolute path the tool made."""
     path = where(ledger, cwd)
     try:
         text = read_text(path)
@@ -54,8 +56,9 @@ def located(ledger, cwd, refuse=False):
         return None
     if not os.path.isdir(folder_of(path)):
         if refuse:
+            shown = (ledger.rstrip(os.sep) or ledger) if ledger else os.path.basename(path)
             raise Refusal("%s: format 2 reads its ADRs from %s/, and there is no such folder"
-                          % (display(path, cwd), display(folder_of(path), cwd)))
+                          % (shown, os.path.join(os.path.dirname(shown), FOLDER)))
         return None
     return path
 
@@ -214,10 +217,10 @@ def cmd_render(args, path, out, err):
     into = getattr(args, "into", None)
     # s4f1 R3 (review r1 N9): a file of the ADR folder never takes the block, whatever it
     # holds; review r1 B1: its path is not normalized first, so `link/..` resolves as the
-    # file system resolves it
+    # file system resolves it; c4 R4: the refusal names it as it was given
     if into and inside(os.path.join(os.getcwd(), os.path.expanduser(into)), folder_of(path)):
         raise Refusal("render: --into %s is in %s, and render writes no file there; nothing "
-                      "written" % (display(into), _named(folder_of(path), folder_of(path))))
+                      "written" % (into, _named(folder_of(path), folder_of(path))))
     if args.check or args.lint:
         return _render(args, path, out, err)
     home = records_of(os.path.dirname(os.path.abspath(path)), "render", write=True)
