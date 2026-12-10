@@ -20,6 +20,7 @@ the answered line alone. Every outcome removes block N and writes its files by o
 `commit_texts`, or none.
 """
 
+import difflib
 import os
 
 from . import adr, adrlog, ask, format2, questions
@@ -125,8 +126,7 @@ def cmd_new(args, path, out, err):
             draft, text, parsed = _drafted(path, number, heading_of(title), context,
                                            drafting, rules)
             texts.append((draft, text))
-            os.makedirs(os.path.dirname(draft), exist_ok=True)
-        commit_texts(texts)
+        _committed(texts, os.path.dirname(draft) if draft else None)
     if parsed is not None:
         warn(err, "new", parsed, codes)
     out.write("new: %d, `## %d. %s` in %s%s\n" % (
@@ -156,12 +156,42 @@ def left_text(text, number, first):
         if match and match.group(1) in ("Decision", "Consequences"):
             at.setdefault(match.group(1), index)
     start, stop = at["Decision"], at["Consequences"]
-    operations = [adr._bare(line).rstrip() for line in lines[start + 1:stop]
-                  if line.strip()]
+    # s4f2 R4: each line as it stands, blank ones too; the blank lines around them go
+    operations = [adr._bare(line) for line in lines[start + 1:stop]]
+    while operations and not operations[0].strip():
+        operations.pop(0)
+    while operations and not operations[-1].strip():
+        operations.pop()
     head = "".join(lines[:start]).rstrip()
     return "%s\n\n%s\n\n```\n%s\n```\n\n## Decision\n%s\n\n%s" % (
         head, DRAFTED % first, "\n".join(operations), format2.PLACEHOLDER % number,
         "".join(lines[stop:]))
+
+
+def answered_title(title):
+    """s4f2 R4: the title as the answered line holds it, in double quotes when it holds a
+    colon, so the label's colon is the only bare one."""
+    return '"%s"' % title if ":" in title else title
+
+
+def _committed(texts, folder):
+    """s4f2 R4: `commit_texts(texts)`, `folder` made first where it is missing and removed
+    again when the write fails, so a failed write leaves no empty folder."""
+    made = folder is not None and not os.path.isdir(folder)
+    try:
+        if made:
+            try:
+                os.makedirs(folder)
+            except OSError as exc:
+                raise Refusal("%s: unwritable: %s" % (display(folder), exc))
+        commit_texts(texts)
+    except Refusal:
+        if made and os.path.isdir(folder):
+            try:
+                os.rmdir(folder)
+            except OSError:
+                pass
+        raise
 
 
 def _answer_args(args):
@@ -228,7 +258,8 @@ def cmd_answer(args, path, out, err):
             if batch is None:
                 return 0
         else:
-            line = "- %d. %s: %s (%s; %s)" % (number, title, label, date, source)
+            line = "- %d. %s: %s (%s; %s)" % (number, answered_title(title), label, date,
+                                              source)
             answered = os.path.join(folder, format2.ANSWERED)
             old_a = format2._bytes_text(answered) if os.path.exists(answered) else ""
             if old_a and not old_a.endswith("\n"):
@@ -244,9 +275,7 @@ def cmd_answer(args, path, out, err):
                 if left is not None:
                     out.write("draft: %s\n" % display(left))
                 return 0
-            if left is not None:
-                os.makedirs(os.path.dirname(left), exist_ok=True)
-            commit_texts(texts)
+            _committed(texts, os.path.dirname(left) if left is not None else None)
     if batch is not None:
         out.write("answer: %d, %s; ADR %d accepted\n" % (number, label, number))
         format2.recorded(out, batch)
@@ -306,6 +335,13 @@ def _record(args, path, question, draft, label, source, date, vocabulary, out, e
         out.write("answer --preview: %d, %s; ADR %d would be accepted; nothing written\n"
                   % (number, label, number))
         format2.preview(path, batch, codes, out)
+        # s4f2 R4: block N leaving the question file, after the ledger's and block's diffs
+        asked, new_q = question
+        old_q = read_text(asked)
+        name = display(asked)
+        out.writelines(difflib.unified_diff(old_q.splitlines(keepends=True),
+                                            new_q.splitlines(keepends=True), name,
+                                            name + " (after)"))
         return None
     texts, _staged = format2.accepted_texts(
         path, batch, "the owner's answer to question %d, %s" % (number, source), date,

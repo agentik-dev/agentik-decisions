@@ -127,3 +127,63 @@ class R3Twice(Base):
                 self.assertNotIn("in the log already", said)
         said = self.refused(repo, "accept", "9", "9", "--preview")
         self.assertIn("ADR 9 is named twice in the batch.", said)
+
+
+class R4Answer(d53.Fixture):
+
+    def asked4(self, extra=d53.DRAFTED, title="Diagnostics socket"):
+        repo = self.made(accept=(3,))
+        self.ok(*d53.new_argv(title=title, extra=extra))
+        return repo
+
+    def answer(self, *argv):
+        return ["answer", "4"] + list(argv) + ["--source", "2027-01-02"]
+
+    def test_r4_preview_shows_the_question_file(self):
+        repo = self.asked4()
+        before = snapshot(repo)
+        out = self.ok(*self.answer("--pick", "Admin socket", "--preview"))
+        self.assertEqual(snapshot(repo), before)
+        self.assertIn("--- OPEN-QUESTIONS.md\n+++ OPEN-QUESTIONS.md (after)\n", out)
+        self.assertIn("\n-## 4. Diagnostics socket", out)
+        self.assertLess(out.index("--- DECISIONS.md"), out.index("--- OPEN-QUESTIONS.md"))
+
+    def test_r4_new_area_failed_write_makes_no_folder(self):
+        repo = self.made(drafts={})
+        place = os.path.join(self.decisions, "proposed")
+        if os.path.isdir(place):
+            os.rmdir(place)  # `init` makes it; a repo can lose it, as git keeps no folder
+        with mock.patch("decisions.format2_questions.commit_texts",
+                        side_effect=Refusal("OPEN-QUESTIONS.md: unwritable")):
+            said = self.refused(repo, *d53.new_argv(extra=["--area", "Transport",
+                                                           "--statement", d53.S1]))
+        self.assertIn("unwritable", said)
+        self.assertFalse(os.path.isdir(place))
+
+    def test_r4_left_text_keeps_blank_lines(self):
+        self.asked4()
+        path = self.draft_path(4)
+        text = self.read(path)
+        self.write(path, text.replace("\n- 4.2 ", "\n\n- 4.2 "))
+        self.ok(*self.answer("--pick", "Keep TCP"))
+        self.assertIn("```\n- 4.1 %s\n\n- 4.2 %s\n- retires 3.1\n```\n"
+                      % (d53.S1, d53.S102), self.read(path))
+
+    def test_r4_colon_title_quoted(self):
+        title = "Should `Diag.Dump`: move?"
+        self.asked4(title=title)
+        self.ok(*self.answer("--pick", "Keep TCP"))
+        self.assertEqual(self.read(os.path.join(self.decisions, "answered.md")),
+                         "- 4. \"%s\": Keep TCP (%s; 2027-01-02)\n" % (title, d53.TODAY))
+
+    def test_r4_unlinked_draft_warns_as_accept(self):
+        self.asked4()
+        place = os.path.join(self.decisions, "proposed")
+        draft = self.draft_path(4)
+        os.chmod(place, stat.S_IRUSR | stat.S_IXUSR)
+        self.addCleanup(os.chmod, place, stat.S_IRWXU)
+        code, out, err = self.run_cli(*self.answer("--pick", "Admin socket"))
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("answer: warning: %s is still there (Permission denied); delete it by "
+                      "hand\n" % display(draft), err)
+        self.assertEqual(adr.parse(self.read(self.placed(4))).status, "accepted")
