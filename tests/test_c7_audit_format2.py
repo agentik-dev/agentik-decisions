@@ -243,6 +243,25 @@ class R2Audit(R2Base):
         self.assertIn("\n- Transport: ADRs 7, 8, 9\n", read(os.path.join(repo, "CLAUDE.md")))
         self.assertEqual(self.p5(self.view()), [1, 6, 8, 9, 10])
 
+    def tagged(self, keys, tag):
+        repo = self.rendered(keys)
+        os.makedirs(os.path.join(repo, "features"))
+        self.write(os.path.join(repo, "features", "diag.feature"),
+                   "Feature: diag\n  %s\n  Scenario: a dump\n" % tag)
+        subprocess.run(["git", "-C", repo, "add", "."], check=True)
+        return repo
+
+    def test_r2_b3_a_renamed_tag_cites(self):
+        """r1 B3: with `tag-adr: req`, trace reads `@req-9.1` as citing 9.1, and so does P5."""
+        self.tagged("tag-adr: req\n", "@req-9.1")
+        self.assertIn("\n9.1   cited   features/diag.feature:3", self.ok("trace"))
+        self.assertEqual(self.p5(self.view()), [1, 6, 8, 10])
+
+    def test_r2_b3_the_default_tag_no_longer_cites(self):
+        """r1 B3: with `tag-adr: req`, `@adr-9.1` is no tag of trace's, and cites nothing."""
+        self.tagged("tag-adr: req\n", "@adr-9.1")
+        self.assertEqual(self.p5(self.view()), [1, 6, 8, 9, 10])
+
     def test_r2_p5_not_run_when_no_repo_is_read(self):
         self.build()
         plain = os.path.join(self.tmp, "plain")

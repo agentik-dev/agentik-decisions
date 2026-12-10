@@ -64,7 +64,7 @@ import os
 import re
 import subprocess
 
-from . import common, format2, render
+from . import common, format2, render, trace
 from .common import Refusal, git_top, keeps_crlf, on_disk, read_text
 from .ledger import (EVERY_SESSION, IN_FORCE, IN_FORCE_CAP, TREE_SESSION, amended, display,
                      final_parenthetical, format_of, is_tree, load)
@@ -129,14 +129,26 @@ def cites_pattern(aliases):
                       r"(\d+(?:\s*(?:,|and|or|to|-)\s*\d+)*)" % names, re.IGNORECASE)
 
 
-def cites_pattern2(aliases):
+def cites_pattern2(aliases, tag="adr"):
     """c7 R2: format 1's citations, `ADR N`, `ADRs N and M`, `statement N.K` and the tag
-    `@adr-N.K`, any case; a statement `N.K` cites ADR N."""
+    `@<tag>-N.K`, any case; a statement `N.K` cites ADR N. `tag` is trace's citing tag
+    (c7 r1 B3); with None, no tag cites."""
     names = "|".join(re.escape(a) for a in sorted(set(aliases) | set(WORDS2), key=len,
                                                   reverse=True))
-    return re.compile(r"(?<![\w-])(?:(?:%s)(?:\s+(?:%s))?\s+|@adr-)"
+    tagged = "|@%s-" % re.escape(tag) if tag else ""
+    return re.compile(r"(?<![\w-])(?:(?:%s)(?:\s+(?:%s))?\s+%s)"
                       r"(\d+(?:\.\d+)?(?:\s*(?:,|and|or|to|-)\s*\d+(?:\.\d+)?)*)"
-                      % (names, "|".join(WORDS2)), re.IGNORECASE)
+                      % (names, "|".join(WORDS2), tagged), re.IGNORECASE)
+
+
+def adr_tag(text, folder):
+    """c7 r1 B3: the name of the tag that cites an ADR as `trace` reads it from the ledger
+    `text`: its `tag-adr` key, `adr` by default; None when trace refuses the front matter,
+    since trace then reads no tag."""
+    try:
+        return trace.settings(text, folder).tags["adr"]
+    except Refusal:
+        return None
 
 
 def cited_numbers(text, pattern, tokens=SPAN_TOKEN):
@@ -448,7 +460,8 @@ def audit2(path, repos, missing, verbs):
     P4 with no imported ADR in force, P5 with no repo read, and P7 are named not run."""
     folder = format2.folder_of(path)
     state = format2._state(folder, "audit")
-    view = format2.View(read_text(path), state)
+    text = read_text(path)
+    view = format2.View(text, state)
     real = os.path.realpath(path)
     top = os.path.realpath(git_top(os.path.dirname(real)) or os.path.dirname(real))
     target = os.path.join(os.path.dirname(path), render.TARGET)
@@ -471,13 +484,15 @@ def audit2(path, repos, missing, verbs):
     imported = {n for n in numbers if tails.get(n) and "%d.0" % n in state.live}
     times = amended_times(state, tails)
     aliases = aliases_of(top)
-    pattern = cites_pattern2(aliases)
+    tag = adr_tag(text, folder)
+    pattern = cites_pattern2(aliases, tag)
     cited = set()
     for n in numbers:
         for ident in statements[n]:
             cited |= cited_numbers(state.live[ident][0], pattern, TOKEN2) - {n}
-    ere = "(%s)([[:space:]]|$)|@adr-[0-9]" % "|".join(
-        ERE_SPECIAL.sub(r"\\\1", a) for a in sorted(set(aliases) | set(WORDS2)))
+    ere = "(%s)([[:space:]]|$)%s" % ("|".join(
+        ERE_SPECIAL.sub(r"\\\1", a) for a in sorted(set(aliases) | set(WORDS2))),
+        "|@%s-[0-9]" % ERE_SPECIAL.sub(r"\\\1", tag) if tag else "")
     found, unread = cited_in_files(repos, ere, pattern, TOKEN2,
                                    [real, os.path.realpath(folder)], blocks=False)
     cited |= found
