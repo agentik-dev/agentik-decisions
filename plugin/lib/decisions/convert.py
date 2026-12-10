@@ -144,9 +144,13 @@ def _check_rows(draft, parsed, imported, number):
     if index is not None:
         # a place at the end of the joined rows is after the last row, not in it
         start, place = 0, None
-        for row in rows if index < len(joined) else rows[:-1]:
+        listed = rows if index < len(joined) else rows[:-1]
+        for at, row in enumerate(listed):
             if index <= start + len(row.text):
-                place = "in the row at %s" % _at(draft, row.line)
+                # n265: past N.0's end at a row's end, the next row is the extra one
+                extra = index == start + len(row.text) and index >= len(wanted) \
+                    and at + 1 < len(listed)
+                place = "in the row at %s" % _at(draft, listed[at + 1 if extra else at].line)
                 break
             start += len(row.text) + 1
         if place is None:

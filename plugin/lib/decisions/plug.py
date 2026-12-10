@@ -33,6 +33,9 @@ SUMMARY = "Keeps each repo's ledger of decisions and the owner's open questions.
 # The suite's design reserves `agentik rows` for this tool (P2); every other verb is its own.
 TOP = ("rows",)
 USAGE = "describe takes `describe --json` or `describe config --json [KEY]`"
+# s4e r1 R7: the keys whose value is read from the ledger; over a format this version
+# does not read, `describe config --json KEY` refuses these alone
+LEDGER_KEYS = ("ledger", "format")
 NEEDS = [{"name": "git", "kind": "program", "why": "finds the repo's top and reads its history",
           "optional": False},
          {"name": "respeak@agentik", "kind": "plugin",
@@ -118,15 +121,19 @@ def _top(cwd):
         return None
 
 
-def settings(cwd, env):
-    """The nine settings of R5, in their order, as they stand in `cwd` under `env`."""
-    form = None
+def settings(cwd, env, key=None):
+    """The nine settings of R5, in their order, as they stand in `cwd` under `env`. Over a
+    ledger of a format this version does not read, `key` alone answers, when it is one the
+    ledger does not set (s4e r1 R7)."""
+    form = unread = None
     try:
         found = locate(None, cwd)
     except FormatRefusal:
         found = form = format2.located(None, cwd)  # d47 R10: format 2 is read
         if found is None:
-            raise  # d45 R4: the contract's failure object, as for any other refusal
+            if key is None or key in LEDGER_KEYS:
+                raise  # d45 R4: the contract's failure object, as for any other refusal
+            unread = True
     except Refusal:
         found = None
     home = env.get("HOME") or os.path.expanduser("~")
@@ -152,7 +159,8 @@ def settings(cwd, env):
                      command="agentik decisions rows --root VALUE", note=FLAG),
             _setting("expire.days", "launch", days, days,
                      command="agentik decisions expire --days VALUE", note=FLAG),
-            _setting("cap.in_force", "fixed", None if form else IN_FORCE_CAP, IN_FORCE_CAP)]
+            _setting("cap.in_force", "fixed", None if form or unread else IN_FORCE_CAP,
+                     IN_FORCE_CAP)]
     for name in ("global", "tree", "hq", "repo"):
         figure = CEILINGS[name][0]
         rows.append(_setting("ceiling." + name, "fixed", figure, figure))
@@ -167,7 +175,7 @@ def config(key=None, cwd=None, env=None):
     env = os.environ if env is None else env
     layers = [{"name": "default", "path": None, "present": True, "travels": False},
               {"name": "env", "path": None, "present": bool(env.get(ENV)), "travels": False}]
-    found = settings(cwd, env)
+    found = settings(cwd, env, key)
     if key is not None:
         found = [s for s in found if s["key"] == key]
     return {"schema": "agentik.config/1", "ok": True, "tool": TOOL, "layers": layers,
