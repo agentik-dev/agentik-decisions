@@ -197,7 +197,7 @@ def _named(uri, report, paths, tails):
         return found
     raise Refusal("trace: %s: the uri %s names %d feature files read, and no folder above "
                   "the file holds one of them at that path: %s"
-                  % (report, _shown(uri), len(found),
+                  % (_shown(report), _shown(uri), len(found),
                      ", ".join(sorted(_shown(display(paths[one])) for one in found))))
 
 
@@ -234,7 +234,8 @@ def outcomes(tests, reports, read=()):
             if result.uri not in files:
                 files[result.uri] = _named(result.uri, report, paths, tails)
             if not files[result.uri]:
-                note = "%s: %s names no feature file read" % (report, _shown(result.uri))
+                note = "%s: %s names no feature file read" % (_shown(report),
+                                                              _shown(result.uri))
             else:
                 named = places.get(files[result.uri][0], {}).get(result.line, [])
                 for key, part in named:
@@ -247,7 +248,8 @@ def outcomes(tests, reports, read=()):
                         held["rows"].add(part)
                 if named:
                     continue
-                note = "%s: %s:%d names no test" % (report, _shown(result.uri), result.line)
+                note = "%s: %s:%d names no test" % (_shown(report), _shown(result.uri),
+                                                       result.line)
             if note not in told:
                 told.add(note)
                 notes.append(note)

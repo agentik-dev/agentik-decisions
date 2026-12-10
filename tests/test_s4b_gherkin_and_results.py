@@ -402,5 +402,40 @@ class N2(Folder):
                 self.assertEqual(results.statuses([test], found, self.repo), [want])
 
 
+class N4(Folder):
+    """Review 1's N4: the report's path is escaped as the uri is, in the refusal for a uri
+    naming several files and in each note."""
+
+    def report(self):
+        return os.path.join(self.tmp, "runs\x1b[2J", "r\n.json")
+
+    def assertEscaped(self, said):
+        self.assertNotIn("\x1b", said)
+        self.assertNotIn("\n", said)
+        self.assertIn("runs\\u001b[2J/r\\u000a.json: ", said)
+
+    def test_n4_the_refusal_escapes_the_report(self):
+        tests = []
+        for top in ("app", "web"):
+            self.write(os.path.join(top, "features", "a.feature"), ONE)
+            tests += gherkin.tests(self.path(top, "features", "a.feature"), ONE)
+        with self.assertRaises(Refusal) as caught:
+            cucumber.outcomes(tests, [(self.report(), [
+                cucumber.Result("features/a.feature", 2, True)])])
+        self.assertEscaped(str(caught.exception))
+
+    def test_n4_each_note_escapes_the_report(self):
+        self.write("features/a.feature", ONE)
+        tests = gherkin.tests(self.path("features", "a.feature"), ONE)
+        for uri, line, tail in (("features/b.feature", 2, "names no feature file read"),
+                                (self.path("features", "a.feature"), 9, "names no test")):
+            with self.subTest(tail=tail):
+                states, notes = cucumber.outcomes(tests, [(self.report(), [
+                    cucumber.Result(uri, line, True)])])
+                self.assertEqual((states, len(notes)), ({}, 1))
+                self.assertEscaped(notes[0])
+                self.assertTrue(notes[0].endswith(tail), notes[0])
+
+
 if __name__ == "__main__":
     unittest.main()
