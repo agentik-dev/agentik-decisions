@@ -7,17 +7,21 @@ before they convert it, and `questions.parse` takes `migrate.MAX_DIGITS`. R4 (n2
 `expire` writes its temp file with `common.TEMP_PREFIX`. Temp homes and temp repos only; the
 fixture is the made-up spool daemon `spoold`."""
 
+import contextlib
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
 
 from decisions import adrlog, ask, common, expire, format2, ledger, migrate, questions
+from decisions import selector
 from decisions.common import Refusal
 from tests.test_d45_format_guard import EMPTY, NEW, QUESTIONS, snapshot
 from tests.test_d45_format_guard import Base as D45Base
 from tests.test_d47_format2_reads import Base as D47Base
+from tests.test_render import FIXTURE
 
 LONG = "8" * 5000
 TOO_LONG = ("a question heading's number has 5000 digits, more than the 4299 a number of the "
@@ -132,12 +136,83 @@ class R1b(D45Base):
     def test_r1_new_a_quoted_key(self):
         self.refused("---\n\"format\": 2\n---\n", 2, "\"format\": 2")
 
-    def test_r1_the_other_writing_verbs(self):
-        for k, argv in enumerate((["answer", "8", "--pick", "Both", "--source", "me", "--text",
-                      "The ferry also runs at night.", "--area", "Transport"],
-                                  ["ask"], ["render", "--fold-tails"], ["migrate", "--import"])):
-            with self.subTest(argv=argv):
-                self.refused("---\nFormat: 2\n---\n", 2, "Format: 2", argv, "spoold-%d" % k)
+    def test_r1_migrate_import(self):
+        self.refused("---\nFormat: 2\n---\n", 2, "Format: 2", ["migrate", "--import"])
+
+
+CAPITAL = "---\nFormat: 2\n---\n"
+PROPOSED = EMPTY.replace("## Proposed\n\n", "## Proposed\n\n8. **A night ferry?** The ferry "
+                         "also runs at night. (2026-01-05)\n\n")
+RENDERED = QUESTIONS.split("## 8.")[1].replace("**Recommendation.** The ferry also runs at "
+                                               "night.", "**Recommendation.** Run it at night.")
+
+
+def based(text):
+    """Question file `text` with block 8 holding its base line, as `ask` writes it."""
+    head, mark, block = text.partition("## 8.")
+    return head + questions.stamped(mark + block) + "\n"
+
+
+class R1Writes(D45Base):
+    """r1 B2: each format-1 verb guarded for a write, on a fixture where 8028ad3 rewrites
+    DECISIONS.md; `ask` is guarded on its write-back of the ledger alone, so an `ask` that
+    leaves the ledger's bytes as they are runs as it did at 8028ad3."""
+
+    def fixture(self, name, text, commit=False):
+        """A repo whose ledger is `text`, committed with `commit`, and whose question file
+        holds block 8 with its base line, or no question with `commit`."""
+        repo = self.repo(name, text)
+        self.write(os.path.join(repo, "OPEN-QUESTIONS.md"),
+                   QUESTIONS.split("## 8.")[0] if commit else based(QUESTIONS))
+        if commit:
+            for argv in (["add", "DECISIONS.md"], ["commit", "-q", "-m", "the ledger"]):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t", "-c",
+                                "commit.gpgsign=false"] + argv, cwd=repo, check=True,
+                               capture_output=True)
+        return repo
+
+    def rendering(self):
+        """`ask`'s renderer, stood in for: it rewrites block 8's recommendation."""
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(mock.patch.object(selector, "renderer",
+                                              return_value={"root": self.tmp, "version": "1"}))
+        stack.enter_context(mock.patch.object(selector, "render",
+                                              return_value=("## 8." + RENDERED, None)))
+
+    def refused(self, repo, argv):
+        before = snapshot(repo)
+        code, out, err = self.run_cli(*argv)
+        text = " ".join((out + err).split())
+        self.assertEqual(code, 2, text)
+        self.assertIn("DECISIONS.md:2: " + WRITE % "Format: 2", text)
+        self.assertEqual(snapshot(repo), before)
+
+    def test_r1_answer(self):
+        self.refused(self.fixture("spoold", CAPITAL + EMPTY), [
+            "answer", "8", "--pick", "Both", "--source", "me", "--text",
+            "The ferry also runs at night.", "--area", "Transport"])
+
+    def test_r1_render_fold_tails(self):
+        self.refused(self.fixture("spoold", CAPITAL + FIXTURE, commit=True),
+                     ["render", "--fold-tails"])
+
+    def test_r1_ask_writing_the_ledger(self):
+        repo = self.fixture("spoold", CAPITAL + PROPOSED)
+        self.rendering()
+        self.refused(repo, ["ask"])
+
+    def test_r1_ask_leaving_the_ledger(self):
+        for k, (text, render) in enumerate(((PROPOSED, False), (EMPTY, True))):
+            repo = self.fixture("spoold-%d" % k, CAPITAL + text)
+            path = os.path.join(repo, "DECISIONS.md")
+            with self.subTest(text=text, render=render):
+                if render:
+                    self.rendering()
+                before = snapshot(repo)[path]
+                code, out, err = self.run_cli("ask")
+                self.assertEqual(code, 0, out + err)
+                self.assertEqual(snapshot(repo)[path], before)
 
     def test_r1_a_read_verb_is_unchanged(self):
         self.repo("spoold", "---\nFormat: 2\n---\n" + EMPTY)

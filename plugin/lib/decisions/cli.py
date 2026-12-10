@@ -1306,11 +1306,12 @@ def main(argv=None, out=None, err=None):
                 raise
             return dispatch2(args, path, out, err)
         format1_only(args, path)
-        if args.verb in ("new", "answer", "ask") or (
+        if args.verb in ("new", "answer") or (
                 args.verb == "render" and getattr(args, "fold_tails", False)) or (
                 args.verb == "migrate" and getattr(args, "import_", False)):
             # e2 R1: a verb that may write the format-1 ledger file refuses a front matter a
-            # YAML reader reads as format 2; a read verb keeps the guard `locate` ran
+            # YAML reader reads as format 2; a read verb keeps the guard `locate` ran, and
+            # `ask` is guarded on its write-back of the ledger alone (r1 B2)
             format_guard(path, os.getcwd(), write=True)
         return VERBS[args.verb](args, path, out, err)
     except Refusal as exc:
