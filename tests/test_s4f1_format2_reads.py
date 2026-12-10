@@ -154,7 +154,8 @@ class R2(D47Base):
         ledger = os.path.join(repo, "DECISIONS.md")
         for argv, said in ((["show", "99"], "show: no ADR 99 is in decisions, its proposed/ or "
                                             "its archive/"),
-                           (["log", "99"], "log: no ADR 99 is in decisions or its proposed/"),
+                           (["log", "99"], "log: no ADR 99 is in decisions, its proposed/ or "
+                                           "its archive/"),
                            (["log", "--area", "Printing"], "log: no ADR in decisions has the "
                                                            "area")):
             code, out, err = self.run_cli(*argv, "--ledger", ledger)
