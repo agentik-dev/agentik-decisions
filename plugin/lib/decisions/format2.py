@@ -1177,8 +1177,7 @@ def cmd_accept(args, path, out, err):
         _sound(path, "accept")
         cut = Cut(path, args.numbers, excepted)
         batch = Batch(path, cut.numbers, "accept", rules, today(), cut.texts)
-        preview(path, batch, codes, out,
-                [(ident, sentence) for _n, ident, _raw, sentence in cut.left])
+        preview(path, batch, codes, out, cut.listed)
         cut.say(out)
         _warn(err, "accept", preference_warnings(path, _batch_adrs(batch), "accept"))
         return 0
@@ -1204,7 +1203,7 @@ def cmd_accept(args, path, out, err):
     recorded(out, batch)
     _warn(err, "accept", warnings)
     for _draft, _text, lines in drafts:
-        out.writelines("Left in draft ADR %s: %s (was %s) %s\n" % line for line in lines)
+        out.writelines(line + "\n" for line in lines)
     cut.say(out)
     from .render import gate_said
     gate_said(out, "accept", list_gates(path, err, "accept"))
@@ -1228,11 +1227,14 @@ LEFT_OUT = "%s %s %s left out of ADR %d at its acceptance on %s."
 class Cut:
     """d54 R3: the drafts `numbers` with each `--except N.K` line cut. `texts` {N: the cut
     text}; `numbers` the ADRs still accepted; `empty` the ADRs left with no added statement, whose
-    drafts stay as they are; `left` [(N, N.K, the line's text after `- N.K`, sentence)]."""
+    drafts stay as they are; `left` [(N, N.K, the line's text after `- N.K`, sentence)];
+    `retired` {N: [each `retires A.B` line the new draft takes]}; `listed` [(first, rest)]
+    of each `left in a draft:` line of the preview, in the batch's order."""
 
     def __init__(self, path, numbers, excepted):
         folder = folder_of(path)
         self.texts, self.empty, self.left, self.titles = {}, [], [], {}
+        self.retired, self.listed = {}, []
         named = []
         for raw in excepted:
             match = adr.IDENT.match(raw.strip())
@@ -1241,18 +1243,24 @@ class Cut:
                               "nothing written" % raw)
             if match.group(0) not in named:
                 named.append(match.group(0))
-        parsed = {}
+        parsed, faults = {}, {}
         for number in dict.fromkeys(numbers) if named else ():
             draft = _draft_of(folder, number, "accept")
             if draft is None:
                 continue
-            text = _bytes_text(draft)
             try:
+                text = _bytes_text(draft)
                 parsed[number] = (text, adr.parse(text))
-            except adr.Malformed:
-                continue
+            except Refusal as exc:
+                faults[number] = str(exc)
+            except adr.Malformed as exc:
+                faults[number] = exc.at(display(draft))
         for ident in named:
             number = int(ident.split(".")[0])
+            if number in faults:
+                # s4f2 R5: the draft's own fault, not a statement it lacks
+                raise Refusal("accept: --except %s: ADR %d: %s. Nothing written."
+                              % (ident, number, faults[number]))
             if number not in parsed or ident not in parsed[number][1].adds:
                 raise Refusal(EXCEPT_NONE % ident)
         for number, (text, adr_) in parsed.items():
@@ -1263,20 +1271,29 @@ class Cut:
             gone = {op.line - 1 for op in ops}
             if len(ops) == len(adr_.adds):      # d54 N1: removals alone are not accepted
                 self.empty.append(number)
+                self.listed += [(op.adds, op.sentence) for op in ops]  # s4f2 R5
                 continue
+            # s4f2 R5: a `retires A.B` line is no kept statement's, so it goes with the cut
+            # ones; a `(rewords A.B)` or `(replaces A.B)` stays with its own statement
+            retires = [op for op in adr_.operations if op.kind in ("retires", "unbuilt")]
+            gone |= {op.line - 1 for op in retires}
             self.texts[number] = "".join(l for i, l in enumerate(lines) if i not in gone)
             self.titles[number] = adr_
             self.left += [(number, op.adds, adr._bare(lines[op.line - 1]).rstrip()[
                 len("- %s" % op.adds):], op.sentence) for op in ops]
+            self.retired[number] = [adr._bare(lines[op.line - 1]).rstrip()[len("- "):]
+                                    for op in retires]
+            self.listed += [(op.adds, op.sentence) for op in ops] + [
+                tuple(line.split(" ", 1)) for line in self.retired[number]]
         self.numbers = [n for n in numbers if n not in self.empty]
         if not self.numbers:
             raise Refusal("accept: every ADR of the batch is left with no added statement; "
                           "nothing written")
 
     def drafts(self, path, batch, rules, date):
-        """[(path, text, [(M, M.K, N.K, sentence)])]: one new draft for each ADR a statement
-        was cut from, numbered from `next_number`, each one that `accept` takes on the state
-        `batch` leaves; a Refusal when one would not be."""
+        """[(path, text, [each `Left in draft ADR M:` line])]: one new draft for each ADR
+        a statement was cut from, numbered from `next_number`, each one that `accept` takes on
+        the state `batch` leaves; a Refusal when one would not be."""
         from .format2_questions import draft_text
         made, number = [], next_number(path)
         for adr_number in sorted(self.titles):
@@ -1290,7 +1307,8 @@ class Cut:
             context = source.sections.get("Context", "").strip()
             context = "%s\n\n%s" % (context, said) if context else said
             decision = ["- %d.%d%s" % (number, k, rest)
-                        for k, (_n, _ident, rest, _s) in enumerate(mine, 1)]
+                        for k, (_n, _ident, rest, _s) in enumerate(mine, 1)] + [
+                "- " + line for line in self.retired.get(adr_number, ())]
             text = draft_text(number, source.title, source.area, date, context, decision)
             # review r1 N3: the leftover draft names the preferences its source named
             text = with_after_source(text, [(key, ", ".join(getattr(source, name)))
@@ -1302,8 +1320,12 @@ class Cut:
                               "be refused: %s Nothing written." % (adr_number, " ".join(refused)))
             place = os.path.join(folder_of(path), DRAFTS, "%04d-%s.md" % (number,
                                                                          slug(source.title)))
-            made.append((place, text, [(number, "%d.%d" % (number, k), ident, sentence)
-                                       for k, (_n, ident, _r, sentence) in enumerate(mine, 1)]))
+            made.append((place, text, ["Left in draft ADR %d: %d.%d (was %s) %s"
+                                       % (number, number, k, ident, sentence)
+                                       for k, (_n, ident, _r, sentence) in enumerate(mine, 1)]
+                         + ["Left in draft ADR %d: %s (was in ADR %d)" % (number, line,
+                                                                          adr_number)
+                            for line in self.retired.get(adr_number, ())]))
             number += 1
         return made
 

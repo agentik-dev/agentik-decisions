@@ -187,3 +187,58 @@ class R4Answer(d53.Fixture):
         self.assertIn("answer: warning: %s is still there (Permission denied); delete it by "
                       "hand\n" % display(draft), err)
         self.assertEqual(adr.parse(self.read(self.placed(4))).status, "accepted")
+
+
+class R5Cut(Base):
+
+    def test_r5_except_into_an_unparsable_draft(self):
+        repo = self.repo(drafts={3: ADR3, 5: make(5, ["- 5.1 `spoold` MUST stop.",
+                                                       "* not an operation"],
+                                                  status="proposed")})
+        said = self.refused(repo, "accept", "3", "5", "--except", "5.1", "--source", "s")
+        self.assertIn("not an operation", said)
+        self.assertIn("0005-draft.md", said)
+        self.assertNotIn("names no statement", said)
+
+    def test_r5_preview_left_line_for_a_whole_adr(self):
+        repo = self.repo(drafts={3: ADR3, 5: ADR5, 9: ADR9, 10: ADR10})
+        self.ok("accept", "3", "5", "--source", "s")
+        before = snapshot(repo)
+        out = self.ok("accept", "9", "10", "--except", "9.1", "--preview")
+        self.assertEqual(snapshot(repo), before)
+        self.assertIn("\nleft in a draft: 9.1 %s\n--- DECISIONS.md" % S91, out)
+        self.assertIn("Not accepted: ADR 9, every statement it adds left out", out)
+
+    def test_r5_partial_cut_keeps_its_own_removals(self):
+        self.repo(drafts={3: ADR3, 15: ADR15})
+        self.ok("accept", "3", "--source", "s")
+        ledger = os.path.join(self.decisions, os.pardir, "DECISIONS.md")
+        out = self.ok("accept", "15", "--except", "15.1", "--source", "s")
+        self.assertIn("  15.2 added: %s\n" % Y15, out)
+        self.assertIn("  3.2 removed: reworded as 15.2\n", out)
+        self.assertNotIn("3.1 removed", out)
+        self.assertIn("Left in draft ADR 16: 16.1 (was 15.1) %s\n" % X15, out)
+        self.assertIn("Left in draft ADR 16: retires 3.1 (was in ADR 15)\n", out)
+        self.assertIn("3.1", self.read(ledger))
+        fifteen = self.read(self.placed(15))
+        self.assertNotIn("retires 3.1", fifteen)
+        place = os.path.join(self.decisions, "proposed")
+        sixteen = self.read(os.path.join(place, os.listdir(place)[0]))
+        self.assertIn("- 16.1 %s\n- retires 3.1\n" % X15, sixteen)
+        self.assertEqual(adrlog.lint(self.decisions), [])
+        self.ok("accept", "16", "--source", "s")
+        self.assertNotIn("- 3.1 ", self.read(ledger))
+
+    def test_r5_partial_cut_preview(self):
+        self.repo(drafts={3: ADR3, 15: ADR15})
+        self.ok("accept", "3", "--source", "s")
+        out = self.ok("accept", "15", "--except", "15.1", "--preview")
+        self.assertIn("\nleft in a draft: 15.1 %s\nleft in a draft: retires 3.1\n" % X15, out)
+        self.assertIn("  rewords 3.2\n", out)
+
+    def test_r5_skill_says_where_accept_runs(self):
+        with open(os.path.join(HERE, os.pardir, "plugin", "skills", "ask", "SKILL.md"),
+                  encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("`accept` runs only in the main working tree, on the ledger's branch",
+                      text)
