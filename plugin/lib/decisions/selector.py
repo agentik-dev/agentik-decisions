@@ -186,7 +186,7 @@ def write_back(path, path_q, asked, rendered, err, ledger=True, tag=None):
             new = new if new is not None and new.text != old.text else None
             written = now.text if new is None else new.text
             if new is None and now.base == questions.digests(now.text) + (
-                    (questions.mark_of(now.text, tag),) if done else ()):
+                    (questions.mark_of(now.raw, tag),) if done else ()):
                 continue
             written = questions.stamped(written, tag if done else None)
             if new is not None:

@@ -110,6 +110,39 @@ class R1RenderMark(Asking):
         code, _, err = self.ask()
         self.assertEqual((code, err, self.runs()), (0, ONE, 2))
 
+    def test_r1_trailing_blanks_on_a_line_render_again(self):
+        """r1 B2: the review's test_p1; trailing blanks are a Markdown line break."""
+        self.marked()
+        self.edit("Keeps one interpreter.", "Keeps one interpreter.   ")
+        self.rendered()
+        code, _, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, ONE, 2))
+        code, _, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, "", 2))
+
+    def test_r1_a_blank_line_removed_after_the_base_line_renders_again(self):
+        """r1 B2: the review's test_p1b; the base line alone is left out of the mark."""
+        self.marked()
+        text = self.read(self.questions)
+        block = next(b for b in questions.parse(text).blocks if b.number == 10)
+        lines = text.splitlines(keepends=True)
+        base = next(i for i in range(block.start, block.stop)
+                    if lines[i].startswith("<!-- decisions: base"))
+        self.assertEqual(lines[base + 1], "\n")
+        self.write(self.questions, "".join(lines[:base + 1] + lines[base + 2:]))
+        self.rendered()
+        code, _, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, ONE, 2))
+        code, _, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, "", 2))
+
+    def test_r1_the_mark_is_the_source_bytes_but_the_base_line(self):
+        """r1 B2: the mark reads the block as written, its base line alone left out."""
+        text = "## 10. Q\n\n<!-- decisions: base 1a2b3c4d -->\n\nOne.  \n\n**Your answer:**\n"
+        self.assertEqual(questions.source(text), "## 10. Q\n\n\nOne.  \n\n**Your answer:**")
+        self.assertNotEqual(questions.mark_of(text, "t"),
+                            questions.mark_of(text.replace("One.  ", "One."), "t"))
+
     def test_r1_a_repo_config_change_renders_again(self):
         config = os.path.join(self.tmp, ".claude", "respeak")
         os.makedirs(config)

@@ -25,8 +25,8 @@ that exact shape (d42): with none, or with two or more, it has none, each such l
 stays in its text as any line does, and every line of it is the owner's. A second
 base line in a block is a problem; a block with none is not. A block whose render `ask`
 kept holds one D more at its end, its mark (s4e R1): the first 8 hex digits of the sha256
-of the render's tag and the block's text as the file holds it, its base line out and
-each line's trailing blanks cut, so a whitespace-only edit changes it. The tag is what
+of the render's tag and the block's text as the file holds it, byte for byte, its base
+line alone left out (r1 B2), so a whitespace-only edit changes it. The tag is what
 decides a render besides the text (`selector.render_tag`). While its other Ds are its
 text's and its mark is the text's under the tag of this run, `ask` renders it no more.
 A base line that ends in MARK, the mark before s4e (ux16 R2), renders once more.
@@ -93,7 +93,9 @@ BASE = re.compile(r"^<!-- decisions: base((?: [0-9a-f]{8})+) -->$")
 # after it; with none or more than one, a line of that shape is a line like any other.
 Block = collections.namedtuple("Block",
                                "number title start stop text labels options parts answer "
-                               "stray base")
+                               "stray base raw", defaults=("",))
+# raw (s4e r1 B2): the block's lines from its heading to its last non-blank one as the file
+# holds them, its base line alone left out; the text its mark is of
 # decided, answered: (1-based line, text) per non-blank line; problems: (line, message).
 Questions = collections.namedtuple("Questions", "blocks decided answered problems")
 
@@ -173,16 +175,9 @@ def digests(text):
 
 
 def source(text):
-    """Block text `text` as the file holds it once stamped: its heading, one blank line,
-    then its lines, base lines out, each line's trailing blanks cut, no blank line at
-    either end (s4e R1)."""
-    lines = [line.rstrip() for line in text.rstrip("\n").splitlines()]
-    rest = [line for line in lines[1:] if not BASE.match(line)]
-    while rest and not rest[0]:
-        rest.pop(0)
-    while rest and not rest[-1]:
-        rest.pop()
-    return "\n".join(lines[:1] + ([""] + rest if rest else []))
+    """Block text `text` as the file holds it, each line byte for byte, its base lines alone
+    left out, one newline between lines and none at its end (s4e r1 B2)."""
+    return "\n".join(line for line in text.splitlines() if not BASE.match(line.rstrip()))
 
 
 def mark_of(text, tag):
@@ -201,7 +196,7 @@ def is_rendered(block, tag=None):
     if tag is None:
         return block.base is not None and block.base[:-1] == found and \
             len(block.base) == len(found) + 1
-    return block.base == found + (mark_of(block.text, tag),)
+    return block.base == found + (mark_of(block.raw, tag),)
 
 
 def stamped(text, tag=None):
@@ -211,9 +206,12 @@ def stamped(text, tag=None):
     rest = [line for line in lines[1:] if not BASE.match(line.rstrip())]
     while rest and not rest[0].strip():
         rest.pop(0)
-    marks = () if tag is None else (mark_of(text, tag),)
-    base = "<!-- decisions: base %s -->" % " ".join(digests(text) + marks)
-    return "\n".join(lines[:1] + ["", base] + ([""] + rest if rest else []))
+
+    def written(marks):
+        base = "<!-- decisions: base %s -->" % " ".join(digests(text) + marks)
+        return "\n".join(lines[:1] + ["", base] + ([""] + rest if rest else []))
+    # r1 B2: the mark is of the block as written here, which `source` reads past the base
+    return written(() if tag is None else (mark_of(written(()), tag),))
 
 
 def base_rows(lines, start, stop):
@@ -283,7 +281,8 @@ def make_block(number, title, start, stop, lines):
             kept.append(lines[i].rstrip())
     base = tuple(BASE.match(lines[bases[0]].rstrip()).group(1).split()) if bases else None
     return Block(number, title, start, stop, "\n".join(kept), labels, options, parts, answer,
-                 tuple(stray), base)
+                 tuple(stray), base, "\n".join(lines[i] for i in range(start, end)
+                                               if i not in bases))
 
 
 def check_list(rows, name, problems, tail):
