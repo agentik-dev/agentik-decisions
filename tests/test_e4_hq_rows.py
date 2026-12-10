@@ -138,7 +138,8 @@ class R2ListFirstLane(unittest.TestCase):
 
     def lane(self, text):
         at = 0
-        for needle in ("agentik session gates write .claude/edit-gates --from", "--preview",
+        for needle in ("agentik session gates write <repo>/.claude/edit-gates --from",
+                       "--preview",
                        "--expect <hash>", "agentik session gates write <file> --from <draft>",
                        "--preview", "--expect <hash>"):
             found = text.find(needle, at)
@@ -158,6 +159,14 @@ class R2ListFirstLane(unittest.TestCase):
         text = step(INSTRUCT, 7)
         self.folder_first(text[text.index("- an instruction file"):])
         self.folder_first(step(AUDIT, 6))
+
+    def test_r2_n4_the_list_is_named_at_the_repos_top_level(self):
+        text = step(INSTRUCT, 7)
+        for lane in (text[text.index("- an instruction file"):], step(AUDIT, 6)):
+            self.assertIn("`<repo>` the repo's top level (`git rev-parse --show-toplevel`)",
+                          lane)
+            self.assertIn("`mkdir -p <repo>/.claude`", lane)
+            self.assertNotIn(" .claude/edit-gates", lane)
 
     def test_r2_instruct_step_7_names_the_list_then_the_file(self):
         text = step(INSTRUCT, 7)
