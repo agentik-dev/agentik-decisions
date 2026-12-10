@@ -114,3 +114,75 @@ class R2Records(Records):
         self.assertEqual(read(questions), before)
         self.assertFalse(os.path.exists(os.path.join(self.repo, "OPEN-QUESTIONS.md")))
 
+
+class R3Legacy(D45Base):
+    """R3 (n281): a legacy line's number longer than `migrate.MAX_DIGITS` is refused, as
+    `next_number` refuses a heading's, before it is converted."""
+
+    def test_r3_legacy_numbers_refuses_a_long_number(self):
+        text = EMPTY + "\n" + LEGACY + "\n\n7. An old entry.\n%s. A long one.\n" % LONG
+        with self.assertRaises(Refusal) as caught:
+            ask.legacy_numbers(text)
+        self.assertEqual(str(caught.exception), "new: DECISIONS.md:12: " + TOO_LONG
+                         % "a legacy ledger line's")
+        self.assertEqual(ask.legacy_numbers(text.replace(LONG, "8" * 4299)),
+                         [7, int("8" * 4299)])
+
+    def test_r3_new_refuses_a_long_legacy_line(self):
+        text = EMPTY + "\n" + LEGACY + "\n\n%s. A long one.\n" % LONG
+        repo = self.repo("spoold", text)
+        before = snapshot(repo)
+        code, out, err = self.run_cli(*NEW)
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("new: DECISIONS.md:11: " + TOO_LONG % "a legacy ledger line's",
+                      said(out, err))
+        self.assertEqual(snapshot(repo), before)
+
+
+class R3Link(C2Base):
+    """R3 (n281): on a format-2 ledger, a CLAUDE.md that is a link to nothing: `render` and
+    `init` refuse alike, naming the link and its missing target, and neither names the
+    other; nothing is written."""
+
+    def linked(self, name="gone.md"):
+        repo = self.repo()
+        claude = os.path.join(repo, "CLAUDE.md")
+        os.remove(claude)
+        os.symlink(name, claude)
+        return repo
+
+    def refused(self, repo, argv, verb, shown="gone.md"):
+        before = snapshot(self.tmp)
+        code, out, err = self.run_cli(*argv)
+        self.assertEqual(code, 2, out + err)
+        self.assertIn(LINK % (verb, shown), said(out, err))
+        self.assertNotIn("agentik decisions init", err)  # the refusal and its card
+        self.assertNotIn("agentik decisions render", err)
+        self.assertEqual(snapshot(self.tmp), before)
+
+    def test_r3_render_refuses_a_link_to_nothing(self):
+        repo = self.linked()
+        self.refused(repo, ["render"], "render")
+        self.refused(repo, ["render", "--check"], "render")
+
+    def test_r3_init_refuses_a_link_to_nothing(self):
+        repo = self.linked()
+        self.refused(repo, ["init"], "init")
+        self.refused(repo, ["init", "--format", "2"], "init")
+
+    def test_r3_a_link_to_a_link_to_nothing(self):
+        repo = self.linked("mid.md")
+        os.symlink(os.path.join(self.tmp, "away", "gone.md"), os.path.join(repo, "mid.md"))
+        shown = ledger.display(os.path.join(self.tmp, "away", "gone.md"), repo)
+        self.refused(repo, ["render"], "render", shown)
+        self.refused(repo, ["init"], "init", shown)
+
+    def test_r3_format_one_unchanged(self):
+        one = self.home("work", "one")
+        self.format_one(one)
+        os.symlink("gone.md", os.path.join(one, "CLAUDE.md"))
+        os.chdir(one)
+        code, out, err = self.run_cli("render", "--ledger", os.path.join(one, "DECISIONS.md"))
+        self.assertEqual(code, 2, out + err)
+        self.assertNotIn("which is not there", out + err)
+

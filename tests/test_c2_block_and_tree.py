@@ -239,17 +239,20 @@ class R2NoClaude(Base):
                       "render` writes its block" % os.path.join(repo, "DECISIONS.md"), err)
 
     def test_r2_init_on_a_dangling_link(self):
-        # c2 r1 B2: CLAUDE.md a link to nothing; render names init, so init names no render
+        # c2 r1 B2: CLAUDE.md a link to nothing; e5 R3 (n281): render and init refuse alike,
+        # naming the link and its missing target, and neither names the other
         repo = self.repo()
         os.remove(os.path.join(repo, TARGET))
         os.symlink(os.path.join(self.tmp, "gone.md"), os.path.join(repo, TARGET))
+        link = ("CLAUDE.md is a link to %s, which is not there; remove the link or create its "
+                "target; nothing written" % os.path.join(self.tmp, "gone.md"))
         code, out, err = self.run_cli("render")
         self.assertEqual(code, 2, out + err)
-        self.assertIn("`agentik decisions init` adds it", err)
+        self.assertIn("render: " + link, " ".join(err.split()))
+        self.assertNotIn("agentik decisions init", err)
         code, out, err = self.run_cli("init", "--format", "2")
         self.assertEqual((code, out), (2, ""), err)
-        self.assertIn("init: a ledger is already at %s; nothing written\n" % os.path.join(
-            repo, "DECISIONS.md"), err)
+        self.assertIn("init: " + link, " ".join(err.split()))
         self.assertNotIn("render", err)
         self.assertFalse(os.path.exists(os.path.join(repo, TARGET)))
 
