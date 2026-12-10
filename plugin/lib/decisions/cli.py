@@ -460,7 +460,7 @@ def _group_map():
 
 def top_help(parser):
     """ux13 R1 + ux15: scannable Level-1 help index with groups, verbs, and pointers."""
-    rows = described_verbs(parser, list(VERBS))
+    rows = described_verbs(parser)  # e7 R2: the parser's own list, no table passed
     plain_mode = term.Mode(surface=term.SURFACE_PLAIN, color=False)
     index_lines = term.format_help_index(
         name="agentik-decisions",
@@ -566,7 +566,7 @@ def all_help(parser):
     for gname, gverbs, gsum in GROUPS:
         lines.append("  %-12s%s (%s)" % (gname, ", ".join(gverbs), gsum))
     lines += ["", flags_help().split("\n", 2)[2].rstrip(), "", LEDGER.rstrip()]
-    for verb in VERBS:
+    for verb in sub_map:  # e7 R2: every verb the parser adds, in help's order
         lines += ["", "%s:" % verb]
         lines += ["  " + ln for ln in sub_map[verb].format_help().splitlines()]
     return "\n".join(lines) + "\n"
@@ -1119,10 +1119,10 @@ def _handle_builtin_help(rest, t):
         if topic in _group_map():
             t.help_page(group_help(topic), version=VERSION, tool_name="agentik decisions")
             return 0
-        if topic in VERBS:
-            sub = next(a for a in parser._actions
-                       if a.__class__.__name__ == "_SubParsersAction").choices[topic]
-            t.help_page(sub.format_help(), version=VERSION, tool_name="agentik decisions")
+        subs = next(a for a in parser._actions
+                    if a.__class__.__name__ == "_SubParsersAction").choices
+        if topic in subs:  # e7 R2: every verb the parser adds, format 2's among them
+            t.help_page(subs[topic].format_help(), version=VERSION, tool_name="agentik decisions")
             return 0
         shown = topic if PLAIN.match(topic) else "that topic"
         t.refusal_card(label="help", state="unknown topic",
