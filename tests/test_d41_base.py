@@ -224,6 +224,8 @@ class Asked(Base):
         with mock.patch("os.replace", side_effect=PermissionError(1, "Operation not permitted")):
             code, out, err = self.ask("9", env={})
         self.assertEqual(code, 0, err)
-        self.assertEqual(err.count("the questions stay as written"), 2, err)
+        # s4e r1 N2: one D past the digests is a mark's shape, kept with no renderer, so no
+        # stamp is tried; the failed stamp is in test_s4e_questions_and_guards
+        self.assertEqual(err.count("the questions stay as written"), 1, err)
         self.assertEqual(sha(self.questions), before)
         self.assertEqual(json.loads(out)[0]["questions"][0]["header"], "Decision 9")

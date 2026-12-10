@@ -226,6 +226,42 @@ class R1RenderMark(Asking):
         self.assertEqual(len(json.loads(out)[0]["questions"]), 3)
 
 
+    def test_r1_no_renderer_leaves_the_file_and_its_marks(self):
+        """r1 N2: the review's test_p4; with no renderer the marked file is not written."""
+        self.marked()
+        before = self.read(self.questions)
+        empty = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, empty)
+        code, out, err = self.ask(env=dict(self.env, RESPEAK_ROOT=empty))
+        self.assertEqual((code, self.runs()), (0, 1))
+        self.assertEqual(err, "ask: no respeak (RESPEAK_ROOT or an installed plugin); the "
+                         "questions stay as written\n")
+        self.assertEqual(self.read(self.questions), before)
+        code, _, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, "", 1))
+
+    def test_r1_no_renderer_still_stamps_a_base_line_of_no_mark_shape(self):
+        """r1 N2: a base line that is no mark's shape, a deleted line's D at its head, is
+        stamped again with no renderer (d41 ruling 6), and a failed stamp warns."""
+        text = self.read(self.questions)
+        block = next(b for b in questions.parse(text).blocks if b.number == 9)
+        self.write(self.questions, text.replace(
+            "<!-- decisions: base %s" % block.base[0],
+            "<!-- decisions: base deadbeef %s" % block.base[0], 1))
+        before = self.read(self.questions)
+        empty = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, empty)
+        env = dict(self.env, RESPEAK_ROOT=empty)
+        with mock.patch("os.replace", side_effect=PermissionError(1, "Operation not permitted")):
+            code, _, err = self.ask("9", env=env)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(err.count("the questions stay as written"), 2, err)
+        self.assertEqual(self.read(self.questions), before)
+        code, _, err = self.ask("9", env=env)
+        self.assertEqual(code, 0, err)
+        now = next(b for b in questions.parse(self.read(self.questions)).blocks if b.number == 9)
+        self.assertEqual(now.base, questions.digests(now.text))
+
 class R2TypedMark(Asking):
 
     def legacy(self, number=10):

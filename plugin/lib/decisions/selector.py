@@ -344,9 +344,12 @@ def asked_blocks(path, path_q, text, wanted, err, ledger=True, again=False):
         rendered, why = render(stale, path_q, err, root)
         if rendered is None:
             err.write("ask: %s; the questions stay as written\n" % why)
+            # r1 N2: with no render, a block marked under any tag keeps its base line
+            stale = [b for b in stale if not questions.is_rendered(b)]
         # d41 ruling 6: the base lines are written with a render or without, unless the
         # directory refused the render already; d42: only an asked block's, each based
-        if rendered is not None or os.access(os.path.dirname(path_q) or os.curdir, os.W_OK):
+        if stale and (rendered is not None or
+                      os.access(os.path.dirname(path_q) or os.curdir, os.W_OK)):
             text = write_back(path, path_q, stale, rendered, err, ledger=ledger, tag=tag)
     return askable(questions.parse(text), {b.number for b in asked}, err, warned)
 
