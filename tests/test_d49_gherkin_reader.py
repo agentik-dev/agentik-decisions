@@ -316,11 +316,12 @@ class Report(unittest.TestCase):
     def test_r5_tables_reported_at_the_outline_line_share_the_result(self):
         first, second = gherkin.tests(URI, LIMITS)[:2]
         passed = [results.Result(URI, 5, "passed")] * 3
+        # s4b R3: a result at the outline's line passes and fails no row
         self.assertEqual([results.status(t, passed, ROOT) for t in (first, second)],
-                         ["passed", "passed"])
+                         ["not run", "not run"])
         failed = passed[:2] + [results.Result(URI, 5, "failed")]
         self.assertEqual([results.status(t, failed, ROOT) for t in (first, second)],
-                         ["failed", "failed"])
+                         ["not run", "not run"])
 
     def test_r5_a_relative_and_an_absolute_uri_both_match(self):
         relative = gherkin.tests(URI, LIMITS)[2]

@@ -53,10 +53,19 @@ def _objects(holder, key, where):
     return value
 
 
+def _hook(entry):
+    """s4b R3: whether the `steps` entry `entry` is a hook, as Cucumber.js writes one:
+    `"hidden": true`, or the keyword `Before` or `After`."""
+    keyword = entry.get("keyword")
+    return entry.get("hidden") is True or (
+        isinstance(keyword, str) and keyword.strip() in ("Before", "After"))
+
+
 def _statuses(element, where):
     """The status of each step and each before or after hook of one element, a step's own
-    hooks included, lower case, None where a result or status is absent; (statuses, whether
-    it has a step)."""
+    hooks included, lower case, None where a result or status is absent, then the
+    element's own status where it holds one, as behave writes it; (statuses, whether it
+    has a step that is no hook entry)."""
     steps = _objects(element, "steps", where)
     entries = steps + _objects(element, "before", where) + _objects(element, "after", where)
     for index, one in enumerate(steps, 1):
@@ -74,7 +83,10 @@ def _statuses(element, where):
         if status is not None and not isinstance(status, str):
             raise Unreadable("A status in %s is not a string." % where)
         found.append(status.lower() if status is not None else None)
-    return found, bool(steps)
+    own = element.get("status")
+    if isinstance(own, str):
+        found.append(own.lower())
+    return found, any(not _hook(one) for one in steps)
 
 
 def _status(found, has_step):
@@ -151,7 +163,8 @@ def status(test, results, root):
     """`passed`, `failed`, `not run` or `other` for one `gherkin.Test`. A result counts when
     its uri, read against `root`, names the test's file (read against `root` too), the
     same file by `os.stat`; a `file:` uri is read as its path. A plain scenario takes the
-    results at its line; a table those at its row lines."""
+    results at its line; a table those at its row lines alone (s4b R3), so a result at its
+    outline's line passes no row, and a table with none reads `not run`."""
     if _RESOLVED[0] is not results or _RESOLVED[1] != root:
         _RESOLVED[:] = [results, root, {}]
     known = _RESOLVED[2]
@@ -165,10 +178,7 @@ def status(test, results, root):
     if test.outline is None:
         found, rows = [one for one in mine if one.line == test.line], ()
     else:
-        found = [one for one in mine if one.line in test.rows]
-        rows = test.rows
-        if not found:
-            found, rows = [one for one in mine if one.line == test.outline], ()
+        found, rows = [one for one in mine if one.line in test.rows], test.rows
     if any(one.status == "failed" for one in found):
         return "failed"
     if not found:

@@ -241,5 +241,38 @@ class R2(Folder):
         self.assertLess(spent, 2.0)
 
 
+class R3(Folder):
+    """R3 (n219): behave's element status, an outline's rows, and hook entries."""
+
+    def read(self, element):
+        return results.read_cucumber_json(json.dumps(
+            [{"uri": "features/a.feature", "elements": [element]}]))[0].status
+
+    def test_r3_behave_element_failed_over_steps_with_no_status(self):
+        self.assertEqual(self.read({"keyword": "Scenario", "location": "features/a.feature:2",
+                                    "status": "failed", "steps": [
+                                        {"keyword": "Given ", "name": "a job"}]}), "failed")
+
+    def test_r3_a_result_at_the_outline_line_passes_no_row(self):
+        self.write("features/o.feature", OUTLINE)
+        test = gherkin.read_folder(self.path("features"))[0][0]
+        self.assertEqual((test.outline, test.rows), (2, (7, 8, 9)))
+        uri = "features/o.feature"
+        for lines, want in (((2,), "not run"), ((2, 7, 8), "other"), ((7, 8, 9), "passed")):
+            with self.subTest(lines=lines):
+                self.assertEqual(results.status(test, [results.Result(uri, line, "passed")
+                                                       for line in lines], self.repo), want)
+
+    def test_r3_an_element_of_only_hook_entries_reads_other(self):
+        hook = {"keyword": "Before", "hidden": True, "result": {"status": "passed"}}
+        after = {"keyword": "After", "result": {"status": "passed"}}
+        given = {"keyword": "Given ", "name": "a job", "result": {"status": "passed"}}
+        for steps, want in (([hook], "other"), ([after], "other"),
+                            ([dict(hook, keyword="Given ")], "other"),
+                            ([hook, given, after], "passed")):
+            with self.subTest(steps=steps):
+                self.assertEqual(self.read({"line": 2, "steps": steps}), want)
+
+
 if __name__ == "__main__":
     unittest.main()
