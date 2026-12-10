@@ -238,7 +238,8 @@ class R5Cut(Base):
         before = snapshot(repo)
         out = self.ok("accept", "9", "10", "--except", "9.1", "--preview")
         self.assertEqual(snapshot(repo), before)
-        self.assertIn("\nleft in a draft: 9.1 %s\n--- DECISIONS.md" % S91, out)
+        self.assertIn("\nleft in a draft: 9.1 %s\nleft in a draft: retires 3.1\n"
+                      "left in a draft: retires 3.2 (unbuilt)\n--- DECISIONS.md" % S91, out)
         self.assertIn("Not accepted: ADR 9, every statement it adds left out", out)
 
     def test_r5_partial_cut_keeps_its_own_removals(self):

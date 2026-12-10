@@ -1249,6 +1249,13 @@ def session_codes(text, codes):
             for pattern, _label, _fix, _exceptions in codes for m in pattern.finditer(bare)]
 
 
+def named_twice(numbers):
+    """One refusal sentence for each ADR number that `numbers` names more than once."""
+    numbers = list(numbers)
+    return ["ADR %d is named twice in the batch." % n for n in dict.fromkeys(numbers)
+            if numbers.count(n) > 1]
+
+
 class Batch:
     """R5: the drafts `numbers` checked in turn, each against the state the ones before it
     leave. `items` [(number, draft path, text, Adr)]; `before` and `after` the states;
@@ -1256,12 +1263,11 @@ class Batch:
     (d54 R3: a draft as `--except` cuts it)."""
 
     def __init__(self, path, numbers, verb, rules, date, texts=None):
-        numbers = list(numbers)
-        twice = [n for n in dict.fromkeys(numbers) if numbers.count(n) > 1]
+        twice = named_twice(numbers)
         if twice:
             # s4f2 R3: a number named twice is refused before any other check
             self.items, self.before, self.after = [], None, None
-            self.refusals = ["ADR %d is named twice in the batch." % n for n in twice]
+            self.refusals = twice
             return
         folder = folder_of(path)
         self.before = state = _state(folder, verb)
@@ -1410,6 +1416,10 @@ class Cut:
     of each `left in a draft:` line of the preview, in the batch's order."""
 
     def __init__(self, path, numbers, excepted):
+        twice = named_twice(numbers)
+        if twice:
+            # c6 R1: a number named twice is refused before any fault of a cut
+            raise Refusal("accept: %s Nothing written." % " ".join(twice))
         folder = folder_of(path)
         self.texts, self.empty, self.left, self.titles = {}, [], [], {}
         self.retired, self.listed = {}, []
@@ -1447,20 +1457,22 @@ class Cut:
                 continue
             lines = adr._lines(text)
             gone = {op.line - 1 for op in ops}
-            if len(ops) == len(adr_.adds):      # d54 N1: removals alone are not accepted
-                self.empty.append(number)
-                self.listed += [(op.adds, op.sentence) for op in ops]  # s4f2 R5
-                continue
             # s4f2 R5: a `retires A.B` line is no kept statement's, so it goes with the cut
             # ones; a `(rewords A.B)` or `(replaces A.B)` stays with its own statement
             retires = [op for op in adr_.operations if op.kind in ("retires", "unbuilt")]
+            retired = [adr._bare(lines[op.line - 1]).rstrip()[len("- "):] for op in retires]
+            if len(ops) == len(adr_.adds):      # d54 N1: removals alone are not accepted
+                self.empty.append(number)
+                # s4f2 R5, c6 R2: its draft stays as it is, `retires` lines and all
+                self.listed += [(op.adds, op.sentence) for op in ops] + [
+                    tuple(line.split(" ", 1)) for line in retired]
+                continue
             gone |= {op.line - 1 for op in retires}
             self.texts[number] = "".join(l for i, l in enumerate(lines) if i not in gone)
             self.titles[number] = adr_
             self.left += [(number, op.adds, adr._bare(lines[op.line - 1]).rstrip()[
                 len("- %s" % op.adds):], op.sentence) for op in ops]
-            self.retired[number] = [adr._bare(lines[op.line - 1]).rstrip()[len("- "):]
-                                    for op in retires]
+            self.retired[number] = retired
             self.listed += [(op.adds, op.sentence) for op in ops] + [
                 tuple(line.split(" ", 1)) for line in self.retired[number]]
         self.numbers = [n for n in numbers if n not in self.empty]
