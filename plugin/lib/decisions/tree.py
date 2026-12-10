@@ -189,7 +189,11 @@ def tree_text(ledger, path, short_tail, begin, end):
             source, SCOPE_COMMAND)
     else:  # d68 R3: R1's sentence, from the repo's ADR folder
         folder = posixpath.join(posixpath.dirname(source), "decisions") + "/"
-        said = first_line(folder, SCOPE_COMMAND, "agentik decisions propose", source)
+        # c2 R3 (n269): propose names the main checkout's ledger, so a sibling repo's session
+        # drafts into it
+        propose = "agentik decisions propose --ledger %s" % shell_word(
+            tilde(os.path.join(main, rel)))
+        said = first_line(folder, SCOPE_COMMAND, propose, source)
     text = (
         "<!-- %s: loaded by every session started in a repo of this folder or in a worktree "
         "under one, and by their helpers.\n"

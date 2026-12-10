@@ -142,7 +142,10 @@ class TreeFile(D47Base):
         first = inside(self.read(os.path.join(folder, TARGET)))[0]
         self.assertEqual(first, "<!-- %s -->" % FIRST % (
             "suite-hq/decisions/", "agentik decisions render --scope tree",
-            "agentik decisions propose", "suite-hq/DECISIONS.md"))
+            # c2 R3: propose names the main checkout's ledger
+            "agentik decisions propose --ledger %s" % tree.shell_word(tree.tilde(
+                os.path.join(folder, "suite-hq", "DECISIONS.md"))),
+            "suite-hq/DECISIONS.md"))
 
 
 class FormatOne(Tree):
