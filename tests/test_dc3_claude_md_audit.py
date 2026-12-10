@@ -141,9 +141,7 @@ class Audit(Fixture):
                     elif verb == "init":
                         continue  # init over no CLAUDE.md is line 3's empty repo
                     code, out, err = self.run_cli(verb)
-                    # c2 R2: render writes an absent CLAUDE.md
-                    self.assertEqual(code, 2 if verb == "render" and text is not None else 0,
-                                     err)
+                    self.assertEqual(code, 2 if verb == "render" else 0, err)
                     self.assertNotIn("hand-written text", out + err)
 
     def test_4_the_other_modes_print_as_at_the_pin(self):

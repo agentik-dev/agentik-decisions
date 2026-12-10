@@ -83,10 +83,9 @@ class Invited(Base):
         self.assertFalse(os.path.lexists(os.path.join(self.repo, ".claude")))
 
     def test_2_no_claude_md_gets_nothing(self):
-        # c2 R2 (n203): render writes the absent CLAUDE.md, holding the block alone
-        code, out, err = self.run_cli("render")
-        self.assertEqual(code, 0, err)
-        self.assertEqual(self.read(self.claude), BLOCK)
+        self.refuses(["render"], refusal("CLAUDE.md", "is absent", INIT))
+        self.assertFalse(os.path.lexists(self.claude))
+        self.assertFalse(os.path.lexists(os.path.join(self.repo, ".claude")))
 
     def test_3_a_stale_block_between_hand_lines_is_rewritten(self):
         stale = BEGIN + "\nold text\n" + END + "\n"
@@ -149,9 +148,8 @@ class Invited(Base):
         self.assertTrue(text.endswith("(2026-11-13)\n" + END + "\nAfter.\n"), text)
 
     def test_6_check_and_lint_write_nothing(self):
-        alone = "`agentik decisions render` writes it holding the block alone"  # c2 R2
-        for hand, state, loads, after in ((H, "holds no generated block", PIN_LOADS_H, INIT),
-                                          (None, "is absent", PIN_LOADS_ALONE, alone)):
+        for hand, state, loads in ((H, "holds no generated block", PIN_LOADS_H),
+                                   (None, "is absent", PIN_LOADS_ALONE)):
             if hand is not None:
                 self.write(self.claude, hand)
             elif os.path.lexists(self.claude):
@@ -160,7 +158,7 @@ class Invited(Base):
             code, out, err = self.run_cli("render", "--check")
             self.assertEqual(code, 1, err)
             lines = out.splitlines()
-            self.assertEqual(lines[0], "render: CLAUDE.md %s; %s" % (state, after))
+            self.assertEqual(lines[0], "render: CLAUDE.md %s; %s" % (state, INIT))
             self.assertFalse([l for l in lines if l.startswith("+++")], out)
             self.assertEqual(lines[-1], loads)
             self.assertEqual(len(lines), 2, out)
@@ -242,8 +240,7 @@ class Invited(Base):
         self.round_trip(["render"], "render: CLAUDE.md is fresh\n")
         for path in (self.claude, self.gates):
             os.unlink(path)
-        self.assertEqual(self.run_cli("render")[0], 0)  # c2 R2: render writes it
-        self.assertEqual(self.run_cli("render")[:2], (0, "render: CLAUDE.md is fresh\n"))
+        self.round_trip(["render"], "render: CLAUDE.md is fresh\n")
         sub = os.path.join(self.repo, "sub")
         os.mkdir(sub)
         self.write(os.path.join(sub, "DECISIONS.md"), L)

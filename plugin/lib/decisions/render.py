@@ -479,14 +479,17 @@ def block(ledger, path, target, tails=False):
     # ux4: the full forms, since the bare `decisions <verb>` alias ends (commons GUIDE §10)
     command, show = "agentik decisions render", "agentik decisions show N"
     propose = "agentik decisions propose"
-    if not beside:  # c2 R1: each path in a command is one shell word
-        word = shell_word(source)
-        command += " --ledger %s --into %s" % (word, shell_word(tilde(target)))
+    lines = getattr(ledger, "block_lines", None)  # d47 R4: a format-2 ledger passes its own
+    # c2 R1: on format 2 each path in a command is one shell word; c2 r1 B1 (ADR 1.2): a
+    # format-1 block prints as at the pin
+    quoted = shell_word if lines is not None else str
+    if not beside:
+        word = quoted(source)
+        command += " --ledger %s --into %s" % (word, quoted(tilde(target)))
         show += " --ledger %s" % word
         propose += " --ledger %s" % word
     elif os.path.basename(target) != TARGET:
-        command += " --into %s" % shell_word(os.path.basename(target))
-    lines = getattr(ledger, "block_lines", None)  # d47 R4: a format-2 ledger passes its own
+        command += " --into %s" % quoted(os.path.basename(target))
     if lines is None:
         pieces = ["Generated from `%s` by `%s`; edit the ledger and rerun it, never this "
                   "block." % (source, command)]
@@ -806,8 +809,10 @@ def render_block(args, ledger, path, out, err):
             raise Refusal("render: %s is a tree's file, written by `%s`; the repo's block "
                           "never replaces it; nothing written" % (display(target),
                                                                   SCOPE_COMMAND))
-    # c2 R2 (n203): the CLAUDE.md beside the ledger, absent, is written holding the block alone
-    alone = not os.path.lexists(target) and os.path.basename(target) == TARGET and \
+    # c2 R2 (n203): the CLAUDE.md beside a format-2 ledger, absent, is written holding the
+    # block alone; c2 r1 B1 (ADR 1.2): a format-1 ledger's is refused as at the pin
+    alone = getattr(ledger, "block_lines", None) is not None and \
+        not os.path.lexists(target) and os.path.basename(target) == TARGET and \
         os.path.realpath(os.path.dirname(target)) == \
         os.path.realpath(os.path.dirname(os.path.abspath(path)))
     if not holds_markers(old) and (args.check or not alone):
