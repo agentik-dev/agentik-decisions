@@ -73,7 +73,7 @@ hand-written lines. The block between the GENERATED markers is the ledger's text
 ## What you never do
 
 - Write inside the generated block, edit a ledger by hand, or change an edit-gates
-  list.
+  list other than by step 6's lane.
 - Reword a line that keeps, or shorten a rule on its way to the ledger: a rule cut for
   size loses its reason.
 - Add a line. An audit moves and removes.

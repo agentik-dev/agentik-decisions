@@ -175,6 +175,11 @@ class R2ListFirstLane(unittest.TestCase):
         self.assertIn("step 6's question holds the list's diff and the file's draft text",
                       lane)
 
+    def test_r2_audit_never_changes_a_list_but_by_step_6(self):
+        with open(AUDIT, encoding="utf-8") as handle:
+            text = " ".join(handle.read().split("## What you never do", 1)[1].split())
+        self.assertIn("or change an edit-gates list other than by step 6's lane.", text)
+
     def test_r2_instruct_step_7_names_the_list_then_the_file(self):
         text = step(INSTRUCT, 7)
         self.lane(text)
