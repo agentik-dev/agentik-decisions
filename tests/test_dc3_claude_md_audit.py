@@ -34,7 +34,8 @@ PAGE = os.path.join(PLUGIN, "skills", "audit-claude-md", "SKILL.md")
 # review 1's ruling: step 3 runs `render --lint --draft <draft>`; no other word changes
 # the owner, 2026-12-08: the heading over the numbered steps is "The steps"
 # c7 R1: step 2 takes its findings from `agentik consult review --yes`
-PAGE_SHA = "f5a56301b95ef14fd55db7e278fb1acc561ecc9c0f2c883eb0e7a399e9a099c9"
+# c7 r1 B1 and N6: `--json`, the findings on its `output` page, the draft from `proposed`
+PAGE_SHA = "8832244475159d10808798773c1cd4dfb021b223196c12d52a002afc83e612fe"
 NAMES = ("rule", "twice", "stale", "one act", "in the repo", "for people", "import", "keeps")
 DRAFTED = re.compile(r"(?m)^render: as drafted in (\S+), (\S+) would load ([\d,]+) B, comments "
                      r"aside and imports included; the ceiling for a repo's file is 3,072 B$")

@@ -32,19 +32,23 @@ hand-written lines. The block between the GENERATED markers is the ledger's text
    loads, and each warning about a hand-written line. Read what a session here loads
    beside this file: the `CLAUDE.md` in the home folder's `.claude`, each `CLAUDE.md`
    in a folder above the repo, and each file an `@path` line imports.
-2. **Review.** Run `agentik consult review --yes <file>`. It prints JSON in the shape
-   of `agentik.doctor/1`: a `checks` list, each row with `name`, `status`, `detail` and
-   `remedy`. Each row whose status is not `ok` is a finding: its name says what the
-   item is, its detail names the lines, its remedy says what happens to them. Take the
-   findings as they are; add none and drop none. A finding that a line is a rule names
-   the ledger entry it would be.
-3. **Draft** the file as each remedy leaves it, the block untouched, in a new file
-   outside the repo. Run `agentik decisions render --lint --draft <draft>`, with
-   `--into <file>` as in step 1, and keep its line too.
+2. **Review.** Run `agentik consult review --yes --json <file>`. It prints JSON in the
+   shape of `agentik.doctor/1`: a `checks` list with one row for the file. A row whose
+   status is not `ok` holds no review. Say its `detail` and its `remedy`, and stop. A row
+   at `ok` gives in `findings` how many findings there are, and names two files:
+   `output`, the review page, and `proposed`, the file as consult rewrites it, or null
+   when it proposes no rewrite. The page's table has a row for each finding, in the
+   columns lines | first words | name | test | detail | action. Take the findings as
+   they are; add none and drop none. A finding that a line is a rule names the ledger
+   entry it would be.
+3. **Draft** from the row's `proposed` file: copy it to a new file outside the repo, and
+   put back the block between the GENERATED markers as the file has it. With no
+   `proposed` file, the draft is a copy of the file. Run `agentik decisions render
+   --lint --draft <draft>`, with `--into <file>` as in step 1, and keep its line too.
 4. **Show** one table, a row a finding: its lines, its first words, its name and its
-   remedy. Under it give what the file loads now and as drafted, each figure
-   copied from the tool's line and never counted by you. Then give each rule as the
-   entry it would be. List apart any "never" that would leave or narrow; propose that
+   action, as the page gives them. Under it give what the file loads now and as
+   drafted, each figure copied from the tool's line and never counted by you. Then give
+   each rule as the entry it would be. List apart any "never" that would leave or narrow; propose that
    only when the owner asks for it.
 5. **Ask once**: all of it; the moves and removals without the ledger entries; some,
    which the owner names; or nothing. On nothing, delete the draft and stop.

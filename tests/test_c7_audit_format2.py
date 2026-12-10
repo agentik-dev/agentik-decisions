@@ -104,8 +104,26 @@ class R1Skill(Base):
     def test_r1_the_skill_calls_consult_review(self):
         text = read(SKILL)
         flat = " ".join(text.split())
-        self.assertIn("`agentik consult review --yes <file>`", flat)
+        self.assertIn("`agentik consult review --yes --json <file>`", flat)
         self.assertIn("agentik.doctor/1", flat)
+
+    def test_r1_b1_the_findings_are_on_the_output_page(self):
+        """r1 B1: with `--json`, a good row is `status: ok` with a count; the findings are
+        the rows of the `.review.md` page its `output` names, in consult's columns."""
+        flat = " ".join(read(SKILL).split())
+        self.assertNotIn("`agentik consult review --yes <file>`", flat)
+        self.assertNotIn("Each row whose status is not `ok` is a finding", flat)
+        self.assertIn("`output`", flat)
+        self.assertIn("lines | first words | name | test | detail | action", flat)
+        self.assertRegex(flat, r"A row whose status is not `ok` [^.]*\. Say its `detail` "
+                         r"and its `remedy`, and stop\.")
+
+    def test_r1_n6_the_draft_starts_from_proposed(self):
+        """r1 N6: step 3 starts from the row's `proposed` file, consult's rewrite."""
+        text = read(SKILL)
+        step = " ".join(text[text.index("3. **Draft**"):text.index("4. **Show**")].split())
+        self.assertIn("`proposed`", step)
+        self.assertIn("GENERATED markers", step)
 
     def test_r1_the_skill_applies_no_rubric_of_its_own(self):
         text = read(SKILL)
