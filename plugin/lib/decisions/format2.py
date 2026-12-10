@@ -849,7 +849,8 @@ def cmd_log(args, path, out, err):
         numbers = {n for n, parsed in state.adrs.items()
                    if parsed.area.casefold() == area.strip().casefold()}
         if not numbers:
-            raise Refusal("log: no ADR in %s has the area %r" % (_named(folder, folder), area))
+            # e3 R2: a value quoted in backticks, as the other read verbs quote it
+            raise Refusal("log: no ADR in %s has the area `%s`" % (_named(folder, folder), area))
         lines = [event_line(e, state) for e in events if e["adr"] in numbers]
     elif target is None:
         lines = [event_line(e, state) for e in by_date(state.events)]
@@ -880,7 +881,7 @@ def cmd_log(args, path, out, err):
                 if ident in event.get(key, []):
                     lines += [event_line(event, state)] + _context(event, state)
     else:
-        raise Refusal("log: %r is neither an ADR number N nor a statement N.K" % target)
+        raise Refusal("log: `%s` is neither an ADR number N nor a statement N.K" % target)
     out.writelines(line + "\n" for line in lines)
     return 0
 
