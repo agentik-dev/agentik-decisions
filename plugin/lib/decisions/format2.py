@@ -38,17 +38,23 @@ def folder_of(path):
     return os.path.join(os.path.dirname(os.path.abspath(path)), FOLDER)
 
 
-def located(ledger, cwd):
+def located(ledger, cwd, refuse=False):
     """R1: the path of the ledger `ledger` names from `cwd` when it is a format-2 ledger
     this version reads: `format: 2` in its front matter and a `decisions/` folder beside it.
     None otherwise, and the caller keeps d45's refusal: a format-2 file with no ADR folder
-    is not a ledger these verbs can read, and `render` would empty it."""
+    is not a ledger these verbs can read, and `render` would empty it. s4f1 R1: with
+    `refuse`, a format-2 file with no ADR folder is a Refusal naming the folder."""
     path = where(ledger, cwd)
     try:
         text = read_text(path)
     except Refusal:
         return None
-    if format_of(text) != FORMAT or not os.path.isdir(folder_of(path)):
+    if format_of(text) != FORMAT:
+        return None
+    if not os.path.isdir(folder_of(path)):
+        if refuse:
+            raise Refusal("%s: format 2 reads its ADRs from %s/, and there is no such folder"
+                          % (display(path, cwd), display(folder_of(path), cwd)))
         return None
     return path
 

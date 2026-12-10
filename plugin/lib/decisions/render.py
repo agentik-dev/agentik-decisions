@@ -482,9 +482,12 @@ def block(ledger, path, target, tails=False):
         show += " --ledger %s" % source
     elif os.path.basename(target) != TARGET:
         command += " --into %s" % os.path.basename(target)
-    pieces = ["Generated from `%s` by `%s`; edit the ledger and rerun it, never this block."
-              % (source, command)]
     lines = getattr(ledger, "block_lines", None)  # d47 R4: a format-2 ledger passes its own
+    # s4f1 R1: on format 2 the ledger is a rendered view; the ADR folder is what changes
+    edit = "edit the ledger" if lines is None else "change an ADR in `%s/`" % (
+        "decisions" if beside else tilde(os.path.join(os.path.dirname(path), "decisions")))
+    pieces = ["Generated from `%s` by `%s`; %s and rerun it, never this block."
+              % (source, command, edit)]
     if lines is not None:
         every, others, lead = lines
     else:
