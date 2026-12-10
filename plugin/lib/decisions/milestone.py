@@ -413,6 +413,22 @@ def _links(folder, base):
     return found
 
 
+def _nested(folder, base):
+    """c5 R3: the top of each repo below `folder`, `folder` aside, found by its `.git`
+    entry: a repo no gitlink records, untracked or ignored, among them."""
+    found = []
+    for here, dirs, files in os.walk(folder):
+        held = ".git" in dirs or ".git" in files
+        if ".git" in dirs:
+            dirs.remove(".git")
+        if not held or _identity(here) == _identity(folder):
+            continue
+        own = _top(here, base)
+        if own is not None and _identity(own) == _identity(here):
+            found.append(own)
+    return found
+
+
 def _moved(top, recorded, base):
     """m1 r1 B1: ({identity: "modified"} of each file that differs between a commit of
     `recorded` and the working tree of the repo at `top`, [path] of each `.feature` file
@@ -599,6 +615,9 @@ class Acceptance:
             # m1 R5: each repo at a gitlink below the folder is asked, files read or none
             for link, recorded in _links(folder, base) if top is not None else ():
                 owners.ask(link, recorded)
+            # c5 R3: and each repo below it that no gitlink records, untracked or ignored
+            for own in _nested(folder, base) if top is not None else ():
+                owners.ask(own)
             for file in gherkin.feature_paths(folder):
                 word = owners.word(file, top, changed)
                 if word:

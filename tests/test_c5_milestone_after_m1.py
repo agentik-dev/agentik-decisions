@@ -130,3 +130,42 @@ class R2(Fixture):
         out = self.milestone("open", "2", "--title", "Second")[1]
         self.assertIn("2.1   retired by ADR 9", out)
         self.assertIn(DROPPED + "\n", out)
+
+
+class R3(D63Base):
+    """R3 (N4): a nested repo below a features folder that no gitlink records, untracked or
+    ignored, is asked, so the deletion of its last `.feature` file is seen."""
+
+    def nested(self, ignored):
+        lib = os.path.join(self.repo, "features", "lib")
+        os.makedirs(lib)
+        with open(os.path.join(lib, "sub.feature"), "w", encoding="utf-8") as handle:
+            handle.write(EXTRA)
+        git(lib, "init", "-q", "-b", "main")
+        git(lib, "add", ".")
+        git(lib, "-c", "user.name=t", "-c", "user.email=t", "commit", "-q", "-m", "lib")
+        if ignored:
+            with open(os.path.join(self.repo, ".gitignore"), "a", encoding="utf-8") as handle:
+                handle.write("features/lib/\n")
+            self.committed()
+        return lib
+
+    def test_r3_a_nested_repo_whose_last_feature_is_deleted(self):
+        for ignored in (False, True):
+            for how in ("working tree", "git rm"):
+                with self.subTest(ignored=ignored, how=how):
+                    self.build_d()
+                    lib = self.nested(ignored)
+                    if how == "git rm":
+                        git(lib, "rm", "-q", "sub.feature")
+                    else:
+                        os.remove(os.path.join(lib, "sub.feature"))
+                    self.assertEqual(self.reasons("--no-results"),
+                                     ["features/lib/sub.feature is deleted"])
+
+    def test_r3_a_nested_repo_with_the_deletion_committed_adds_no_reason(self):
+        self.build_d()
+        lib = self.nested(True)
+        git(lib, "rm", "-q", "sub.feature")
+        git(lib, "-c", "user.name=t", "-c", "user.email=t", "commit", "-q", "-m", "gone")
+        self.accepted("--no-results")
