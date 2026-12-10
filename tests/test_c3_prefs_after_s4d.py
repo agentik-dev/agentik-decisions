@@ -121,5 +121,41 @@ class R3(unittest.TestCase):
                          "written; nothing is written." % missing)
 
 
+class R4(unittest.TestCase):
+    """R4 (review 1, N5): prose inside an axis, a `Shows in:` line before the first axis and
+    an indented one are problems."""
+
+    def test_r4_the_small_file_and_the_shipped_one_hold_no_problem(self):
+        self.assertEqual(axes.problems(d58.SMALL), [])
+        with open(axes.SHIPPED, encoding="utf-8") as handle:
+            self.assertEqual(axes.problems(handle.read()), [])
+
+    def test_r4_prose_inside_an_axis(self):
+        text = d58.SMALL.replace("Shows in: two writers", "Some prose here.\nShows in: two "
+                                 "writers")
+        self.assertEqual(axes.problems(text), [
+            (9, "this line of axis 1 is no design `- <design>` and no `Shows in:` line")])
+        text = d58.SMALL.replace("- Poll", "Poll")
+        self.assertEqual(axes.problems(text), [
+            (11, "axis 2 has 1 design; an axis has two or three"),
+            (12, "this line of axis 2 is no design `- <design>` and no `Shows in:` line")])
+
+    def test_r4_a_shows_in_line_before_the_first_axis(self):
+        text = d58.SMALL.replace("Two made-up axes.\n", "Two made-up axes.\nShows in: here.\n")
+        self.assertEqual(axes.problems(text), [
+            (4, "a `Shows in:` line before the first axis belongs to no axis")])
+
+    def test_r4_an_indented_shows_in_line(self):
+        text = d58.SMALL.replace("Shows in: a daemon", "  Shows in: a daemon")
+        self.assertEqual(axes.problems(text), [
+            (14, "the `Shows in:` line of axis 2 is indented; it begins the line")])
+
+    def test_r4_parse_is_unchanged(self):
+        text = d58.SMALL.replace("Shows in: two writers", "Some prose here.\nShows in: two "
+                                 "writers")
+        self.assertEqual(axes.parse(text), axes.parse(d58.SMALL)[:1] + [
+            axes.parse(d58.SMALL)[1]._replace(line=12, design_lines=[13, 14])])
+
+
 if __name__ == "__main__":
     unittest.main()
