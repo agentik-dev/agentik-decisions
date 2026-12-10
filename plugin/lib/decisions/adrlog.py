@@ -720,7 +720,7 @@ def _milestones(events):
 def _archive(folder, events):
     """d65 R5: one `migrate` line, the log's first; each file it names in `archive/` with
     that digest, and no other file there. A log with no `migrate` line has no check, unless
-    it holds an `import` line (r1 N6) or the folder holds `archive/` (s4a R10)."""
+    it holds an `import` line (r1 N6) or `archive/` holds a file `show N` reads (s4a R10)."""
     at = [number for number, event in enumerate(events, 1) if event["event"] == MIGRATE]
     problems = []
     for number in at:
@@ -735,10 +735,15 @@ def _archive(folder, events):
         if imported:
             problems.append("%s:%d: an import line in a log with no migrate line"
                             % (LOG, imported[0]))
-        elif os.path.isdir(os.path.join(folder, ARCHIVE)):
-            # the import line's problem names the one missing line already
-            problems.append("%s/: an archive folder, and %s holds no migrate line"
-                            % (ARCHIVE, LOG))
+        else:
+            # the import line's problem names the one missing line already; else a file
+            # `show N` reads from `archive/`, where no other file there is the import's
+            from . import format2  # format2 imports this module
+            read = [name for name in (format2.LEDGER_NAME, format2.ANSWERED)
+                    if os.path.isfile(os.path.join(folder, ARCHIVE, name))]
+            if read:
+                problems.append("%s/ holds %s, which show N reads, and %s holds no migrate "
+                                "line" % (ARCHIVE, " and ".join(read), LOG))
         return problems
     named, place = events[at[0] - 1][ARCHIVE], os.path.join(folder, ARCHIVE)
     problems += _next(folder, events, at[0])

@@ -201,12 +201,15 @@ class R10(Base):
     def test_r10_an_archive_with_no_migrate_line(self):
         place = tempfile.mkdtemp(prefix="decisions-s4a-")
         self.addCleanup(shutil.rmtree, place, True)
-        self.assertEqual(adrlog.lint(place), [])
-        os.makedirs(os.path.join(place, adrlog.ARCHIVE))
-        with open(os.path.join(place, adrlog.ARCHIVE, "DECISIONS.md"), "w") as handle:
-            handle.write("# Decisions\n")
-        self.assertEqual(adrlog.lint(place),
-                         ["archive/: an archive folder, and log.jsonl holds no migrate line"])
+        archive = os.path.join(place, adrlog.ARCHIVE)
+        os.makedirs(archive)
+        said = "archive/ holds %s, which show N reads, and log.jsonl holds no migrate line"
+        for name, want in (("0002-old.md", []), ("DECISIONS.md", [said % "DECISIONS.md"]),
+                           ("answered.md", [said % "DECISIONS.md and answered.md"])):
+            # d46's fixture: an archive/ that holds no file `show N` reads passes
+            with open(os.path.join(archive, name), "w") as handle:
+                handle.write("# Decisions\n")
+            self.assertEqual(adrlog.lint(place), want, name)
 
     def test_r10_an_archive_file_that_cannot_be_read(self):
         self.converted_setup()
