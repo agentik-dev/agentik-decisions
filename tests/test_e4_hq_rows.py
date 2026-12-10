@@ -6,7 +6,6 @@ edit-gates list names: `gates write` of the list, then of the file, each with
 
 import contextlib
 import os
-import re
 import unittest
 from unittest import mock
 
@@ -150,7 +149,14 @@ class R2ListFirstLane(unittest.TestCase):
         text = step(INSTRUCT, 7)
         self.lane(text)
         self.assertIn("first `CLAUDE.md`", text)
-        self.assertIsNone(re.search(r"no list names: an ordinary edit", text))
+
+    def test_r2_b3_the_lane_is_for_an_instruction_file_only(self):
+        text = step(INSTRUCT, 7)
+        self.assertIn("- a hand line or a page no list names: an ordinary edit in the main "
+                      "thread;", text)
+        lane = text[text.index("- an instruction file (`CLAUDE.md`, `AGENTS.md`) no list "
+                               "names"):]
+        self.lane(lane)
 
     def test_r2_audit_step_6_names_the_list_then_the_file(self):
         text = step(AUDIT, 6)
