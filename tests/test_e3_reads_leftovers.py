@@ -8,6 +8,7 @@ are d47's, d65's and d66's, each a temp repo of the made-up spool daemon `spoold
 
 import json
 import os
+import shutil
 
 from tests.test_c4_reads_after_s4f1 import FOLDERLESS, Bare, flat
 from tests.test_d45_format_guard import snapshot
@@ -127,6 +128,26 @@ class R3(D66Base):
                 for out in self.from_sub("show", number):
                     self.assertEqual(out, top)
                     self.assertNotIn(self.tmp, out)
+
+    def test_r3_a_ledger_below_the_checkouts_top(self):
+        """review r1 B1: a ledger in `pkg/` of a checkout: the paths start `pkg/`, from the
+        top and from `pkg/` alike."""
+        self.fixture()
+        top = os.path.join(self.tmp, "top")
+        os.makedirs(top)
+        git(top, "init", "-q")
+        shutil.rmtree(self.path(".git"))
+        shutil.move(self.repo, os.path.join(top, "pkg"))
+        self.repo = os.path.join(top, "pkg")
+        for cwd, ledger in ((top, "pkg/DECISIONS.md"), (self.repo, "DECISIONS.md")):
+            os.chdir(cwd)
+            with self.subTest(cwd=cwd):
+                found = self.ok("--ledger", ledger, "find", "--log", "printed")
+                self.assertIn("\npkg/decisions/archive/DECISIONS.md:", "\n" + found)
+                self.assertNotIn(self.tmp, found)
+                shown = self.ok("--ledger", ledger, "show", "90").splitlines()
+                self.assertTrue(shown[1].startswith("pkg/decisions/archive/DECISIONS.md:"),
+                                shown)
 
 
 class R4(Bare):

@@ -356,6 +356,15 @@ def _named(folder, path):
     return os.path.relpath(path, os.path.dirname(folder))
 
 
+def _from_top(folder, path):
+    """e3 R3, review r1 B1: `path` relative to the top of the checkout that holds the ADR
+    folder `folder`, as `show N`'s archive lines and `find --log` name it from any working
+    directory; relative to the ledger's folder outside a checkout."""
+    from . import render  # render imports nothing of this module; read late all the same
+    top = render._checkout_top(folder)
+    return os.path.relpath(path, top) if top is not None else _named(folder, path)
+
+
 def _read(folder, verb):
     """s4f1 R2: `_state` for `show`, `find` and `log`, the file a refusal names relative to
     the ledger's folder: `decisions/0011-decision.md`, never absolute or a bare name."""
@@ -454,10 +463,10 @@ def cmd_show(args, path, out, err):
             held_ = archive_lines(folder, number)
             if not held_:
                 raise Refusal(_no_adr(folder, number))
-            # d66 R1: the archive's lines, which --full leaves as they are; e3 R3: each path
-            # relative to the repo's top, as the refusals name it
+            # d66 R1: the archive's lines, which --full leaves as they are; e3 R3, review
+            # r1 B1: each path relative to the checkout's top
             lines.append("%d is no ADR; the archive holds it:" % number)
-            lines += ["%s:%d (%s): %s" % (_named(folder, name), line, where_, text)
+            lines += ["%s:%d (%s): %s" % (_from_top(folder, name), line, where_, text)
                       for name, line, where_, text in held_]
             continue
         lines.append("ADR %d: %s (%s; %s)" % (number, parsed.title, parsed.area, status))
@@ -715,8 +724,8 @@ def cmd_find(args, path, out, err):
             for number, line in enumerate(text.split("\n"), 1):
                 line = line.rstrip("\r")
                 if word in line.lower():
-                    # e3 R3: the path relative to the repo's top, from any folder
-                    out.write("%s:%d: %s\n" % (_named(folder, found), number, line))
+                    # e3 R3, review r1 B1: relative to the checkout's top, from any folder
+                    out.write("%s:%d: %s\n" % (_from_top(folder, found), number, line))
         return 0
     state = _read(folder, "find")
     _archive_utf8(folder, "find", (LEDGER_NAME,))
