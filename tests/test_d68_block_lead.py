@@ -204,3 +204,9 @@ class Voice(unittest.TestCase):
         for word in ("third person", "`the owner`", "`the session`"):
             self.assertIn(word, speak.CONTRACT)
 
+    def test_r5_r8_the_readme_source(self):
+        with open(os.path.join(ROOT, "design", "readme", "source.md"), encoding="utf-8") as h:
+            text = " ".join(h.read().split())
+        for word in ("third person", "`the owner`", "`the session`", "outcome", "Before:",
+                     "After:", "`decisions/`", "`agentik decisions propose`"):
+            self.assertIn(word, text)

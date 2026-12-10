@@ -286,6 +286,15 @@ Exit codes:
 
 The plugin carries conventions and no data; a repository owns its ledger. Only the owner types a command; the model runs the tool.
 
+A question put to the owner leaves no doubt about who acts.
+The question, each option and the recommendation are written in the third person, and the two parties are `the owner` and `the session`.
+Each option's label names an outcome, what happens when the owner picks it.
+The `decisions` skill holds this rule, and the contract `ask` gives respeak keeps it.
+Before: `--option "Let me review it first: you wait until I have read it"`.
+After: `--option "Owner review before merge: the session waits until the owner has read the diff"`.
+
+On a format-2 ledger the block's first line names the ADR folder `decisions/` as its source and `agentik decisions propose` as the command that changes a rule.
+
 | part | name | what it does |
 |---|---|---|
 | skill | `decisions` | consult, cite and draft entries before touching a decided area |
