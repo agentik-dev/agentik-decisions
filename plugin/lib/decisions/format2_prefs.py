@@ -190,7 +190,8 @@ def _flag(name):
 
 
 def event_of(args, events):
-    """R2: the event of `prefer`'s arguments against the log `events`, dated today; a
+    """R2: the event of `prefer`'s arguments against the log `events`, dated today, or the
+    date of the line ahead where that is later (c3 r1 B1); a
     Refusal for a flag its kind does not take, an empty value or a missing identifier.
     What `preferences.check` refuses is left to it."""
     kind = args.kind
@@ -217,7 +218,11 @@ def event_of(args, events):
         raise Refusal("prefer %s names the preference it changes, P<n>; nothing written" % kind)
     else:
         ident = args.ident
-    event = {"event": "prefer", "id": ident, "kind": kind, "date": ask.today()}
+    # c3 r1 B1: dated no earlier than the line ahead, so `lint` never refuses the line
+    date, ahead = ask.today(), preferences.fold(events).revised if events else None
+    if isinstance(ahead, str) and preferences.DATE.match(ahead) and ahead > date:
+        date = ahead
+    event = {"event": "prefer", "id": ident, "kind": kind, "date": date}
     event.update(given)
     return event
 
