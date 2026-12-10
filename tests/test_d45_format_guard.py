@@ -183,7 +183,8 @@ class Doctor(Base):
         self.assertEqual(got["schema"], "agentik.config/1")
         self.assertFalse(got["ok"])
         self.assertEqual(got["error"]["code"], "refused")
-        self.assertRegex(got["error"]["message"], SENTENCE)
+        # e3 R4: a format-2 file with no decisions/ is refused with doctor's line
+        self.assertRegex(got["error"]["message"], FOLDERLESS)
         self.assertEqual(snapshot(repo, os.environ["HOME"]), before)
 
 

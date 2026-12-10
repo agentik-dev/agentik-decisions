@@ -134,11 +134,16 @@ def settings(cwd, env, key=None):
     form = unread = None
     try:
         found = locate(None, cwd)
-    except FormatRefusal:
-        found = form = format2.located(None, cwd)  # d47 R10: format 2 is read
+    except FormatRefusal as guarded:
+        try:
+            # d47 R10: format 2 is read; e3 R4: a format-2 file with no decisions/ is refused
+            # with doctor's line, not d45's
+            found = form = format2.located(None, cwd, refuse=True)
+        except Refusal as folderless:
+            found, guarded = None, folderless
         if found is None:
             if key is None or key in LEDGER_KEYS:
-                raise  # d45 R4: the contract's failure object, as for any other refusal
+                raise guarded  # d45 R4: the contract's failure object, as for any refusal
             unread = True
     except Refusal:
         found = None
