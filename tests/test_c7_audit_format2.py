@@ -1,0 +1,260 @@
+"""c7-audit-format2: rows n273, n272 and n250. R1: the audit-claude-md skill takes its
+findings from `agentik consult review --yes`, reads its `agentik.doctor/1` JSON, writes
+through `/decisions:instruct` and only a person starts it. R2: `audit` on a format-2
+ledger runs P1 to P6 and P8 over the ADRs in force, in format 1's JSON shape, and names
+P7 not run. R3: the guide's godog paragraph says the runner changes to the repo root.
+The fixture is a temp repo of the made-up spool daemon `spoold`; temp homes only."""
+
+import json
+import os
+import subprocess
+
+from decisions.ledger import TREE_SESSION
+from tests.test_d45_format_guard import snapshot
+from tests.test_d46_adr_log import ADR9, make
+from tests.test_d47_format2_reads import S11, S12, Base
+from tests.test_plugin import PLUGIN
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SKILL = os.path.join(PLUGIN, "skills", "audit-claude-md", "SKILL.md")
+SOURCE = os.path.join(ROOT, "design", "readme", "source.md")
+SORT = ("rule", "twice", "stale", "one act", "in the repo", "for people", "import", "keeps")
+# format 1's `audit --json` keys, and a candidate row's (packet d33 section 3)
+KEYS = {"ledger", "in_force", "cap", "at_cap", "every_session", "every_session_cap",
+        "every_session_entries", "tree_session", "tree_session_entries", "block_bytes",
+        "candidates", "leads", "not_detected", "tree", "not_read"}
+ROW = {"number", "title", "area", "every_session", "tree", "bytes", "marks"}
+
+TAIL7 = ("2026-01-02, hq line abc123; moved from hq entry 4; amended 2026-01-05; amended "
+         "2026-01-06; amended 2026-01-07, for the dump path")
+S70 = "`spoold` MUST log each dump."
+S81 = ("`spoold` MUST serve `Diag.Dump` as ADR 7 logs it, per `docs/gone.md`; "
+       "`agentik decisions log` shows its history and `decisions nosuch` is no verb.")
+S101 = "A helper MUST NOT push."
+
+
+def read(path):
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+def imported(number, sentence, tail, title, area="Transport"):
+    """An imported ADR as `migrate --import` writes one: the tail its context."""
+    return ("---\nadr: %d\ntitle: %s\nstatus: imported\narea: %s\ndate: 2026-01-02\n"
+            "source: hq line abc123\n---\n# ADR %d: %s\n\n## Context\n(%s)\n\n## Decision\n"
+            "- %d.0 %s\n\n## Consequences\nWhat follows.\n"
+            % (number, title, area, number, title, tail, number, sentence))
+
+
+def native(number, statements, title, area, context=None):
+    text = make(number, statements, area=area, title=title)
+    return text.replace("Why %d.\n" % number, context + "\n") if context else text
+
+
+FIXTURE = [
+    (1, native(1, ["- 1.1 " + S11, "- 1.2 " + S12], "Working rules", "Every session")),
+    (2, native(2, ["- 2.1 `spoold` MUST keep at most `max_jobs` jobs."], "A bounded queue",
+               "Queue")),
+    (3, native(3, ["- 3.1 `spoold` MUST keep `max_jobs` jobs. (rewords 2.1)"], "Bound one",
+               "Queue")),
+    (4, native(4, ["- 4.1 `spoold` MUST hold `max_jobs` jobs. (rewords 3.1)"], "Bound two",
+               "Queue")),
+    (6, native(6, ["- 6.1 `spoold` MUST hold no more than `max_jobs` jobs. (rewords 4.1)"],
+               "Queue bound held", "Queue")),
+    (8, native(8, ["- 8.1 " + S81], "Diagnostics over the admin socket", "Transport",
+               "Moved here from the queue design. It was long.")),
+    (9, ADR9),
+    (10, native(10, ["- 10.1 " + S101], "Tree rules", TREE_SESSION)),
+]
+
+
+class R2Base(Base):
+
+    def build(self, adrs=FIXTURE, imports=((7, imported(7, S70, TAIL7, "Dump logging")),),
+              cites=True):
+        repo = self.repo(adrs=adrs)
+        for number, text in imports:
+            self.add(number, text, event="import")
+        if cites:
+            self.write(os.path.join(repo, "README.md"),
+                       "# spoold\n\nSee ADR 1, statement 6.1 and ADR\n10.\n")
+            os.makedirs(os.path.join(repo, "features"))
+            self.write(os.path.join(repo, "features", "diag.feature"),
+                       "Feature: diag\n  @adr-9.1\n  Scenario: a dump\n")
+        # a citation inside the ADR folder is the ADRs' own text and never counts
+        self.write(os.path.join(self.decisions, "notes.md"), "ADR 8 is cited here only.\n")
+        subprocess.run(["git", "-C", repo, "add", "."], check=True)
+        return repo
+
+    def view(self, *argv):
+        out = self.ok("audit", "--json", *argv)
+        return json.loads(out)
+
+    def row(self, view, number):
+        return next(r for r in view["candidates"] + view["every_session_entries"]
+                    + view["tree_session_entries"] if r["number"] == number)
+
+    def marks(self, view, number):
+        return {m["mark"]: m["evidence"] for m in self.row(view, number)["marks"]}
+
+
+class R1Skill(Base):
+    """R1 (n273): the skill's page."""
+
+    def test_r1_the_skill_calls_consult_review(self):
+        text = read(SKILL)
+        flat = " ".join(text.split())
+        self.assertIn("`agentik consult review --yes <file>`", flat)
+        self.assertIn("agentik.doctor/1", flat)
+
+    def test_r1_the_skill_applies_no_rubric_of_its_own(self):
+        text = read(SKILL)
+        for name in SORT:
+            self.assertNotIn("**%s**" % name, text, name)
+        self.assertNotIn("eight tests", " ".join(text.split()))
+
+    def test_r1_the_skill_writes_through_instruct(self):
+        flat = " ".join(read(SKILL).split())
+        self.assertIn("`decisions:instruct`", flat)
+        self.assertIn("never writes", flat)
+
+    def test_r1_only_a_person_starts_it(self):
+        front = read(SKILL).split("\n---\n", 1)[0]
+        self.assertIn("\ndisable-model-invocation: true\n", front + "\n")
+
+    def test_r1_no_consult_stops(self):
+        flat = " ".join(read(SKILL).split())
+        self.assertRegex(flat, r"If `agentik consult` is not found, say so and stop")
+
+
+class R2Audit(R2Base):
+    """R2 (n272): `audit` on a format-2 ledger."""
+
+    def test_r2_the_refusal_goes(self):
+        self.build()
+        code, out, err = self.run_cli("audit")
+        self.assertEqual(code, 0, out + err)
+        self.assertNotIn("not built for a format-2 ledger", out + err)
+        self.assertTrue(out.startswith("audit: DECISIONS.md: 6 of 25 ADRs in force, 1 under "
+                                       "Every session, 1 under Every session of the tree; "),
+                        out)
+
+    def test_r2_the_json_is_format_1s_shape(self):
+        self.build()
+        view = self.view()
+        self.assertEqual(set(view), KEYS)
+        for row in view["candidates"] + view["every_session_entries"]:
+            self.assertEqual(set(row), ROW)
+        self.assertEqual(view["in_force"], 6)
+        self.assertEqual(view["every_session"], 1)
+        self.assertEqual(view["tree_session"], 1)
+        self.assertEqual(sorted(c["number"] for c in view["candidates"]), [6, 7, 8])
+
+    def test_r2_p1_at_the_cap(self):
+        adrs = [(n, native(n, ["- %d.1 `spoold` MUST do thing %d." % (n, n)],
+                          "Thing %d" % n, "Queue")) for n in range(1, 26)]
+        self.build(adrs=adrs, imports=(), cites=False)
+        view = self.view()
+        self.assertEqual((view["in_force"], view["at_cap"]), (25, True))
+        self.assertIn("25 of 25 ADRs in force (P1, at the cap)", self.ok("audit"))
+
+    def test_r2_p2_a_statement_amended_three_times(self):
+        self.build()
+        view = self.view()
+        self.assertEqual(self.marks(view, 6)["P2"], "6.1 amended 3 times")
+        # an imported ADR counts its tail's amendments, as format 1 did
+        self.assertEqual(self.marks(view, 7)["P2"], "7.0 amended 3 times")
+
+    def test_r2_p3_moved(self):
+        self.build()
+        view = self.view()
+        self.assertEqual(self.marks(view, 7)["P3"], '"moved from hq entry 4"')
+        self.assertEqual(self.marks(view, 8)["P3"], '"Moved here from the queue design."')
+
+    def test_r2_p4_an_imported_tail(self):
+        self.build()
+        view = self.view()
+        self.assertEqual(self.marks(view, 7)["P4"], "tail %d B, paragraph %d B"
+                         % (len(TAIL7.encode()), len(S70.encode())))
+        self.assertEqual(view["not_detected"], ["P7"])
+
+    def test_r2_p4_not_run_with_no_import(self):
+        self.build(imports=())
+        view = self.view()
+        self.assertEqual(view["not_detected"], ["P4", "P7"])
+        self.assertIn("\nnot run: P4 (a tail longer than its paragraph): no imported ADR is in "
+                      "force, and an ADR accepted in format 2 has no tail\n", self.ok("audit"))
+
+    def test_r2_p5_nothing_cites_it(self):
+        self.build()
+        view = self.view()
+        p5 = [r["number"] for r in view["candidates"]
+              if any(m["mark"] == "P5" for m in r["marks"])]
+        self.assertEqual(p5, [8])
+        self.assertEqual(self.marks(view, 8)["P5"], "nothing in the tree cites it")
+
+    def test_r2_p5_not_run_when_no_repo_is_read(self):
+        self.build()
+        plain = os.path.join(self.tmp, "plain")
+        os.mkdir(plain)
+        view = self.view(plain)
+        self.assertEqual(view["not_detected"], ["P5", "P7"])
+        self.assertIn("\nnot run: P5 (an ADR nothing cites): no repo of the tree was read\n",
+                      self.ok("audit", plain))
+
+    def test_r2_p6_gone(self):
+        self.build()
+        self.assertEqual(self.marks(self.view(), 8)["P6"], "gone: docs/gone.md, decisions nosuch")
+
+    def test_r2_p7_not_run(self):
+        self.build()
+        self.assertIn("P7", self.view()["not_detected"])
+        self.assertIn("\nnot run: P7 (a subject that is process, not product; hq entry 7): a "
+                      "reader confirms it\n", self.ok("audit"))
+
+    def test_r2_p8_a_lead(self):
+        self.build()
+        leads = self.view()["leads"]
+        self.assertEqual([(lead["numbers"], lead["shared"]) for lead in leads],
+                         [([8, 9], ["admin", "diagnostics", "socket"])])
+
+    def test_r2_bytes_are_the_block_lines(self):
+        self.build()
+        view = self.view()
+        self.assertEqual(self.row(view, 1)["bytes"],
+                         len(("- 1.1 %s\n- 1.2 %s\n" % (S11, S12)).encode()))
+        self.assertEqual(self.row(view, 6)["bytes"], len(b"- 6 Queue bound held (Queue)\n"))
+        self.assertEqual(self.row(view, 10)["bytes"], len(("- 10.1 %s\n" % S101).encode()))
+        self.assertGreater(view["block_bytes"], 0)
+
+    def test_r2_writes_nothing(self):
+        repo = self.build()
+        before = snapshot(repo, os.environ["HOME"])
+        self.ok("audit")
+        self.view()
+        self.assertEqual(snapshot(repo, os.environ["HOME"]), before)
+
+    def test_r2_the_owner_line_names_format_2_verbs(self):
+        self.build()
+        out = self.ok("audit")
+        self.assertIn("`agentik decisions propose --title T --area A`", out)
+        self.assertNotIn("--amends", out)
+
+    def test_r2_the_guide_lists_audit(self):
+        line = next(l for l in read(SOURCE).splitlines() if l.startswith("`format: 2`"))
+        self.assertIn("`audit` reads them", line)
+
+
+class R3Godog(Base):
+    """R3 (n250): the godog paragraph."""
+
+    def test_r3_godog_runs_from_the_repo_root(self):
+        flat = " ".join(read(SOURCE).split())
+        self.assertIn("godog writes each feature's `uri` relative to its working directory",
+                      flat)
+        self.assertRegex(flat, r"changes to the repo root first.{0,80}`features/<name>\.feature`")
+
+
+if __name__ == "__main__":
+    import unittest
+    unittest.main()
