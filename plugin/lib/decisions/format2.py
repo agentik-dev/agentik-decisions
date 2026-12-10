@@ -454,9 +454,10 @@ def cmd_show(args, path, out, err):
             held_ = archive_lines(folder, number)
             if not held_:
                 raise Refusal(_no_adr(folder, number))
-            # d66 R1: the archive's lines, which --full leaves as they are
+            # d66 R1: the archive's lines, which --full leaves as they are; e3 R3: each path
+            # relative to the repo's top, as the refusals name it
             lines.append("%d is no ADR; the archive holds it:" % number)
-            lines += ["%s:%d (%s): %s" % (display(name), line, where_, text)
+            lines += ["%s:%d (%s): %s" % (_named(folder, name), line, where_, text)
                       for name, line, where_, text in held_]
             continue
         lines.append("ADR %d: %s (%s; %s)" % (number, parsed.title, parsed.area, status))
@@ -714,7 +715,8 @@ def cmd_find(args, path, out, err):
             for number, line in enumerate(text.split("\n"), 1):
                 line = line.rstrip("\r")
                 if word in line.lower():
-                    out.write("%s:%d: %s\n" % (display(found), number, line))
+                    # e3 R3: the path relative to the repo's top, from any folder
+                    out.write("%s:%d: %s\n" % (_named(folder, found), number, line))
         return 0
     state = _read(folder, "find")
     _archive_utf8(folder, "find", (LEDGER_NAME,))
