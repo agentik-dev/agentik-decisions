@@ -830,8 +830,8 @@ def build_parser(term_obj=None):
 
     # d67a R2, R2a: `convert N --draft`; d67c R8: `--preview` and `--source`
     convert_p = add_verb("convert", parents=[ledger],
-                         help="N --draft | --preview | --source S: an imported ADR's "
-                         "conversion draft, its preview, or its rewrite; format 2")
+                         help="N --draft, --preview or --source S: imported ADR N's draft, "
+                         "preview or rewrite; format 2")
     convert_p.add_argument("number", type=int, metavar="N")
     convert_p.add_argument("--draft", action="store_true",
                            help="write the conversion draft in decisions/proposed/")

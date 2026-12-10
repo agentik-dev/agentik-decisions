@@ -285,6 +285,11 @@ class Surface(Base):
                               "design", "readme", "source.md")
         with open(source, encoding="utf-8") as handle:
             part = handle.read().split("### Migration\n", 1)[1].split("\n### ", 1)[0]
-        self.assertNotIn("not built", part)
+        self.assertNotIn("`convert`, which rewrites `N.0` as precise statements", part)
+        # d64's test of this part keeps the words `not built yet`: they name the verb that
+        # writes a preference row's text, which no packet builds, never the conversion
+        for sentence in part.split(". "):
+            if "not built" in sentence:
+                self.assertIn("the verb that writes a preference row's text", sentence)
         for form in ("convert N --preview", "convert N --source"):
             self.assertIn(form, part)
