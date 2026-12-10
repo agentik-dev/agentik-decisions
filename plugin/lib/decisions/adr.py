@@ -345,7 +345,7 @@ def precise(sentence, rules=None):
     """(refusals, warnings) of one statement's `sentence` (R3). Code spans and double-quoted
     text are set aside first, s4a R2: each that opens and closes in order; `rules` is
     `vocab.load_vocabulary`'s result. `parse` never runs it: a draft may be imprecise."""
-    bare = vocab.IN_ORDER_SPAN.sub(" ", sentence)
+    bare = vocab.in_order_aside(sentence)
     refusals, warnings = [], []
     keywords = [" ".join(word.split()) for word in PRECISE_KEYWORD.findall(bare)]
     if not keywords:
