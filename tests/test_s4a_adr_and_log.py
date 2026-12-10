@@ -89,5 +89,31 @@ class R3(Base):
         self.assertIsInstance(found, str)
         self.assertIn("\nstatus: accepted\r\n", found)
 
+
+class R4(d56.Fixture):
+    """R4: a preference key misspelled or with an identifier twice; `prefs`'s `repo:`."""
+
+    def test_r4_a_key_that_differs_in_case_or_underscore(self):
+        for written, key in (("Drawn-From", "drawn-from"), ("drawn_from", "drawn-from"),
+                             ("DEPARTS_FROM", "departs-from")):
+            with self.assertRaises(adr.Malformed) as caught:
+                adr.parse(fronted(DOC, "%s: P1" % written))
+            self.assertEqual(caught.exception.line, 7, written)
+            self.assertEqual(caught.exception.message,
+                             "the key %r is spelled %r" % (written, key))
+
+    def test_r4_an_identifier_twice(self):
+        with self.assertRaises(adr.Malformed) as caught:
+            adr.parse(fronted(DOC, "drawn-from: P1, tree:P2, P1"))
+        self.assertEqual(caught.exception.message, "drawn-from names P1 twice")
+        self.assertEqual(adr.parse(fronted(DOC, "drawn-from: P1, tree:P1")).drawn_from,
+                         ("P1", "tree:P1"))
+
+    def test_r4_prefs_prints_the_repo_line_with_none_above(self):
+        self.made(user=False)
+        os.remove(self.tree_claude)
+        self.assertEqual(self.ok("prefs"), "repo: %s\n%s" % (
+            self.tilde(os.path.join(self.repo_path, "DECISIONS.md")), d56.REPO_PART))
+
 if __name__ == "__main__":
     unittest.main()

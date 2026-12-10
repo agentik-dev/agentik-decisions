@@ -172,10 +172,20 @@ def _front_matter(lines):
                         % (keys["status"], ", ".join(STATUSES)))
     if not _is_date(keys["date"]):
         raise Malformed(lines_of["date"], "date %r is not YYYY-MM-DD" % keys["date"])
+    for key in keys:
+        # s4a R4: a key that differs from a preference key in case or `_` for `-` alone
+        like = key.lower().replace("_", "-")
+        if key not in dict(PREFERENCE_KEYS) and like in dict(PREFERENCE_KEYS):
+            raise Malformed(lines_of[key], "the key %r is spelled %r" % (key, like))
     for key, _name in PREFERENCE_KEYS:
         if key in keys and not PREFERENCES.match(keys[key]):
             raise Malformed(lines_of[key], "%s holds P<n>, user:P<n> or tree:P<n>, separated "
                             "by a comma and a space, not %r" % (key, keys[key]))
+        named = keys[key].split(", ") if key in keys else []
+        twice = next((ident for at, ident in enumerate(named) if ident in named[:at]), None)
+        if twice is not None:
+            # s4a R4: an identifier is named once in a key
+            raise Malformed(lines_of[key], "%s names %s twice" % (key, twice))
     if PROOF in keys and keys[PROOF] not in PROOFS:
         raise Malformed(lines_of[PROOF], "proof holds none, or the key is absent, not %r"
                         % keys[PROOF])

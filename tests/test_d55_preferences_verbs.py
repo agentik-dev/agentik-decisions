@@ -290,7 +290,10 @@ class Prefs(Fixture):
         self.both(repo)
         both = ("P1 %s (%s)\n%s\n\nP2 %s (%s)\n%s\n"
                 % (P1_TITLE, STATE, P1_TEXT, P2_TITLE, STATE, P2_TEXT))
-        self.assertEqual(self.ok("prefs"), both)
+        # s4a R4: a `repo:` line for the repo's file, which holds a preference
+        head, rest = self.ok("prefs").split("\n", 1)
+        self.assertTrue(head.startswith("repo: ") and head.endswith("/DECISIONS.md"), head)
+        self.assertEqual(rest, both)
         self.assertEqual(self.ok("prefs", "P2"), "P2 %s (%s)\n%s\n" % (P2_TITLE, STATE, P2_TEXT))
         self.assertEqual(self.ok("prefs", "P2", "P1"), both)
         self.assertIn("P9 is not in force", self.refused(repo, "prefs", "P9"))
@@ -305,7 +308,10 @@ class Prefs(Fixture):
         self.both(repo)
         self.ok("prefer", "reword", "P1", "--section", "Interfaces", "--source", "q")
         out = self.ok("prefs")
-        self.assertTrue(out.startswith("P2 %s (%s)\n" % (P2_TITLE, STATE)), out)
+        # s4a R4: the `repo:` line first
+        self.assertTrue(out.startswith("repo: "), out)
+        self.assertTrue(out.split("\n", 1)[1].startswith("P2 %s (%s)\n" % (P2_TITLE, STATE)),
+                        out)
         self.assertIn("\n\nP1 %s (Interfaces)\n" % P1_TITLE, out)
 
     def lint(self):
@@ -386,7 +392,9 @@ class Wiring(Fixture):
         self.assertTrue(os.path.isfile(os.path.join(linked, "PREFERENCES.md")))
         self.assertTrue(os.path.isfile(os.path.join(linked, "preferences", "log.jsonl")))
         self.assertFalse(os.path.exists(self.target))
-        self.assertTrue(self.ok("prefs").startswith("P1 %s (%s)\n" % (P1_TITLE, STATE)))
+        # s4a R4: the `repo:` line first
+        self.assertTrue(self.ok("prefs").split("\n", 1)[1].startswith("P1 %s (%s)\n"
+                                                                     % (P1_TITLE, STATE)))
 
     def test_r1_records_outside_the_clone(self):
         repo = self.made()
