@@ -8,10 +8,10 @@ folder and PATH `/usr/bin:/bin`, so no case reads the live state; the repos are 
 import hashlib
 import json
 import os
+import resource
 import shutil
 import subprocess
 import tempfile
-import time
 import unittest
 
 from decisions import doctor, ledger, tree
@@ -100,9 +100,12 @@ class Describe(Plug):
     """Acceptance 1, and the contract's §7 items 1 and 2."""
 
     def test_describe_json(self):
-        start = time.monotonic()
+        # n279: the child's CPU time, user plus system, since wall time grows with the load
+        before = resource.getrusage(resource.RUSAGE_CHILDREN)
         got = self.answer("describe", "--json")
-        self.assertLess(time.monotonic() - start, 1.0)
+        after = resource.getrusage(resource.RUSAGE_CHILDREN)
+        self.assertLess(after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime,
+                        1.0)
         self.assertEqual(list(got), list(DESCRIBE_KEYS))
         self.assertEqual((got["schema"], got["ok"], got["tool"], got["plugin"]),
                          ("agentik.describe/1", True, "decisions", "decisions@agentik"))

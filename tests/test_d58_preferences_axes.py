@@ -238,9 +238,18 @@ class Prefs(Fixture):
                                                      ["render", "--lint"])]
         absent = runs(), snapshot(repo)
         own = self.place(ledger, THIRTEEN)
-        with mock.patch("decisions.axes.in_effect", side_effect=AssertionError) as reach:
-            present = runs(), snapshot(repo)
-        reach.assert_not_called()
+        opened, real = [], open
+
+        def recording(file, *more, **named):
+            opened.append(file)
+            return real(file, *more, **named)
+        # s4d R4: the test reads what it names, the axes file never opened by render
+        with mock.patch("builtins.open", recording), mock.patch("io.open", recording):
+            ran = runs()
+        present = ran, snapshot(repo)
+        self.assertTrue(opened)
+        self.assertNotIn(os.path.realpath(own), [os.path.realpath(os.fsdecode(name))
+                                                 for name in opened if not isinstance(name, int)])
         self.assertEqual(present[1].pop(own), THIRTEEN.encode())
         self.assertEqual(present, absent)
         self.assertEqual([code for code, _out, _err in present[0]], [0, 0, 0], present[0])

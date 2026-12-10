@@ -9,7 +9,7 @@ import tempfile
 from unittest import mock
 
 import decisions
-from decisions import questions, speak
+from decisions import questions, selector, speak
 from tests import test_ask, test_new
 from tests.test_answer_head import FOLLOW, TYPED, Repo
 from tests.test_new import sha
@@ -188,8 +188,9 @@ class Asked(Base):
         self.assertNotIn("decisions: base", seen[0])
         self.assertIn("Keep 3.12 pinned.", self.read(self.questions))
         block = self.block()
-        self.assertEqual((len(self.bases()), block.base),     # ux16 R2: marked
-                         (1, questions.digests(block.text) + (questions.MARK,)))
+        tag = selector.render_tag(os.path.dirname(self.questions),  # ux16 R2, s4e R1, r1 N4
+                                  selector.renderer_version({"root": self.stub}))
+        self.assertEqual((len(self.bases()), questions.is_rendered(block, tag)), (1, True))
         code, out, err = self.answer(*PICK)
         self.assertEqual(code, 0, err)
 
@@ -224,6 +225,8 @@ class Asked(Base):
         with mock.patch("os.replace", side_effect=PermissionError(1, "Operation not permitted")):
             code, out, err = self.ask("9", env={})
         self.assertEqual(code, 0, err)
-        self.assertEqual(err.count("the questions stay as written"), 2, err)
+        # s4e r1 N2: one D past the digests is a mark's shape, kept with no renderer, so no
+        # stamp is tried; the failed stamp is in test_s4e_questions_and_guards
+        self.assertEqual(err.count("the questions stay as written"), 1, err)
         self.assertEqual(sha(self.questions), before)
         self.assertEqual(json.loads(out)[0]["questions"][0]["header"], "Decision 9")

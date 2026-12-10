@@ -72,6 +72,8 @@ Rewrite only the prose. Keep exactly, character for character:
 - each option bullet's bold label and the ` (Recommended)` marker on the first.
 The options stay one `- ` bullet a line under the third label, and the choice
 ends in `?`. Add nothing before the first heading and nothing after the last block.
+Keep the third person in the prose: the two parties stay `the owner` and
+`the session`, and no first- or second-person word enters it.
 """
 
 
