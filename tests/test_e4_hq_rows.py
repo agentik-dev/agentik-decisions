@@ -4,9 +4,13 @@ R2: `instruct` step 7 and `audit-claude-md` step 6 name the lane for a `CLAUDE.m
 edit-gates list names: `gates write` of the list, then of the file, each with
 `--preview` and then `--expect`. Temp homes and temp repos only."""
 
+import contextlib
 import os
 import re
 import unittest
+from unittest import mock
+
+from decisions import expire
 
 from tests.test_expire import HANDOFF, NICE, Fixture, git, repo_at, snapshot
 from tests.test_plugin import PLUGIN
@@ -76,6 +80,27 @@ class R1LinkedNice(Fixture):
                       % (os.path.join(top, "NICE_TO_HAVE.md"), os.path.realpath(target),
                          os.path.realpath(sub), top), " ".join(err.split()))
         self.assertEqual(snapshot(self.top), before)
+
+    def test_r1_n3_a_link_made_under_the_lock_is_refused(self):
+        target = self.shared()
+        real_held = expire.held
+
+        @contextlib.contextmanager
+        def swapping(*args, **kwargs):
+            with real_held(*args, **kwargs):
+                os.unlink(self.nice)
+                os.symlink(target, self.nice)
+                yield
+        before = snapshot(os.path.dirname(target))
+        with mock.patch("decisions.expire.held", swapping):
+            code, _, err = self.run_cli(self.repo, "--write")
+        self.assertEqual(code, 2, err)
+        top = os.path.realpath(self.repo)
+        self.assertIn("expire: %s is a link to %s, outside %s; nothing written"
+                      % (os.path.join(top, "NICE_TO_HAVE.md"), os.path.realpath(target), top),
+                      " ".join(err.split()))
+        self.assertEqual(snapshot(os.path.dirname(target)), before)
+        self.assertFalse(os.path.exists(self.archive))
 
     def test_r1_the_dry_view_still_reads_the_linked_file(self):
         linked_nice(self.repo, self.shared())
