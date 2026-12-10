@@ -137,11 +137,12 @@ then pass it to every `agentik decisions` command with `--ledger`:
      among them: the list first, since auto mode refuses an ordinary edit of it.
      With `<repo>` the repo's top level (`git rev-parse --show-toplevel`), make its
      `.claude/` folder when it is missing (`mkdir -p <repo>/.claude`). Write the repo's
-     list with the file's line added to an ungated draft, run `agentik session gates
-     write <repo>/.claude/edit-gates --from <list draft> --preview`, then `--expect
-     <hash>`. Then write the file the same way: `agentik session gates write <file>
-     --from <draft> --preview`, then `--expect <hash>`. Both diffs go in step 6's
-     question.
+     list with the file's line added to an ungated draft, and run `agentik session
+     gates write <repo>/.claude/edit-gates --from <list draft> --preview`; step 6's
+     question holds the list's diff and the file's draft text, since the file's own
+     preview is refused until the list names it. On yes, run the list's write again
+     with `--expect <hash>`, then write the file: `agentik session gates write <file>
+     --from <draft> --preview`, then `--expect <hash>`.
 8. **Check, commit and say when it takes effect.** `agentik decisions render --check`
    and the repo's own check are green. Commit by explicit path with the subject
    `instruct: <title>: <what changed>`; `audit --edits` reads that prefix, so a change

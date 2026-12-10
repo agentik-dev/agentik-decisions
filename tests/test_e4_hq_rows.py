@@ -168,6 +168,13 @@ class R2ListFirstLane(unittest.TestCase):
             self.assertIn("`mkdir -p <repo>/.claude`", lane)
             self.assertNotIn(" .claude/edit-gates", lane)
 
+    def test_r2_n1_step_6_holds_the_lists_diff_and_the_files_draft(self):
+        text = step(INSTRUCT, 7)
+        lane = text[text.index("- an instruction file"):]
+        self.assertNotIn("Both diffs", lane)
+        self.assertIn("step 6's question holds the list's diff and the file's draft text",
+                      lane)
+
     def test_r2_instruct_step_7_names_the_list_then_the_file(self):
         text = step(INSTRUCT, 7)
         self.lane(text)
