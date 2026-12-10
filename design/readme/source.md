@@ -183,7 +183,7 @@ stale: features/dumps.feature:4 cites 3.1
 
 ### Milestones
 
-`milestone open M --title T` logs milestone M in `decisions/log.jsonl`, then prints what it owes since the last milestone's acceptance: each statement added and each removed, as `trace` prints them, and each stale test. `milestone open M` prints that view again and writes nothing, and `milestone open M --skeleton` prints a `.feature` file with one tagged `Rule` for each statement owed. `trace --lint` also reports a `@milestone-M` that no line of the log opens. A log that holds a milestone line needs version 0.38.0 or later, since an older tool refuses the unknown event on every format-2 verb. `milestone accept M --source S --results FILE...` reads every folder of the `features` key and the Cucumber JSON reports of one run, then appends one line to `decisions/log.jsonl`. It prints each reason and writes nothing while a test of the milestone did not pass, unless it is `@pending`, while any test is stale, while a statement removed since the last acceptance has no reversing test that passed, or while a `.feature` file it read is modified or untracked in git. `--manual WHO` counts each `@manual` test as passed, and `--no-results` accepts on a person's word, with no report, once each reversing test exists and is not `@pending`. The line holds the date, the source, each folder's commit, one SHA-256 digest over the `.feature` files read, the log's length and the statements proven, and `log --milestone M` prints it with each statement in force at that point, as `proven` or `in force`.
+`milestone open M --title T` logs milestone M in `decisions/log.jsonl`, then prints what is still due since the last milestone's acceptance: each statement added and each removed, as `trace` prints them, and each stale test. `milestone open M` prints that view again and writes nothing, and `milestone open M --skeleton` prints a `.feature` file with one tagged `Rule` for each statement still due. `trace --lint` also reports a `@milestone-M` that no line of the log opens. A log that holds a milestone line needs version 0.38.0 or later, since an older tool refuses the unknown event on every format-2 verb. `milestone accept M --source S --results FILE...` reads every folder of the `features` key and the Cucumber JSON reports of one run, then appends one line to `decisions/log.jsonl`. It prints each reason and writes nothing while a test of the milestone did not pass, unless it is `@pending`, while any test is stale, while a statement removed since the last acceptance has no reversing test that passed, or while a `.feature` file it read is modified or untracked in git. `--manual WHO` counts each `@manual` test as passed, and `--no-results` accepts on a person's word, with no report, once each reversing test exists and is not `@pending`. The line holds the date, the source, each folder's commit, one SHA-256 digest over the `.feature` files read, the log's length and the statements proven, and `log --milestone M` prints it with each statement in force at that point, as `proven` or `in force`.
 
 ### Migration
 
@@ -284,7 +284,7 @@ Exit codes:
 
 ## The plugin
 
-The plugin carries conventions and no data; a repository owns its ledger. Only the owner types a command; the model runs the tool.
+The plugin has conventions and no data; a repository owns its ledger. Only the owner types a command; the model runs the tool.
 
 | part | name | what it does |
 |---|---|---|
