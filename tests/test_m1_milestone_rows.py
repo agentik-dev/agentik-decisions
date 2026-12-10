@@ -219,6 +219,16 @@ class R4(D63Base):
         self.assertEqual(process_reaches(source + "\nimport subprocess\n"), ["subprocess"])
 
 
+    def test_r4_n5_row_7_counts_a_relative_import(self):
+        """r1 N5: a relative import of a module that starts a process is counted, with no
+        error."""
+        from tests.test_d63_milestone_accept import process_reaches
+        self.assertEqual(process_reaches("from . import subprocess\n"), [".subprocess"])
+        self.assertEqual(process_reaches("from .. import pty, common\n"), ["..pty"])
+        self.assertEqual(process_reaches("from .common import subprocess\n"),
+                         [".common.subprocess"])
+        self.assertEqual(process_reaches("from . import common\n"), [])
+
 class R5(D63Base):
     """R5 (n246): a `.feature` file below a submodule, asked of the submodule's own repo."""
 

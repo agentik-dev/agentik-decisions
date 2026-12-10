@@ -398,9 +398,11 @@ def process_reaches(source):
              for alias in node.names if alias.name.split(".")[0] in STARTERS]
     found += [node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
               and node.module and node.module.split(".")[0] in STARTERS]
-    found += [node.module + "." + alias.name for node in ast.walk(tree)
+    # m1 r1 N5: a relative import, `from . import subprocess` among them, by its dots
+    found += ["." * node.level + (node.module + "." if node.module else "") + alias.name
+              for node in ast.walk(tree)
               if isinstance(node, ast.ImportFrom) for alias in node.names
-              if alias.name in STARTERS or (node.module == "os"
+              if alias.name in STARTERS or (node.module == "os" and not node.level
                                             and alias.name.startswith(OS_STARTS))]
     for name in dotted_names(tree):
         parts = name.split(".")
