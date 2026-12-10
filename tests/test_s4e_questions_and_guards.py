@@ -315,6 +315,41 @@ class R6Guards(d45.Base):
         self.assertEqual(code, 0, out + err)
 
 
+class R7FormatTwo(d45.Base):
+    """`init` over a format-2 ledger with no block, and the README source's sentence on
+    the verbs a format other than 1 stops."""
+
+    SOURCE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                          "design", "readme", "source.md")
+
+    def test_r7_init_over_a_format_2_ledger_keeps_r2s_sentence(self):
+        for case, claude in (("no CLAUDE.md", None), ("no block", "# Spool\n")):
+            with self.subTest(case=case):
+                repo = self.repo("spoold-%d" % len(claude or ""), d45.SHAPE_B)
+                path = os.path.join(repo, "CLAUDE.md")
+                if claude is None:
+                    os.remove(path)
+                else:
+                    self.write(path, claude)
+                before = d45.snapshot(repo, os.environ["HOME"])
+                code, out, err = self.run_cli("init")
+                said = " ".join((out + err).split())
+                self.assertEqual(code, 2, said)
+                self.assertRegex(said, d45.SENTENCE)
+                self.assertEqual(d45.snapshot(repo, os.environ["HOME"]), before)
+
+    def test_r7_the_readme_source_names_the_verbs_that_write_nothing(self):
+        with open(self.SOURCE, encoding="utf-8") as handle:
+            line = next(l for l in handle if l.startswith("`format: 2` with `decisions/`"))
+        said = line[line.index("Any other but `1`"):]
+        self.assertIn("exit 2 and write nothing", said)
+        for verb in ("show", "find", "new", "ask", "answer", "reply", "render", "init",
+                     "migrate", "convert", "audit"):
+            self.assertIn("`%s`" % verb, said)
+        self.assertIn("cannot be opened or decoded makes `reply` exit 2 and write nothing",
+                      said)
+
+
 if __name__ == "__main__":
     import unittest
     unittest.main()
