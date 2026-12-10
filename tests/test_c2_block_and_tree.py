@@ -117,7 +117,8 @@ class R1Block(Base):
                         lines)
 
     def test_r1_format_one_as_at_the_pin(self):
-        # c2 r1 B1: a space, a metacharacter, a path outside the home: no quotes, as at 78dc301
+        # c2 r1 B1: a space, a metacharacter, a path outside the home; e1 R1 (n199, ADR 8.1)
+        # quotes them on format 1 too
         for folder in (self.home("my work", "spoold"), self.home("jobs&logs", "spoold"),
                        os.path.join(self.tmp, "my work", "spoold")):
             with self.subTest(folder=folder):
@@ -125,17 +126,17 @@ class R1Block(Base):
                 source = render.tilde(ledger)
                 self.assertEqual(lines[0], OLD % (
                     source, "agentik decisions render --ledger %s --into ~/notes/CLAUDE.md"
-                    % source))
+                    % tree.shell_word(source)))
                 self.assertIn("The other entries in force, one line each; " + SHOW % (
-                    " --ledger " + source), lines)
-                self.assertNotIn("'", "\n".join(lines))
+                    " --ledger " + tree.shell_word(source)), lines)
+                self.assertIn("'", "\n".join(lines))
 
     def test_r1_format_one_an_into_beside(self):
         ledger = self.format_one(self.home("work", "spoold"))
         target = self.marked(self.home("work", "spoold", "my notes.md"))
         self.ok("render", "--ledger", ledger, "--into", target)
-        self.assertIn("by `agentik decisions render --into my notes.md`;",
-                      self.lines(target)[0])
+        self.assertIn("by `agentik decisions render --into 'my notes.md'`;",
+                      self.lines(target)[0])  # e1 R1
 
     def test_r1_a_plain_path_unchanged(self):
         ledger, target, lines = self.rendered(self.home("work", "spoold"))
@@ -175,17 +176,15 @@ class R2NoClaude(Base):
         self.assertEqual(self.run_cli("render", "--check")[0], 0)
 
     def test_r2_format_one_as_at_the_pin(self):
-        # c2 r1 B1 (ADR 1.2): a format-1 ledger's absent CLAUDE.md is refused, nothing written
+        # c2 r1 B1 (ADR 1.2) refused it; e1 R2 (n203, ADR 8.1) writes it on format 1 too
         repo = self.home("work", "spoold")
         self.format_one(repo)
         git(repo, "init", "-q")
         os.chdir(repo)
         code, out, err = self.run_cli("render")
-        self.assertEqual((code, out), (2, ""), err)
-        self.assertIn("render: CLAUDE.md is absent, and render only rewrites a block that is "
-                      "there; nothing written; `agentik decisions init` adds it\n", err)
-        self.assertNotIn("decisions render", err)
-        self.assertFalse(os.path.lexists(os.path.join(repo, TARGET)))
+        self.assertEqual(code, 0, out + err)
+        self.said(out, err)
+        self.assertTrue(self.read(os.path.join(repo, TARGET)).startswith(render.BEGIN))
 
     def test_r2_check_names_render(self):
         repo = self.repo()
@@ -221,12 +220,13 @@ class R2NoClaude(Base):
         self.assertIn("; `agentik decisions render --ledger %s` writes its block" % named, err)
 
     def test_r2_format_one_check_as_at_the_pin(self):
-        # c2 r1 B1: --check on a format-1 ledger names init, as at 78dc301
+        # c2 r1 B1: --check on a format-1 ledger named init; e1 R2 names render
         ledger = self.format_one(self.home("my work", "spoold"))
         code, out, err = self.run_cli("render", "--check", "--ledger", ledger)
         self.assertEqual(code, 1, out + err)
         self.assertTrue(out.startswith(
-            "render: %s is absent; `agentik decisions init --ledger %s` adds it\n" % (
+            "render: %s is absent; `agentik decisions render --ledger %s` writes it holding "
+            "the block alone\n" % (
                 render.display(os.path.join(os.path.dirname(ledger), TARGET)),
                 shlex.quote(ledger))), out)
 
