@@ -238,6 +238,38 @@ class R4(Base):
         self.assertEqual(out.splitlines()[-1], SCAN % ("init", "CLAUDE.md"))
 
 
+class R4B3(Base):
+    """R4, r1 B3: the line's paths are relative to the ledger's folder, the same from any
+    working directory."""
+
+    def test_r4_b3_an_import_from_a_subfolder(self):
+        self.build()
+        os.mkdir(self.path("sub"))
+        os.chdir(self.path("sub"))
+        code, out, err = self.run_cli("--ledger", "../DECISIONS.md", "migrate", "--import")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(out.splitlines()[-1], SCAN % (
+            "migrate", "decisions/*.md, decisions/archive/*, decisions/log.jsonl, "
+            ".gitattributes"))
+
+    def test_r4_b3_an_init_from_a_subfolder(self):
+        self.build(questions=None)
+        os.remove(self.path("DECISIONS.md"))
+        os.mkdir(self.path("sub"))
+        os.chdir(self.path("sub"))
+        for argv, files in ((("init",), "DECISIONS.md, CLAUDE.md"),
+                            (("init", "--agents-md"), "AGENTS.md"),
+                            (("init", "--format", "2"), "DECISIONS.md, decisions/log.jsonl, "
+                                                        "CLAUDE.md, .gitattributes")):
+            with self.subTest(argv=argv):
+                if argv[1:] == ("--format", "2"):
+                    for name in ("DECISIONS.md", "CLAUDE.md", "AGENTS.md"):
+                        os.remove(self.path(name))
+                code, out, err = self.run_cli("--ledger", "../DECISIONS.md", *argv)
+                self.assertEqual(code, 0, out + err)
+                self.assertEqual(out.splitlines()[-1], SCAN % ("init", files))
+
+
 def holds_files(folder):
     return sorted(os.path.relpath(os.path.join(top, name), folder)
                   for top, _dirs, names in os.walk(folder) for name in names)
