@@ -144,7 +144,7 @@ class Effective(Fixture):
                          % (self.tilde(self.user_ledger), P4_TITLE, OPS, P4_TEXT,
                             self.repo_part()))
 
-    def test_r1_none_above_prints_as_d55(self):
+    def test_r1_none_above_prints_the_repo_line(self):
         self.made(user=False)
         os.remove(self.tree_claude)
         # s4a R4: the repo's file holds preferences, so it has its `repo:` line
