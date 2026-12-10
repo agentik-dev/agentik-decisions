@@ -63,6 +63,19 @@ class R1(Base):
                                 "them"])
         self.assertEqual(len(set(lines)), len(lines), lines)
 
+    def test_r1_n1_plan_n_gives_the_question_file_s_line(self):
+        self.build(questions=BROKEN)
+        said = ("OPEN-QUESTIONS.md has 2 lint problems of its own, which block the import; "
+                "`agentik decisions render --lint` lists them")
+        lines = self.plan("4")
+        self.assertTrue(lines[0].startswith("4 Spool folder (Build): "), lines)
+        self.assertEqual(lines[-1], said)
+        self.assertEqual(lines.count(said), 1)
+        self.build(PROBLEMS, questions=BROKEN, name="both")
+        lines = self.plan("4", code=1)
+        self.assertEqual(lines[-2:], [said, "DECISIONS.md: 3 problems block the import; "
+                                      "`agentik decisions migrate --plan` lists them"])
+
     def test_r1_a_whole_question_file_gives_no_line(self):
         self.build(questions=QUESTIONS)
         self.assertFalse([line for line in self.plan() if "lint problem" in line])

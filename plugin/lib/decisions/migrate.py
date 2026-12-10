@@ -293,15 +293,20 @@ def numbers(found, path, cwd):
     if bare:
         said.append("Answered lines with no number in %s: %d" % (name, bare))
     if problems:
-        # s4c R1: the question file's own problems, counted in one line
-        said.append("%s has %s of its own, which block the import; `agentik decisions render "
-                    "--lint` lists them" % (name, plural(problems, "lint problem")))
+        said.append(asked_said(name, problems))
     if unset:
         # s4c R3: the question file that was not sought, and how to set the key
         said.append("no question file was sought: this repo keeps its records out of its tree "
                     "and the key %s is not set; `git config %s <folder>` sets it"
                     % (RECORDS_KEY, RECORDS_KEY))
     return said
+
+
+def asked_said(name, problems):
+    """s4c R1: the question file's own problems, counted in one line; r1 N1: `--plan` and
+    `--plan N` print it alike."""
+    return ("%s has %s of its own, which block the import; `agentik decisions render --lint` "
+            "lists them" % (name, plural(problems, "lint problem")))
 
 
 def sought(path):
@@ -369,6 +374,11 @@ def plan(found, path, cwd, number=None):
             raise Refusal("%s: no entry %d is in force; `migrate --plan` lists the entries in "
                           "force" % (found.path, number))
         lines = [chosen[1]] + ["  %s: %s" % pair for pair in chosen[2]]
+        _taken, _bare, name, asked, _unset = taken_numbers(found, path, cwd)
+        if asked:
+            # s4c r1 N1: the question file's line, as the whole plan prints it; the import
+            # refuses on it, and the exit stays the ledger's
+            lines.append(asked_said(name, asked))
         if not problems:
             return lines, 0
         # s4c R1: the whole plan's problems, counted, and the command that lists them
