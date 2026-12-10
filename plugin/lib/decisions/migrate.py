@@ -392,6 +392,20 @@ REFUSED = "; nothing written"
 LEDGER_NAME = ledger.NAME
 
 
+def holds_file(folder):
+    """s4c R5: whether `folder` is there as more than empty folders: a file, a link or a
+    folder that holds one. An interrupted write leaves only empty folders, which count as
+    absent."""
+    if not os.path.lexists(folder):
+        return False
+    if os.path.islink(folder) or not os.path.isdir(folder):
+        return True
+    for top, dirs, names in os.walk(folder):
+        if names or any(os.path.islink(os.path.join(top, name)) for name in dirs):
+            return True
+    return False
+
+
 def sha(data):
     """`sha256:<hex>` of the bytes `data`."""
     return "sha256:" + hashlib.sha256(data).hexdigest()
@@ -517,7 +531,7 @@ class Import:
                 line, message = problems[0]
                 raise Refusal("migrate: %s:%d: %s; `agentik decisions render --lint` lists "
                               "every problem%s" % (name, line, message, REFUSED))
-        if os.path.lexists(self.folder):
+        if holds_file(self.folder):
             raise Refusal("migrate: %s/ exists beside the ledger already%s"
                           % (ledger.display(self.folder, cwd), REFUSED))
         if into is not None:
@@ -695,7 +709,8 @@ class Import:
 
     def write(self):
         """Every text in one `commit_texts`, the folders made first and removed when the
-        write is refused."""
+        write is refused; s4c R5: an interrupt removes nothing and leaves at most empty
+        folders, which the next run takes as absent."""
         made = []
         try:
             for place in self.folders:

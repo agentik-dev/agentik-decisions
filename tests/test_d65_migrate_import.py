@@ -149,8 +149,9 @@ class Verb(Base):
     def test_r1_a_decisions_folder_present(self):
         self.build()
         os.mkdir(self.path("decisions"))
+        self.write(os.path.join("decisions", "x.md"), "x\n")
         self.assertIn("decisions/", self.refused("migrate", "--import"))
-        self.assertEqual(os.listdir(self.path("decisions")), [])
+        self.assertEqual(os.listdir(self.path("decisions")), ["x.md"])
 
     def test_r1_a_tail_with_no_date(self):
         self.build(LEDGER.replace("(2026-01-04; the owner)", "(the owner)"))

@@ -139,7 +139,7 @@ migrate --plan [N] | --import [--into PATH] [--preview]
     beside it go to decisions/archive/; the log gets a migrate line and one import line per
     ADR; DECISIONS.md becomes the live view and the block is rendered; refused, with nothing
     written, on a format-2 ledger, a lint problem of the ledger or its question file, a
-    decisions/ folder already present, an entry numbered 0, an entry whose tail holds no
+    decisions/ folder that holds a file, an entry numbered 0, an entry whose tail holds no
     date, or an --into file with no block; --into names the file that holds the block;
     --preview writes nothing; commits nothing""",
     "convert": """\
@@ -358,7 +358,7 @@ EXITS = {
                       "ledger, an unreadable question file, a records key that does not "
                       "resolve; "
                       "`migrate --import`: a lint problem of the ledger or its question file, "
-                      "a decisions/ folder present, an entry numbered 0, a tail with no "
+                      "a decisions/ folder that holds a file, an entry numbered 0, a tail with no "
                       "date, an --into file with no block, a failed check, a failed write; "
                       "nothing written")),
     "convert": (("0", "`convert N --draft`: the draft, written"),

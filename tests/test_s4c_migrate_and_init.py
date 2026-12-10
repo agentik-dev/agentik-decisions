@@ -236,3 +236,71 @@ class R4(Base):
         code, out, err = self.run_cli("init")
         self.assertEqual(code, 0, out + err)
         self.assertEqual(out.splitlines()[-1], SCAN % ("init", "CLAUDE.md"))
+
+
+def holds_files(folder):
+    return [name for _top, _dirs, names in os.walk(folder) for name in names]
+
+
+class R5(Base):
+    """R5 (n252): an interrupt inside the write leaves at most empty folders."""
+
+    def interrupt(self, module, *argv):
+        """`argv` run with `module`'s `commit_texts` raising an interrupt at its first file."""
+        seen = []
+
+        def interrupted(texts, *args, **kwargs):
+            seen.append(texts[0][0])
+            raise KeyboardInterrupt
+        with mock.patch.object(module, "commit_texts", interrupted):
+            with self.assertRaises(KeyboardInterrupt):
+                self.run_cli(*argv)
+        self.assertEqual(len(seen), 1)
+
+    def test_r5_an_interrupted_import_runs_again(self):
+        from decisions import migrate
+        self.build()
+        before = self.read("DECISIONS.md")
+        self.interrupt(migrate, "migrate", "--import")
+        self.assertTrue(os.path.isdir(self.path("decisions", "archive")))
+        self.assertEqual(holds_files(self.path("decisions")), [])
+        self.assertEqual(self.read("DECISIONS.md"), before)
+        self.imported()
+        self.assertTrue(os.path.isfile(self.path("decisions", "log.jsonl")))
+
+    def test_r5_an_interrupted_init_runs_again(self):
+        from decisions import init
+        self.build(questions=None)
+        os.remove(self.path("DECISIONS.md"))
+        self.interrupt(init, "init", "--format", "2")
+        self.assertTrue(os.path.isdir(self.path("decisions", "proposed")))
+        self.assertEqual(holds_files(self.path("decisions")), [])
+        self.assertFalse(os.path.exists(self.path("DECISIONS.md")))
+        code, out, err = self.run_cli("init", "--format", "2")
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue(os.path.isfile(self.path("decisions", "log.jsonl")))
+
+    def test_r5_a_folder_that_holds_a_file_still_refuses(self):
+        self.build()
+        os.makedirs(self.path("decisions", "archive"))
+        self.write(os.path.join("decisions", "archive", "x.md"), "x\n")
+        said = self.refused("migrate", "--import")
+        self.assertIn("migrate: decisions/ exists beside the ledger already; nothing written",
+                      said)
+        self.build(questions=None, name="fresh")
+        os.remove(self.path("DECISIONS.md"))
+        os.makedirs(self.path("decisions"))
+        self.write(os.path.join("decisions", "log.jsonl"), "")
+        self.assertIn("init: decisions is already there; nothing written",
+                      self.refused("init", "--format", "2"))
+
+    def test_r5_a_refused_write_removes_the_folders_it_made(self):
+        from decisions import migrate
+        from decisions.common import Refusal
+        self.build()
+
+        def refused(texts, *args, **kwargs):
+            raise Refusal("x: unwritable")
+        with mock.patch.object(migrate, "commit_texts", refused):
+            self.assertEqual(self.run_cli("migrate", "--import")[0], 2)
+        self.assertFalse(os.path.exists(self.path("decisions")))
