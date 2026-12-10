@@ -345,8 +345,9 @@ def _refusals(acc, event):
                                 "write a newline or a space." % (key, ord(other.group(0))))
     if isinstance(event.get("title"), str) and "**" in event["title"]:
         refusals.append("The title holds **, which would end the bold of the rendered title.")
-    if "replaces" in event and not (isinstance(event["replaces"], str)
-                                    and REPLACES.match(event["replaces"])):
+    # c3 R2: only a kind that may hold replaces has it judged; another kind's is refused above
+    if "replaces" in event and "replaces" in MAY_HOLD[kind] and not (
+            isinstance(event["replaces"], str) and REPLACES.match(event["replaces"])):
         refusals.append("replaces %r names no preference of a file above, which is written "
                         "user:P<n> or tree:P<n>." % (event["replaces"],))
     return refusals

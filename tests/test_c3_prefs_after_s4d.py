@@ -52,5 +52,37 @@ class R1(unittest.TestCase):
         self.assertEqual(preferences.lint(preferences.render(events), events), [])
 
 
+# One line of each kind that `check` accepts after [ADD1]
+KINDS = {"add": (ADD1, []), "reword": (dict(SEQUENCE[0]), [ADD1]),
+         "reverse": (dict(SEQUENCE[2], id="P1"), [ADD1]), "retire": (SEQUENCE[3], [ADD1]),
+         "confirm": ({"event": "prefer", "id": "P1", "kind": "confirm", "date": "2027-03-05",
+                      "source": "q"}, [ADD1])}
+
+
+class R2(unittest.TestCase):
+    """R2 (review 1, N6): a None `replaces` or `text` gets one refusal, not two."""
+
+    def test_r2_the_lines_of_each_kind_are_accepted(self):
+        for kind, (event, log) in sorted(KINDS.items()):
+            with self.subTest(kind=kind):
+                self.assertEqual(refusals(log, event), [])
+
+    def test_r2_a_none_replaces_or_text_gets_one_refusal(self):
+        for kind, (event, log) in sorted(KINDS.items()):
+            for key in ("replaces", "text"):
+                with self.subTest(kind=kind, key=key):
+                    self.assertEqual(len(refusals(log, dict(event, **{key: None}))), 1)
+
+    def test_r2_a_reword_with_a_none_replaces_names_the_key_once(self):
+        self.assertEqual(refusals([ADD1], dict(SEQUENCE[0], replaces=None)), [
+            "A reword line holds no replaces; beside event, id, kind, date and source, it "
+            "holds section, title and text."])
+
+    def test_r2_an_add_still_names_a_replaces_that_names_no_preference(self):
+        self.assertEqual(refusals([], dict(ADD1, replaces=None)), [
+            "replaces None names no preference of a file above, which is written user:P<n> "
+            "or tree:P<n>."])
+
+
 if __name__ == "__main__":
     unittest.main()
