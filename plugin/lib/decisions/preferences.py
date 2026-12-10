@@ -159,15 +159,20 @@ def _bad_section(event):
     return "The section %r is not one line of text, which a section name is." % (name,)
 
 
-def _dated(event):
-    """True when `event`'s date is a calendar date written YYYY-MM-DD."""
-    if not _given(event, "date") or not DATE.match(event["date"]):
+def _calendar(value):
+    """True when `value` is a calendar date written YYYY-MM-DD."""
+    if not isinstance(value, str) or not DATE.match(value):
         return False
     try:
-        datetime.date(*(int(part) for part in event["date"].split("-")))
+        datetime.date(*(int(part) for part in value.split("-")))
     except ValueError:
         return False
     return True
+
+
+def _dated(event):
+    """True when `event`'s date is a calendar date written YYYY-MM-DD."""
+    return _calendar(event.get("date"))
 
 
 def _short(event):
@@ -304,8 +309,8 @@ def _refusals(acc, event):
     short = _short(event)
     if short:
         refusals.append(short)
-    if (_dated(event) and isinstance(acc.revised, str) and DATE.match(acc.revised)
-            and event["date"] < acc.revised):
+    # review r1 N1: compared only against a calendar date on the line ahead
+    if _dated(event) and _calendar(acc.revised) and event["date"] < acc.revised:
         refusals.append("The date %s is before %s, the date of the line ahead of it; a line "
                         "is dated on or after the line before it." % (event["date"], acc.revised))
     # review r1 B2: an id that is not a string is never looked up; `_short` names it lacking

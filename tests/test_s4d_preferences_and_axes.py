@@ -315,5 +315,23 @@ class B2(Fixture):
         self.assertIn("nothing written", err)
 
 
+
+class N1(unittest.TestCase):
+    """Review 1, N1: a line is compared only against a valid calendar date on the line
+    ahead of it."""
+
+    def test_n1_a_date_that_is_no_calendar_date_is_not_compared(self):
+        for ahead in ("2027-02-30", "2027-13-01", "2027-00-10"):
+            with self.subTest(ahead=ahead):
+                log = [ADD1, dict(SEQUENCE[0], date=ahead)]
+                self.assertEqual(refusals(log, dict(SEQUENCE[3], date="2027-02-28")), [])
+
+    def test_n1_a_valid_date_ahead_still_refuses(self):
+        log = [ADD1, dict(SEQUENCE[0], date="2027-02-28")]
+        self.assertEqual(refusals(log, dict(SEQUENCE[3], date="2027-02-27")), [
+            "The date 2027-02-27 is before 2027-02-28, the date of the line ahead of it; a "
+            "line is dated on or after the line before it."])
+
+
 if __name__ == "__main__":
     unittest.main()
