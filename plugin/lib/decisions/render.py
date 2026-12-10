@@ -481,16 +481,14 @@ def block(ledger, path, target, tails=False):
     command, show = "agentik decisions render", "agentik decisions show N"
     propose = "agentik decisions propose"
     lines = getattr(ledger, "block_lines", None)  # d47 R4: a format-2 ledger passes its own
-    # c2 R1: on format 2 each path in a command is one shell word; c2 r1 B1 (ADR 1.2): a
-    # format-1 block prints as at the pin
-    quoted = shell_word if lines is not None else str
+    # c2 R1, e1 R1 (n199, ADR 8.1): on both formats each path in a command is one shell word
     if not beside:
-        word = quoted(source)
-        command += " --ledger %s --into %s" % (word, quoted(tilde(target)))
+        word = shell_word(source)
+        command += " --ledger %s --into %s" % (word, shell_word(tilde(target)))
         show += " --ledger %s" % word
         propose += " --ledger %s" % word
     elif os.path.basename(target) != TARGET:
-        command += " --into %s" % quoted(os.path.basename(target))
+        command += " --into %s" % shell_word(os.path.basename(target))
     if lines is None:
         pieces = ["Generated from `%s` by `%s`; edit the ledger and rerun it, never this "
                   "block." % (source, command)]

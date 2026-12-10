@@ -117,7 +117,8 @@ class R1Block(Base):
                         lines)
 
     def test_r1_format_one_as_at_the_pin(self):
-        # c2 r1 B1: a space, a metacharacter, a path outside the home: no quotes, as at 78dc301
+        # c2 r1 B1: a space, a metacharacter, a path outside the home; e1 R1 (n199, ADR 8.1)
+        # quotes them on format 1 too
         for folder in (self.home("my work", "spoold"), self.home("jobs&logs", "spoold"),
                        os.path.join(self.tmp, "my work", "spoold")):
             with self.subTest(folder=folder):
@@ -125,17 +126,17 @@ class R1Block(Base):
                 source = render.tilde(ledger)
                 self.assertEqual(lines[0], OLD % (
                     source, "agentik decisions render --ledger %s --into ~/notes/CLAUDE.md"
-                    % source))
+                    % tree.shell_word(source)))
                 self.assertIn("The other entries in force, one line each; " + SHOW % (
-                    " --ledger " + source), lines)
-                self.assertNotIn("'", "\n".join(lines))
+                    " --ledger " + tree.shell_word(source)), lines)
+                self.assertIn("'", "\n".join(lines))
 
     def test_r1_format_one_an_into_beside(self):
         ledger = self.format_one(self.home("work", "spoold"))
         target = self.marked(self.home("work", "spoold", "my notes.md"))
         self.ok("render", "--ledger", ledger, "--into", target)
-        self.assertIn("by `agentik decisions render --into my notes.md`;",
-                      self.lines(target)[0])
+        self.assertIn("by `agentik decisions render --into 'my notes.md'`;",
+                      self.lines(target)[0])  # e1 R1
 
     def test_r1_a_plain_path_unchanged(self):
         ledger, target, lines = self.rendered(self.home("work", "spoold"))
