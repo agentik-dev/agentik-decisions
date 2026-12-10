@@ -101,6 +101,27 @@ class R2(unittest.TestCase):
             "or tree:P<n>."])
 
 
+class N5(unittest.TestCase):
+    """Review 1 of c3, N5: a None `section` gets one refusal on each kind, as R2 gives a
+    None `replaces` or `text`."""
+
+    def test_n5_a_none_section_gets_one_refusal(self):
+        for kind, (event, log) in sorted(KINDS.items()):
+            with self.subTest(kind=kind):
+                self.assertEqual(len(refusals(log, dict(event, section=None))), 1)
+
+    def test_n5_a_retire_with_a_none_section_names_the_key_once(self):
+        self.assertEqual(refusals([ADD1], dict(SEQUENCE[3], section=None)), [
+            "A retire line holds no section; it holds event, id, kind, date and source alone."])
+
+    def test_n5_an_add_or_reword_still_names_a_section_that_is_not_one_line(self):
+        for kind in ("add", "reword"):
+            event, log = KINDS[kind]
+            with self.subTest(kind=kind):
+                self.assertEqual(refusals(log, dict(event, section=None)), [
+                    "The section None is not one line of text, which a section name is."])
+
+
 class R3(unittest.TestCase):
     """R3 (review 1, N7): `append` names a file parent as a file and refuses a folder path,
     nothing written either way."""

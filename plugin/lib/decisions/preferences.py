@@ -321,7 +321,8 @@ def _refusals(acc, event):
             and _unchanged(acc.live[event["id"]], event)):
         refusals.append("This reword of %s changes nothing; a reword changes the section, the "
                         "title or the text." % event["id"])
-    section = _bad_section(event)
+    # c3 r1 N5: only a kind that may hold section has it judged; another's is refused above
+    section = _bad_section(event) if "section" in MAY_HOLD[kind] else None
     if section:
         refusals.append(section)
     ident = event.get("id")
