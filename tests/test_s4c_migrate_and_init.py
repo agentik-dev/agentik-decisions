@@ -410,8 +410,7 @@ class R5(Base):
     def test_r5_b1_the_temp_prefix_is_read_from_common(self):
         from decisions import common, migrate
         self.assertEqual(migrate.temp_prefix(), ".decisions-")
-        with open(common.__file__, encoding="utf-8") as handle:
-            self.assertIn('prefix="%s"' % migrate.temp_prefix(), handle.read())
+        self.assertEqual(migrate.temp_prefix(), common.TEMP_PREFIX)
 
     def test_r5_a_folder_that_holds_a_file_still_refuses(self):
         self.build()

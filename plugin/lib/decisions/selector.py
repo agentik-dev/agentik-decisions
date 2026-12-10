@@ -1,6 +1,6 @@
 """`ask`: the open questions as AskUserQuestion calls (design d18 sections 1.1, 3).
 
-    ask [N...]
+    ask [N...] [--again]
 
 Skips, with one warning each, a block whose **Your answer:** line is filled in
 (`agentik decisions answer N` enters it first), a block the lint refuses, a block
@@ -9,8 +9,10 @@ owner's (d42), and a block that holds a line typed since `new` or `ask` wrote it
 (d41: a line whose digest its base line lacks), so the owner's words are never
 rendered over; it runs no git. Renders
 the asked blocks once through respeak, outside the lock, each but a block whose
-render was kept and whose text is unchanged since (its base line ends in
-`questions.MARK`, ux16 R2), with one stderr line before the renderer starts
+render was kept and whose text is unchanged since, byte for byte, under the same
+contract, repo respeak config and renderer (its base line ends in its mark, ux16 R2,
+s4e R1; `--again` renders each asked block, marked or not), with one stderr line before
+the renderer starts
 saying how many and its wall (ux16 R1); then it takes
 `.new.lock`, reads both files again, and writes back each block whose text is
 unchanged since the render and whose rendering kept its headings, numbers,
@@ -26,6 +28,7 @@ base line that cannot be written when nothing was rendered. With no
 N, every open question is asked.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -37,6 +40,7 @@ from .ledger import PROPOSED, TITLED, display, final_parenthetical, parse
 __all__ = ["cmd_ask", "payload", "question_of", "question_of_agy", "kept", "PER_CALL"]
 
 PER_CALL = 4
+MANIFEST = os.path.join(".claude-plugin", "plugin.json")  # the renderer's plugin manifest
 BOLD = re.compile(r"^\*\*[^*]+\*\*")
 NUMBER = re.compile(r"\d+")
 WORD = re.compile(r"[a-z0-9]+(?:['.][a-z0-9]+)*")
@@ -157,9 +161,9 @@ def refresh_proposed(ledger_text, block):
     return "".join(lines)
 
 
-def write_back(path, path_q, asked, rendered, err, ledger=True):
+def write_back(path, path_q, asked, rendered, err, ledger=True, tag=None):
     """The questions text after the write-back of every block the render kept, its base line
-    marked (ux16 R2), `rendered` None when nothing was rendered, and of the base line of each asked block whose text
+    marked under `tag` (ux16 R2, s4e R1), `rendered` None when nothing was rendered, and of the base line of each asked block whose text
     is unchanged since it was read (d41 ruling 6; d42 ruling 5: each asked block has
     one). With `ledger` False (d54 R1, a format-2 ledger) the question file is written
     alone and no Proposed line is looked for."""
@@ -182,9 +186,9 @@ def write_back(path, path_q, asked, rendered, err, ledger=True):
             new = new if new is not None and new.text != old.text else None
             written = now.text if new is None else new.text
             if new is None and now.base == questions.digests(now.text) + (
-                    (questions.MARK,) if done else ()):
+                    (questions.mark_of(now.raw, tag),) if done else ()):
                 continue
-            written = questions.stamped(written, mark=done)
+            written = questions.stamped(written, tag if done else None)
             if new is not None:
                 rewrote = True       # d54 F2: a rendered block's failed write exits 2
                 if ledger:
@@ -238,13 +242,79 @@ def askable(parsed, wanted, err, warned):
     return asked
 
 
-def render(asked, path_q, err):
-    """(the rendered text, None), or (None, why it was not rendered). Just before the
-    renderer starts, one line on `err` says how many blocks it renders and its wall in
-    minutes (ux16 R1)."""
-    where = os.path.dirname(path_q)
+def renderer():
+    """The respeak `ask` renders through, as `speak.respeak_source` finds it."""
     cache = os.path.join(os.path.expanduser("~"), ".claude", "plugins", "cache")
-    root = speak.respeak_root(os.environ, cache)
+    return speak.respeak_source(os.environ, cache)
+
+
+def renderer_version(source):
+    """The version of the renderer `source` names (s4e r1 B1): the one `describe sources`
+    or `installed_plugins.json` gives, else the `version` of its plugin manifest, else ""
+    when it has none; None when no renderer stands."""
+    root = source.get("root")
+    if not root:
+        return None
+    given = source.get("version")
+    if isinstance(given, str) and given.strip():
+        return given.strip()
+    try:
+        with open(os.path.join(root, MANIFEST), encoding="utf-8") as handle:
+            found = json.load(handle).get("version")
+    except (OSError, ValueError, AttributeError, RecursionError):
+        return ""
+    return found.strip() if isinstance(found, str) else ""
+
+
+def respeak_config(where):
+    """The `.claude/respeak/` the render copies, as `speak.repo_config` finds it, found with
+    no git run: the nearest from `where` up to the folder that holds `.git`, `where`
+    alone when none does; or None."""
+    here = os.path.realpath(where)
+    probe = here
+    while not os.path.exists(os.path.join(probe, ".git")):
+        if os.path.dirname(probe) == probe:
+            probe = here
+            break
+        probe = os.path.dirname(probe)
+    top = probe
+    while True:
+        found = os.path.join(here, speak.CONFIG)
+        if os.path.isdir(found):
+            return found
+        if here == top or os.path.dirname(here) == here:
+            return None
+        here = os.path.dirname(here)
+
+
+def render_tag(where, version):
+    """What decides a render besides the block's text (s4e R1), as hex: the contract, the
+    renderer's version (r1 B1), which picks the model unless the repo config names one,
+    and each file of the repo's respeak config by its path within it and its bytes; no
+    path of the renderer. With no renderer (`version` None) the tag is one no render
+    makes, so no mark matches it."""
+    sha = hashlib.sha256()
+    for part in (speak.CONTRACT, "none" if version is None else "respeak %s" % version):
+        sha.update(part.encode("utf-8") + b"\0")
+    config = respeak_config(where)
+    for folder, dirs, files in os.walk(config) if config else ():
+        dirs.sort()
+        for name in sorted(files):
+            path = os.path.join(folder, name)
+            try:
+                with open(path, "rb") as handle:
+                    data = handle.read()
+            except OSError as exc:
+                data = ("unreadable: %s" % exc.__class__.__name__).encode("utf-8")
+            sha.update(os.path.relpath(path, config).encode("utf-8") + b"\0" + data + b"\0")
+    return sha.hexdigest()[:16]
+
+
+def render(asked, path_q, err, root):
+    """(the rendered text, None), or (None, why it was not rendered), through the respeak
+    at `root`. Just before the renderer starts, one line on `err` says how many blocks it
+    renders and its wall in minutes (ux16 R1)."""
+    where = os.path.dirname(path_q)
     if root is None:
         return None, "no respeak (RESPEAK_ROOT or an installed plugin)"
     if not os.access(where or os.curdir, os.W_OK):
@@ -259,21 +329,28 @@ def render(asked, path_q, err):
                              os.environ, starting)
 
 
-def asked_blocks(path, path_q, text, wanted, err, ledger=True):
+def asked_blocks(path, path_q, text, wanted, err, ledger=True, again=False):
     """The blocks of question file `text` numbered in `wanted` that are asked, after the
-    render and the write-back as `ask` runs them; `ledger` as `write_back` takes it."""
+    render and the write-back as `ask` runs them; `ledger` as `write_back` takes it; with
+    `again`, each asked block renders, marked or not (s4e R1)."""
     warned = set()
     asked = askable(questions.parse(text), wanted, err, warned)
+    source = renderer() if asked else {"root": None}
+    root = source["root"]
+    tag = render_tag(os.path.dirname(path_q) or os.curdir, renderer_version(source))
     # ux16 R2: a block rendered and unchanged since goes to no render and no write-back
-    stale = [b for b in asked if not questions.is_rendered(b)]
+    stale = list(asked) if again else [b for b in asked if not questions.is_rendered(b, tag)]
     if stale:
-        rendered, why = render(stale, path_q, err)
+        rendered, why = render(stale, path_q, err, root)
         if rendered is None:
             err.write("ask: %s; the questions stay as written\n" % why)
+            # r1 N2: with no render, a block marked under any tag keeps its base line
+            stale = [b for b in stale if not questions.is_rendered(b)]
         # d41 ruling 6: the base lines are written with a render or without, unless the
         # directory refused the render already; d42: only an asked block's, each based
-        if rendered is not None or os.access(os.path.dirname(path_q) or os.curdir, os.W_OK):
-            text = write_back(path, path_q, stale, rendered, err, ledger=ledger)
+        if stale and (rendered is not None or
+                      os.access(os.path.dirname(path_q) or os.curdir, os.W_OK)):
+            text = write_back(path, path_q, stale, rendered, err, ledger=ledger, tag=tag)
     return askable(questions.parse(text), {b.number for b in asked}, err, warned)
 
 
@@ -287,7 +364,8 @@ def cmd_ask(args, path, out, err):
         raise Refusal("ask: no open question %s in %s" % (
             ", ".join(map(str, unknown)), display(path_q)))
     asked = asked_blocks(path, path_q, text,
-                         set(args.numbers) or {b.number for b in parsed.blocks}, err)
+                         set(args.numbers) or {b.number for b in parsed.blocks}, err,
+                         again=getattr(args, "again", False))
     fmt = getattr(args, "format", "claude") or "claude"
     out.write(json.dumps(payload(asked, fmt=fmt), indent=2, ensure_ascii=False) + "\n")
     return 0
