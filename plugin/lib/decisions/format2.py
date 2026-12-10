@@ -481,13 +481,13 @@ UNLOGGED = "no log line"
 NEVER = ("rejected", UNLOGGED)
 
 
-def _no_adr(folder, number):
+def _no_adr(folder, number, verb="show"):
     """`show`'s refusal of a number nothing holds; d66 R1: the archive, where there is one,
-    named as a third place read."""
+    named as a third place read. e3 R1: `log N`'s too, in its voice."""
     if os.path.isdir(os.path.join(folder, ARCHIVE)):
-        return "show: no ADR %d is in %s, its %s/ or its %s/" % (
-            number, _named(folder, folder), DRAFTS, ARCHIVE)
-    return "show: no ADR %d is in %s or its %s/" % (number, _named(folder, folder), DRAFTS)
+        return "%s: no ADR %d is in %s, its %s/ or its %s/" % (
+            verb, number, _named(folder, folder), DRAFTS, ARCHIVE)
+    return "%s: no ADR %d is in %s or its %s/" % (verb, number, _named(folder, folder), DRAFTS)
 
 
 def file_lines(path):
@@ -855,10 +855,16 @@ def cmd_log(args, path, out, err):
         lines = [event_line(e, state) for e in by_date(state.events)]
     elif adrlog.WHOLE_ADR.match(target.strip()):
         number = int(target)
-        # s4f1 R2: a number whose file is gone is refused, as `show N` refuses it
+        # s4f1 R2: a number whose file is gone is refused, as `show N` refuses it; e3 R1:
+        # the archive named, as `show N` names it
         if number not in state.adrs and number not in _drafts(folder):
-            raise Refusal("log: no ADR %d is in %s or its %s/" % (
-                number, _named(folder, folder), DRAFTS))
+            _archive_utf8(folder, "log", (LEDGER_NAME, ANSWERED))
+            if archive_lines(folder, number):
+                raise Refusal("log: no ADR %d is in %s or its %s/; %s/ holds it, and "
+                              "`agentik decisions show %d` prints its lines" % (
+                                  number, _named(folder, folder), DRAFTS,
+                                  _named(folder, os.path.join(folder, ARCHIVE)), number))
+            raise Refusal(_no_adr(folder, number, "log"))
         lines = [event_line(e, state) for e in events if _names(e, number)]
     elif adr.IDENT.match(target.strip()):
         ident = target.strip()
