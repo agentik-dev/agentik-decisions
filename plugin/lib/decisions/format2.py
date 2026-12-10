@@ -15,6 +15,7 @@ import io
 import os
 import re
 import subprocess
+import unicodedata
 
 from . import adr, adrlog, lookup, questions
 from .ask import LOCK, NEW_WAIT
@@ -860,8 +861,9 @@ def cmd_log(args, path, out, err):
         numbers = {n for n, parsed in state.adrs.items()
                    if parsed.area.casefold() == area.strip().casefold()}
         if not numbers:
-            # e3 R2: a value quoted in backticks, as the other read verbs quote it
-            raise Refusal("log: no ADR in %s has the area `%s`" % (_named(folder, folder), area))
+            # e3 R2: a value quoted as `quoted` quotes it
+            raise Refusal("log: no ADR in %s has the area %s" % (_named(folder, folder),
+                                                                  quoted(area)))
         lines = [event_line(e, state) for e in events if e["adr"] in numbers]
     elif target is None:
         lines = [event_line(e, state) for e in by_date(state.events)]
@@ -889,9 +891,18 @@ def cmd_log(args, path, out, err):
                 if ident in event.get(key, []):
                     lines += [event_line(event, state)] + _context(event, state)
     else:
-        raise Refusal("log: `%s` is neither an ADR number N nor a statement N.K" % target)
+        raise Refusal("log: %s is neither an ADR number N nor a statement N.K" % quoted(target))
     out.writelines(line + "\n" for line in lines)
     return 0
+
+
+def quoted(value):
+    """e3 R2: `value` between backticks, as the read verbs quote a name; review r1 N2: a
+    value that holds a backtick or a control character as `%r` shows it, so it stays one
+    unambiguous line."""
+    if "`" in value or any(unicodedata.category(ch) == "Cc" for ch in value):
+        return repr(value)
+    return "`%s`" % value
 
 
 def _archived(folder, number):

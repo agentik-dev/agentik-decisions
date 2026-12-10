@@ -110,6 +110,21 @@ class R2(D47Base):
                               % target, said)
                 self.assertNotIn("'abc'", said)
 
+    def test_r2_a_backtick_or_control_character_keeps_python_quotes(self):
+        """review r1 N2: such a value is shown as `%r` shows it, on one line."""
+        self.repo()
+        for value, shown in (("x`y", "'x`y'"), ("a\nb", "'a\\nb'"),
+                             ("\x1b[2J", "'\\x1b[2J'")):
+            with self.subTest(value=value):
+                code, out, err = self.run_cli("log", "--area", value)
+                self.assertEqual((code, out), (2, ""), err)
+                self.assertIn("has the area %s" % shown, flat(err))
+                self.assertNotIn("\x1b", err)
+                code, out, err = self.run_cli("log", value)
+                self.assertEqual((code, out), (2, ""), err)
+                self.assertIn("log: %s is neither" % shown, flat(err))
+                self.assertNotIn("\x1b", err)
+
 
 class R3(D66Base):
     """From a subfolder, `find --log` and `show N`'s archive lines name paths relative to
