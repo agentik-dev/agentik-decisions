@@ -6,6 +6,7 @@ packet's."""
 import os
 import shutil
 
+from tests.test_d45_format_guard import snapshot
 from tests.test_d67a_coverage_draft import D2, SKELETON, Base as D67aBase
 from tests.test_d67a_coverage_draft import SENTENCE1, SENTENCE2
 
@@ -111,3 +112,55 @@ class Checks(Base):
 
     def test_r3_no_coverage_section(self):
         self.preview_refused(D2.split("## Coverage")[0], "## Coverage")
+
+
+class Preview(Base):
+    """R4: `convert N --preview` prints the conversion and writes nothing."""
+
+    def previewed(self, text=None):
+        self.converted_setup()
+        self.write_d2(text)
+        before = snapshot(self.repo)
+        code, out, err = self.run_cli("convert", "2", "--preview")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(snapshot(self.repo), before)
+        return out.splitlines()
+
+    def test_r4_d2(self):
+        lines = self.previewed()
+        self.assertEqual(lines[0], "Convert ADR 2 Three limits (Build): 2 rows of 2.0 to 3 "
+                         "statements, 0 to the context, 0 to a preference, 1 dropped.")
+        self.assertEqual(lines[1:3], ["dropped:", "  restates the settings file: %s"
+                                      % SENTENCE2])
+        self.assertEqual(lines[3:6], ["  " + line[2:-1] for line in
+                                      (STATEMENT1, STATEMENT2, STATEMENT3)])
+        diff = lines[6:]
+        self.assertEqual(diff[:2], ["--- DECISIONS.md", "+++ DECISIONS.md (after)"])
+        self.assertEqual(len([line for line in diff if line.startswith("-- 2.0 ")]), 1)
+        for line in (STATEMENT1, STATEMENT2, STATEMENT3):
+            self.assertIn("+" + line[:-1], diff)
+        # the block names ADR 2 by its title alone, so only the live view changes
+        self.assertEqual(len([line for line in diff if line.startswith("--- ")]), 1, diff)
+
+    def test_r4_a_statement_from_no_sentence(self):
+        lines = self.previewed(with_rows(ROWS.replace("2.1 to 2.3", "2.1 to 2.2")))
+        self.assertEqual(lines[5], "  %s  [from no sentence of 2.0]" % STATEMENT3[2:-1])
+        self.assertEqual(lines[3], "  " + STATEMENT1[2:-1])
+
+    def test_r4_a_row_of_two_sentences_a_context_row_and_a_preference_row(self):
+        rows = "- 2.1 to 2.3: %s Each limit\n- context: is a\n- preference: setting.\n" \
+            % SENTENCE1
+        lines = self.previewed(with_rows(rows))
+        self.assertEqual(lines[:3], [
+            "Convert ADR 2 Three limits (Build): 3 rows of 2.0 to 3 statements, 1 to the "
+            "context, 1 to a preference, 0 dropped.", "dropped: none",
+            "preference: setting."])
+        self.assertIn("warning: the coverage row at decisions/proposed/0002-three-limits.md:22 "
+                      "holds 2 sentences; a row maps one sentence or a clause of one",
+                      lines)
+
+    def test_r4_preview_takes_no_source(self):
+        self.converted_setup()
+        self.write_d2()
+        said = self.refused("convert", "2", "--preview", "--source", "x")
+        self.assertIn("--source", said)

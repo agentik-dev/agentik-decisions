@@ -222,15 +222,72 @@ class Plan:
         _check_rows(draft, parsed, self.imported, number)
         self.number = number
 
+    def rows(self, kind):
+        return [row for row in self.parsed.coverage if row.kind == kind]
+
+    def named(self):
+        """The statements a coverage row names."""
+        return {ident for row in self.parsed.coverage for ident in row.statements}
+
+    def after(self, source, date):
+        """(text, event, state): the imported file's new text, its `convert` line and the
+        fold after both; the text's `source:` set where `source` is given, and its
+        `status:` from that fold, as `accept` sets a moved draft's."""
+        text = format2.with_keys(self.text, [("source", source)]) if source else self.text
+        adrs = dict(self.state.adrs)
+        adrs[self.number] = parsed = adr.parse(text)
+        event = adrlog.record(adrlog.CONVERT, parsed, text, date, source)
+        after = adrlog._fold(adrs, list(self.state.events) + [event])
+        return adr.with_status(text, after.status(self.number)), event, after
+
+
+def _today():
+    from .ask import today
+    return today()
+
+
+def _count(number, word):
+    return "%d %s%s" % (number, word, "" if number == 1 else "s")
+
+
+def _preview(plan, codes, out):
+    """R4: the head line, the dropped rows, the preference rows, the statements with
+    `accept --preview`'s warnings, and a warning for each row of several sentences."""
+    parsed, number = plan.parsed, plan.number
+    dropped = plan.rows("dropped")
+    out.write("Convert ADR %d %s (%s): %s of %d.0 to %s, %d to the context, %d to a "
+              "preference, %d dropped.\n" % (
+                  number, parsed.title, parsed.area, _count(len(parsed.coverage), "row"),
+                  number, _count(len(parsed.adds), "statement"), len(plan.rows("context")),
+                  len(plan.rows("preference")), len(dropped)))
+    out.write("dropped:%s\n" % ("" if dropped else " none"))
+    out.writelines("  %s: %s\n" % (row.reason, row.text) for row in dropped)
+    out.writelines("preference: %s\n" % row.text for row in plan.rows("preference"))
+    named = plan.named()
+    wide = max([len(ident) for ident in parsed.adds] or [0])
+    for ident, sentence in parsed.adds.items():
+        notes = [format2.SHORT_WARNINGS.get(w, w) for w in adr.precise(sentence)[1]]
+        notes += format2.session_codes(sentence, codes)
+        if ident not in named:
+            notes.append("from no sentence of %d.0" % number)
+        out.write(format2._warned("  %-*s %s" % (wide, ident, sentence), notes))
+    for row in parsed.coverage:
+        count = len(ledger.sentences(row.text))
+        if count > 1:
+            out.write("warning: the coverage row at %s holds %d sentences; a row maps one "
+                      "sentence or a clause of one\n" % (_at(plan.draft, row.line), count))
+
 
 def _convert(number, path, preview, source, out, err):
     """d67c R3 to R5: the preview, or the conversion of imported ADR `number`."""
-    rules, _codes = format2.vocabulary(path)
+    rules, codes = format2.vocabulary(path)
     if preview:
         if source is not None:
             raise Refusal("%s: --preview writes nothing, so it takes no --source" % VERB)
         format2._sound(path, VERB)
-        Plan(path, number, rules)
+        plan = Plan(path, number, rules)
+        _preview(plan, codes, out)
+        format2.staged_diff(path, plan.after(None, _today())[2], VERB, out)
         return 0
     raise Refusal("%s: name who accepted the conversion with --source, print it with "
                   "--preview, or write its draft with --draft; nothing written" % VERB)
