@@ -14,8 +14,9 @@ import json
 import os
 import re
 
+from . import ask
 from .common import Refusal
-from .vocab import CODE_SPAN, QUOTED_SPAN
+from .vocab import MARKDOWN_CODE_SPAN, in_order_aside
 
 __all__ = ["Unreadable", "Preference", "State", "KINDS", "read", "line", "append", "fold",
            "render", "check", "next_id", "lint", "warnings", "PREAMBLE"]
@@ -32,6 +33,10 @@ CHANGES = {"add": ("section", "title", "text"), "reword": ("section", "title", "
            "reverse": ("title", "text"), "retire": (), "confirm": ()}
 # d57 R1: the keys a `confirm` line never holds
 UNCONFIRMED = ("section", "title", "text", "replaces")
+# s4d R3: the keys every line holds, and the keys a line of each kind may hold beside them
+COMMON = ("event", "id", "kind", "date", "source")
+MAY_HOLD = {"add": ("section", "title", "text", "replaces"), "reword": CHANGES["reword"],
+            "reverse": CHANGES["reverse"], "retire": (), "confirm": ()}
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 IDENT = re.compile(r"P[1-9][0-9]*\Z")
 REPLACES = re.compile(r"(?:user|tree):P[1-9][0-9]*\Z")
@@ -47,6 +52,9 @@ DONE_TO = {"reword": "reworded", "reverse": "reversed", "retire": "retired",
            "confirm": "confirmed"}
 LINES = re.compile(r"[^\n]*\n|[^\n]+\Z")
 BREAK = re.compile(r"[ \t]*(?:\r\n|\r|\n)\s*")
+# s4d R2: the line ends `str.splitlines` splits on beside CR and LF, which BREAK does not
+# join, so a title or a text that holds one is refused
+OTHER_BREAK = re.compile("[\u2028\u2029\x85\x0b\x0c\x1c\x1d\x1e]")
 # The tool's own text under the heading, the design's three sentences on one line.
 PREAMBLE = ("Guidance for design work, not rules. A design may depart from a paragraph below "
             "when its ADR names the paragraph in `departs-from` and gives the reason. What "
@@ -152,15 +160,20 @@ def _bad_section(event):
     return "The section %r is not one line of text, which a section name is." % (name,)
 
 
-def _dated(event):
-    """True when `event`'s date is a calendar date written YYYY-MM-DD."""
-    if not _given(event, "date") or not DATE.match(event["date"]):
+def _calendar(value):
+    """True when `value` is a calendar date written YYYY-MM-DD."""
+    if not isinstance(value, str) or not DATE.match(value):
         return False
     try:
-        datetime.date(*(int(part) for part in event["date"].split("-")))
+        datetime.date(*(int(part) for part in value.split("-")))
     except ValueError:
         return False
     return True
+
+
+def _dated(event):
+    """True when `event`'s date is a calendar date written YYYY-MM-DD."""
+    return _calendar(event.get("date"))
 
 
 def _short(event):
@@ -256,8 +269,11 @@ def _rendered(state):
         for ident in idents:
             p = state.live[ident]
             tail = " (in place of %s)" % p.replaces if p.replaces else ""
-            out += ["", "**%s. %s%s.** %s" % (ident, _one_line(p.title), tail,
-                                                _one_line(p.text))]
+            # s4d R2, c3 R1, c3 r1 N1: one stop after the tail, the title's own `?` or `.`
+            title = _one_line(p.title).rstrip()
+            stop = title[-1] if title.endswith(("?", ".")) else "."
+            title = title[:-1] if title.endswith(("?", ".")) else title
+            out += ["", "**%s. %s%s%s** %s" % (ident, title, tail, stop, _one_line(p.text))]
     return "\n".join(out) + "\n"
 
 
@@ -288,10 +304,25 @@ def _refusals(acc, event):
     if unknown:
         refusals.append("A preferences line holds no key %s; its keys are %s."
                         % (", ".join(unknown), ", ".join(KEYS)))
+    extra = [key for key in KEYS if key in event and key not in COMMON + MAY_HOLD[kind]]
+    if extra and kind != "confirm":
+        holds = ("beside %s, it holds %s" % (_and(COMMON), _and(MAY_HOLD[kind]))
+                 if MAY_HOLD[kind] else "it holds %s alone" % _and(COMMON))
+        refusals.append("A %s line holds no %s; %s." % (kind, _and(extra), holds))
     short = _short(event)
     if short:
         refusals.append(short)
-    section = _bad_section(event)
+    # review r1 N1: compared only against a calendar date on the line ahead
+    if _dated(event) and _calendar(acc.revised) and event["date"] < acc.revised:
+        refusals.append("The date %s is before %s, the date of the line ahead of it; a line "
+                        "is dated on or after the line before it." % (event["date"], acc.revised))
+    # review r1 B2: an id that is not a string is never looked up; `_short` names it lacking
+    if (kind == "reword" and _given(event, "id") and event["id"] in acc.live
+            and _unchanged(acc.live[event["id"]], event)):
+        refusals.append("This reword of %s changes nothing; a reword changes the section, the "
+                        "title or the text." % event["id"])
+    # c3 r1 N5: only a kind that may hold section has it judged; another's is refused above
+    section = _bad_section(event) if "section" in MAY_HOLD[kind] else None
     if section:
         refusals.append(section)
     ident = event.get("id")
@@ -305,26 +336,52 @@ def _refusals(acc, event):
             refusals.append("%s is not in force, so it cannot be %s." % (ident, DONE_TO[kind]))
     for key in ("title", "text"):
         if isinstance(event.get(key), str):
-            found = KEYWORD.search(QUOTED_SPAN.sub(" ", CODE_SPAN.sub(" ", event[key])))
+            found = KEYWORD.search(in_order_aside(event[key]))
             if found:
                 refusals.append("The %s holds %s in capitals, a keyword of the ledger's "
                                 "statements that a preference does not use."
                                 % (key, " ".join(found.group(0).split())))
-    if "replaces" in event and not (isinstance(event["replaces"], str)
-                                    and REPLACES.match(event["replaces"])):
+            other = OTHER_BREAK.search(event[key])
+            if other:
+                refusals.append("The %s holds U+%04X, a line end the file does not join; "
+                                "write a newline or a space." % (key, ord(other.group(0))))
+    if isinstance(event.get("title"), str) and "**" in event["title"]:
+        refusals.append("The title holds **, which would end the bold of the rendered title.")
+    # c3 R2: only a kind that may hold replaces has it judged; another kind's is refused above
+    if "replaces" in event and "replaces" in MAY_HOLD[kind] and not (
+            isinstance(event["replaces"], str) and REPLACES.match(event["replaces"])):
         refusals.append("replaces %r names no preference of a file above, which is written "
                         "user:P<n> or tree:P<n>." % (event["replaces"],))
     return refusals
 
 
+def _and(names):
+    """`names` written as a list: `a`, `a and b`, `a, b and c`."""
+    names = list(names)
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _unchanged(paragraph, event):
+    """s4d R3: True when the reword `event` gives at least one part and each part it gives
+    is the paragraph's as it stands, a section compared as it is stored."""
+    given = [key for key in CHANGES["reword"] if _given(event, key)]
+    return bool(given) and all(
+        (_section(event[key]) if key == "section" else event[key]) == paragraph[key]
+        for key in given)
+
+
 def _paragraph_warnings(ident, p):
-    """Each sentence warning of the paragraph `p` in force under `ident`."""
+    """Each sentence warning of the paragraph `p` in force under `ident`. s4d R1: the count
+    is of the text's words, a code span's among them; the phrase is looked for in the title
+    and the text, in each stretch between code spans, so a span never joins the words on
+    either side of it (review r1 B1)."""
     warnings = []
-    words = len(("%s %s" % (p["title"], p["text"])).split())
+    words = len(p["text"].split())
     if words > WORDS:
         warnings.append("%s is %d words, past %d: shorten it or split it."
                         % (ident, words, WORDS))
-    if not EVEN_OVER.search(p["text"]):
+    if not any(EVEN_OVER.search(stretch) for part in (p["title"], p["text"])
+               for stretch in MARKDOWN_CODE_SPAN.split(part or "")[::2]):
         warnings.append("%s lacks the words \"even over\", so it names no choice it is "
                         "preferred over." % ident)
     return warnings
@@ -365,13 +422,17 @@ def _set_warnings(acc):
 def check(events, event, rules=None):
     """(refusals, warnings) of `event` appended to the log `events`, each one sentence.
     A refused event is not applied, so it has no warnings. `rules` is kept for a later
-    vocabulary check and not read here."""
-    acc = _folded(events)
+    vocabulary check and not read here. c3 R5, c3 r1 B1: a line ahead dated after today is
+    one warning; `prefer` dates the new line no earlier than it."""
+    acc, today = _folded(events), ask.today()
     refusals = _refusals(acc, event)
     if refusals:
         return refusals, []
+    early = (["The line ahead of it is dated %s, after today, %s; this line is dated %s to keep "
+              "the log in date order." % (acc.revised, today, event["date"])]
+             if _calendar(acc.revised) and acc.revised > today else [])
     acc.apply(event)
-    return [], _warnings(acc, event)
+    return [], early + _warnings(acc, event)
 
 
 def next_id(events):
@@ -403,8 +464,30 @@ def lint(file_text, events):
 
 def append(path, event):
     """Append `event`'s line and a newline to the log at `path`; onto a log whose last line
-    lacks its newline, a newline first, so that line stays one event."""
-    data = (line(event) + "\n").encode("utf-8")
+    lacks its newline, a newline first, so that line stays one event. s4d R2: a Refusal,
+    with nothing written, for a line UTF-8 cannot encode and for a folder that is missing;
+    c3 R3: for a file where a folder of the path is, and for a path that is a folder."""
+    text = line(event)
+    try:
+        data = (text + "\n").encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise Refusal("The line %s holds U+%04X, which UTF-8 cannot encode; nothing is "
+                      "written." % (text.encode("utf-8", "backslashreplace").decode("utf-8"),
+                                    ord(exc.object[exc.start])))
+    folder = os.path.dirname(os.path.abspath(path))
+    # c3 R3: the nearest part of the path that exists names a file parent as a file
+    found = folder
+    while not os.path.exists(found) and os.path.dirname(found) != found:
+        found = os.path.dirname(found)
+    if os.path.exists(found) and not os.path.isdir(found):
+        raise Refusal("The path %s is a file, not a folder, so the preferences log cannot "
+                      "be written; nothing is written." % found)
+    if not os.path.isdir(folder):
+        raise Refusal("The folder %s does not exist, so the preferences log cannot be "
+                      "written; nothing is written." % folder)
+    if os.path.isdir(path):
+        raise Refusal("The path %s is a folder, not a file, so the preferences log cannot "
+                      "be written; nothing is written." % os.path.abspath(path))
     with open(path, "ab+") as handle:
         handle.seek(0, os.SEEK_END)
         if handle.tell():

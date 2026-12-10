@@ -70,7 +70,17 @@ def cmd_init(args, out, err):
     gate_said(out, "init", listed)
     hand_said(out, "init", target, old)  # dc3 R2
     next_act(out, target)
+    scan_said(out, "init", path, [path, target] + ([agents_path] if new_a is not None else []))
     return 0
+
+
+def scan_said(out, verb, path, files):
+    """s4c R4: the line, after the others, on the files written that a repo's secret or
+    hygiene scan may flag, as paths or globs to copy; it names no tool. r1 B3: each is
+    relative to the folder of the ledger at `path`, the same from any working directory."""
+    place = os.path.dirname(os.path.abspath(path))
+    out.write("%s: a repo's secret or hygiene scan may flag these written files: %s\n"
+              % (verb, ", ".join(os.path.relpath(f, place) for f in files)))
 
 
 # d48 R1: a format-2 ledger's front matter; the rest of DECISIONS.md is its render
@@ -83,6 +93,7 @@ def init_format2(args, out, err):
     as format 1 writes it; in a checkout, `decisions/log.jsonl merge=union` once in the
     `.gitattributes` beside the ledger. All or none; a ledger already there is refused."""
     from . import adrlog, format2
+    from .migrate import held_files, held_said
     path = where(getattr(args, "ledger", None), os.getcwd())
     if os.path.lexists(path):
         way = in_the_way(path)
@@ -96,8 +107,17 @@ def init_format2(args, out, err):
         raise Refusal("init: the ledger %s would be its own CLAUDE.md; nothing written"
                       % display(path))
     adrs = format2.folder_of(path)
-    if os.path.lexists(adrs):
-        raise Refusal("init: %s is already there; nothing written" % display(adrs))
+    try:
+        held = held_files(adrs)
+    except OSError as exc:
+        # s4c r1 B2: a folder that cannot be listed counts as holding a file
+        raise Refusal("init: %s cannot be listed: %s; nothing written"
+                      % (display(exc.filename or adrs), exc.strerror or exc))
+    if held:
+        # s4c R5, r1 B1: the temp files and empty folders an interrupted run left count as
+        # absent; a written file is named
+        raise Refusal("init: %s is already there%s; nothing written"
+                      % (display(adrs), held_said(adrs, held, display)))
     state = adrlog._fold({}, [])
     view = format2.live_view(FRONT2, state)
     texts = [(path, view), (os.path.join(adrs, adrlog.LOG), "")]
@@ -146,6 +166,8 @@ def init_format2(args, out, err):
     out.write("init: next, `agentik decisions propose --title T --area A` writes a draft ADR, "
               "and `agentik decisions accept N --source S` records it and reaches %s\n"
               % display(target))
+    scan_said(out, "init", path, [path, os.path.join(adrs, adrlog.LOG)] +
+              [dest for dest, *_rest in said] + ([attributes] if union is not None else []))
     return 0
 
 
@@ -189,6 +211,7 @@ def add_block(path, out, err, agents_md=False):
         gate_said(out, "init", [(agents_path, list_gate(agents_path, err, "init"))])
         hand_said(out, "init", agents_path, old_a)
         next_act(out, agents_path)
+        scan_said(out, "init", path, [agents_path])
         return 0
     ledger, problems = lint(path)
     if problems:
@@ -221,4 +244,5 @@ def add_block(path, out, err, agents_md=False):
     gate_said(out, "init", listed)
     hand_said(out, "init", target, old)  # dc3 R2
     next_act(out, target)
+    scan_said(out, "init", path, [target] + ([agents_path] if new_a is not None else []))
     return 0

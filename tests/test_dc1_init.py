@@ -88,7 +88,7 @@ class Init(Base):
         self.assertEqual(len(BLOCK.encode()), 179)
         self.assertEqual(self.listed(), ["DECISIONS.md", "CLAUDE.md"])
         lines = out.splitlines()
-        self.assertEqual(len(lines), 4, out)
+        self.assertEqual(len(lines), 5, out)
         self.assertIn("DECISIONS.md", lines[0])
         self.assertEqual(lines[1], "init: wrote CLAUDE.md: 0 B to 179 B, +179 B; the block is "
                                    "loaded on every turn")
