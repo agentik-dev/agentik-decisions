@@ -5,9 +5,13 @@ packet's."""
 
 import os
 import shutil
+from unittest import mock
 
+from decisions import adr, common, format2
+from decisions.ask import today
+from tests.test_d64_migrate_plan import git
 from tests.test_d45_format_guard import snapshot
-from tests.test_d67a_coverage_draft import D2, SKELETON, Base as D67aBase
+from tests.test_d67a_coverage_draft import D2, D2_NAME, SKELETON, Base as D67aBase
 from tests.test_d67a_coverage_draft import SENTENCE1, SENTENCE2
 
 # The coverage rows of D2, as d67a writes them
@@ -164,3 +168,91 @@ class Preview(Base):
         self.write_d2()
         said = self.refused("convert", "2", "--preview", "--source", "x")
         self.assertIn("--source", said)
+
+
+class Conversion(Base):
+    """R5: `convert N --source S` rewrites the imported file once, in one write."""
+
+    def imported_name(self):
+        return next(name for name in os.listdir(self.path("decisions"))
+                    if name.startswith("0002-"))
+
+    def test_r5_d2(self):
+        self.converted_setup()
+        self.write_d2()
+        name = self.imported_name()
+        code, out, err = self.run_cli("convert", "2", "--source", "the owner")
+        self.assertEqual((code, err), (0, ""), out)
+        text = self.read("decisions", name).decode("utf-8")
+        self.assertEqual(text, adr.with_status(format2.with_keys(D2, [("source", "the owner")]),
+                                               "accepted"))
+        self.assertIn("\nstatus: accepted\n", text)
+        self.assertIn("\nsource: the owner\n", text)
+        self.assertFalse(os.path.exists(self.path("decisions", "proposed", D2_NAME)))
+        self.assertEqual(self.log()[-1], {
+            "event": "convert", "adr": 2, "date": today(), "digest": adr.digest(text),
+            "adds": ["2.1", "2.2", "2.3"], "retires": ["2.0"], "source": "the owner"})
+        lines = out.splitlines()
+        self.assertEqual(lines[:4], ["Converted: ADR 2, 3 statements, 1 dropped."] + [
+            "  %s added: %s" % (line[2:5], line[6:-1])
+            for line in (STATEMENT1, STATEMENT2, STATEMENT3)])
+        self.assertTrue(lines[4].startswith("convert: wrote DECISIONS.md: "), lines)
+        self.check(0)
+        self.assertIn("ADR 2 is accepted", self.refused("convert", "2", "--source", "x"))
+        self.assertIn("ADR 2 is accepted", self.refused("convert", "2", "--preview"))
+
+    def test_r5_a_preference_row(self):
+        self.converted_setup()
+        self.write_d2(with_rows(ROWS.replace("- dropped (restates the settings file):",
+                                             "- preference:")))
+        code, out, err = self.run_cli("convert", "2", "--source", "the owner")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(out.splitlines()[0], "Converted: ADR 2, 3 statements, 0 dropped.")
+        self.assertIn("preference, not written; `agentik decisions prefer add` writes it: %s"
+                      % SENTENCE2, out.splitlines())
+        self.assertFalse(os.path.exists(self.path("PREFERENCES.md")))
+        self.check(0)
+
+    def test_r5_in_a_linked_worktree(self):
+        self.converted_setup()
+        linked = os.path.join(self.tmp, "linked")
+        git(self.repo, "worktree", "add", "-q", "-b", "other", linked)
+        os.makedirs(os.path.join(linked, "decisions", "proposed"))
+        with open(os.path.join(linked, "decisions", "proposed", D2_NAME), "w",
+                  encoding="utf-8") as handle:
+            handle.write(D2)
+        os.chdir(linked)
+        before = snapshot(linked)
+        code, out, err = self.run_cli("--ledger", "DECISIONS.md", "convert", "2", "--source",
+                                      "x")
+        self.assertEqual((code, out), (2, ""), err)
+        self.assertIn("a linked worktree", err)
+        self.assertEqual(snapshot(linked), before)
+
+    def test_r5_on_another_branch(self):
+        self.converted_setup()
+        git(self.repo, "checkout", "-q", "-b", "feature")
+        self.write_d2()
+        self.assertIn("on branch feature", self.refused("convert", "2", "--source", "x"))
+
+    def test_r5_no_source(self):
+        self.converted_setup()
+        self.write_d2()
+        said = self.refused("convert", "2")
+        for flag in ("--source", "--preview", "--draft"):
+            self.assertIn(flag, said)
+
+    def test_r5_a_failed_write(self):
+        self.converted_setup()
+        self.write_d2()
+        real = common.commit_texts
+
+        def failing(texts, *args, **kwargs):
+            # one more text, in a folder that does not exist: the write fails after the
+            # temps of the others are written, and every one is taken back
+            return real(list(texts) + [(self.path("absent", "x.md"), "x")], *args, **kwargs)
+
+        with mock.patch.object(common, "commit_texts", failing):
+            said = self.refused("convert", "2", "--source", "the owner")
+        self.assertIn("absent", said)
+        self.assertTrue(os.path.exists(self.path("decisions", "proposed", D2_NAME)))

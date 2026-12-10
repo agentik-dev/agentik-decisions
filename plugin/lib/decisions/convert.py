@@ -13,7 +13,7 @@ place once, appends its `convert` line and renders, in one write (R5).
 
 import os
 
-from . import adr, adrlog, format2, ledger
+from . import adr, adrlog, common, format2, ledger
 from .common import Refusal, commit_texts
 from .ledger import display
 
@@ -289,5 +289,28 @@ def _convert(number, path, preview, source, out, err):
         _preview(plan, codes, out)
         format2.staged_diff(path, plan.after(None, _today())[2], VERB, out)
         return 0
-    raise Refusal("%s: name who accepted the conversion with --source, print it with "
-                  "--preview, or write its draft with --draft; nothing written" % VERB)
+    if source is None:
+        raise Refusal("%s: name who accepted the conversion with --source, print it with "
+                      "--preview, or write its draft with --draft; nothing written" % VERB)
+    source = format2.one_line(source, VERB, "--source")
+    format2.main_tree_only(path, VERB)
+    folder = format2.folder_of(path)
+    with format2._lock(path, VERB, err):
+        format2._sound(path, VERB)
+        plan = Plan(path, number, rules)
+        text, event, after = plan.after(source, _today())
+        texts = [(os.path.join(folder, plan.name), text, True),
+                 format2._log_text(folder, [event])]
+        staged = format2._stage(path, format2.read_text(path), after, VERB)
+        common.commit_texts(texts + [(dest, new) for dest, _old, new in staged])
+        format2._unlink(plan.draft, VERB, err)
+    parsed = plan.parsed
+    out.write("Converted: ADR %d, %s, %d dropped.\n" % (
+        number, _count(len(parsed.adds), "statement"), len(plan.rows("dropped"))))
+    out.writelines("  %s added: %s\n" % item for item in parsed.adds.items())
+    format2._said(out, VERB, path, staged)
+    out.writelines("preference, not written; `agentik decisions prefer add` writes it: %s\n"
+                   % row.text for row in plan.rows("preference"))
+    from .render import gate_said
+    gate_said(out, VERB, format2.list_gates(path, err, VERB))
+    return 0
