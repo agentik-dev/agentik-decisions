@@ -140,19 +140,26 @@ class Link(NamedTuple):
     """R2: one test and what it links to: `cited` the statements in force its citations
     resolve to, `reversed` the removed statements it reverses, `stale` the statements the
     log knows that a citation of it names and that resolve to nothing in force, less those
-    it reverses."""
+    it reverses; s4b R4: `unknown` each citation, N or N.K, that names nothing the log
+    knows."""
 
     test: gherkin.Test
     tags: Tags
     cited: frozenset
     reversed: frozenset
     stale: tuple
+    unknown: tuple = ()
 
     @property
     def state(self):
         """`stale` when a citation is stale, else `anchored` when it cites a statement in
-        force or reverses a removed one, else `free`."""
-        return "stale" if self.stale else "anchored" if self.cited or self.reversed else "free"
+        force or reverses a removed one, else `stale` when a citation names nothing the log
+        knows (s4b R4), else `free`."""
+        if self.stale:
+            return "stale"
+        if self.cited or self.reversed:
+            return "anchored"
+        return "stale" if self.unknown else "free"
 
 
 def accepted(state):
@@ -180,14 +187,18 @@ def link(test, names, state, numbers):
         # reversing it is no reversal
         reverses |= {ident for ident in named(tail, state, numbers)
                      if ident in state.removed and not adrlog.resolve(ident, state)}
-    cited, stale = set(), []
+    cited, stale, unknown = set(), [], []
     for tail in tags.cites:
         found = adrlog.resolve(tail, state)
         cited |= found
         if not found:
-            stale += [ident for ident in sorted(named(tail, state, numbers), key=ident_key)
+            known = named(tail, state, numbers)
+            if not known and tail not in unknown:
+                unknown.append(tail)
+            stale += [ident for ident in sorted(known, key=ident_key)
                       if ident not in reverses and ident not in stale]
-    return Link(test, tags, frozenset(cited), frozenset(reverses), tuple(stale))
+    return Link(test, tags, frozenset(cited), frozenset(reverses), tuple(stale),
+                tuple(unknown))
 
 
 def read_tests(folders):
