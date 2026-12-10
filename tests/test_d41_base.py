@@ -9,7 +9,7 @@ import tempfile
 from unittest import mock
 
 import decisions
-from decisions import questions, speak
+from decisions import questions, selector, speak
 from tests import test_ask, test_new
 from tests.test_answer_head import FOLLOW, TYPED, Repo
 from tests.test_new import sha
@@ -188,8 +188,9 @@ class Asked(Base):
         self.assertNotIn("decisions: base", seen[0])
         self.assertIn("Keep 3.12 pinned.", self.read(self.questions))
         block = self.block()
-        self.assertEqual((len(self.bases()), questions.is_rendered(block)),  # ux16 R2, s4e R1
-                         (1, True))
+        tag = selector.render_tag(os.path.dirname(self.questions),  # ux16 R2, s4e R1, r1 N4
+                                  selector.renderer_version({"root": self.stub}))
+        self.assertEqual((len(self.bases()), questions.is_rendered(block, tag)), (1, True))
         code, out, err = self.answer(*PICK)
         self.assertEqual(code, 0, err)
 
