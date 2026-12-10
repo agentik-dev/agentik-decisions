@@ -274,5 +274,30 @@ class R3(Folder):
                 self.assertEqual(self.read({"line": 2, "steps": steps}), want)
 
 
+class R4(Base):
+    """R4 (n237): a test that cites only what the log does not know is not `free`."""
+
+    NAMES = {"adr": "adr", "reverses": "reverses-adr", "milestone": "milestone",
+             "pending": "pending", "manual": "manual"}
+
+    def link(self, *tags):
+        state = adrlog.fold(os.path.join(self.repo, "decisions"))
+        test = gherkin.Test(os.path.join(self.repo, "features", "a.feature"), 2, None, 3,
+                            "A job prints", tuple(sorted(tags)), ())
+        return trace.link(test, self.NAMES, state, trace.accepted(state))
+
+    def test_r4_unknown_citations(self):
+        self.fixture()
+        for tags, want in ((("@adr-77",), ("stale", ("77",))),
+                           (("@adr-9.7",), ("stale", ("9.7",))),
+                           (("@adr-77", "@adr-9.7"), ("stale", ("77", "9.7"))),
+                           (("@adr-77", "@adr-9.1"), ("anchored", ("77",))),
+                           (("@milestone-2",), ("free", ())), ((), ("free", ()))):
+            with self.subTest(tags=tags):
+                found = self.link(*tags)
+                self.assertEqual((found.state, found.unknown), want)
+                self.assertEqual(found.stale, ())
+
+
 if __name__ == "__main__":
     unittest.main()
