@@ -9,6 +9,7 @@ project is the made-up spool daemon `spoold`. Rows r1 to r5 are the packet's."""
 import os
 import re
 import subprocess
+import sys
 import unittest
 
 from decisions import render, speak, tree
@@ -107,7 +108,7 @@ class ThisRepo(unittest.TestCase):
 
     def test_r4_this_repo_is_fresh(self):
         found = subprocess.run(
-            ["python", "-m", "decisions", "render", "--check"], cwd=ROOT,
+            [sys.executable, "-m", "decisions", "render", "--check"], cwd=ROOT,  # c2 R4
             env=dict(os.environ, PYTHONPATH=os.path.join(PLUGIN, "lib")),
             capture_output=True, text=True)
         self.assertEqual(found.returncode, 0, found.stdout + found.stderr)
