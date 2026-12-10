@@ -13,7 +13,7 @@ import sys
 import tempfile
 import unittest
 
-from decisions import render
+from decisions import render, tree
 from tests.hermetic import SAMPLE
 from tests.test_d47_format2_reads import ADR3, ADR9
 from tests.test_d47_format2_reads import Base as D47Base
@@ -141,6 +141,16 @@ class R1Block(Base):
         self.assertEqual(lines[0], OLD % (
             "~/work/spoold/DECISIONS.md", "agentik decisions render --ledger "
             "~/work/spoold/DECISIONS.md --into ~/notes/CLAUDE.md"))
+
+    def test_r1_a_tilde_inside_a_word(self):
+        # c2 r1 N1: a `~` no shell expands, the only odd character, stays bare
+        ledger, target, lines = self.rendered_two(self.home("work", "a~b"))
+        self.assertIn("--ledger ~/work/a~b/DECISIONS.md --into ~/notes/CLAUDE.md", lines[0])
+        for path, word in (("~/work/a~b", "~/work/a~b"), ("/srv/a~b/c~", "/srv/a~b/c~"),
+                           ("~/~b", "~/~b"), ("~b/x", "'~b/x'"), ("a=~b", "'a=~b'"),
+                           ("a:~b", "'a:~b'"), ("~/a b~", "~/'a b~'"), ("~/a", "~/a")):
+            with self.subTest(path=path):
+                self.assertEqual(tree.shell_word(path), word)
 
 
 class R2NoClaude(Base):

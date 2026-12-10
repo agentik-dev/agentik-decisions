@@ -215,10 +215,17 @@ def tree_text(ledger, path, short_tail, begin, end):
 def shell_word(path):
     """c2 R1 (n199): `path` as one shell word, as `answer` quotes one: `shlex.quote` when it
     holds a shell metacharacter or a space, with a leading `~/` kept outside the quotes so
-    the shell still expands it; a plain path unchanged."""
-    if path.startswith("~/") and len(path) > 2:
-        return "~/" + shlex.quote(path[2:])
-    return shlex.quote(path)
+    the shell still expands it; a plain path unchanged. c2 r1 N1: a `~` no shell expands, one
+    neither at the word's start nor after `=` or `:`, is no reason to quote."""
+    head, rest = ("~/", path[2:]) if path.startswith("~/") and len(path) > 2 else ("", path)
+    if rest and SAFE_WORD.match(rest.replace("~", "")) and \
+            not re.search(r"[=:]~" if head else r"(^|[=:])~", rest):
+        return head + rest
+    return head + shlex.quote(rest)
+
+
+# the characters `shlex.quote` leaves bare
+SAFE_WORD = re.compile(r"[\w@%+=:,./-]*\Z", re.ASCII)
 
 
 def first_line(folder, command, propose, ledger):
