@@ -15,6 +15,7 @@ and a doc string is skipped only after a step. Standard library only, at the 3.9
 
 import os
 import re
+import stat
 from typing import NamedTuple, Optional, Tuple
 
 FEATURE = ("Feature", "Business Need", "Ability")
@@ -37,6 +38,11 @@ TAKES = {
     "examples": EXAMPLES + RULE + SCENARIO,
 }
 NO_TITLE = "The tags here precede no Feature, Rule, Scenario or Examples line."
+# s4b R1: the sentences for two texts the official parser refuses
+STEP_AFTER = ("This line follows an Examples table's rows and is not a row; Gherkin "
+              "refuses it.")
+BACKGROUND_AFTER = ("This Background follows a scenario or another Background; Gherkin "
+                    "allows one, before the first scenario of its feature or rule.")
 
 
 class Test(NamedTuple):
@@ -132,6 +138,11 @@ def tests(path, text):
         if word is None:
             if where == "top":
                 raise NotSubset(path, n, "Text before the Feature line is outside the subset.")
+            if where in ("background", "scenario", "examples") and \
+                    line.startswith("Background:"):
+                raise NotSubset(path, n, BACKGROUND_AFTER)
+            if where == "examples" and columns and not line.startswith("|"):
+                raise NotSubset(path, n, STEP_AFTER)
             if where in ("scenario", "examples"):
                 held["end"] = n
             if table is not None and line.startswith("|"):
@@ -188,13 +199,26 @@ def _inside(top, path):
 def feature_paths(folder, onerror=None):
     """The sorted paths of the `*.feature` files below `folder` that `read_folder` reads
     or tries to read. A linked folder is not entered, and a linked file that resolves
-    outside `folder` is left out. `onerror` gets each `OSError` of a subfolder that cannot
-    be listed."""
+    outside `folder` is left out. s4b R1: each regular file is named once, under its own
+    path, so a file link whose target is named is left out, and of several hard links the
+    first by path is named; a FIFO, socket or device is left out unopened; a path that
+    cannot be examined is kept, so that its read names the error. `onerror` gets each
+    `OSError` of a subfolder that cannot be listed."""
     top = os.path.realpath(folder)
-    paths = []
+    paths, files = [], {}
     for here, _, names in os.walk(folder, onerror=onerror):
-        paths += [os.path.join(here, name) for name in names
-                  if name.endswith(".feature") and _inside(top, os.path.join(here, name))]
+        for name in names:
+            path = os.path.join(here, name)
+            if not name.endswith(".feature") or not _inside(top, path):
+                continue
+            try:
+                info, linked = os.stat(path), os.path.islink(path)
+            except OSError:
+                paths.append(path)
+                continue
+            if stat.S_ISREG(info.st_mode):
+                files.setdefault((info.st_dev, info.st_ino), []).append((linked, path))
+    paths += [min(group)[1] for group in files.values()]
     return sorted(paths)
 
 
@@ -203,7 +227,8 @@ def read_folder(folder):
     that cannot be read or is refused is one `path:line: sentence` problem, and the other
     files are still read; a subfolder that cannot be listed, and a `folder` that is absent
     or no folder, is one problem too. A linked folder is not entered, and a linked file that
-    resolves outside `folder` is not read. Each file is split on `\\n` alone, as the official
+    resolves outside `folder` is not read; s4b R1: each regular file is read once, under its
+    own path, and what is no regular file is not opened. Each file is split on `\\n` alone, as the official
     parser splits it, so `common.read_text`'s newline translation is not used here."""
     if not os.path.isdir(folder):
         why = "is not a folder" if os.path.lexists(folder) else "does not exist"

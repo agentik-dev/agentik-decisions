@@ -14,6 +14,7 @@ import json
 import os
 import stat
 from typing import NamedTuple
+from urllib.parse import unquote, urlsplit
 
 from .common import Refusal
 from .ledger import display
@@ -155,30 +156,49 @@ def _real(path):
         return None
 
 
-def _named(uri, report, paths):
-    """R2: the real paths of the files read, keys of `paths` {real path: path}, that the
-    `uri` of the result file `report` names: at most one, or a Refusal naming them all."""
+def _file(path):
+    """s4b R2: the file at `path`: its (device, inode) by `os.stat`, else, when no file is
+    there, its real path, or None when no path can hold it."""
+    try:
+        info = os.stat(path)
+    except (OSError, ValueError):
+        return _real(path)
+    return info.st_dev, info.st_ino
+
+
+def _named(uri, report, paths, tails):
+    """R2: the files read, keys of `paths` {file: path} as `_file` gives them, that the
+    `uri` of the result file `report` names: at most one, or a Refusal naming them all,
+    each path escaped as the uri is (s4b R5).
+    s4b R2: a `file:` uri is read as its path. A relative uri names a file whose real path
+    or path as read, in `tails` {file: (parts, parts)}, ends in its components; with none
+    or several, it names the file it reaches from the folder of `report` or the nearest
+    folder above, the same file by `os.stat`."""
+    if uri.startswith("file:"):
+        uri = unquote(urlsplit(uri).path)
     uri_path = uri.replace("\\", "/")
     if os.path.isabs(uri_path):
-        real = _real(uri_path)
-        return [real] if real in paths else []
+        found = _file(uri_path)
+        return [found] if found is not None and found in paths else []
     parts = _parts(uri_path)
-    found = [real for real in paths
-             if parts and real.split(os.sep)[-len(parts):] == parts]
-    if len(found) < 2:
+    found = [one for one, ends in tails.items()
+             if parts and any(end[-len(parts):] == parts for end in ends)]
+    if len(found) == 1:
         return found
     folder = os.path.dirname(os.path.realpath(report))
-    while True:
-        real = _real(os.path.join(folder, *parts))
-        if real in found:
-            return [real]
+    while parts:
+        one = _file(os.path.join(folder, *parts))
+        if one is not None and one in (found or paths):
+            return [one]
         if os.path.dirname(folder) == folder:
             break
         folder = os.path.dirname(folder)
+    if not found:
+        return found
     raise Refusal("trace: %s: the uri %s names %d feature files read, and no folder above "
                   "the file holds one of them at that path: %s"
-                  % (report, _shown(uri), len(found),
-                     ", ".join(sorted(display(paths[real]) for real in found))))
+                  % (_shown(report), _shown(uri), len(found),
+                     ", ".join(sorted(_shown(display(paths[one])) for one in found))))
 
 
 def outcomes(tests, reports, read=()):
@@ -188,29 +208,34 @@ def outcomes(tests, reports, read=()):
     mapping has no result. A plain scenario's line names it, a row's line its table, an
     outline's line each table of the outline; each `uri` that names no file read and each
     line that names no test is one note."""
-    paths, places, seen = {}, {}, {}
-    for path in read:
-        paths.setdefault(os.path.realpath(path), path)
+    paths, tails, places, seen = {}, {}, {}, {}
+    for path in list(read) + [test.path for test in tests]:
+        # s4b R2: one file read under several paths is one key; each path is a tail
+        one = _file(path)
+        paths.setdefault(one, path)
+        ends = tails.setdefault(one, [])
+        for end in (_real(path), os.path.abspath(path)):
+            if end is not None and end.split(os.sep) not in ends:
+                ends.append(end.split(os.sep))
     for test in tests:
-        real = os.path.realpath(test.path)
-        paths.setdefault(real, test.path)
         key = (test.path, test.line)
         seen[key] = {"failed": False, "any": False, "rows": set(), "outline": False}
-        found = places.setdefault(real, {})
+        found = places.setdefault(_file(test.path), {})
         if test.outline is None:
-            found[test.line] = [(key, None)]
+            found.setdefault(test.line, []).append((key, None))
             continue
         for row in test.rows:
-            found[row] = [(key, row)]
+            found.setdefault(row, []).append((key, row))
         found.setdefault(test.outline, []).append((key, "outline"))
     notes = []
     for report, results in reports:
         files, told = {}, set()
         for result in results:
             if result.uri not in files:
-                files[result.uri] = _named(result.uri, report, paths)
+                files[result.uri] = _named(result.uri, report, paths, tails)
             if not files[result.uri]:
-                note = "%s: %s names no feature file read" % (report, _shown(result.uri))
+                note = "%s: %s names no feature file read" % (_shown(report),
+                                                              _shown(result.uri))
             else:
                 named = places.get(files[result.uri][0], {}).get(result.line, [])
                 for key, part in named:
@@ -223,7 +248,8 @@ def outcomes(tests, reports, read=()):
                         held["rows"].add(part)
                 if named:
                     continue
-                note = "%s: %s:%d names no test" % (report, _shown(result.uri), result.line)
+                note = "%s: %s:%d names no test" % (_shown(report), _shown(result.uri),
+                                                       result.line)
             if note not in told:
                 told.add(note)
                 notes.append(note)
