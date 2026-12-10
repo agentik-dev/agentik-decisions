@@ -86,8 +86,34 @@ class Block(D66Base):
         self.assertIn("- 10.1 Every session MUST use plain words.", lines)
         self.assertIn("The other ADRs in force, one line each; %s reads one." % SHOW, lines)
 
+    def test_r4_a_block_as_the_pin_wrote_it_is_stale(self):
+        self.fixture_n()
+        text = self.read(TARGET).decode("utf-8")
+        old = text.replace(self.block()[0], "Generated from `DECISIONS.md` by `agentik "
+                           "decisions render`; edit the ledger and rerun it, never this block.")
+        old = old.replace("The ADRs in force", "The other ADRs in force")
+        self.assertNotEqual(old, text)
+        with open(self.path(TARGET), "w", encoding="utf-8") as handle:
+            handle.write(old)
+        code, out, err = self.run_cli("render", "--check")
+        self.assertEqual(code, 1, out + err)
+        self.ok("render")
+        self.assertEqual(self.read(TARGET).decode("utf-8"), text)
+        self.assertEqual(self.run_cli("render", "--check")[0], 0)
+
+
 class ThisRepo(unittest.TestCase):
     """R4: this repo's own block, rendered by the worktree's tool."""
+
+    def test_r4_this_repo_is_fresh(self):
+        found = subprocess.run(
+            ["python", "-m", "decisions", "render", "--check"], cwd=ROOT,
+            env=dict(os.environ, PYTHONPATH=os.path.join(PLUGIN, "lib")),
+            capture_output=True, text=True)
+        self.assertEqual(found.returncode, 0, found.stdout + found.stderr)
+        with open(os.path.join(ROOT, TARGET), encoding="utf-8") as handle:
+            self.assertEqual(inside(handle.read())[0], beside())
+
 
 class Areas(D47Base):
     """R2 with `block: areas`."""
