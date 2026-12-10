@@ -23,14 +23,23 @@ QUOTED_SPAN = re.compile(r'"[^"\n]+"')
 MARKDOWN_CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", re.DOTALL)
 # s4a R2: a double-quoted span that opens and closes in order: its mark opens with no word
 # character before it and no blank after it, and closes with no blank before it and no word
-# character after it, so a closing mark then an opening mark is no span
-IN_ORDER_QUOTE = re.compile(r'(?<!\w)"(?=[^\s"])[^"\n]*(?<=[^\s"])"(?!\w)')
+# character after it, so a closing mark then an opening mark is no span; s4d R1: a span may
+# cross one line end, as Markdown joins it, and never a blank line
+IN_ORDER_QUOTE = re.compile(r'(?<!\w)"(?=[^\s"])[^"\r\n]*(?:(?:\r\n|\r|\n)[^"\r\n]*)?'
+                            r'(?<=[^\s"])"(?!\w)')
+# s4d R1: a typographic double-quoted span, from an opening mark to the next closing mark;
+# its marks show their order, and it may cross one line end too
+TYPOGRAPHIC_QUOTE = re.compile("\u201c[^\u201c\u201d\r\n]*(?:(?:\r\n|\r|\n)"
+                               "[^\u201c\u201d\r\n]*)?\u201d")
 
 
 def in_order_aside(text):
     """`text` with each code span as Markdown pairs it, then each double-quoted span that
-    opens and closes in order, one space (s4a R2, r1 N1)."""
-    return IN_ORDER_QUOTE.sub(" ", MARKDOWN_CODE_SPAN.sub(" ", text))
+    opens and closes in order, straight or typographic, one space (s4a R2, r1 N1, s4d R1)."""
+    bare = IN_ORDER_QUOTE.sub(" ", MARKDOWN_CODE_SPAN.sub(" ", text))
+    return TYPOGRAPHIC_QUOTE.sub(" ", bare)
+
+
 DEFAULT_ROW_CODE_PATTERN = (
     r"(?<![vV./-])\b(?!k8s\b|p2p\b|c2c\b)(?:(?:nm|al|hw|ux|nw|bs|lr|sc|ak|ar|dc|fk|rp|rw"
     r"|sq|sr|sw|sd|pl|lg|ld|fl|hk|gs|rj|lk|ab|aw|rl|pd|ci|bl|da)[0-9]{1,3}[a-z0-9]*"

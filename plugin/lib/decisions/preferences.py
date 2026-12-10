@@ -15,7 +15,7 @@ import os
 import re
 
 from .common import Refusal
-from .vocab import CODE_SPAN, QUOTED_SPAN
+from .vocab import MARKDOWN_CODE_SPAN, in_order_aside
 
 __all__ = ["Unreadable", "Preference", "State", "KINDS", "read", "line", "append", "fold",
            "render", "check", "next_id", "lint", "warnings", "PREAMBLE"]
@@ -305,7 +305,7 @@ def _refusals(acc, event):
             refusals.append("%s is not in force, so it cannot be %s." % (ident, DONE_TO[kind]))
     for key in ("title", "text"):
         if isinstance(event.get(key), str):
-            found = KEYWORD.search(QUOTED_SPAN.sub(" ", CODE_SPAN.sub(" ", event[key])))
+            found = KEYWORD.search(in_order_aside(event[key]))
             if found:
                 refusals.append("The %s holds %s in capitals, a keyword of the ledger's "
                                 "statements that a preference does not use."
@@ -318,13 +318,16 @@ def _refusals(acc, event):
 
 
 def _paragraph_warnings(ident, p):
-    """Each sentence warning of the paragraph `p` in force under `ident`."""
+    """Each sentence warning of the paragraph `p` in force under `ident`. s4d R1: the count
+    is of the text's words, a code span's among them; the phrase is looked for in the title
+    and the text, outside code spans."""
     warnings = []
-    words = len(("%s %s" % (p["title"], p["text"])).split())
+    words = len(p["text"].split())
     if words > WORDS:
         warnings.append("%s is %d words, past %d: shorten it or split it."
                         % (ident, words, WORDS))
-    if not EVEN_OVER.search(p["text"]):
+    if not any(EVEN_OVER.search(MARKDOWN_CODE_SPAN.sub(" ", part or ""))
+               for part in (p["title"], p["text"])):
         warnings.append("%s lacks the words \"even over\", so it names no choice it is "
                         "preferred over." % ident)
     return warnings
