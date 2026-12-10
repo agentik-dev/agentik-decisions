@@ -12,13 +12,15 @@ import re
 
 from . import adr
 
-__all__ = ["Unreadable", "State", "LOG", "EVENTS", "MILESTONE_EVENTS", "MIGRATE", "ORDER",
-           "read", "line",
-           "append", "record", "fold", "resolve", "check_accept", "lint", "adr_events"]
+__all__ = ["Unreadable", "State", "LOG", "EVENTS", "MILESTONE_EVENTS", "MIGRATE", "CONVERT",
+           "ORDER", "read", "line", "append", "record", "fold", "resolve", "check_accept",
+           "lint", "adr_events", "converted"]
 
 LOG = "log.jsonl"
 # The events of an ADR; d62 R1: a milestone's two events, which no ADR's fold reads
-EVENTS = ("accept", "reject", "import")
+EVENTS = ("accept", "reject", "import", "convert")
+# d67b R6: the line that rewrites an imported ADR in place, once, and removes its own N.0
+CONVERT = "convert"
 MILESTONE_EVENTS = ("milestone-open", "milestone-accept")
 # d65 R5: the import's one line, first in the log, which is no ADR event
 MIGRATE = "migrate"
@@ -96,7 +98,8 @@ def _event(path, number, raw):
     if isinstance(number_of, bool) or not isinstance(number_of, int) or number_of < 1:
         raise Unreadable(path, number, "adr must be an integer from 1, not %r" % (number_of,))
     if not isinstance(event.get("digest"), str) or not event["digest"].startswith("sha256:"):
-        raise Unreadable(path, number, "an %s line needs a `sha256:` digest" % event["event"])
+        raise Unreadable(path, number, "%s %s line needs a `sha256:` digest"
+                         % ("a" if event["event"] == CONVERT else "an", event["event"]))
     for key in ("adds", "retires"):
         value = event.get(key, [])
         if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
@@ -201,13 +204,16 @@ def append(path, event):
 def record(kind, parsed, text, date, source=None):
     """The `kind` event (`accept` or `reject`) of the ADR `parsed` from `text`. An accept
     line lists the statements it adds and, under `retires`, every statement it removes,
-    whatever the kind: the kind is read from the file. A reject line lists neither."""
+    whatever the kind: the kind is read from the file. A reject line lists neither. d67b
+    R6, r1 B2b: a convert line retires the ADR's own `N.0` alone, since a converted file
+    removes nothing."""
     if kind not in EVENTS:
         raise ValueError("the event %r is not one of %s" % (kind, ", ".join(EVENTS)))
     event = {"event": kind, "adr": parsed.number, "date": date, "digest": adr.digest(text)}
-    if kind in ("accept", "import"):
+    if kind in ("accept", "import", CONVERT):
         event["adds"] = list(parsed.adds)
-        event["retires"] = list(parsed.removes)
+        event["retires"] = ["%d.0" % parsed.number] if kind == CONVERT \
+            else list(parsed.removes)
     if source is not None:
         event["source"] = source
     return event
@@ -220,6 +226,23 @@ def adr_events(events):
             if event["event"] in EVENTS]
 
 
+def converted(events):
+    """d67b R6: {N: line} of each ADR N converted: its first convert line, where an import
+    line of N comes before it. r1 B3b: the first such import line adds `N.0` alone. A later
+    convert line, or a first one with no such import line before it, converts nothing;
+    `lint` names each."""
+    found, imported, seen = {}, {}, set()
+    for number, event in adr_events(events):
+        if event["event"] == "import":
+            imported.setdefault(event["adr"], event)
+        elif event["event"] == CONVERT and event["adr"] not in seen:
+            seen.add(event["adr"])
+            if event["adr"] in imported and \
+                    imported[event["adr"]].get("adds") == ["%d.0" % event["adr"]]:
+                found[event["adr"]] = number
+    return found
+
+
 class State:
     """The fold of one decisions folder (R6).
 
@@ -228,12 +251,14 @@ class State:
     events; `live` {id: (sentence, N, area)} of the statements in force; `removed` {id:
     (kind, adding_id_or_None, removing_N)}; `reworded` {old_id: {new_id}}. d62 R2:
     `milestones` {M: (title, (line, open event), (line, accept event))}, the first line of
-    each kind, None where no line of that kind names M."""
+    each kind, None where no line of that kind names M. d67b R6: `converted` {N: line} of
+    each ADR's convert line in force."""
 
     def __init__(self, adrs, events, live, removed, reworded):
         self.adrs, self.events = adrs, events
         self.live, self.removed, self.reworded = live, removed, reworded
         self.logged = {}
+        self.converted = converted(events)
         for number, event in adr_events(events):
             self.logged.setdefault(event["adr"], []).append((number, event))
         found = {}
@@ -254,6 +279,12 @@ class State:
         kinds = {event["event"] for _, event in self.logged[number]}
         if "reject" in kinds:
             return "rejected"
+        if number in self.converted:
+            # d67b R6: accepted while one of its statements is in force, one with none
+            # superseded
+            parsed = self.adrs.get(number)
+            return "accepted" if parsed is not None and any(
+                ident in self.live for ident in parsed.adds) else "superseded"
         if "import" in kinds:
             # d65 R5: imported while its N.0 is in force
             return "imported" if "%d.0" % number in self.live else "superseded"
@@ -314,18 +345,25 @@ def _fold(adrs, events):
                       if n in adrs and ("accept" in kinds or "import" in kinds)
                       and "reject" not in kinds)
     added, removals = {}, {}
+    converts = converted(events)
     for number in accepted:
         parsed = adrs[number]
         for ident, sentence in parsed.adds.items():
             added[ident] = (sentence, number, parsed.area)
         for old, (kind, by) in parsed.removes.items():
-            removals.setdefault(old, []).append((number, kind, by))
+            if number not in converts:
+                # d67b r1 B2b: a converted file removes nothing; `lint` names one that does
+                removals.setdefault(old, []).append((number, kind, by))
+        if number in converts:
+            # d67b R6: a conversion rewords N.0 as every statement its file adds
+            removals.setdefault("%d.0" % number, []).append((number, "rewords", None))
     removed, reworded = {}, {}
     for old, items in removals.items():
         number, kind, by = min(items, key=lambda item: item[0])
         removed[old] = (kind, by, number)
         if kind == "rewords":
-            reworded.setdefault(old, set()).add(by)
+            reworded.setdefault(old, set()).update(
+                (by,) if by is not None else adrs[number].adds)
     live = {ident: value for ident, value in added.items() if ident not in removed}
     return State(adrs, events, live, removed, reworded)
 
@@ -447,34 +485,92 @@ def _against_the_log(adrs, texts, events, broken):
     problems, lines = [], {}
     for number, event in adr_events(events):
         lines.setdefault(event["adr"], []).append(number)
+    converts = converted(events)
     for number, at in sorted(lines.items()):
-        for extra in at[1:]:
-            problems.append("%s:%d: a second digest line for ADR %d, whose first is line %d"
-                            % (LOG, extra, number, at[0]))
+        # d67b R6: the digest in force is the import line's until its convert line
+        found, in_force = _convert_lines(number, at, events, converts)
+        problems += found
         if number in broken:
             continue
         if number not in adrs:
             problems.append("ADR %d: logged at %s:%d, and no file holds it" % (number, LOG, at[0]))
-        elif len(at) == 1 and adr.digest(texts[number]) != events[at[0] - 1]["digest"]:
+        elif in_force and adr.digest(texts[number]) != events[in_force - 1]["digest"]:
             problems.append("ADR %d: its file differs from the digest logged at %s:%d"
-                            % (number, LOG, at[0]))
+                            % (number, LOG, in_force))
+        elif number in converts and "%d.0" % number in adrs[number].adds:
+            problems.append("ADR %d: %s:%d converts it, and its file still adds %d.0"
+                            % (number, LOG, converts[number], number))
+        if number in adrs and number in converts and adrs[number].removes:
+            # d67b r1 B2b: a converted file removes nothing; `_removals` passes over this
+            problems.append("ADR %d: %s:%d converts it, and its file removes %s"
+                            % (number, LOG, converts[number],
+                               ", ".join(sorted(adrs[number].removes))))
     for number in sorted(set(adrs) - set(lines)):
         problems.append("ADR %d: its file has no line in %s" % (number, LOG))
+    last = {event["adr"]: at for at, event in adr_events(events) if event["event"] == CONVERT}
     for at, event in adr_events(events):
+        if event["event"] == "import" and last.get(event["adr"], 0) > at:
+            # d67b R6: the file is the convert line's now, no longer the import line's; r1
+            # B3b: `_convert_lines` names an import line that does not add N.0 alone
+            continue
         problem = _listed(event, adrs.get(event["adr"]), at)
         if problem:
             problems.append(problem)
     return problems
 
 
+def _convert_lines(number, at, events, converts):
+    """I1 for ADR `number`'s digest lines at `at`: (problems, the line whose digest is in
+    force, or None where a second digest line leaves none). d67b R6: one convert line,
+    after an import line of the ADR, takes the digest over, and retires `N.0` alone."""
+    problems, in_force, first = [], at[0], None
+    for extra in at:
+        event = events[extra - 1]
+        if event["event"] != CONVERT:
+            if extra != at[0]:
+                problems.append("%s:%d: a second digest line for ADR %d, whose first is line "
+                                "%d" % (LOG, extra, number, at[0]))
+                in_force = None
+            continue
+        if first is not None:
+            problems.append("%s:%d: a second convert line for ADR %d, whose first is line %d"
+                            % (LOG, extra, number, first))
+            in_force = None
+            continue
+        first = extra
+        imports = [line for line in at if line < extra and events[line - 1]["event"] == "import"]
+        if not imports:
+            problems.append("%s:%d: a convert line for ADR %d, and no import line of ADR %d "
+                            "comes before it" % (LOG, extra, number, number))
+            in_force = None
+        elif converts.get(number) != extra:
+            # d67b r1 B3b: only an ADR imported as N.0 alone converts
+            problems.append("%s:%d: a convert line for ADR %d, whose import line %s:%d adds %s, "
+                            "not %d.0 alone" % (LOG, extra, number, LOG, imports[0],
+                                                _ids(set(events[imports[0] - 1].get("adds", []))),
+                                                number))
+            in_force = None
+        elif in_force is not None:
+            in_force = extra
+        if event.get("retires") != ["%d.0" % number]:
+            problems.append("%s:%d: the convert line of ADR %d retires %s, where a convert "
+                            "line retires %d.0 alone" % (LOG, extra, number,
+                                                          _ids(set(event.get("retires", []))),
+                                                          number))
+    return problems, in_force
+
+
 def _listed(event, parsed, at):
     """N6: the problem of a log line whose `adds` and `retires` differ, as sets, from what
-    its ADR file adds and removes, or None. A reject line is checked for the keys it has."""
+    its ADR file adds and removes, or None. A reject line is checked for the keys it has.
+    d67b R6: a convert line's `adds` alone, since its `retires` is the ADR's own `N.0`; r1
+    B2a: as an accept line's, so a convert line with no `adds` lists none."""
     if parsed is None:
         return None
     pairs = [(key, set(event.get(key, [])), set(want))
              for key, want in (("adds", parsed.adds), ("retires", parsed.removes))
-             if event["event"] in ("accept", "import") or key in event]
+             if (event["event"] in ("accept", "import", CONVERT) or key in event)
+             and not (event["event"] == CONVERT and key == "retires")]
     if all(listed == want for _, listed, want in pairs):
         return None
     return "ADR %d: %s:%d lists %s, where its file has %s" % (
@@ -525,7 +621,9 @@ def _numbers(folder, numbered, owners, adrs):
 
 def _removals(adrs, events):
     """I4: a statement is removed at most once, by another ADR, and the accept line of the
-    ADR that added it comes before the line of the ADR that removes it."""
+    ADR that added it comes before the line of the ADR that removes it. d67b R6: the one
+    exception, a convert line's removal of its own ADR's `N.0`. r1 B2b: a converted file's
+    own removals are passed over, since `_against_the_log` names them."""
     accepted, rejected = {}, set()
     for number, event in adr_events(events):
         if event["event"] == "reject":
@@ -535,10 +633,15 @@ def _removals(adrs, events):
     for number in rejected:
         accepted.pop(number, None)
     added = {ident for number in accepted for ident in adrs[number].adds}
-    removers = {}
+    removers, converts, lines = {}, {}, converted(events)
     for number, at in accepted.items():
-        for old in adrs[number].removes:
+        for old in adrs[number].removes if number not in lines else ():
             removers.setdefault(old, []).append((at, number))
+    for number, at in lines.items():
+        if number in accepted:
+            converts[number] = at
+            added.add("%d.0" % number)
+            removers.setdefault("%d.0" % number, []).append((at, number))
     problems, early = [], {}
     for old, items in sorted(removers.items()):
         items.sort()
@@ -548,15 +651,20 @@ def _removals(adrs, events):
         owner = int(old.split(".")[0])
         for at, number in items:
             if owner == number:
-                problems.append("ADR %d: removes its own statement %s" % (number, old))
+                if converts.get(number) != at:
+                    problems.append("ADR %d: removes its own statement %s" % (number, old))
             elif old not in added:
                 problems.append("ADR %d: removes %s, which no accepted ADR adds" % (number, old))
-            elif accepted[owner] > at:
-                early.setdefault((number, owner), []).append(old)
-    for (number, owner), olds in sorted(early.items()):
-        problems.append("ADR %d: its line %s:%d comes before ADR %d's accept line %s:%d, yet "
-                        "it removes %s" % (number, LOG, accepted[number], owner, LOG,
-                                           accepted[owner], ", ".join(olds)))
+            else:
+                # d67b r1 B3a: N.K, K from 1, of a converted ADR N is added by its convert line
+                kind, before = ("convert", converts[owner]) \
+                    if owner in converts and old != "%d.0" % owner else ("accept", accepted[owner])
+                if before > at:
+                    early.setdefault((number, owner, kind, before), []).append(old)
+    for (number, owner, kind, before), olds in sorted(early.items()):
+        problems.append("ADR %d: its line %s:%d comes before ADR %d's %s line %s:%d, yet "
+                        "it removes %s" % (number, LOG, accepted[number], owner, kind, LOG,
+                                           before, ", ".join(olds)))
     return problems
 
 
