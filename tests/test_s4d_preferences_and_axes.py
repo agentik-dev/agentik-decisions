@@ -248,5 +248,28 @@ class R4(unittest.TestCase):
         self.assertFalse(result.wasSuccessful())
 
 
+LACKS = ['P1 lacks the words "even over", so it names no choice it is preferred over.']
+
+
+class B1(unittest.TestCase):
+    """Review 1, B1: a code span's text is left out of the phrase's search without joining
+    the words on either side of it."""
+
+    def test_b1_a_code_span_does_not_join_the_words_beside_it(self):
+        for text in ("Prefer files even `x` over a service.",
+                     "Prefer files even\n`x` over a service.",
+                     "Prefer files even ``x`` over a service."):
+            with self.subTest(text=text):
+                self.assertEqual(preferences.check([], dict(ADD1, text=text))[1], LACKS)
+
+    def test_b1_a_title_with_a_code_span_between_the_words_warns(self):
+        self.assertEqual(preferences.check([], dict(ADD1, title="Files even `x` over",
+                                                    text="Plain."))[1], LACKS)
+
+    def test_b1_the_phrase_beside_a_code_span_still_counts(self):
+        self.assertEqual(preferences.check([], dict(ADD1, text="Prefer `files` even over `a "
+                                                               "service`."))[1], [])
+
+
 if __name__ == "__main__":
     unittest.main()

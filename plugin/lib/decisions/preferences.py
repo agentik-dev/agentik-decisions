@@ -362,14 +362,15 @@ def _unchanged(paragraph, event):
 def _paragraph_warnings(ident, p):
     """Each sentence warning of the paragraph `p` in force under `ident`. s4d R1: the count
     is of the text's words, a code span's among them; the phrase is looked for in the title
-    and the text, outside code spans."""
+    and the text, in each stretch between code spans, so a span never joins the words on
+    either side of it (review r1 B1)."""
     warnings = []
     words = len(p["text"].split())
     if words > WORDS:
         warnings.append("%s is %d words, past %d: shorten it or split it."
                         % (ident, words, WORDS))
-    if not any(EVEN_OVER.search(MARKDOWN_CODE_SPAN.sub(" ", part or ""))
-               for part in (p["title"], p["text"])):
+    if not any(EVEN_OVER.search(stretch) for part in (p["title"], p["text"])
+               for stretch in MARKDOWN_CODE_SPAN.split(part or "")[::2]):
         warnings.append("%s lacks the words \"even over\", so it names no choice it is "
                         "preferred over." % ident)
     return warnings
