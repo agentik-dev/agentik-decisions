@@ -23,6 +23,8 @@ SHOWS = re.compile(r"Shows in: +(\S.*?)\s*\Z")  # an empty one counts as missing
 # review r1 N2: a line ends at CR LF, CR or LF, never at a form feed or U+2028
 LINE_END = re.compile(r"\r\n|\r|\n")
 RECOMMENDED = re.compile(r"\(recommended\)", re.IGNORECASE)
+# s4d R4: the file's first line
+TITLE = "# Design axes"
 
 # An axis: its number and title as written, its designs, its `Shows in:` text or None, and
 # the line numbers of its heading and of each design
@@ -31,14 +33,18 @@ Axis = collections.namedtuple("Axis", "number title designs shows line design_li
 
 def _scan(text):
     """([Axis] of `text`, in the file's order; the numbers of the lines that start with `##`
-    and are no heading `## <n>. <Title>`). The lines after such a line, up to the next
-    heading, belong to no axis."""
-    found, broken, current = [], [], None
+    and are no heading `## <n>. <Title>`; s4d R4: each (line, sentence) of an axis's own
+    form, a number with a leading zero, a `Shows in:` line before a design or a second one).
+    The lines after such a line, up to the next heading, belong to no axis."""
+    found, broken, faults, current = [], [], [], None
     for number, line in enumerate(LINE_END.split(text), 1):
         heading = HEADING.match(line)
         if heading:
             found.append(Axis(int(heading.group(1)), heading.group(2), [], None, number, []))
-            current = found[-1]
+            current, shows_at, early = found[-1], None, False
+            if heading.group(1) != str(current.number):
+                faults.append((number, "axis %d is numbered %s; a number has no leading zero"
+                               % (len(found), heading.group(1))))
             continue
         if line.startswith("##"):
             broken.append(number)
@@ -50,9 +56,17 @@ def _scan(text):
         if design:
             current.designs.append(design.group(1))
             current.design_lines.append(number)
+            if shows_at is not None and not early:
+                early = True
+                faults.append((shows_at, "the `Shows in:` line of axis %d comes before a "
+                               "design; it follows the designs" % len(found)))
         elif shows and current.shows is None:
             current = found[-1] = current._replace(shows=shows.group(1))
-    return found, broken
+            shows_at = number
+        elif shows:
+            faults.append((number, "axis %d has a second `Shows in:` line; an axis has one"
+                           % len(found)))
+    return found, broken, faults
 
 
 def parse(text):
@@ -66,10 +80,13 @@ def problems(text):
     """[(line, sentence)] of `text` against R1's form, by line: a line that starts with `##`
     and is no heading, no axis, more than 12, a number out of order, a title used twice,
     fewer than two or more than three designs, a missing `Shows in:` line, a design that
-    holds `(Recommended)`."""
-    found, broken = _scan(text)
+    holds `(Recommended)`; s4d R4: a first line that is not `# Design axes`, a number with
+    a leading zero, a `Shows in:` line before a design and a second `Shows in:` line."""
+    found, broken, faults = _scan(text)
     said = [(line, "this line starts with ## but is not a heading `## <n>. <Title>`")
-            for line in broken]
+            for line in broken] + faults
+    if LINE_END.split(text, 1)[0] != TITLE:
+        said.append((1, "the first line is not `%s`" % TITLE))
     if not found:
         return sorted(said + [(1, "no axis; each starts with a line `## <n>. <Title>`")])
     titles = {}
