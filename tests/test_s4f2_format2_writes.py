@@ -247,7 +247,8 @@ class R5Cut(Base):
 
 class R6Prefs(d55.Fixture):
 
-    def test_r6_format1_prefs_is_a_read(self):
+    def test_r6_format1_prefs_keeps_the_pins_refusal(self):
+        # review r1 B4 withdraws R6's note (ADR 1.2): a format-1 ledger keeps the pin's line
         repo = os.path.join(self.tmp, "one")
         os.makedirs(repo)
         git(repo, "init", "-q", "-b", "main")
@@ -255,9 +256,10 @@ class R6Prefs(d55.Fixture):
         self.ok("init")
         for argv in (["prefs"], ["prefs", "--lint"], ["prefs", "--axes"]):
             with self.subTest(argv=argv):
-                said = self.refused(repo, *argv)
-                self.assertIn("prefs reads a format-2 ledger; this one is format 1", said)
-                self.assertNotIn("writes", said)
+                self.assertEqual(self.refused(repo, *argv),
+                                 "✗ prefs refused DECISIONS.md: prefs writes a format-2 "
+                                 "ledger; this one is format 1, where `new` asks and "
+                                 "`answer` records")
 
     def test_r6_prefs_collapses_line_breaks_alone(self):
         self.made()

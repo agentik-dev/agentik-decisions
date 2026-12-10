@@ -376,16 +376,12 @@ class Wiring(Fixture):
         repo = self.format1()
         said = self.refused(repo, "propose", "--title", "T", "--area", "A")
         self.assertIn("propose writes a format-2 ledger; this one is format 1", said)
-        for argv in (add_argv(), add_argv(extra=["--preview"]),
+        for argv in (["prefs"], ["prefs", "--lint"], ["prefs", "P1"], add_argv(),
+                     add_argv(extra=["--preview"]),
                      ["prefer", "retire", "P1", "--source", "s"]):
             with self.subTest(argv=argv):
                 self.assertEqual(self.refused(repo, *argv),
                                  said.replace("propose", argv[0]))
-        # s4f2 R6: `prefs` writes nothing, so it is refused as a read
-        for argv in (["prefs"], ["prefs", "--lint"], ["prefs", "P1"]):
-            with self.subTest(argv=argv):
-                self.assertIn("prefs reads a format-2 ledger; this one is format 1",
-                              self.refused(repo, *argv))
         self.assertFalse(os.path.exists(os.path.join(repo, "preferences")))
 
     def test_r1_linked_worktree_on_another_branch_writes(self):
