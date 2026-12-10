@@ -110,6 +110,29 @@ class R1(D67bBase):
         self.assertNotIn("2.0", log)
 
 
+    def test_r1_n2_a_milestone_accepted_after_the_conversion_delivers_it(self):
+        """r1 N2: milestone 1, opened before the conversion and accepted after it, owes and
+        delivers the converted statements; milestone 2 owes none of them."""
+        self.converted_setup()
+        os.makedirs(self.path("features"))
+        self.write("features/limits.feature", LIMITS)
+        self.commit("features")
+        self.milestone("open", "1", "--title", "First")
+        self.commit("decisions")
+        self.convert()
+        out = self.milestone("open", "1")[1]
+        self.assertIn("added since the log's start:\n", out)
+        for ident in ("2.1", "2.2", "2.3", "2.4"):
+            self.assertIn(ident, out)
+        self.milestone("accept", "1", "--source", SOURCE, "--no-results")
+        self.assertIn("2.4   in force\n", self.log_of(1))
+        out = self.milestone("open", "2", "--title", "Second")[1]
+        self.assertNotIn("since", out)
+        self.assertNotIn("2.0", out)
+        self.assertNotIn("2.4", out)
+        self.commit("decisions")
+        self.milestone("accept", "2", "--source", SOURCE, "--no-results")
+
 class R2(D63Base):
     """R2 (n243): `--manual` counts a `@manual` test that no report shows failed;
     `--no-results` alone counts none."""

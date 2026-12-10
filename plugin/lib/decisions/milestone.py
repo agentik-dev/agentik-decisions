@@ -59,9 +59,9 @@ class Owed:
     `added` the statements in force now that were not at it; `removed` {id: sentence} of
     those removed since by `replaces` or `retires` that were in force at it or reworded one
     that was (r1 N1). m1 R1: the view at the last acceptance holds `N.0` of each ADR
-    converted later; milestone `number`, the first opened after a convert line, owes the
-    ADR's statements that no coverage row names as added and its `dropped` rows as removed,
-    under `N.0`; `dropped` {`N.0`: N} of those."""
+    converted later; milestone `number`, the first opened after a convert line that an
+    acceptance precedes (m1 r1 N2), owes the ADR's statements that no coverage row names as
+    added and its `dropped` rows as removed, under `N.0`; `dropped` {`N.0`: N} of those."""
 
     def __init__(self, state, number=None):
         self.last, self.dropped = last_acceptance(state), {}
@@ -105,13 +105,18 @@ class Owed:
 
 def _owes(state, number):
     """m1 R1: {N: line} of each convert line that falls after the open line of every
-    milestone opened before milestone `number`, and before its own."""
+    milestone opened before milestone `number`, and before its own. m1 r1 N2: a convert
+    line no acceptance precedes is owed by none, since the first acceptance after it
+    delivers every statement in force."""
     _title, line, _accepted = state.milestones.get(number, (None, None, None))
     if line is None:
         return {}
     earlier = max((each[1][0] for each in state.milestones.values()
                    if each[1] is not None and each[1][0] < line[0]), default=0)
-    return {n: at for n, at in state.converted.items() if earlier < at < line[0]}
+    first = min((at for at, event in enumerate(state.events, 1)
+                 if event["event"] == "milestone-accept"), default=None)
+    return {n: at for n, at in state.converted.items()
+            if earlier < at < line[0] and first is not None and first < at}
 
 
 def _unnamed(parsed):
