@@ -65,5 +65,29 @@ class R2(unittest.TestCase):
     def test_r2_spans_in_order_are_still_set_aside(self):
         self.assertEqual(refused('`spoold` MUST log "SHOULD" as text, and `MAY` too.'), [])
 
+
+class R3(Base):
+    """R3: every `*.md` of `proposed/` is numbered; `with_status` takes bytes."""
+
+    def test_r3_a_draft_of_any_name(self):
+        self.converted_setup()
+        self.write_d2()
+        os.rename(self.path("decisions", "proposed", self.D2_NAME),
+                  self.path("decisions", "proposed", "draft-two.md"))
+        self.assertEqual(self.one_problem(), "ADR 2: one number names %s, proposed/draft-two.md"
+                         % self.name_of(2))
+
+    def test_r3_a_draft_with_no_number_anywhere(self):
+        self.converted_setup()
+        os.makedirs(self.path("decisions", "proposed"))
+        self.write(os.path.join("decisions", "proposed", "notes.md"), "notes\n")
+        self.check(0)
+
+    def test_r3_with_status_takes_bytes(self):
+        found = adr.with_status(D2.replace("\n", "\r\n").encode("utf-8"), "accepted")
+        self.assertEqual(found, adr.with_status(D2.replace("\n", "\r\n"), "accepted"))
+        self.assertIsInstance(found, str)
+        self.assertIn("\nstatus: accepted\r\n", found)
+
 if __name__ == "__main__":
     unittest.main()

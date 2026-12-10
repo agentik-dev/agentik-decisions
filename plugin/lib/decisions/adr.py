@@ -394,10 +394,11 @@ def digest(text):
 
 def with_status(text, status):
     """`text` with its front matter's `status:` line set to `status`, every other byte
-    kept; `Malformed` when the front matter holds no such line."""
+    kept; `Malformed` when the front matter holds no such line. s4a R3: `text` is str, or
+    bytes decoded as UTF-8, as `digest` takes it; a str is returned."""
     if status not in STATUSES:
         raise ValueError("status %r is not one of %s" % (status, ", ".join(STATUSES)))
-    lines = _lines(text)
+    lines = _lines(text.decode("utf-8") if isinstance(text, bytes) else text)
     index = _status_index(lines)
     if index is None:
         raise Malformed(1, "the front matter holds no `status:` line")
