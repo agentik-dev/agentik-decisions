@@ -174,13 +174,15 @@ def opened(state, number):
 
 def _as(verb, call, *args):
     """`call(*args)`, a `trace` or `cucumber` reader, whose Refusal names `verb`, not
-    `trace`."""
+    `trace`. m1 R4: for `milestone accept` it ends with `nothing written`, as the verb's
+    other refusals do."""
     try:
         return call(*args)
     except Refusal as exc:
         said = str(exc)
         if said.startswith("trace: "):
-            raise Refusal("%s: %s" % (verb, said[len("trace: "):])) from None
+            tail = "; nothing written" if verb == ACCEPT else ""
+            raise Refusal("%s: %s%s" % (verb, said[len("trace: "):], tail)) from None
         raise
 
 

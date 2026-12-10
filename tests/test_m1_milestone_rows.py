@@ -6,6 +6,7 @@ made-up print daemon `spoold`. Classes R1 to R5 are the packet's rulings."""
 import os
 
 from decisions import adrlog
+from tests.test_d45_format_guard import snapshot
 from tests.test_d63_milestone_accept import DIAG, Base as D63Base
 from tests.test_d64_migrate_plan import git
 from tests.test_d67a_coverage_draft import SENTENCE2
@@ -147,3 +148,49 @@ class R3(D63Base):
         line = said[0][said[0].index(adrlog.LOG):]
         self.assertEqual(self.run_cli("log", "--milestone", "2"), (1, "", "log: %s\n" % line))
         self.assertEqual(self.run_cli("log", "--milestone", "1")[0], 0)
+
+
+class R4(D63Base):
+    """R4 (n245): the refusals before the lock end with `nothing written`; row 7's test reads
+    what the module calls."""
+
+    def refusal(self, *argv):
+        before = snapshot(self.tmp)
+        code, out, err = self.accepting(*argv)
+        self.assertEqual((code, out), (2, ""), err)
+        self.assertEqual(snapshot(self.tmp), before)
+        said = err.strip().splitlines()[-1].strip()
+        self.assertTrue(said.startswith("milestone accept: "), err)
+        self.assertTrue(said.endswith("; nothing written"), err)
+        self.assertEqual(said.count("nothing written"), 1, err)
+        return said
+
+    def test_r4_settings(self):
+        self.build_d()
+        self.front("features: features, features")
+        self.assertIn("names features twice", self.refusal("--no-results"))
+
+    def test_r4_read_tests(self):
+        self.build_d()
+        self.front("features: nowhere")
+        self.assertIn("which is not a folder", self.refusal("--no-results"))
+
+    def test_r4_cucumber_read(self):
+        self.build_d()
+        bad = os.path.join(self.tmp, "bad.json")
+        with open(bad, "w", encoding="utf-8") as handle:
+            handle.write("{")
+        self.assertIn("not JSON", self.refusal("--results", bad))
+
+    def test_r4_row_7_reads_what_the_module_calls(self):
+        from decisions import milestone
+        from tests.test_d63_milestone_accept import process_reaches
+        with open(milestone.__file__, encoding="utf-8") as handle:
+            source = handle.read()
+        self.assertEqual(process_reaches(source), [])
+        for call in ("common.subprocess.run(['true'])", "os.system('true')",
+                     "common.os.posix_spawn('true', ['true'], {})", "os.execv('x', ['x'])",
+                     "common.subprocess.TimeoutExpired.run()", "subprocess.Popen(['x'])"):
+            self.assertEqual(len(process_reaches(source + "\n\ndef _x():\n    %s\n" % call)),
+                             1, call)
+        self.assertEqual(process_reaches(source + "\nimport subprocess\n"), ["subprocess"])
