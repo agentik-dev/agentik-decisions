@@ -17,6 +17,7 @@ four, each file once. The ceilings are in CEILINGS and nowhere else.
 import os
 import posixpath
 import re
+import shlex
 import subprocess
 
 from .common import GIT_TIMEOUT, bounded
@@ -205,6 +206,15 @@ def tree_text(ledger, path, short_tail, begin, end):
         "%s\n" % (tilde(target), repo, repo, tree, begin, said, tilde(os.path.join(main, rel)),
                   "".join(e + "\n" for e in entries), end))
     return target, text
+
+
+def shell_word(path):
+    """c2 R1 (n199): `path` as one shell word, as `answer` quotes one: `shlex.quote` when it
+    holds a shell metacharacter or a space, with a leading `~/` kept outside the quotes so
+    the shell still expands it; a plain path unchanged."""
+    if path.startswith("~/") and len(path) > 2:
+        return "~/" + shlex.quote(path[2:])
+    return shlex.quote(path)
 
 
 def first_line(folder, command, propose, ledger):

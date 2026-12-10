@@ -70,7 +70,8 @@ from .ledger import (DATE, IN_FORCE, TREE_SESSION, amended, display, final_paren
                      folded, is_every, is_tree, lint, load, ordered, parse)
 from .tree import tilde as real_tilde
 from .tree import (REPO_VARIABLES, SCOPE_COMMAND, canonical, ceiling_for, first_line, is_tree_file,
-                   loaded_bytes, markers, named_ledger, rule_words, strip_comments, title_warnings, tree_text)
+                   loaded_bytes, markers, named_ledger, rule_words, shell_word, strip_comments,
+                   title_warnings, tree_text)
 
 __all__ = ["cmd_render", "block", "apply", "tilde", "is_ledger", "block_bytes", "growth",
            "tail_note", "tree_file", "list_gate", "gate_said", "holds_markers", "invited",
@@ -478,12 +479,13 @@ def block(ledger, path, target, tails=False):
     # ux4: the full forms, since the bare `decisions <verb>` alias ends (commons GUIDE §10)
     command, show = "agentik decisions render", "agentik decisions show N"
     propose = "agentik decisions propose"
-    if not beside:
-        command += " --ledger %s --into %s" % (source, tilde(target))
-        show += " --ledger %s" % source
-        propose += " --ledger %s" % source
+    if not beside:  # c2 R1: each path in a command is one shell word
+        word = shell_word(source)
+        command += " --ledger %s --into %s" % (word, shell_word(tilde(target)))
+        show += " --ledger %s" % word
+        propose += " --ledger %s" % word
     elif os.path.basename(target) != TARGET:
-        command += " --into %s" % os.path.basename(target)
+        command += " --into %s" % shell_word(os.path.basename(target))
     lines = getattr(ledger, "block_lines", None)  # d47 R4: a format-2 ledger passes its own
     if lines is None:
         pieces = ["Generated from `%s` by `%s`; edit the ledger and rerun it, never this "
