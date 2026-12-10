@@ -40,6 +40,7 @@ from .ledger import PROPOSED, TITLED, display, final_parenthetical, parse
 __all__ = ["cmd_ask", "payload", "question_of", "question_of_agy", "kept", "PER_CALL"]
 
 PER_CALL = 4
+MANIFEST = os.path.join(".claude-plugin", "plugin.json")  # the renderer's plugin manifest
 BOLD = re.compile(r"^\*\*[^*]+\*\*")
 NUMBER = re.compile(r"\d+")
 WORD = re.compile(r"[a-z0-9]+(?:['.][a-z0-9]+)*")
@@ -242,9 +243,27 @@ def askable(parsed, wanted, err, warned):
 
 
 def renderer():
-    """The respeak root `ask` renders through, or None."""
+    """The respeak `ask` renders through, as `speak.respeak_source` finds it."""
     cache = os.path.join(os.path.expanduser("~"), ".claude", "plugins", "cache")
-    return speak.respeak_root(os.environ, cache)
+    return speak.respeak_source(os.environ, cache)
+
+
+def renderer_version(source):
+    """The version of the renderer `source` names (s4e r1 B1): the one `describe sources`
+    or `installed_plugins.json` gives, else the `version` of its plugin manifest, else ""
+    when it has none; None when no renderer stands."""
+    root = source.get("root")
+    if not root:
+        return None
+    given = source.get("version")
+    if isinstance(given, str) and given.strip():
+        return given.strip()
+    try:
+        with open(os.path.join(root, MANIFEST), encoding="utf-8") as handle:
+            found = json.load(handle).get("version")
+    except (OSError, ValueError, AttributeError, RecursionError):
+        return ""
+    return found.strip() if isinstance(found, str) else ""
 
 
 def respeak_config(where):
@@ -268,13 +287,14 @@ def respeak_config(where):
         here = os.path.dirname(here)
 
 
-def render_tag(where, root):
+def render_tag(where, version):
     """What decides a render besides the block's text (s4e R1), as hex: the contract, the
-    renderer's root, whose version picks the model unless the repo config names one, and
-    each file of the repo's respeak config by its path and bytes. With no renderer the
-    root is empty, so no mark made by a render matches it."""
+    renderer's version (r1 B1), which picks the model unless the repo config names one,
+    and each file of the repo's respeak config by its path within it and its bytes; no
+    path of the renderer. With no renderer (`version` None) the tag is one no render
+    makes, so no mark matches it."""
     sha = hashlib.sha256()
-    for part in (speak.CONTRACT, os.path.realpath(root) if root else ""):
+    for part in (speak.CONTRACT, "none" if version is None else "respeak %s" % version):
         sha.update(part.encode("utf-8") + b"\0")
     config = respeak_config(where)
     for folder, dirs, files in os.walk(config) if config else ():
@@ -315,8 +335,9 @@ def asked_blocks(path, path_q, text, wanted, err, ledger=True, again=False):
     `again`, each asked block renders, marked or not (s4e R1)."""
     warned = set()
     asked = askable(questions.parse(text), wanted, err, warned)
-    root = renderer() if asked else None
-    tag = render_tag(os.path.dirname(path_q) or os.curdir, root)
+    source = renderer() if asked else {"root": None}
+    root = source["root"]
+    tag = render_tag(os.path.dirname(path_q) or os.curdir, renderer_version(source))
     # ux16 R2: a block rendered and unchanged since goes to no render and no write-back
     stale = list(asked) if again else [b for b in asked if not questions.is_rendered(b, tag)]
     if stale:

@@ -13,7 +13,7 @@ import tempfile
 from unittest import mock
 
 import decisions
-from decisions import answer, cli, questions, speak
+from decisions import answer, cli, questions, selector, speak
 from tests.hermetic import SAMPLE
 from tests import test_answer
 from tests import test_d45_format_guard as d45
@@ -128,10 +128,47 @@ class R1RenderMark(Asking):
             code, _, err = self.ask()
         self.assertEqual((code, err, self.runs()), (0, LINE % 3, 2))
 
-    def test_r1_another_renderer_renders_again(self):
+    def manifest(self, version, root=None):
+        """The renderer's plugin manifest at `root` (the stub's by default), its version."""
+        folder = os.path.join(root or self.stub, ".claude-plugin")
+        os.makedirs(folder, exist_ok=True)
+        self.write(os.path.join(folder, "plugin.json"),
+                   json.dumps({"name": "respeak", "version": version}) + "\n")
+
+    def test_r1_the_same_renderer_at_another_path_renders_no_more(self):
+        """r1 B1: the mark names no path; the review's test_p5_root_path_moves."""
+        self.manifest("1.4.0")
         self.marked()
-        code, _, err = self.ask(env=dict(self.env, RESPEAK_ROOT=self.renderer("respeak-2")))
+        moved = os.path.join(self.side, "elsewhere")
+        shutil.copytree(self.stub, moved)
+        code, _, err = self.ask(env=dict(self.env, RESPEAK_ROOT=moved))
+        self.assertEqual((code, err, self.runs()), (0, "", 1))
+        code, _, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, "", 1))
+
+    def test_r1_a_renderer_version_change_renders_once(self):
+        """r1 B1: the renderer's version, from its plugin manifest, is in the mark."""
+        self.manifest("1.4.0")
+        self.marked()
+        self.manifest("1.5.0")
+        self.rendered()
+        code, _, err = self.ask()
         self.assertEqual((code, err, self.runs()), (0, LINE % 3, 2))
+        code, _, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, "", 2))
+
+    def test_r1_the_version_the_source_gives_comes_before_the_manifest(self):
+        """r1 B1: `describe sources`' version when it gives one, else the manifest's."""
+        self.manifest("1.4.0")
+        self.assertEqual(selector.renderer_version({"root": self.stub, "version": "2.0.0"}),
+                         "2.0.0")
+        self.assertEqual(selector.renderer_version({"root": self.stub, "version": None}),
+                         "1.4.0")
+        self.assertEqual(selector.renderer_version({"root": None, "version": "2.0.0"}), None)
+        where = os.path.dirname(self.questions)
+        self.assertNotEqual(selector.render_tag(where, "1.4.0"),
+                            selector.render_tag(where, "1.5.0"))
+        self.assertNotIn(self.stub, repr(selector.render_tag(where, "1.4.0")))
 
     def test_r1_again_renders_every_marked_block_once_more(self):
         self.marked()
