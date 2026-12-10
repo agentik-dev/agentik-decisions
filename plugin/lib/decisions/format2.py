@@ -881,7 +881,8 @@ def preference_keys(args):
     not P<n>, user:P<n> or tree:P<n>."""
     pairs = []
     for (key, name) in adr.PREFERENCE_KEYS:
-        given = list(getattr(args, name, None) or ())
+        # s4f2 R8: each identifier once, in the order first given
+        given = list(dict.fromkeys(getattr(args, name, None) or ()))
         bad = [ident for ident in given if not adr.PREFERENCE_ID.match(ident)]
         if bad:
             raise Refusal("propose: --%s %s is not P<n>, user:P<n> or tree:P<n>; nothing "

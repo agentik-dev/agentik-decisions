@@ -345,3 +345,16 @@ class R7Reject(Base):
         said = self.refused(repo, "reject", "5", "--reason", "r")
         self.assertIn("reject: ADR 5 holds a `## Coverage` section, which only a conversion "
                       "draft of an imported ADR holds. Nothing written.", said)
+
+
+class R8Propose(Base):
+
+    def test_r8_each_identifier_once(self):
+        self.repo(drafts={})
+        self.ok("propose", "--title", "Spool limits", "--area", "Queue", "--drawn-from", "P1",
+                "--drawn-from", "P1", "--drawn-from", "P2", "--departs-from", "P3",
+                "--departs-from", "P3")
+        text = self.read(os.path.join(self.decisions, "proposed", "0001-spool-limits.md"))
+        self.assertIn("\ndrawn-from: P1, P2\ndeparts-from: P3\n", text)
+        parsed = adr.parse(text.replace(format2.PLACEHOLDER % 1, "- 1.1 `spoold` MUST stop."))
+        self.assertEqual(parsed.drawn_from, ("P1", "P2"))
