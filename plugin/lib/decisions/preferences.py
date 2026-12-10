@@ -14,6 +14,7 @@ import json
 import os
 import re
 
+from . import ask
 from .common import Refusal
 from .vocab import MARKDOWN_CODE_SPAN, in_order_aside
 
@@ -285,8 +286,17 @@ def render(events):
     return _rendered(fold(events))
 
 
-def _refusals(acc, event):
-    """Each sentence refusing `event` against the log folded into `acc`, or []."""
+def _ahead(acc, event, today):
+    """c3 R5: True when `event` is dated before the line ahead of it and that line is dated
+    after `today`, a clock or time zone set ahead having written it."""
+    return (_dated(event) and _calendar(acc.revised) and event["date"] < acc.revised
+            and today is not None and acc.revised > today)
+
+
+def _refusals(acc, event, today=None):
+    """Each sentence refusing `event` against the log folded into `acc`, or []. c3 R5: the
+    date order is judged only against `today`, the day `event` is written; `lint` gives
+    none, since the day a line of the log was written is not known."""
     if not isinstance(event, dict) or event.get("event") != "prefer":
         found = event.get("event") if isinstance(event, dict) else event
         return ["A preferences line is an object whose event is prefer, and this one's is %r."
@@ -312,7 +322,8 @@ def _refusals(acc, event):
     if short:
         refusals.append(short)
     # review r1 N1: compared only against a calendar date on the line ahead
-    if _dated(event) and _calendar(acc.revised) and event["date"] < acc.revised:
+    if (today is not None and _dated(event) and _calendar(acc.revised)
+            and event["date"] < acc.revised and not _ahead(acc, event, today)):
         refusals.append("The date %s is before %s, the date of the line ahead of it; a line "
                         "is dated on or after the line before it." % (event["date"], acc.revised))
     # review r1 B2: an id that is not a string is never looked up; `_short` names it lacking
@@ -420,13 +431,16 @@ def _set_warnings(acc):
 def check(events, event, rules=None):
     """(refusals, warnings) of `event` appended to the log `events`, each one sentence.
     A refused event is not applied, so it has no warnings. `rules` is kept for a later
-    vocabulary check and not read here."""
-    acc = _folded(events)
-    refusals = _refusals(acc, event)
+    vocabulary check and not read here. c3 R5: a line ahead dated after today is one
+    warning, not a refusal."""
+    acc, today = _folded(events), ask.today()
+    refusals = _refusals(acc, event, today)
     if refusals:
         return refusals, []
+    early = ["The line ahead of it is dated %s, after today, %s, so the log holds this line "
+             "out of date order." % (acc.revised, today)] if _ahead(acc, event, today) else []
     acc.apply(event)
-    return [], _warnings(acc, event)
+    return [], early + _warnings(acc, event)
 
 
 def next_id(events):
@@ -437,7 +451,8 @@ def next_id(events):
 def lint(file_text, events):
     """The problems of PREFERENCES.md's text `file_text` against the log `events`: none when
     the file equals its render (I6), else one naming the first line that differs; then one
-    per event that `check` would have refused when it was appended, in log order."""
+    per event that `check` would have refused when it was appended, in log order, the date
+    order aside (c3 R5)."""
     problems = []
     want = render(events)
     if file_text != want:
