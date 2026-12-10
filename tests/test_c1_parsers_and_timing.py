@@ -15,8 +15,10 @@ import time
 import unittest
 from unittest import mock
 
-from decisions import common, migrate
+from decisions import common, migrate, questions
 from tests import test_ak6_plug
+from tests import test_d65_migrate_import as d65
+from tests.test_d65_migrate_import import QUESTIONS
 from tests.test_d67a_coverage_draft import SENTENCE1, SENTENCE2
 from tests import test_d67c_convert as d67c
 from tests.test_d67c_convert import ROWS, with_rows
@@ -101,6 +103,33 @@ class R4(unittest.TestCase):
             common.commit_texts([(os.path.join(folder, "a.md"), "a\n")])
             self.assertEqual(migrate.temp_prefix(), ".other-")
         self.assertEqual(seen, [".other-"])
+
+
+class R5(d65.Base):
+    """R5 (n268): a heading number of more than 4,299 digits is the parser's refusal."""
+
+    def long_text(self, digits):
+        return QUESTIONS.replace("## 7.", "## " + "7" * digits + ".", 1)
+
+    def test_r5_parse_refuses_a_long_heading(self):
+        text = self.long_text(5000)
+        parsed = questions.parse(text)
+        self.assertEqual(parsed.blocks, [])
+        self.assertIn((3, "a question heading's number has 5000 digits, more than the 4299 a "
+                          "number of the ledger can hold"), parsed.problems)
+
+    def test_r5_parse_reads_a_heading_of_4299_digits(self):
+        parsed = questions.parse(self.long_text(4299))
+        self.assertEqual([len(str(b.number)) for b in parsed.blocks], [4299])
+        self.assertEqual(parsed.problems, [])
+
+    def test_r5_render_lint_names_the_line(self):
+        self.build(questions=self.long_text(5000))
+        code, out, err = self.run_cli("render", "--lint")
+        self.assertEqual(code, 1, out + err)
+        self.assertNotIn("Traceback", out + err)
+        self.assertIn("OPEN-QUESTIONS.md:3: a question heading's number has 5000 digits, "
+                      "more than the 4299 a number of the ledger can hold", out + err)
 
 
 if __name__ == "__main__":

@@ -35,6 +35,7 @@ A base line that ends in MARK, the mark before s4e (ux16 R2), renders once more.
 import collections
 import hashlib
 import re
+import sys
 
 from . import ledger
 
@@ -311,11 +312,18 @@ def parse(text):
         problems.append((1 if h1 is None else h1 + 1, "the first H1 does not start with `%s`"
                          % HEAD))
     blocks, decided, answered = [], [], []
+    # n268: a number's length is compared before it is converted, by migrate's bound: the
+    # most digits a number of the ledger holds; a Python older than 3.11 takes 3.11's limit
+    most = (getattr(sys, "get_int_max_str_digits", lambda: 0)() or 4300) - 1
     for start, stop in zip(heads, heads[1:]):
         head = lines[start].rstrip()
         rows = [(i + 1, lines[i].rstrip()) for i in range(start + 1, stop) if lines[i].strip()]
         found = QUESTION.match(head)
-        if found:
+        if found and len(found.group(1)) > most:
+            problems.append((start + 1, "a question heading's number has %d digits, more than "
+                             "the %d a number of the ledger can hold"
+                             % (len(found.group(1)), most)))
+        elif found:
             blocks.append(make_block(int(found.group(1)), found.group(2), start, stop, lines))
         elif is_decided(head):
             decided += rows
