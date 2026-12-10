@@ -31,7 +31,7 @@ from .common import VERSION, Refusal, records_reset
 from .doctor import cmd_doctor
 from .init import cmd_init
 from . import convert, format2, format2_ask, format2_prefs, format2_questions, migrate, milestone, trace
-from .ledger import FormatRefusal, display, locate
+from .ledger import FormatRefusal, display, format_guard, locate
 from .lookup import cmd_find, cmd_show
 from .plug import answer_failure, cmd_describe
 from .plug import schema_of as plug_schema
@@ -1306,6 +1306,12 @@ def main(argv=None, out=None, err=None):
                 raise
             return dispatch2(args, path, out, err)
         format1_only(args, path)
+        if args.verb in ("new", "answer", "ask") or (
+                args.verb == "render" and getattr(args, "fold_tails", False)) or (
+                args.verb == "migrate" and getattr(args, "import_", False)):
+            # e2 R1: a verb that may write the format-1 ledger file refuses a front matter a
+            # YAML reader reads as format 2; a read verb keeps the guard `locate` ran
+            format_guard(path, os.getcwd(), write=True)
         return VERBS[args.verb](args, path, out, err)
     except Refusal as exc:
         msg = str(exc)

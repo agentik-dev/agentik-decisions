@@ -67,6 +67,55 @@ class R1(D45Base):
                 self.assertEqual(ledger.format_guard(path, repo, write=True), path)
 
 
+class R1b(D45Base):
+    """R1 (n211), wired: each format-1 verb that writes the ledger file refuses the five
+    front matters and a quoted key, naming the file and the line; a read verb does not."""
+
+    def refused(self, head, line, said, argv=NEW, name="spoold"):
+        repo = self.repo(name, head + EMPTY)
+        before = snapshot(repo)
+        code, out, err = self.run_cli(*argv)
+        text = " ".join((out + err).split())
+        self.assertEqual(code, 2, text)
+        self.assertIn("DECISIONS.md:%d: " % line + WRITE % said, text)
+        self.assertEqual(snapshot(repo), before)
+
+    def test_r1_new_a_second_format_key(self):
+        self.refused("---\nformat: 1\nformat: 2\n---\n", 3, "format: 2")
+
+    def test_r1_new_an_unclosed_front_matter(self):
+        self.refused("---\nstatus: current\nformat: 2\n", 3, "format: 2")
+
+    def test_r1_new_a_capital_key(self):
+        self.refused("---\nFormat: 2\n---\n", 2, "Format: 2")
+
+    def test_r1_new_an_indented_key(self):
+        self.refused("---\nstatus: current\n  format: '2'\n---\n", 3, "format: '2'")
+
+    def test_r1_new_a_flow_mapping(self):
+        self.refused("---\n{status: current, format: 2}\n---\n", 2,
+                     "{status: current, format: 2}")
+
+    def test_r1_new_a_quoted_key(self):
+        self.refused("---\n\"format\": 2\n---\n", 2, "\"format\": 2")
+
+    def test_r1_the_other_writing_verbs(self):
+        for k, argv in enumerate((["answer", "8", "--pick", "Both", "--source", "me", "--text",
+                      "The ferry also runs at night.", "--area", "Transport"],
+                                  ["ask"], ["render", "--fold-tails"], ["migrate", "--import"])):
+            with self.subTest(argv=argv):
+                self.refused("---\nFormat: 2\n---\n", 2, "Format: 2", argv, "spoold-%d" % k)
+
+    def test_r1_a_read_verb_is_unchanged(self):
+        self.repo("spoold", "---\nFormat: 2\n---\n" + EMPTY)
+        for argv in (["show", "1"], ["render", "--check"], ["render", "--lint"],
+                     ["migrate", "--plan"]):
+            code, out, err = self.run_cli(*argv)
+            with self.subTest(argv=argv):
+                self.assertNotIn("a YAML reader", out + err)
+                self.assertNotIn("Traceback", out + err)
+
+
 class R2(D47Base):
     """R2 (n217 N14): one blank line in the log."""
 
