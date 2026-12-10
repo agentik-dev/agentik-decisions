@@ -125,8 +125,11 @@ class Log(Base):
         self.assertEqual((code, err), (0, ""))
         lines = out.splitlines()
         self.assertEqual(len(lines), 2, out)
-        self.assertTrue(lines[0].endswith(" import ADR 2 Three limits: adds 2.0"), out)
-        self.assertEqual(lines[1], convert)
+        # s4f1 R2: by date; the fixture's convert line is dated 2026-12-09, its import today
+        self.assertEqual(lines, sorted(lines, key=lambda line: line[:10]))
+        self.assertTrue(any(line.endswith(" import ADR 2 Three limits: adds 2.0")
+                            for line in lines), out)
+        self.assertIn(convert, lines)
         code, out, err = self.run_cli("log", "2.0")
         self.assertEqual((code, err), (0, ""))
         lines = out.splitlines()

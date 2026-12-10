@@ -41,7 +41,8 @@ A session loads text rendered from up to three ledgers. Find each by how it is f
 then pass it to every `agentik decisions` command with `--ledger`:
 
 - The Mac's: the ledger the global file (the `CLAUDE.md` in the home folder's `.claude`)
-  names on its block's `Generated from` line.
+  names in the last code span of its block's `Generated from` line; on format 2 the first
+  code span is the ADR folder, `decisions/`.
 - The tree's: the ledger the folder's file (the `CLAUDE.md` in the folder that holds this
   repo's main checkout) names on its `Each is an entry of` line.
 - The repo's own: `DECISIONS.md` at the checkout's top.
@@ -95,7 +96,8 @@ then pass it to every `agentik decisions` command with `--ledger`:
      ordinary turn without it.
 5. **Draft the exact text and test it** against the eight tests below and its layer's
    test. For a ledger entry, put the change as a question with `agentik decisions new`,
-   your draft its recommended option, then run `agentik decisions answer --preview` with
+   worded as the voice of a question in the `decisions` skill says, your draft its
+   recommended option, then run `agentik decisions answer --preview` with
    the answer you would enter (`--amends M` when an entry covers it). The preview makes
    every check `answer` makes, prints the entry as written, the diff of each file
    `render` would change and each file's loaded bytes beside its ceiling, and writes

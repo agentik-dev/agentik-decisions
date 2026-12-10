@@ -157,6 +157,8 @@ class AskWait(Base):
     def test_r2_the_mark_holds_no_line(self):
         self.rendered()
         self.assertEqual(self.ask()[0], 0)
+        tag = selector.render_tag(os.path.dirname(self.questions),  # s4e R1, r1 N4: its mark
+                                  selector.renderer_version({"root": self.stub}))
         for block in questions.parse(self.read(self.questions)).blocks:
-            self.assertEqual(block.base, questions.digests(block.text) + (questions.MARK,))
+            self.assertTrue(questions.is_rendered(block, tag))
             self.assertEqual(answer.since(block), [])

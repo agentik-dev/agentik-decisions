@@ -24,7 +24,7 @@ Agents draft questions; only the owner moves an entry into force.
 ## The ledger
 
 `DECISIONS.md` sits at the repository root.
-`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; `propose`, `accept`, `reject`, `new`, `answer` write them; `ask` asks; other verbs exit 2. Any other but `1` makes each verb exit 2, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`.
+`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; `propose`, `accept`, `reject`, `new`, `answer` write them; `ask` asks; other verbs exit 2. Any other but `1` makes each verb that reads the ledger (`show`, `find`, `log`, `new`, `ask`, `answer`, `reply`, `render`, `init`, `migrate`, `convert`, `audit`, `propose`, `accept`, `reject`, `prefer`, `prefs`, `trace`, `milestone`) exit 2 and write nothing, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`. A ledger that cannot be opened or decoded makes `reply` exit 2 and write nothing too, and `render --into` refuses a `DECISIONS.md` of another format.
 Front matter, a title and prose may come first; then three sections, in this order:
 
 ```
@@ -90,7 +90,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.45.3`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.46.0`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -126,7 +126,7 @@ Recorded: ADR 4.
 ```
 Accept: 2 ADRs, 3 statements.
 ADR 9  Diagnostics go through the admin socket (Transport)
-  9.1  `spoold` MUST serve `Diag.Dump` only on the Unix socket `admin.sock`, …
+  9.1  `spoold` MUST serve `Diag.Dump` only on the Unix socket `admin.sock`, to a peer whose UID is in `admin_uids`, and refuse any other peer with `not_admin`.
   retires 3.1 (a reversal is owed at the next milestone); retires 3.2 (unbuilt)
 ADR 10 A full queue has its own exit status (CLI)
   10.1 `spool submit` MUST exit 3 when `spoold` answers `queue_full`.
@@ -262,7 +262,7 @@ After an unknown `## ` heading no entry belongs to the section or the area befor
 When an `OPEN-QUESTIONS.md` sits beside the ledger, its first heading starts `# Decisions for the owner`, at most five questions are open, each block holds the four labels in order, 2 to 4 options with the first alone recommended and no two labels equal ignoring case, and an answer line, no two blocks share a number, and each question has its Proposed line; front matter and a `## ` line inside a code fence are skipped.
 Lines under `## Decided without asking` are `- ` bullets after an optional paragraph, and each line under `## Answered` ends in `(DATE; source)`.
 Each problem prints `file:line: message`, and the exit is 1.
-Otherwise it rewrites the block between `<!-- BEGIN GENERATED: decisions -->` and `<!-- END GENERATED: decisions -->` in place; a file without them gets nothing, exit 2, and `init` adds it.
+Otherwise it rewrites the block between `<!-- BEGIN GENERATED: decisions -->` and `<!-- END GENERATED: decisions -->` in place; a file without them gets nothing, exit 2, and `init` adds it; where the `CLAUDE.md` beside a format-2 ledger is absent, `render` writes it holding the block alone.
 `--check` writes nothing: it prints a unified diff and exits 1 when the block is stale, 0 when it is fresh.
 `--check` and `--lint` print the file's loaded bytes, comments aside and imports included, beside its ceiling; `--ceiling` exits 1 over it.
 `--lint` warns, its exit unchanged, on an `Every session` title outside the ten behaviours and on a hand-written line holding `never`, `always`, `must` or `only`.
@@ -285,6 +285,15 @@ Exit codes:
 ## The plugin
 
 The plugin has conventions and no data; a repository owns its ledger. Only the owner types a command; the model runs the tool.
+
+A question put to the owner leaves no doubt about who acts.
+The question, each option and the recommendation are written in the third person, and the two parties are `the owner` and `the session`.
+Each option's label names an outcome, what happens when the owner picks it.
+The `decisions` skill holds this rule, and the contract `ask` gives respeak keeps it.
+Before: `--option "Let me review it first: you wait until I have read it"`.
+After: `--option "Owner review before merge: the session waits until the owner has read the diff"`.
+
+On a format-2 ledger the block's first line names the ADR folder `decisions/` as its source and `agentik decisions propose` as the command that changes a rule.
 
 | part | name | what it does |
 |---|---|---|
@@ -378,7 +387,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.45.3`, rendered `2026-12-09`, `1861` unittest cases.
+Status: version `0.46.0`, rendered `2026-12-09`, `1755` unittest cases.
 
 | Surface | State |
 |---|---|

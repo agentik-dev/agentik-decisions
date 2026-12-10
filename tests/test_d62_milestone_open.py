@@ -498,10 +498,11 @@ class Log(Base):
         lines = self.lines("log")
         self.assertEqual(len(lines), 5, lines)
         self.assertTrue(lines[1].startswith("2027-03-01 accept ADR 4 "), lines)
-        self.assertEqual(lines[2:4], ["2027-03-01 milestone-open 1 Dumps and tags",
-                                      "2027-03-02 milestone-accept 1 the owner at the review; "
-                                      "log 3"])
-        self.assertTrue(lines[4].startswith("2027-03-01 accept ADR 9 "), lines)
+        # s4f1 R2: by date, then in file order within a date
+        self.assertEqual(lines[2], "2027-03-01 milestone-open 1 Dumps and tags")
+        self.assertTrue(lines[3].startswith("2027-03-01 accept ADR 9 "), lines)
+        self.assertEqual(lines[4], "2027-03-02 milestone-accept 1 the owner at the review; "
+                                   "log 3")
 
     def test_r7_trace_lint_names_a_milestone_not_opened(self):
         self.build(True)
