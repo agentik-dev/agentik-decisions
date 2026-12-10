@@ -91,7 +91,7 @@ def init_format2(args, out, err):
     as format 1 writes it; in a checkout, `decisions/log.jsonl merge=union` once in the
     `.gitattributes` beside the ledger. All or none; a ledger already there is refused."""
     from . import adrlog, format2
-    from .migrate import holds_file
+    from .migrate import held_files, held_said
     path = where(getattr(args, "ledger", None), os.getcwd())
     if os.path.lexists(path):
         way = in_the_way(path)
@@ -105,9 +105,12 @@ def init_format2(args, out, err):
         raise Refusal("init: the ledger %s would be its own CLAUDE.md; nothing written"
                       % display(path))
     adrs = format2.folder_of(path)
-    if holds_file(adrs):
-        # s4c R5: empty folders an interrupted run left count as absent
-        raise Refusal("init: %s is already there; nothing written" % display(adrs))
+    held = held_files(adrs)
+    if held:
+        # s4c R5, r1 B1: the temp files and empty folders an interrupted run left count as
+        # absent; a written file is named
+        raise Refusal("init: %s is already there%s; nothing written"
+                      % (display(adrs), held_said(adrs, held, display)))
     state = adrlog._fold({}, [])
     view = format2.live_view(FRONT2, state)
     texts = [(path, view), (os.path.join(adrs, adrlog.LOG), "")]

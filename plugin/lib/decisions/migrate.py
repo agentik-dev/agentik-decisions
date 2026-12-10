@@ -414,18 +414,40 @@ REFUSED = "; nothing written"
 LEDGER_NAME = ledger.NAME
 
 
-def holds_file(folder):
-    """s4c R5: whether `folder` is there as more than empty folders: a file, a link or a
-    folder that holds one. An interrupted write leaves only empty folders, which count as
-    absent."""
+def temp_prefix():
+    """s4c r1 B1: the prefix `common.commit_texts` gives its temp files, read from its
+    source, so the two cannot drift apart."""
+    import inspect
+    return re.search(r'mkstemp\(prefix="([^"]+)"', inspect.getsource(commit_texts)).group(1)
+
+
+def held_files(folder):
+    """s4c R5, r1 B1: the paths that make `folder` more than an interrupted write's leftovers:
+    `[folder]` itself when it is a file or a link, else each file and each link below it
+    that is not a temp file of `commit_texts`. An interrupt removes nothing, so its temp
+    files and empty folders count as absent; a file it already replaced counts."""
     if not os.path.lexists(folder):
-        return False
+        return []
     if os.path.islink(folder) or not os.path.isdir(folder):
-        return True
+        return [folder]
+    prefix, held = temp_prefix(), []
     for top, dirs, names in os.walk(folder):
-        if names or any(os.path.islink(os.path.join(top, name)) for name in dirs):
-            return True
-    return False
+        dirs.sort()
+        held += [os.path.join(top, name) for name in sorted(names)
+                 if not name.startswith(prefix)]
+        held += [os.path.join(top, name) for name in dirs
+                 if os.path.islink(os.path.join(top, name))]
+    return held
+
+
+def held_said(folder, held, show):
+    """s4c r1 B1: ` and holds <at most five paths> and <k> more`, or nothing when `folder`
+    is itself the file in the way; `show` gives a path as the refusal prints it."""
+    if held == [folder]:
+        return ""
+    named = ", ".join(show(p) for p in held[:5])
+    return " and holds %s%s" % (named, " and %d more" % (len(held) - 5) if len(held) > 5
+                                else "")
 
 
 def sha(data):
@@ -554,9 +576,11 @@ class Import:
                 line, message = problems[0]
                 raise Refusal("migrate: %s:%d: %s; `agentik decisions render --lint` lists "
                               "every problem%s" % (name, line, message, REFUSED))
-        if holds_file(self.folder):
-            raise Refusal("migrate: %s/ exists beside the ledger already%s"
-                          % (ledger.display(self.folder, cwd), REFUSED))
+        held = held_files(self.folder)
+        if held:
+            raise Refusal("migrate: %s/ exists beside the ledger already%s%s" % (
+                ledger.display(self.folder, cwd),
+                held_said(self.folder, held, lambda p: ledger.display(p, cwd)), REFUSED))
         if into is not None:
             # r1 N2: `--into` names a file that holds a block, as `render --into` takes it
             from . import render
@@ -732,8 +756,8 @@ class Import:
 
     def write(self):
         """Every text in one `commit_texts`, the folders made first and removed when the
-        write is refused; s4c R5: an interrupt removes nothing and leaves at most empty
-        folders, which the next run takes as absent."""
+        write is refused; s4c R5, r1 B1: an interrupt removes nothing, and the next run takes
+        its temp files and empty folders as absent."""
         made = []
         try:
             for place in self.folders:

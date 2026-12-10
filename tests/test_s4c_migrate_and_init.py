@@ -239,60 +239,96 @@ class R4(Base):
 
 
 def holds_files(folder):
-    return [name for _top, _dirs, names in os.walk(folder) for name in names]
+    return sorted(os.path.relpath(os.path.join(top, name), folder)
+                  for top, _dirs, names in os.walk(folder) for name in names)
 
 
 class R5(Base):
-    """R5 (n252): an interrupt inside the write leaves at most empty folders."""
+    """R5 (n252), r1 B1: an interrupt inside a real `commit_texts` removes nothing; the next
+    run passes over its temp files and empty folders, and refuses on a written file."""
 
-    def interrupt(self, module, *argv):
-        """`argv` run with `module`'s `commit_texts` raising an interrupt at its first file."""
-        seen = []
+    def interrupt(self, *argv, at="file_mode", after=1):
+        """`argv` run with `common.commit_texts` interrupted: at its `after`th call of
+        `file_mode`, which follows a temp file's write, or after its `after`th `os.replace`."""
+        from decisions import common
+        calls = []
+        if at == "file_mode":
+            def hook(real):
+                calls.append(real)
+                if len(calls) == after:
+                    raise KeyboardInterrupt
+                return 0o644
+            patch = mock.patch.object(common, "file_mode", hook)
+        else:
+            replace = os.replace
 
-        def interrupted(texts, *args, **kwargs):
-            seen.append(texts[0][0])
-            raise KeyboardInterrupt
-        with mock.patch.object(module, "commit_texts", interrupted):
+            def hook(a, b):
+                calls.append(b)
+                replace(a, b)
+                if len(calls) == after:
+                    raise KeyboardInterrupt
+            patch = mock.patch.object(common.os, "replace", hook)
+        with patch:
             with self.assertRaises(KeyboardInterrupt):
                 self.run_cli(*argv)
-        self.assertEqual(len(seen), 1)
+        self.assertEqual(len(calls), after)
 
-    def test_r5_an_interrupted_import_runs_again(self):
-        from decisions import migrate
+    def test_r5_b1_an_import_interrupted_after_its_first_temp_file_runs_again(self):
         self.build()
         before = self.read("DECISIONS.md")
-        self.interrupt(migrate, "migrate", "--import")
-        self.assertTrue(os.path.isdir(self.path("decisions", "archive")))
-        self.assertEqual(holds_files(self.path("decisions")), [])
+        self.interrupt("migrate", "--import")
+        left = holds_files(self.path("decisions"))
+        self.assertEqual(len(left), 1, left)
+        self.assertTrue(os.path.basename(left[0]).startswith(".decisions-"), left)
         self.assertEqual(self.read("DECISIONS.md"), before)
         self.imported()
         self.assertTrue(os.path.isfile(self.path("decisions", "log.jsonl")))
+        self.assertIn(left[0], holds_files(self.path("decisions")))
 
-    def test_r5_an_interrupted_init_runs_again(self):
-        from decisions import init
+    def test_r5_b1_an_import_interrupted_after_its_first_replace_refuses_naming_it(self):
+        self.build()
+        self.interrupt("migrate", "--import", at="replace")
+        left = holds_files(self.path("decisions"))
+        written = [name for name in left if not os.path.basename(name).startswith(".decisions-")]
+        self.assertEqual(written, ["0001-queue-first.md"], left)
+        self.assertGreater(len(left), 1, left)
+        said = self.refused("migrate", "--import")
+        self.assertIn("migrate: decisions/ exists beside the ledger already and holds "
+                      "decisions/0001-queue-first.md; nothing written", said)
+        self.assertEqual(holds_files(self.path("decisions")), left)
+
+    def test_r5_b1_an_init_interrupted_after_its_second_temp_file_runs_again(self):
         self.build(questions=None)
         os.remove(self.path("DECISIONS.md"))
-        self.interrupt(init, "init", "--format", "2")
-        self.assertTrue(os.path.isdir(self.path("decisions", "proposed")))
-        self.assertEqual(holds_files(self.path("decisions")), [])
+        self.interrupt("init", "--format", "2", after=2)
+        self.assertTrue([n for n in os.listdir(self.repo) if n.startswith(".decisions-")])
         self.assertFalse(os.path.exists(self.path("DECISIONS.md")))
         code, out, err = self.run_cli("init", "--format", "2")
         self.assertEqual(code, 0, out + err)
         self.assertTrue(os.path.isfile(self.path("decisions", "log.jsonl")))
 
+    def test_r5_b1_the_temp_prefix_is_read_from_common(self):
+        from decisions import common, migrate
+        self.assertEqual(migrate.temp_prefix(), ".decisions-")
+        with open(common.__file__, encoding="utf-8") as handle:
+            self.assertIn('prefix="%s"' % migrate.temp_prefix(), handle.read())
+
     def test_r5_a_folder_that_holds_a_file_still_refuses(self):
         self.build()
         os.makedirs(self.path("decisions", "archive"))
-        self.write(os.path.join("decisions", "archive", "x.md"), "x\n")
+        for n in range(7):
+            self.write(os.path.join("decisions", "archive", "x%d.md" % n), "x\n")
         said = self.refused("migrate", "--import")
-        self.assertIn("migrate: decisions/ exists beside the ledger already; nothing written",
-                      said)
+        self.assertIn("migrate: decisions/ exists beside the ledger already and holds "
+                      "decisions/archive/x0.md, decisions/archive/x1.md, decisions/archive/x2.md, "
+                      "decisions/archive/x3.md, decisions/archive/x4.md and 2 more; nothing "
+                      "written", said)
         self.build(questions=None, name="fresh")
         os.remove(self.path("DECISIONS.md"))
         os.makedirs(self.path("decisions"))
         self.write(os.path.join("decisions", "log.jsonl"), "")
-        self.assertIn("init: decisions is already there; nothing written",
-                      self.refused("init", "--format", "2"))
+        self.assertIn("init: decisions is already there and holds decisions/log.jsonl; nothing "
+                      "written", self.refused("init", "--format", "2"))
 
     def test_r5_a_refused_write_removes_the_folders_it_made(self):
         from decisions import migrate
