@@ -168,7 +168,8 @@ def _file(path):
 
 def _named(uri, report, paths, tails):
     """R2: the files read, keys of `paths` {file: path} as `_file` gives them, that the
-    `uri` of the result file `report` names: at most one, or a Refusal naming them all.
+    `uri` of the result file `report` names: at most one, or a Refusal naming them all,
+    each path escaped as the uri is (s4b R5).
     s4b R2: a `file:` uri is read as its path. A relative uri names a file whose real path
     or path as read, in `tails` {file: (parts, parts)}, ends in its components; with none
     or several, it names the file it reaches from the folder of `report` or the nearest
@@ -197,7 +198,7 @@ def _named(uri, report, paths, tails):
     raise Refusal("trace: %s: the uri %s names %d feature files read, and no folder above "
                   "the file holds one of them at that path: %s"
                   % (report, _shown(uri), len(found),
-                     ", ".join(sorted(display(paths[one]) for one in found))))
+                     ", ".join(sorted(_shown(display(paths[one])) for one in found))))
 
 
 def outcomes(tests, reports, read=()):

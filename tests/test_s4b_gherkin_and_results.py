@@ -299,5 +299,24 @@ class R4(Base):
                 self.assertEqual(found.stale, ())
 
 
+class R5(Folder):
+    """R5 (n241): the refusal for a uri naming several files escapes each path."""
+
+    def test_r5_each_matched_path_is_escaped(self):
+        name = "a\x1bb\nc.feature"
+        tests = []
+        for top in ("app", "web"):
+            self.write(os.path.join(top, "features", name), ONE)
+            tests += gherkin.tests(self.path(top, "features", name), ONE)
+        report = os.path.join(self.tmp, "runs", "r.json")
+        with self.assertRaises(Refusal) as caught:
+            cucumber.outcomes(tests, [(report, [cucumber.Result("features/" + name, 2,
+                                                                True)])])
+        said = str(caught.exception)
+        self.assertNotIn("\x1b", said)
+        self.assertNotIn("\n", said)
+        self.assertEqual(said.count("a\\u001bb\\u000ac.feature"), 3, said)
+
+
 if __name__ == "__main__":
     unittest.main()
