@@ -372,9 +372,10 @@ class Log(Base):
             "2027-01-01 accept ADR 1 Working rules: adds 1.1, 1.2",
             "2027-01-03 accept ADR 3 Dumps over TCP: adds 3.1, 3.2",
             "2027-01-05 accept ADR 5 A bounded queue: adds 5.1",
+            # s4f1 R2: by date, so ADR 11's line comes before ADR 9's
+            "2027-01-11 accept ADR 11 Queue bound reworded: adds 11.1; removes 5.1",
             "2027-02-14 accept ADR 9 Diagnostics go through the admin socket: adds 9.1; "
-            "removes 3.1, 3.2",
-            "2027-01-11 accept ADR 11 Queue bound reworded: adds 11.1; removes 5.1"])
+            "removes 3.1, 3.2"])
         self.assertEqual(len(self.ok("log", "3").splitlines()), 2)
         story = self.ok("log", "3.1")
         self.assertIn("accept ADR 3 Dumps over TCP", story)

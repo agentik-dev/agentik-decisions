@@ -311,6 +311,27 @@ def _state(folder, verb):
         raise Refusal("%s: %s; `agentik decisions render --check` lints the folder" % (verb, exc))
 
 
+def _named(folder, path):
+    """s4f1 R2: `path`, in or at the ADR folder `folder`, relative to the ledger's folder, as
+    the refusals of `show`, `find` and `log` name it whatever the working directory."""
+    return os.path.relpath(path, os.path.dirname(folder))
+
+
+def _read(folder, verb):
+    """s4f1 R2: `_state` for `show`, `find` and `log`, the file a refusal names relative to
+    the ledger's folder: `decisions/0011-decision.md`, never absolute or a bare name."""
+    try:
+        return adrlog.fold(folder)
+    except adrlog.Unreadable as exc:
+        name = _named(folder, exc.path)
+        said = "%s:%d: %s" % (name, exc.line, exc.message) if exc.line is not None \
+            else "%s: %s" % (name, exc.message)
+    except adr.Malformed as exc:
+        said = "%s:%d: %s" % (_named(folder, os.path.join(folder, exc.path or "")), exc.line,
+                              exc.message)
+    raise Refusal("%s: %s; `agentik decisions render --check` lints the folder" % (verb, said))
+
+
 def _drafts(folder):
     """{N: Adr} of the drafts in `proposed/` that parse; the first by name keeps a number."""
     found = {}
@@ -360,7 +381,7 @@ def cmd_show(args, path, out, err):
     """R7: ADR N's statements and where each went, `--full` its other sections; an area of
     the live view; bare, every area."""
     folder = folder_of(path)
-    state = _state(folder, "show")
+    state = _read(folder, "show")
     if args.numbers and args.area is not None:
         raise Refusal("show: name ADR numbers or --area, not both")
     if args.full and not args.numbers:
@@ -383,7 +404,8 @@ def cmd_show(args, path, out, err):
     for number in args.numbers:
         parsed = state.adrs.get(number)
         if parsed is not None:
-            status = state.status(number) if number in state.logged else parsed.status
+            # s4f1 R2: a file with no log line has no status of its own
+            status = state.status(number) if number in state.logged else UNLOGGED
         elif number in drafts:
             parsed, status = drafts[number], "proposed"
         else:
@@ -397,7 +419,9 @@ def cmd_show(args, path, out, err):
             continue
         lines.append("ADR %d: %s (%s; %s)" % (number, parsed.title, parsed.area, status))
         for ident, sentence in parsed.adds.items():
-            lines += statement_lines(ident, sentence, state)
+            # s4f1 R2: a rejected or unlogged ADR's statements never in the in-force form
+            lines += ["%s not in force: %s" % (ident, sentence)] if status in NEVER \
+                else statement_lines(ident, sentence, state)
         if args.full:
             lines += ["", "## Context", parsed.sections["Context"], "",
                       "## Consequences", parsed.sections["Consequences"]]
@@ -409,13 +433,19 @@ def cmd_show(args, path, out, err):
     return 0
 
 
+# s4f1 R2: `show N`'s status of an ADR file with no log line; the statements of such an ADR
+# and of a rejected one print as never in force
+UNLOGGED = "no log line"
+NEVER = ("rejected", UNLOGGED)
+
+
 def _no_adr(folder, number):
     """`show`'s refusal of a number nothing holds; d66 R1: the archive, where there is one,
     named as a third place read."""
     if os.path.isdir(os.path.join(folder, ARCHIVE)):
-        return "show: no ADR %d is in %s, its %s/ or its %s/" % (number, display(folder),
-                                                                DRAFTS, ARCHIVE)
-    return "show: no ADR %d is in %s or its %s/" % (number, display(folder), DRAFTS)
+        return "show: no ADR %d is in %s, its %s/ or its %s/" % (
+            number, _named(folder, folder), DRAFTS, ARCHIVE)
+    return "show: no ADR %d is in %s or its %s/" % (number, _named(folder, folder), DRAFTS)
 
 
 def file_lines(path):
@@ -553,7 +583,7 @@ def cmd_find(args, path, out, err):
                 if word in line.lower():
                     out.write("%s:%d: %s\n" % (display(found), number, line))
         return 0
-    state = _state(folder, "find")
+    state = _read(folder, "find")
     for ident in sorted(state.live, key=ident_key):
         sentence, number, area = state.live[ident]
         if word in sentence.lower() or word in state.adrs[number].title.lower():
@@ -604,6 +634,11 @@ def event_line(event, state):
     return line + (": " + "; ".join(parts) if parts else "")
 
 
+def by_date(events):
+    """s4f1 R2: `events` by date, oldest first, and in file order within a date."""
+    return sorted(events, key=lambda event: str(event.get("date", "")))
+
+
 def _names(event, number):
     """True when `event` is ADR `number`'s or adds or removes one of its statements."""
     prefix = "%d." % number
@@ -623,7 +658,7 @@ def cmd_log(args, path, out, err):
     the milestone lines print in the first form alone. d63 R6: `--milestone M`, M's lines
     and, once M is accepted, each statement in force then, proven or in force."""
     folder = folder_of(path)
-    state = _state(folder, "log")
+    state = _read(folder, "log")
     target, area = args.target, args.area
     if target is not None and area is not None:
         raise Refusal("log: name N, N.K or --area, not two of them")
@@ -648,23 +683,24 @@ def cmd_log(args, path, out, err):
                       for ident in sorted(then.live, key=ident_key)]
         out.writelines(line + "\n" for line in lines)
         return 0
-    # d62 R2: `log N`, `log N.K` and `log --area` read the ADR events alone
-    events = [event for _line, event in adrlog.adr_events(state.events)]
+    # d62 R2: `log N`, `log N.K` and `log --area` read the ADR events alone; s4f1 R2: by
+    # date, then in file order within a date
+    events = by_date(event for _line, event in adrlog.adr_events(state.events))
     lines = []
     if area is not None:
         numbers = {n for n, parsed in state.adrs.items()
                    if parsed.area.casefold() == area.strip().casefold()}
         if not numbers:
-            raise Refusal("log: no ADR in %s has the area %r" % (display(folder), area))
+            raise Refusal("log: no ADR in %s has the area %r" % (_named(folder, folder), area))
         lines = [event_line(e, state) for e in events if e["adr"] in numbers]
     elif target is None:
-        lines = [event_line(e, state) for e in state.events]
+        lines = [event_line(e, state) for e in by_date(state.events)]
     elif adrlog.WHOLE_ADR.match(target.strip()):
         number = int(target)
-        if number not in state.adrs and number not in state.logged and \
-                number not in _drafts(folder):
-            raise Refusal("log: no ADR %d is in %s or its %s/" % (number, display(folder),
-                                                                  DRAFTS))
+        # s4f1 R2: a number whose file is gone is refused, as `show N` refuses it
+        if number not in state.adrs and number not in _drafts(folder):
+            raise Refusal("log: no ADR %d is in %s or its %s/" % (
+                number, _named(folder, folder), DRAFTS))
         lines = [event_line(e, state) for e in events if _names(e, number)]
     elif adr.IDENT.match(target.strip()):
         ident = target.strip()
@@ -673,7 +709,8 @@ def cmd_log(args, path, out, err):
         # d67b R6: a converted ADR's file no longer adds its N.0, which the log keeps
         if parsed is None or (ident not in parsed.adds and not (
                 number in state.converted and ident == "%d.0" % number)):
-            raise Refusal("log: no ADR in %s adds the statement %s" % (display(folder), ident))
+            raise Refusal("log: no ADR in %s adds the statement %s" % (_named(folder, folder),
+                                                                        ident))
         for key in ("adds", "retires"):
             for event in events:
                 if ident in event.get(key, []):

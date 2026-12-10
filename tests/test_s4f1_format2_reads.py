@@ -69,3 +69,74 @@ class R1(D47Base):
                           "no such folder", said)
             self.assertNotIn("is not read by", said)
         self.assertEqual(snapshot(repo), before)
+
+
+class R2(D47Base):
+    """n227: `show N` of a rejected or unlogged ADR; `log` by date; `log N` of a number whose
+    file is gone; the paths in refusals."""
+
+    def test_r2_show_a_rejected_adr(self):
+        self.repo()
+        self.add(12, make(12, ["- 12.1 " + S121, "- retires 9.1"], status="rejected"),
+                 event="reject")
+        lines = self.ok("show", "12").splitlines()
+        self.assertEqual(lines, ["ADR 12: Decision 12 (Transport; rejected)",
+                                 "12.1 not in force: " + S121])
+
+    def test_r2_show_an_unlogged_adr(self):
+        self.repo()
+        self.write(os.path.join(self.decisions, "0021-decision.md"),
+                   make(21, ["- 21.1 " + S211], title="Rotation"))
+        lines = self.ok("show", "21").splitlines()
+        self.assertEqual(lines, ["ADR 21: Rotation (Transport; no log line)",
+                                 "21.1 not in force: " + S211])
+
+    def test_r2_log_by_date_then_file_order(self):
+        self.repo()
+        # two events of one date, appended 23 before 22
+        self.add(23, dated(23, "2027-01-02", ["- 23.1 `spoold` MAY log `x`."]))
+        self.add(22, dated(22, "2027-01-02", ["- 22.1 `spoold` MAY log `y`."]))
+        lines = self.ok("log").splitlines()
+        dates = [line.split()[0] for line in lines]
+        self.assertEqual(dates, sorted(dates))
+        said = [line.split()[3] for line in lines]
+        self.assertLess(said.index("11"), said.index("9"))
+        self.assertLess(said.index("23"), said.index("22"))
+        self.assertEqual(said[:3], ["1", "23", "22"])
+
+    def test_r2_log_n_of_a_file_gone(self):
+        repo = self.repo()
+        self.add(24, make(24, ["- 24.1 `spoold` MAY rotate `dumps.log`."]))
+        os.remove(os.path.join(self.decisions, "0024-decision.md"))
+        before = snapshot(repo)
+        for verb in ("show", "log"):
+            code, out, err = self.run_cli(verb, "24")
+            self.assertEqual(code, 2, out + err)
+            self.assertIn("%s: no ADR 24 is in decisions" % verb, flat(err))
+        self.assertEqual(snapshot(repo), before)
+
+    def test_r2_refusal_paths_relative_to_the_ledger_folder(self):
+        repo = self.repo()
+        with open(os.path.join(self.decisions, "0011-decision.md"), "wb") as handle:
+            handle.write(b"\xe9\n")
+        code, out, err = self.run_cli("show", "9")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("show: decisions/0011-decision.md: not UTF-8", flat(err))
+        self.assertNotIn(self.tmp, flat(err))
+        self.write(os.path.join(self.decisions, "0011-decision.md"), "no front matter\n")
+        code, out, err = self.run_cli("find", "spoold")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("find: decisions/0011-decision.md:1: ", flat(err))
+        os.remove(os.path.join(self.decisions, "0011-decision.md"))
+        sub = os.path.join(repo, "sub")
+        os.makedirs(sub)
+        os.chdir(sub)
+        ledger = os.path.join(repo, "DECISIONS.md")
+        for argv, said in ((["show", "99"], "show: no ADR 99 is in decisions, its proposed/ or "
+                                            "its archive/"),
+                           (["log", "99"], "log: no ADR 99 is in decisions or its proposed/"),
+                           (["log", "--area", "Printing"], "log: no ADR in decisions has the "
+                                                           "area")):
+            code, out, err = self.run_cli(*argv, "--ledger", ledger)
+            self.assertEqual(code, 2, out + err)
+            self.assertIn(said, flat(err))
