@@ -96,7 +96,9 @@ OWNER = ("audit edits nothing. The owner acts in one batch: `agentik decisions n
          "`answer N --amends M --shorter`, a retire moves the entry's line under "
          "`## Superseded`.")
 # c7 R2: a format-2 ledger's citations, `@adr-N.K` among them, and its lines
-WORDS2 = ("adr", "adrs", "entry", "entries", "statement", "statements")
+WORDS2 = ("adr", "adrs", "statement", "statements")
+# c7 r1 N1: `entry N` alone names another ledger's entry; after an alias it names this one's
+ENTRY_WORDS = ("entry", "entries")
 TOKEN2 = re.compile(r"\d+(?:\.\d+)?|\bto\b|-", re.IGNORECASE)
 STATEMENT_LINE = re.compile(r"^- (\d+)\.\d+ ")
 ADR_LINE = re.compile(r"^- (\d+) ")
@@ -130,15 +132,17 @@ def cites_pattern(aliases):
 
 
 def cites_pattern2(aliases, tag="adr"):
-    """c7 R2: format 1's citations, `ADR N`, `ADRs N and M`, `statement N.K` and the tag
-    `@<tag>-N.K`, any case; a statement `N.K` cites ADR N. `tag` is trace's citing tag
-    (c7 r1 B3); with None, no tag cites."""
-    names = "|".join(re.escape(a) for a in sorted(set(aliases) | set(WORDS2), key=len,
-                                                  reverse=True))
+    """c7 R2: format 1's citations, `ADR N`, `ADRs N and M`, `statement N.K`, `<alias>
+    entry N` and the tag `@<tag>-N.K`, any case; a statement `N.K` cites ADR N. `entry N`
+    with no alias before it cites nothing (c7 r1 N1). `tag` is trace's citing tag (c7 r1
+    B3); with None, no tag cites."""
+    def either(words):
+        return "|".join(re.escape(w) for w in sorted(set(words), key=len, reverse=True))
     tagged = "|@%s-" % re.escape(tag) if tag else ""
-    return re.compile(r"(?<![\w-])(?:(?:%s)(?:\s+(?:%s))?\s+%s)"
+    return re.compile(r"(?<![\w-])(?:(?:%s)(?:\s+(?:%s))?\s+|(?:%s)(?:\s+(?:%s))?\s+%s)"
                       r"(\d+(?:\.\d+)?(?:\s*(?:,|and|or|to|-)\s*\d+(?:\.\d+)?)*)"
-                      % (names, "|".join(WORDS2), tagged), re.IGNORECASE)
+                      % (either(aliases), either(WORDS2 + ENTRY_WORDS), either(WORDS2),
+                         either(WORDS2), tagged), re.IGNORECASE)
 
 
 def adr_tag(text, folder):

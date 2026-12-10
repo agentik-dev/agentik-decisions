@@ -262,6 +262,21 @@ class R2Audit(R2Base):
         self.tagged("tag-adr: req\n", "@adr-9.1")
         self.assertEqual(self.p5(self.view()), [1, 6, 8, 9, 10])
 
+    def cited_by(self, line):
+        repo = self.rendered()
+        self.write(os.path.join(repo, "README.md"), line)
+        subprocess.run(["git", "-C", repo, "add", "."], check=True)
+        return self.p5(self.view())
+
+    def test_r2_n1_another_ledgers_entries_cite_nothing(self):
+        """r1 N1: `entries 6 to 9` names another ledger's entries, never this one's ADRs."""
+        self.assertEqual(self.cited_by("Authority: the suite's ledger, entries 6 to 9.\n"),
+                         [1, 6, 8, 9, 10])
+
+    def test_r2_n1_this_repos_entries_cite(self):
+        """r1 N1: `spoold entries 6 to 9` names this repo's ledger, so it cites 6 to 9."""
+        self.assertEqual(self.cited_by("Authority: spoold entries 6 to 9.\n"), [1, 10])
+
     def test_r2_p5_not_run_when_no_repo_is_read(self):
         self.build()
         plain = os.path.join(self.tmp, "plain")
