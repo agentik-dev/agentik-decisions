@@ -304,7 +304,8 @@ def cmd_prefer(args, path, out, err):
                 os.makedirs(folder, exist_ok=True)
             except OSError as exc:
                 raise Refusal("%s: unwritable: %s" % (folder, exc))
-            commit_texts([(log, old + preferences.line(event) + "\n"), (target, text)])
+            # review r1 B1: the file as rendered, in LF, even where it held CRLF
+            commit_texts([(log, old + preferences.line(event) + "\n"), (target, text, True)])
         except Refusal:
             if made and os.path.isdir(folder):
                 try:
@@ -320,10 +321,20 @@ def cmd_prefer(args, path, out, err):
     return _reversal(out, err, path, args)
 
 
+def as_rendered(target, text):
+    """Review r1 B1: True when the file at `target` holds `text` byte for byte, in UTF-8 with
+    its LF line ends; `read_text` would read a CRLF file as equal."""
+    try:
+        with open(target, "rb") as handle:
+            return handle.read() == text.encode("utf-8")
+    except OSError:
+        return False
+
+
 def _edited(target, events):
     """s4f2 R6: one warning when PREFERENCES.md is there and differs from its render from
     `events`, the log before this event; else none."""
-    if not os.path.exists(target) or read_text(target) == preferences.render(events):
+    if not os.path.exists(target) or as_rendered(target, preferences.render(events)):
         return []
     return ["%s differs from its render from the log; this write replaces the hand edit"
             % display(target)]
@@ -625,4 +636,4 @@ def stale(path, verb, err):
     if not events and not os.path.exists(target):
         return None
     text = preferences.render(events)
-    return target, text, os.path.exists(target) and read_text(target) == text
+    return target, text, as_rendered(target, text)

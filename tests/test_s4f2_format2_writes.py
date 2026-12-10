@@ -358,3 +358,41 @@ class R8Propose(Base):
         self.assertIn("\ndrawn-from: P1, P2\ndeparts-from: P3\n", text)
         parsed = adr.parse(text.replace(format2.PLACEHOLDER % 1, "- 1.1 `spoold` MUST stop."))
         self.assertEqual(parsed.drawn_from, ("P1", "P2"))
+
+
+class ReviewOneB1(d55.Fixture):
+    """Review 1 B1: a CRLF PREFERENCES.md is cleared by plain `render` and by `prefer`."""
+
+    def crlf(self):
+        repo = self.made()
+        self.ok(*d55.add_argv())
+        with open(self.target, "rb") as handle:
+            data = handle.read()
+        with open(self.target, "wb") as handle:
+            handle.write(data.replace(b"\n", b"\r\n"))
+        return repo, data
+
+    def lf(self):
+        with open(self.target, "rb") as handle:
+            data = handle.read()
+        self.assertNotIn(b"\r\n", data)
+        return data
+
+    def test_b1_crlf_cleared_by_render(self):
+        _repo, data = self.crlf()
+        out = self.ok("render")
+        self.assertIn("render: wrote PREFERENCES.md", out)
+        self.assertNotIn("PREFERENCES.md is fresh", out)
+        self.assertEqual(self.lf(), data)
+        code, out, err = self.run_cli("render", "--check")
+        self.assertEqual(code, 0, out + err)
+
+    def test_b1_crlf_cleared_by_prefer(self):
+        self.crlf()
+        code, out, err = self.run_cli(*d55.P2_ADD)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("prefer: warning: PREFERENCES.md differs from its render from the log; "
+                      "this write replaces the hand edit\n", err)
+        self.lf()
+        code, out, err = self.run_cli("render", "--check")
+        self.assertEqual(code, 0, out + err)

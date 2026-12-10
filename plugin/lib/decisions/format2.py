@@ -255,7 +255,7 @@ def _render(args, path, out, err):
         prefs = format2_prefs.stale(path, "render", err)
         texts = [] if text == view else [(path, view)]
         if prefs is not None and not prefs[2]:
-            texts.append(prefs[:2])
+            texts.append(prefs[:2] + (True,))  # review r1 B1: in LF, as rendered
         if text == view:
             out.write("render: %s is fresh\n" % display(path))
         return _written(args, View(text, state), path, texts, prefs, out, err)
@@ -268,7 +268,7 @@ def _written(args, ledger, path, texts, prefs, out, err):
     a refused or failed block leaves no file written. The block's lines are held until
     then and follow the lines of `texts`, as they did when each had its own write."""
     from . import render
-    sizes = [file_bytes(name) for name, _text in texts]  # review r1 F1: the file's bytes
+    sizes = [file_bytes(entry[0]) for entry in texts]  # review r1 F1: the file's bytes
     pending, held_out = list(texts), io.StringIO()
 
     def joined(writes):
@@ -285,10 +285,10 @@ def _written(args, ledger, path, texts, prefs, out, err):
         raise
     finally:
         render.commit_texts = real
-    for (name, _text), before in zip(texts, sizes):
-        after = file_bytes(name)
+    for entry, before in zip(texts, sizes):
+        after = file_bytes(entry[0])
         out.write("render: wrote %s: %d B to %d B, %+d B\n"
-                  % (display(name), before, after, after - before))
+                  % (display(entry[0]), before, after, after - before))
     if prefs is not None and prefs[2]:
         out.write("render: %s is fresh\n" % display(prefs[0]))
     out.write(held_out.getvalue())
