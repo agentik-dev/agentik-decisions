@@ -16,6 +16,7 @@ import decisions
 from decisions import answer, cli, questions, speak
 from tests.hermetic import SAMPLE
 from tests import test_answer
+from tests import test_d45_format_guard as d45
 from tests.test_answer_head import Repo
 from tests.test_ask import REWORDS
 from tests.test_new import PARTS, SAMPLE_QUESTIONS, Base, sha
@@ -237,6 +238,81 @@ class R4Title(Repo, Base):
         code, out, err = self.titled("One pinned interpreter")
         self.assertEqual(code, 0, err)
         self.assertIn("\nretitled: One interpreter.\n", out)
+
+
+class R6Guards(d45.Base):
+    """`reply` beside a format-2 ledger it cannot open or decode, and `render --into` a
+    format-2 ledger, each from a temp repo made by `git init`."""
+
+    LEDGER = d45.ledger.NAME
+    # format 1, its Proposed line for question 8 in place
+    ONE = d45.EMPTY.replace("## Proposed\n", "## Proposed\n\n8. **A night ferry.** The ferry "
+                            "also runs at night. (proposed 2026-12-02; OPEN-QUESTIONS.md)\n")
+    # a generated block that names no ledger, so no other check refuses the target
+    BARE = "<!-- BEGIN GENERATED: decisions -->\n<!-- END GENERATED: decisions -->\n"
+
+    def repo(self, name, ledger_text, folder=None):
+        """d45's repo, its question block stamped with a base line as `new` writes it."""
+        repo = super().repo(name, ledger_text, folder)
+        path = os.path.join(repo, questions.NAME)
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        block = questions.parse(text).blocks[0]
+        self.write(path, questions.replace_block(text, block, questions.stamped(block.text)))
+        return repo
+
+    def test_r6_reply_refuses_beside_a_ledger_it_cannot_read(self):
+        for how, cause in (("undecodable", "codec can't decode"),
+                           ("closed", "Permission denied")):
+            with self.subTest(how=how):
+                repo = self.repo("spoold-" + how, d45.SHAPE_A)
+                path = os.path.join(repo, self.LEDGER)
+                if how == "undecodable":
+                    with open(path, "ab") as handle:
+                        handle.write(b"\xff\n")
+                before = d45.snapshot(repo, os.environ["HOME"])
+                if how == "closed":
+                    os.chmod(path, 0)
+                try:
+                    code, out, err = self.run_cli("reply", "8", "--pick", "Both", "--yes")
+                finally:
+                    os.chmod(path, 0o644)
+                said = " ".join((out + err).split())
+                self.assertEqual(code, 2, said)
+                self.assertIn("%s: unreadable: " % self.LEDGER, said)
+                self.assertIn(cause, said)
+                self.assertEqual(d45.snapshot(repo, os.environ["HOME"]), before)
+
+    def test_r6_reply_still_writes_beside_a_readable_ledger(self):
+        repo = self.repo("spoold", self.ONE)
+        code, out, err = self.run_cli("reply", "8", "--pick", "Both", "--yes")
+        self.assertEqual(code, 0, out + err)
+        with open(os.path.join(repo, "OPEN-QUESTIONS.md"), encoding="utf-8") as handle:
+            self.assertIn("**Your answer:** Both\n", handle.read())
+
+    def test_r6_render_into_a_format_2_ledger_is_refused(self):
+        one = self.repo("one", self.ONE)
+        two = os.path.join(os.path.dirname(one), "two")
+        os.makedirs(two)
+        self.write(os.path.join(two, self.LEDGER), d45.SHAPE_A + "\n" + self.BARE)
+        before = d45.snapshot(one, two, os.environ["HOME"])
+        for into in ("../two/" + self.LEDGER, os.path.join(two, self.LEDGER)):
+            with self.subTest(into=into):
+                code, out, err = self.run_cli("render", "--into", into)
+                said = " ".join((out + err).split())
+                self.assertEqual(code, 2, said)
+                self.assertIn("render: the target %s is a format-2 ledger; render writes no "
+                              "block into a ledger; nothing written"
+                              % os.path.join(two, self.LEDGER), said)
+                self.assertEqual(d45.snapshot(one, two, os.environ["HOME"]), before)
+
+    def test_r6_render_into_another_file_of_that_repo_still_writes(self):
+        one = self.repo("one", self.ONE)
+        two = os.path.join(os.path.dirname(one), "two")
+        os.makedirs(two)
+        self.write(os.path.join(two, "NOTES.md"), "# Notes\n\n" + self.BARE)
+        code, out, err = self.run_cli("render", "--into", "../two/NOTES.md")
+        self.assertEqual(code, 0, out + err)
 
 
 if __name__ == "__main__":

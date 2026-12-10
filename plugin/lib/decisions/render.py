@@ -66,8 +66,9 @@ from . import questions
 from .ask import LOCK, NEW_WAIT
 from .common import (GIT_TIMEOUT, Refusal, bounded, commit_texts, disk_text, held, keeps_crlf,
                      on_disk, read_text, records_of, write_text)
-from .ledger import (DATE, IN_FORCE, TREE_SESSION, amended, display, final_parenthetical,
-                     folded, is_every, is_tree, lint, load, ordered, parse)
+from .ledger import (DATE, IN_FORCE, NAME, READ_FORMAT, TREE_SESSION, amended, display,
+                     final_parenthetical, folded, format_of, is_every, is_tree, lint, load,
+                     ordered, parse)
 from .tree import tilde as real_tilde
 from .tree import (REPO_VARIABLES, SCOPE_COMMAND, canonical, ceiling_for, is_tree_file, loaded_bytes,
                    markers, named_ledger, rule_words, strip_comments, title_warnings, tree_text)
@@ -786,6 +787,11 @@ def render_block(args, ledger, path, out, err):
         raise Refusal("render: the target %s is the ledger itself; nothing written"
                       % display(target))
     old = read_text(target) if os.path.exists(target) else ""
+    if NAME in (os.path.basename(target), os.path.basename(os.path.realpath(target))) and \
+            format_of(old) != READ_FORMAT:
+        # s4e R6: a ledger of another format, this repo's or another's, takes no block
+        raise Refusal("render: the target %s is a format-%s ledger; render writes no block "
+                      "into a ledger; nothing written" % (display(target), format_of(old)))
     away = os.path.dirname(os.path.realpath(target)) != \
         os.path.realpath(os.path.dirname(target))
     if args.into or away:
