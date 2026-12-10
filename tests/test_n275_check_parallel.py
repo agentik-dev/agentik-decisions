@@ -340,7 +340,13 @@ class N1Partial(Hung):
                          "suite: the floor run, test_hang is running\n")
 
     def test_n1_the_wall_leaves_each_runs_output_in_the_log(self):
-        proc = self.start(wall=4)
+        if sys.version_info >= (3, 11):
+            proc = self.start(wall=4)
+        else:
+            # scripts/bounded needs 3.11 (Popen's process_group), as test_bounded's floor
+            # exception says; on the floor the wall's TERM to the group is sent here
+            proc = self.start()
+            os.killpg(proc.pid, signal.SIGTERM)
         self.assertPartial(self.finish(proc))
 
     def test_n1_int_to_the_group_leaves_each_runs_output_in_the_log(self):
