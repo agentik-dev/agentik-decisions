@@ -74,12 +74,23 @@ class Ask(Base):
             blocks.append(text)
         self.write(self.text, "\n\n".join(blocks) + "\n")
 
-    def ask(self, *argv, env=None):
+    # s4e R3: a test here that expects a render passes `renders=True`, and the helper then
+    # takes out the one `rendering` line it requires; any other test sees stderr whole. A
+    # class that borrows the helper without STRICT keeps the old strip of a first line.
+    STRICT = True
+
+    def ask(self, *argv, env=None, renders=False):
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.dict(os.environ, self.env if env is None else env):
             code = decisions.main(["ask"] + list(argv) + ["--ledger", self.ledger],
                                   out=out, err=err)
-        return code, out.getvalue(), RENDERING.sub("", err.getvalue(), count=1)
+        said = err.getvalue()
+        if getattr(self, "STRICT", False):
+            if renders:
+                self.assertEqual(len(RENDERING.findall(said)), 1, said)
+            else:
+                return code, out.getvalue(), said
+        return code, out.getvalue(), RENDERING.sub("", said, count=1)
 
     def runs(self):
         with open(self.log, encoding="utf-8") as handle:
@@ -88,7 +99,7 @@ class Ask(Base):
     def test_five_questions_two_calls(self):
         self.new("Q one", "Q two", "Q three", "Q four", "Q five")
         self.rendered()
-        code, out, err = self.ask()
+        code, out, err = self.ask(renders=True)
         self.assertEqual((code, err), (0, ""))
         calls = json.loads(out)
         self.assertEqual([len(c["questions"]) for c in calls], [4, 1])
@@ -125,7 +136,7 @@ class Ask(Base):
         self.new("Q one", "Q two", "Q three")
         self.rendered()
         before = [b.text for b in questions.parse(self.read(self.questions)).blocks]
-        code, _, err = self.ask(env=dict(self.env, STUB_ENV=self.env_log()))
+        code, _, err = self.ask(env=dict(self.env, STUB_ENV=self.env_log()), renders=True)
         self.assertEqual((code, err), (0, ""))
         runs = self.runs()
         self.assertEqual(runs[1:], ["contract"])
@@ -149,7 +160,7 @@ class Ask(Base):
         `.decisions-ask-*` temp sits beside the file, even after a kill."""
         self.new("Q one")
         self.rendered(reword=(9,))
-        code, _, err = self.ask()
+        code, _, err = self.ask(renders=True)
         self.assertEqual((code, err), (0, ""))
         argv = self.runs()[0].split()
         source = argv[argv.index("--source") + 1]
@@ -171,7 +182,8 @@ class Ask(Base):
             with self.subTest(caller=caller):
                 extra = {} if caller is None else {"CLAUDE_SESSION_DEPTH": caller}
                 self.restamp()      # ux16 R2: as `new` wrote it, so this ask renders
-                code, _, err = self.ask(env=dict(self.env, STUB_ENV=self.env_log(), **extra))
+                code, _, err = self.ask(env=dict(self.env, STUB_ENV=self.env_log(), **extra),
+                                        renders=True)
                 self.assertEqual((code, err), (0, ""))
                 fields = self.read(self.env_log()).splitlines()[-1].split()
                 self.assertEqual(fields[1:], ["helper=1", "depth=" + child, "render_depth=unset"])
@@ -198,7 +210,7 @@ class Ask(Base):
         self.write(self.text, questions.parse(old).blocks[0].text.replace(
             "The tool runs under 3.12.", "Today the tool runs on 3.12.").replace(
             "**Recommendation.** Pin 3.12.", "**Recommendation.**\n\nPin 3.12.") + "\n")
-        code, out, err = self.ask()
+        code, out, err = self.ask(renders=True)
         self.assertEqual(code, 0, err)
         self.assertIn("lost part of question 9", err)
         self.assertEqual((self.read(self.questions), sha(self.ledger)), (old, ledger))
@@ -213,7 +225,7 @@ class Ask(Base):
         self.write(self.text, questions.parse(old).blocks[0].text.replace(
             "The tool runs under 3.12.", "Today the tool runs on 3.12.").replace(
             "- **Follow.** Tracks releases.", "- **Follow.**") + "\n")
-        code, out, err = self.ask()
+        code, out, err = self.ask(renders=True)
         self.assertEqual(code, 0, err)
         self.assertIn("the render lost part of question 9; its text stays", err)
         self.assertEqual(self.read(self.questions), old)
@@ -230,7 +242,8 @@ class Ask(Base):
         for name, said in (("not UTF-8", "\\377\\376 broken\\n"),
                            ("escapes", "\\033]0;title\\007\\033[31mred\\033[0m " + "x" * 300)):
             with self.subTest(case=name):
-                code, out, err = self.ask(env=dict(self.env, STUB_EXIT="3", STUB_ERR=said))
+                code, out, err = self.ask(env=dict(self.env, STUB_EXIT="3", STUB_ERR=said),
+                                          renders=True)
                 self.assertEqual(code, 0, err)
                 self.assertTrue(err.startswith(head) and err.endswith(tail), err)
                 line = err[len(head):-len(tail)]
@@ -247,7 +260,7 @@ class Ask(Base):
         self.write(self.text, questions.parse(old).blocks[0].text.replace(
             "The tool runs under 3.12.", "Today the tool runs on 3.12.")
             + "\n\nI would pin it.\n")
-        code, _, err = self.ask()
+        code, _, err = self.ask(renders=True)
         self.assertEqual(code, 0, err)
         self.assertIn("lost part of question 9", err)
         self.assertEqual(self.read(self.questions), old)
@@ -259,7 +272,7 @@ class Ask(Base):
         self.write(self.questions, self.read(self.questions).replace(
             "**Your answer:**\n", "**Your answer:** Pin.\n", 1))
         self.rendered()
-        code, out, err = self.ask()
+        code, out, err = self.ask(renders=True)
         self.assertEqual(code, 0, err)
         self.assertEqual([q["header"] for c in json.loads(out) for q in c["questions"]],
                          ["Decision 10"])
@@ -277,7 +290,7 @@ class Ask(Base):
         self.write(self.questions, self.read(self.questions).replace(
             "**Your answer:**\n", "**Your answer:**\n\nPin, once 3.13\nships.\n", 1))
         self.rendered()
-        code, out, err = self.ask()
+        code, out, err = self.ask(renders=True)
         self.assertEqual(code, 0, err)
         self.assertEqual([q["header"] for c in json.loads(out) for q in c["questions"]],
                          ["Decision 10"])
@@ -325,7 +338,7 @@ class Ask(Base):
         self.rendered(reword=(9,))
         env = dict(self.env, STUB_EXIT="3",
                    STUB_ERR="\nrespeak-render: runner exited 3 (round 1)\nthe second line\n")
-        code, _, err = self.ask(env=env)
+        code, _, err = self.ask(env=env, renders=True)
         self.assertEqual(code, 0)
         self.assertEqual(err, "ask: the render exited 3: respeak-render: runner exited 3 "
                               "(round 1); the questions stay as written\n")
@@ -334,7 +347,7 @@ class Ask(Base):
         self.new("Q one", "Q two")
         self.rendered(reword=(9, 10), lose=(9,))
         old = questions.parse(self.read(self.questions)).blocks[0].text
-        code, out, err = self.ask()
+        code, out, err = self.ask(renders=True)
         self.assertEqual(code, 0)
         self.assertIn("lost part of question 9", err)
         now = {b.number: b.text for b in questions.parse(self.read(self.questions)).blocks}
@@ -354,7 +367,7 @@ class Ask(Base):
         edited = text[:at] + text[at:].replace("The tool runs under 3.12.",
                                                "Edited by hand on 3.12.", 1)
         env = dict(self.env, STUB_EDIT=self.questions, STUB_EDIT_TEXT=edited)
-        code, out, err = self.ask(env=env)
+        code, out, err = self.ask(env=env, renders=True)
         # d41: the hand edit during the render is a line block 10's base line lacks
         self.assertEqual((code, err), (0, "ask: question 10 holds lines typed since it was "
                                           "written; run agentik decisions answer 10 --other "
@@ -386,7 +399,7 @@ class Ask(Base):
             return real(src, dst, *args, **kwargs)
 
         with mock.patch("os.replace", flaky):
-            code, out, err = self.ask("11")
+            code, out, err = self.ask("11", renders=True)
         self.assertEqual((code, out), (2, ""))
         self.assertEqual((sha(self.ledger), sha(self.questions)), before)
         self.assertEqual(sorted(os.listdir(self.tmp)), ["DECISIONS.md", "OPEN-QUESTIONS.md"])
@@ -397,7 +410,7 @@ class Ask(Base):
         for name, env in (("no root", {}), ("render exits 1", dict(self.env, STUB_EXIT="1"))):
             with self.subTest(case=name):
                 self.rendered(reword=(9,))
-                code, out, err = self.ask(env=env)
+                code, out, err = self.ask(env=env, renders=name != "no root")
                 self.assertEqual(code, 0)
                 self.assertEqual(len(err.splitlines()), 1, err)
                 self.assertIn("the questions stay as written", err)
@@ -421,7 +434,7 @@ class Ask(Base):
                 else:
                     with open(self.text, "wb") as handle:
                         handle.write(b"\xff\xfe")
-                code, out, err = self.ask(env=env)
+                code, out, err = self.ask(env=env, renders=True)
                 self.assertEqual(code, 0, err)
                 self.assertEqual(len(err.splitlines()), 1, err)
                 self.assertIn("the questions stay as written", err)
@@ -438,8 +451,42 @@ class Ask(Base):
         self.write(self.text, questions.parse(old).blocks[0].text.replace(
             "The tool runs under 3.12.", "Today the tool runs on 3.12.").replace(
             "Pin 3.12, or follow the newest?", "Choose between pinning 3.12 and the newest."))
-        code, out, err = self.ask()
+        code, out, err = self.ask(renders=True)
         self.assertEqual(code, 0, err)
         self.assertIn("lost part of question 9", err)
         self.assertEqual(self.read(self.questions), old)
         self.assertTrue(json.loads(out)[0]["questions"][0]["question"].endswith("?"))
+
+
+class R3RenderingLine(Base):
+    """s4e R3: the helper keeps a `rendering` line no test expects, and none prints where
+    nothing renders. Ask's helpers, borrowed so Ask's tests run once."""
+
+    STRICT = True
+    new, rendered, ask, runs = Ask.new, Ask.rendered, Ask.ask, Ask.runs
+
+    def setUp(self):
+        super().setUp()
+        side = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, side)
+        self.stub = os.path.join(side, "respeak")
+        os.makedirs(os.path.join(self.stub, "scripts"))
+        self.write(os.path.join(self.stub, "scripts", "respeak-render.sh"), STUB)
+        self.log, self.text = os.path.join(side, "log"), os.path.join(side, "text")
+        self.env = {"RESPEAK_ROOT": self.stub, "STUB_LOG": self.log, "STUB_TEXT": self.text}
+
+    def test_r3_no_rendering_line_where_nothing_renders(self):
+        self.new("Q one")
+        self.rendered()
+        self.assertEqual(self.ask(renders=True)[::2], (0, ""))
+        runs = len(self.runs())
+        code, out, err = self.ask()
+        self.assertEqual((code, err, len(self.runs())), (0, "", runs))
+        self.assertEqual([q["header"] for c in json.loads(out) for q in c["questions"]],
+                         ["Decision 9"])
+
+    def test_r3_the_helper_keeps_a_line_no_test_expects(self):
+        self.new("Q one")
+        self.rendered()
+        code, _, err = self.ask()
+        self.assertEqual((code, err), (0, "rendering 1 question, up to 10 min\n"))

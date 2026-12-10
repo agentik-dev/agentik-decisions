@@ -31,16 +31,35 @@ gates:
 # d25, hq entry 6: the plugin runs at a 3.9 floor on Apple's /usr/bin/python3, so `test`
 # runs the suite again under it, each module but tests/test_bounded.py, whose
 # scripts/bounded is a dev tool on 3.11's process_group= (design/04 section 6).
+# n275 R1: the venv run and the floor run start at the same time, each with its stdout
+# and stderr in its own files under $$tmp. After both end, the venv run prints whole,
+# then the floor run, each run's stderr before its stdout, so the log never interleaves.
+# R2: the exit is the venv run's when it is not 0, else the floor run's; a missing floor
+# prints its line after the venv run and counts as a floor run that exits 2.
+# Review 1 B1: once both runs start, INT, TERM or HUP kills both runs, waits for them,
+# and exits 130, 143 or 129, since a non-interactive sh starts its & jobs with INT ignored.
+# N1: on such a signal, or any exit before the output prints, the EXIT trap prints what
+# each run wrote so far, in the same order, before it removes $$tmp.
 FLOOR ?= /usr/bin/python3
 FLOOR_TESTS = $(patsubst %.py,%,$(subst /,.,$(filter-out tests/test_bounded.py,$(wildcard tests/test_*.py))))
 test:
 	@$(BASE) [ -n "$$harness" ] || { echo "$(NO_BASE)" >&2; exit 2; }; \
 	$(call HARNESS,tests/run.py tests/gates.py tests/skips.allow) \
 	echo "test: tests/run.py at $$harness"; \
-	PYTHONPATH=plugin/lib $(PY) "$$tmp/tests/run.py" --skips-allow "$$tmp/tests/skips.allow" || exit 1; \
-	[ -x "$(FLOOR)" ] || { echo "test: the floor unrun, no $(FLOOR)" >&2; exit 2; }; \
+	PYTHONPATH=plugin/lib $(PY) "$$tmp/tests/run.py" --skips-allow "$$tmp/tests/skips.allow" \
+	>"$$tmp/venv.out" 2>"$$tmp/venv.err" & venv=$$!; floor=; \
+	if [ -x "$(FLOOR)" ]; then PYTHONPATH=plugin/lib $(FLOOR) "$$tmp/tests/run.py" \
+	--skips-allow "$$tmp/tests/skips.allow" $(FLOOR_TESTS) >"$$tmp/floor.out" 2>"$$tmp/floor.err" & floor=$$!; fi; \
+	shown=; show() { shown=1; cat "$$tmp/venv.err" >&2; cat "$$tmp/venv.out"; \
+	if [ -z "$$floor" ]; then echo "test: the floor unrun, no $(FLOOR)" >&2; else \
 	echo "test: the floor, $(FLOOR), tests/test_bounded.py excepted"; \
-	PYTHONPATH=plugin/lib $(FLOOR) "$$tmp/tests/run.py" --skips-allow "$$tmp/tests/skips.allow" $(FLOOR_TESTS)
+	cat "$$tmp/floor.err" >&2; cat "$$tmp/floor.out"; fi; }; \
+	trap '[ -n "$$shown" ] || show; rm -rf "$$tmp"' EXIT; \
+	stop() { trap '' INT TERM HUP; kill $$venv $$floor 2>/dev/null; wait; exit $$1; }; \
+	trap 'stop 130' INT; trap 'stop 143' TERM; trap 'stop 129' HUP; \
+	wait $$venv; code=$$?; fcode=0; [ -z "$$floor" ] || { wait $$floor; fcode=$$?; }; \
+	show; [ -n "$$floor" ] || fcode=2; \
+	[ $$code -eq 0 ] || exit $$code; exit $$fcode
 
 lint:
 	$(PY) -m compileall -q src plugin/lib tests
