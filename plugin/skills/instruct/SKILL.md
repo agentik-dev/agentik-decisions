@@ -41,7 +41,8 @@ A session loads text rendered from up to three ledgers. Find each by how it is f
 then pass it to every `agentik decisions` command with `--ledger`:
 
 - The Mac's: the ledger the global file (the `CLAUDE.md` in the home folder's `.claude`)
-  names on its block's `Generated from` line.
+  names in the last code span of its block's `Generated from` line; on format 2 the first
+  code span is the ADR folder, `decisions/`.
 - The tree's: the ledger the folder's file (the `CLAUDE.md` in the folder that holds this
   repo's main checkout) names on its `Each is an entry of` line.
 - The repo's own: `DECISIONS.md` at the checkout's top.
