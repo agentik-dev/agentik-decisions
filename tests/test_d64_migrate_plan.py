@@ -257,7 +257,9 @@ class Numbers(Base):
         lines = self.plan()
         self.assertEqual(lines[12:], [
             "next free number: 9, 1 past 8, an Answered line of OPEN-QUESTIONS.md",
-            "Answered lines with no number in OPEN-QUESTIONS.md: 1"])
+            "Answered lines with no number in OPEN-QUESTIONS.md: 1",
+            "OPEN-QUESTIONS.md has 2 lint problems of its own, which block the import; "
+            "`agentik decisions render --lint` lists them"])
 
     def test_r5_with_no_question_file(self):
         self.build(questions=None)
@@ -272,7 +274,7 @@ class Numbers(Base):
         self.assertEqual(said[-2:], ["these lint problems block the import:",
                                      "DECISIONS.md:%d: entry 2 repeats the number of line %d"
                                      % (second, first)])
-        self.assertTrue(said[-3].startswith("Answered lines with no number"), said)
+        self.assertTrue(said[-4].startswith("Answered lines with no number"), said)
 
 
 class Named(Base):

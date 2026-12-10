@@ -130,7 +130,8 @@ migrate --plan [N] | --import [--into PATH] [--preview]
     then for each entry in force its bytes, sentences, clause markers, amendments and
     sentences by class (normative, history or evidence); what would not become an ADR with a
     statement; the next free number; and the ledger's lint problems, which block the import;
-    N prints entry N's line and each of its sentences with its class; writes nothing, takes
+    N prints entry N's line and each of its sentences with its class, then the count of the
+    ledger's lint problems, if any; writes nothing, takes
     no lock, and runs in any checkout or outside git
     --import: the import in one write, under the write lock, in any checkout: each entry in
     force becomes ADR N with one statement N.0, its paragraph verbatim; each numbered
@@ -350,7 +351,8 @@ EXITS = {
     "migrate": (("0", "`migrate --plan`: the plan; `migrate --import`: the import, written, "
                       "or with --preview printed"),
                 ("1", "`migrate --plan`: a plan that lists lint problems of the ledger, which "
-                      "block the import"),
+                      "block the import; `migrate --plan N`: entry N's plan and the count of "
+                      "those problems"),
                 ("2", "usage, `migrate` without --plan or --import or with both, a format-2 "
                       "ledger, an N that names no entry in force, an unreadable ledger; "
                       "`migrate --import`: a lint problem of the ledger or its question file, "

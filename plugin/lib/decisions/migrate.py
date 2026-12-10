@@ -56,12 +56,15 @@ def plural(count, word, many=None):
     return "%d %s" % (count, word if count == 1 else many or word + "s")
 
 
-def paragraph(entry):
+def paragraph(entry, dated=False):
     """(R2) the paragraph of `entry` between its bold title and its tail, and the tail's
-    inside, or None when it has none."""
+    inside, or None when it has none. s4c R1: with `dated`, a closing parenthetical that holds
+    no date is no tail and stays in the paragraph."""
     titled = ledger.TITLED.match(entry.body)
     body = ((titled.group(3) or "") if titled else entry.body).rstrip()
     tail = ledger.final_parenthetical(body)
+    if dated and tail is not None and not ledger.DATE.search(tail):
+        tail = None
     return (body[:-(len(tail) + 2)] if tail is not None else body).strip(), tail
 
 
@@ -105,7 +108,7 @@ def classify(sentence):
 
 def entry_line(entry):
     """R2: the plan's line for `entry`, and its sentences, each (class, sentence)."""
-    text, tail = paragraph(entry)
+    text, tail = paragraph(entry, dated=True)
     said = [(classify(s), s) for s in ledger.sentences(text)]
     count = ledger.amended(tail or "")
     amended = ("not amended" if not count else "amended once" if count == 1
@@ -221,7 +224,7 @@ def numbers(found, path, cwd):
     """R5: the line on the next free number, and the one on the Answered lines with no
     number, left out at 0. The question file is the one `records_of` finds, as
     `format2.next_number` finds it; with none, the ledger's numbers alone count."""
-    taken, bare, name = taken_numbers(found, path, cwd)
+    taken, bare, name, problems = taken_numbers(found, path, cwd)
     if not taken:
         said = ["next free number: 1; no number is taken"]
     else:
@@ -229,14 +232,18 @@ def numbers(found, path, cwd):
         said = ["next free number: %d, 1 past %d, %s" % (high + 1, high, place)]
     if bare:
         said.append("Answered lines with no number in %s: %d" % (name, bare))
+    if problems:
+        # s4c R1: the question file's own problems, counted in one line
+        said.append("%s has %s of its own, which block the import; `agentik decisions render "
+                    "--lint` lists them" % (name, plural(problems, "lint problem")))
     return said
 
 
 def taken_numbers(found, path, cwd):
     """d65 R5: ([(number, place)] of every number the ledger, its legacy text and the
     question file take, the count of Answered lines with no number, the question file's
-    name or None)."""
-    name = None
+    name or None, and s4c R1: the count of the question file's own problems)."""
+    name, problems = None, 0
     taken = [(e.number, "a numbered line of %s" % found.path)
              for e in found.entries if e.number is not None]
     # N5: a line below the legacy marker that starts `N. ` counts, as design section 9's
@@ -248,6 +255,7 @@ def taken_numbers(found, path, cwd):
     bare = 0
     if asked is not None and os.path.isfile(asked):
         name, text = ledger.display(asked, cwd), read_text(asked)
+        problems = len(questions.parse(text).problems)
         taken += [(int(m.group(1)), "a question heading of %s" % name)
                   for m in map(questions.QUESTION.match, text.splitlines()) if m]
         for _n, line in questions.parse(text).answered:
@@ -256,7 +264,7 @@ def taken_numbers(found, path, cwd):
                 taken.append((int(found_number.group(1)), "an Answered line of %s" % name))
             elif line.startswith("- "):
                 bare += 1
-    return taken, bare, name
+    return taken, bare, name, problems
 
 
 def plan(found, path, cwd, number=None):
@@ -269,7 +277,14 @@ def plan(found, path, cwd, number=None):
         if chosen is None:
             raise Refusal("%s: no entry %d is in force; `migrate --plan` lists the entries in "
                           "force" % (found.path, number))
-        return [chosen[1]] + ["  %s: %s" % pair for pair in chosen[2]], 0
+        lines = [chosen[1]] + ["  %s: %s" % pair for pair in chosen[2]]
+        if not found.problems:
+            return lines, 0
+        # s4c R1: the whole plan's problems, counted, and the command that lists them
+        count = len(found.problems)
+        return lines + ["%s: %s %s the import; `agentik decisions migrate --plan` lists %s" % (
+            found.path, plural(count, "problem"), "blocks" if count == 1 else "block",
+            "it" if count == 1 else "them")], 1
     said = [pair for row in rows for pair in row[2]]
     # N9: the areas that hold an entry in force
     areas = {e.area for e in in_force if e.area is not None}
@@ -457,7 +472,7 @@ class Import:
             if tail_parts(paragraph(entry)[1]) is None:
                 raise Refusal("migrate: %s:%d: entry %d's tail holds no date, which its ADR's "
                               "date: takes%s" % (found.path, entry.line, entry.number, REFUSED))
-        taken, _bare, _name = taken_numbers(found, path, cwd)
+        taken = taken_numbers(found, path, cwd)[0]
         self.next = max((n for n, _place in taken), default=0) + 1
         # R6: the archive, and the question file's Answered lines where it sits beside
         archived, self.left, self.said_q = [(LEDGER_NAME, raw, old)], None, None
