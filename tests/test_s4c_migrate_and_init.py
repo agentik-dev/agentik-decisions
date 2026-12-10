@@ -283,6 +283,18 @@ class R4B3(Base):
                 self.assertEqual(out.splitlines()[-1], SCAN % ("init", files))
 
 
+class R5Readme(Base):
+    """r1 N2: the README's source names a `decisions/` folder that holds a file."""
+
+    def test_r5_n2_the_readme_source_names_a_folder_that_holds_a_file(self):
+        place = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                             "design", "readme", "source.md")
+        with open(place, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("a `decisions/` folder that holds a file", text)
+        self.assertNotIn("a `decisions/` folder already present", text)
+
+
 def holds_files(folder):
     return sorted(os.path.relpath(os.path.join(top, name), folder)
                   for top, _dirs, names in os.walk(folder) for name in names)
