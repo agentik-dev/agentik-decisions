@@ -332,6 +332,32 @@ def legacy_problems(found):
             if m and len(m.group(1)) > MAX_DIGITS]
 
 
+def long_heading(text):
+    """s4c r1 N5: whether a question heading of `text` has a number too long to hold."""
+    return any(m and len(m.group(1)) > MAX_DIGITS
+               for m in map(questions.QUESTION.match, text.splitlines()))
+
+
+def question_problems(path, cwd):
+    """s4c r1 N5: (name, line, message) of each question heading and Answered line of the
+    question file whose number has more digits than a number of the ledger can hold, by
+    R6's bound. `questions.parse` cannot read a heading too long, so the Answered lines are
+    read only when every heading fits."""
+    _home, asked, _unset = sought(path)
+    if asked is None:
+        return []
+    name, text = ledger.display(asked, cwd), read_text(asked)
+    rows = [(n, line, questions.QUESTION, "a question heading's")
+            for n, line in enumerate(text.splitlines(), 1)]
+    if not long_heading(text):
+        rows += [(n, line, questions.ANSWERED_LINE, "an Answered line's")
+                 for n, line in questions.parse(text).answered]
+    return [(name, n, "%s number has %d digits, more than the %d a number of the ledger can "
+             "hold" % (what, len(m.group(1)), MAX_DIGITS))
+            for n, m, what in ((n, pattern.match(line), what) for n, line, pattern, what in rows)
+            if m and len(m.group(1)) > MAX_DIGITS]
+
+
 def taken_numbers(found, path, cwd):
     """d65 R5: ([(number, place)] of every number the ledger, its legacy text and the
     question file take, the count of Answered lines with no number, the question file's
@@ -349,11 +375,18 @@ def taken_numbers(found, path, cwd):
     bare = 0
     if asked is not None:
         name, text = ledger.display(asked, cwd), read_text(asked)
-        problems = len(questions.parse(text).problems)
+        # s4c r1 N5: with a heading too long to hold, `questions.parse` cannot read the
+        # file; `question_problems` names the heading
+        found_q = None if long_heading(text) else questions.parse(text)
+        problems = len(found_q.problems) if found_q else 0
+        # s4c r1 N5: a number too long to hold is a plan problem, never a number taken
         taken += [(int(m.group(1)), "a question heading of %s" % name)
-                  for m in map(questions.QUESTION.match, text.splitlines()) if m]
-        for _n, line in questions.parse(text).answered:
+                  for m in map(questions.QUESTION.match, text.splitlines())
+                  if m and len(m.group(1)) <= MAX_DIGITS]
+        for _n, line in (found_q.answered if found_q else ()):
             found_number = questions.ANSWERED_LINE.match(line)
+            if found_number and len(found_number.group(1)) > MAX_DIGITS:
+                continue
             if found_number:
                 taken.append((int(found_number.group(1)), "an Answered line of %s" % name))
             elif line.startswith("- "):
@@ -363,8 +396,10 @@ def taken_numbers(found, path, cwd):
 
 def plan(found, path, cwd, number=None):
     """R1: (the plan's lines, its exit) for the Ledger `found` read from `path`."""
-    # s4c R6: the ledger's lint problems, then those of its legacy text
-    problems = list(found.problems) + legacy_problems(found)
+    # s4c R6: the ledger's lint problems, then those of its legacy text; r1 N5: then the
+    # question file's numbers too long to hold
+    problems = [(found.path, n, m) for n, m in list(found.problems) + legacy_problems(found)]
+    problems += question_problems(path, cwd)
     in_force = [e for e in found.entries if e.section == ledger.IN_FORCE]
     rows = [(e,) + entry_line(e) for e in in_force]
     if number is not None:
@@ -400,9 +435,9 @@ def plan(found, path, cwd, number=None):
         return lines, 0
     # R5: the ledger's own lint problems, as the lint prints them, last; s4c R6: with a
     # problem of the legacy text among them, they are no longer lint problems alone
-    lines.append("these lint problems block the import:" if problems == found.problems
+    lines.append("these lint problems block the import:" if len(problems) == len(found.problems)
                  else "these problems block the import:")
-    return lines + ["%s:%d: %s" % (found.path, n, m) for n, m in problems], 1
+    return lines + ["%s:%d: %s" % problem for problem in problems], 1
 
 
 def cmd_migrate(args, path, out, err):
@@ -584,6 +619,10 @@ class Import:
             except (OSError, UnicodeDecodeError) as exc:
                 raise Refusal("migrate: %s: unreadable: %s%s" % (
                     name, getattr(exc, "strerror", None) or exc, REFUSED))
+            for _name, line, message in question_problems(path, cwd)[:1]:
+                # s4c r1 N5: a question file's number too long to hold
+                raise Refusal("migrate: %s:%d: %s; `agentik decisions migrate --plan` lists "
+                              "every problem%s" % (name, line, message, REFUSED))
             problems = questions.parse(read_text(asked)).problems
             asked_text = disk_text(asked)
             if problems:

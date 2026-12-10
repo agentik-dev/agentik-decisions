@@ -283,6 +283,33 @@ class R4B3(Base):
                 self.assertEqual(out.splitlines()[-1], SCAN % ("init", files))
 
 
+class R6Question(Base):
+    """r1 N5: a question file's number too long to hold is a plan problem naming its line,
+    by R6's bound, never a `ValueError`."""
+
+    def check(self, old, what):
+        from decisions import migrate
+        text = QUESTIONS.replace(old, old[:-2] + "7" * 5000 + ".", 1)
+        self.build(questions=text)
+        line = next(n for n, row in enumerate(text.splitlines(), 1) if "7" * 5000 in row)
+        said = ("OPEN-QUESTIONS.md:%d: %s number has 5000 digits, more than the %d a number "
+                "of the ledger can hold" % (line, what, migrate.MAX_DIGITS))
+        self.assertEqual(self.plan(code=1)[-2:], ["these problems block the import:", said])
+        self.assertEqual(self.plan("4", code=1)[-1], "DECISIONS.md: 1 problem blocks the "
+                         "import; `agentik decisions migrate --plan` lists it")
+        for argv in (("--preview",), ()):
+            with self.subTest(argv=argv):
+                self.assertIn("migrate: %s; `agentik decisions migrate --plan` lists every "
+                              "problem; nothing written" % said,
+                              self.refused("migrate", "--import", *argv))
+
+    def test_r6_n5_a_long_question_heading(self):
+        self.check("## 7.", "a question heading's")
+
+    def test_r6_n5_a_long_answered_number(self):
+        self.check("- 8.", "an Answered line's")
+
+
 class R6Detail(Base):
     """r1 N3: `migrate`'s help counts every problem `--plan N` counts and names every
     refusal of `--import`."""
@@ -292,9 +319,11 @@ class R6Detail(Base):
         text = " ".join(cli.DETAIL["migrate"].split())
         self.assertIn("then the question file's line on its own lint problems and the count "
                       "of the problems that block the import: the ledger's lint problems and "
-                      "its legacy numbers too long to hold, if any;", text)
-        self.assertIn("a lint problem of the ledger or its question file, a legacy number "
-                      "too long to hold, a decisions/ folder that holds a file", text)
+                      "the numbers too long to hold in its legacy text or question file, "
+                      "if any;", text)
+        self.assertIn("a lint problem of the ledger or its question file, a number too long "
+                      "to hold in the legacy text or the question file, a decisions/ folder "
+                      "that holds a file or cannot be listed", text)
 
 
 class R5Readme(Base):
