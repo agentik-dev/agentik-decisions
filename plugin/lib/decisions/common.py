@@ -20,7 +20,7 @@ __all__ = ["Refusal", "bounded", "bounded_err", "git_top", "read_text", "write_t
 
 # This package's version, one with the three manifests; `agentik-decisions --version`
 # prints it and `doctor` compares the tool on PATH with it.
-VERSION = "0.45.2"
+VERSION = "0.45.5"
 
 # Every child this tool starts is bounded (ADV6-6): a hang is a Refusal or a
 # warn, never a wait. The tests lower it.
@@ -383,6 +383,11 @@ def on_disk(text, crlf):
     return len((re.sub(r"\r?\n", "\r\n", text) if crlf else text).encode())
 
 
+# n267: the prefix of `commit_texts`'s temp files; `migrate.temp_prefix` reads it, so the
+# two cannot drift apart
+TEMP_PREFIX = ".decisions-"
+
+
 def commit_texts(texts, as_read=False):
     """Write every `(path, text)` or none (ADV6-9).
 
@@ -418,7 +423,7 @@ def commit_texts(texts, as_read=False):
     try:
         for path, real, text in targets:
             current = path
-            fd, temp = tempfile.mkstemp(prefix=".decisions-", dir=os.path.dirname(real))
+            fd, temp = tempfile.mkstemp(prefix=TEMP_PREFIX, dir=os.path.dirname(real))
             temps.append(temp)
             with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
                 handle.write(text)

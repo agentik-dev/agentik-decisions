@@ -17,22 +17,34 @@ import hashlib
 import os
 import re
 import shutil
+import sys
 import tempfile
 
-from . import adr, adrlog, format2, ledger, questions, vocab
-from .common import Refusal, commit_texts, disk_text, read_text, records_of
+from . import adr, adrlog, common, format2, ledger, questions, vocab
+from .common import RECORDS_KEY, Refusal, commit_texts, disk_text, read_text, records_of
 
 __all__ = ["cmd_migrate", "plan", "refuse_format2", "paragraph", "markers", "classify",
            "CLASSES", "entry_text", "Import"]
 
 # R3: the three classes, in the order a line counts them
 CLASSES = ("normative", "history", "evidence")
-# R3: 7 to 40 hexadecimal digits, a digit and a letter among them
-HASH = re.compile(r"\b(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b", re.IGNORECASE)
+# s4c R2: a commit is a word of 7 or more hexadecimal digits, a digit and a letter `a` to `f`
+# among them, inside a code span or after the word `commit`
+HEX = re.compile(r"(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,}")
+AFTER_COMMIT = re.compile(r"\bcommit\s+([0-9A-Za-z]+)\b", re.IGNORECASE)
+WORD = re.compile(r"[0-9A-Za-z]+")
 VERIFIED = re.compile(r"\bverified\b", re.IGNORECASE)
-# R3 and the packet's choices: a path, `was` and `until` are no sign of history
+# R3 and the packet's choices: a path, `was` and `until` are no sign of history; s4c R2: nor
+# a word joined to another by a hyphen, nor a word in single quotes
 HISTORY = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b"
-                     r"|\b(?:measured|landed|retired|formerly)\b", re.IGNORECASE)
+                     r"|(?<![\w'\u2018-])(?:measured|landed|retired|formerly)(?![\w'\u2019-])",
+                     re.IGNORECASE)
+# s4c R2: a test class, `TestFlight` aside, and a test name or a path that holds `test_`
+TEST_CLASS = re.compile(r"\bTest[A-Z][A-Za-z0-9_]*\b")
+NOT_TESTS = ("TestFlight",)
+TEST_WORD = re.compile(r"\S*\btest_[A-Za-z0-9_]+\S*")
+# s4c R2: a sentence that ends in one of these is joined to the next
+ABBREVIATIONS = ("e.g.", "i.e.")
 # R2 as review 1's B1 corrects it: `(k)` is a mention, and no clause, when the word before
 # it, code spans kept, is an identifier with no punctuation after it: a code span, or a word
 # that holds a digit, or a capital letter after its first letter
@@ -49,6 +61,10 @@ SHAPED = re.compile(r"^([0-9]+\.[0-9]+)(?=\s|$|:|\.(?![0-9]))")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 # N5: a numbered line of the legacy text
 NUMBERED = re.compile(r"^([0-9]+)\. ")
+# s4c R6: the most digits a number of the ledger holds, so that the number after it still
+# converts to text; a number's length is compared before it is converted. A Python older
+# than 3.11 has no limit, and takes the one 3.11 sets by default
+MAX_DIGITS = (getattr(sys, "get_int_max_str_digits", lambda: 0)() or 4300) - 1
 
 
 def plural(count, word, many=None):
@@ -56,12 +72,15 @@ def plural(count, word, many=None):
     return "%d %s" % (count, word if count == 1 else many or word + "s")
 
 
-def paragraph(entry):
+def paragraph(entry, dated=False):
     """(R2) the paragraph of `entry` between its bold title and its tail, and the tail's
-    inside, or None when it has none."""
+    inside, or None when it has none. s4c R1: with `dated`, a closing parenthetical that holds
+    no date is no tail and stays in the paragraph."""
     titled = ledger.TITLED.match(entry.body)
     body = ((titled.group(3) or "") if titled else entry.body).rstrip()
     tail = ledger.final_parenthetical(body)
+    if dated and tail is not None and not ledger.DATE.search(tail):
+        tail = None
     return (body[:-(len(tail) + 2)] if tail is not None else body).strip(), tail
 
 
@@ -93,10 +112,54 @@ def markers(text):
     return "no clause marker"
 
 
+def sentences(text):
+    """s4c R2: `ledger.sentences(text)`, each sentence cut inside a code span or quoted text,
+    or after `e.g.` or `i.e.`, joined back to the next; a span that never closes is no span."""
+    cut, found = ledger.sentences(text), []
+    i = 0
+    while i < len(cut):
+        current = cut[i]
+        i += 1
+        while i < len(cut) and opens(current, " ".join(cut[i:])):
+            current += " " + cut[i]
+            i += 1
+        found.append(current)
+    return found
+
+
+def opens(said, rest):
+    """s4c R2: whether the sentence `said` leaves a code span or a quotation open that `rest`
+    closes, or ends in an abbreviation."""
+    if said.split()[-1].lower() in ABBREVIATIONS:
+        return True
+    return any(said.count(mark) % 2 and mark in rest for mark in "`\"")
+
+
+def commit(sentence, bare):
+    """s4c R2: whether `sentence` names a commit: a hexadecimal word inside a code span of it,
+    or after `commit` in its text `bare`, code spans and quoted text set aside."""
+    words = [w for span in vocab.CODE_SPAN.findall(sentence) for w in WORD.findall(span)]
+    words += [m.group(1) for m in AFTER_COMMIT.finditer(bare)]
+    return any(HEX.fullmatch(word) for word in words)
+
+
+def tested(bare):
+    """s4c R2: whether `bare` names a test: a test class, `TestFlight` aside; a test name; or a
+    path that holds `test_` with a `/` or a `.py`."""
+    if any(m.group(0) not in NOT_TESTS for m in TEST_CLASS.finditer(bare)):
+        return True
+    for found in TEST_WORD.finditer(bare):
+        word = found.group(0).strip("\"'()[],;:!?").rstrip(".")
+        if "/" in word or word.endswith(".py") or "." not in word:
+            return True
+    return False
+
+
 def classify(sentence):
-    """R3: the class of `sentence`, code spans and quoted text set aside, the first that fits."""
+    """R3: the class of `sentence`, code spans and quoted text set aside, the first that fits;
+    s4c R2: a commit is sought inside a code span too."""
     bare = adr._set_aside(sentence)
-    if HASH.search(bare) or adr.TEST_SHAPED.search(bare) or VERIFIED.search(bare):
+    if commit(sentence, bare) or tested(bare) or VERIFIED.search(bare):
         return "evidence"
     if HISTORY.search(bare):
         return "history"
@@ -105,8 +168,8 @@ def classify(sentence):
 
 def entry_line(entry):
     """R2: the plan's line for `entry`, and its sentences, each (class, sentence)."""
-    text, tail = paragraph(entry)
-    said = [(classify(s), s) for s in ledger.sentences(text)]
+    text, tail = paragraph(entry, dated=True)
+    said = [(classify(s), s) for s in sentences(text)]
     count = ledger.amended(tail or "")
     amended = ("not amended" if not count else "amended once" if count == 1
                else "amended %d times" % count)
@@ -221,7 +284,7 @@ def numbers(found, path, cwd):
     """R5: the line on the next free number, and the one on the Answered lines with no
     number, left out at 0. The question file is the one `records_of` finds, as
     `format2.next_number` finds it; with none, the ledger's numbers alone count."""
-    taken, bare, name = taken_numbers(found, path, cwd)
+    taken, bare, name, problems, unset = taken_numbers(found, path, cwd)
     if not taken:
         said = ["next free number: 1; no number is taken"]
     else:
@@ -229,38 +292,114 @@ def numbers(found, path, cwd):
         said = ["next free number: %d, 1 past %d, %s" % (high + 1, high, place)]
     if bare:
         said.append("Answered lines with no number in %s: %d" % (name, bare))
+    if problems:
+        said.append(asked_said(name, problems))
+    if unset:
+        # s4c R3: the question file that was not sought, and how to set the key
+        said.append("no question file was sought: this repo keeps its records out of its tree "
+                    "and the key %s is not set; `git config %s <folder>` sets it"
+                    % (RECORDS_KEY, RECORDS_KEY))
     return said
+
+
+def asked_said(name, problems):
+    """s4c R1: the question file's own problems, counted in one line; r1 N1: `--plan` and
+    `--plan N` print it alike."""
+    return ("%s has %s of its own, which block the import; `agentik decisions render --lint` "
+            "lists them" % (name, plural(problems, "lint problem")))
+
+
+def sought(path):
+    """s4c R3: (the records folder of the ledger's real folder, None where the key is not set,
+    the question file there or None, whether the key is not set). A link is followed, so the
+    question file is sought beside the file the ledger's path names."""
+    place = os.path.dirname(os.path.realpath(path))
+    home = records_of(place, "migrate")
+    asked = os.path.join(home, questions.NAME) if home is not None else None
+    unset = home is None and (common.records_answer(place) or {}).get("state") == "unset"
+    return home, (asked if asked is not None and os.path.isfile(asked) else None), unset
+
+
+def legacy_problems(found):
+    """s4c R6: (line, message) of each numbered line of `found`'s legacy text whose number has
+    more digits than a number of the ledger can hold."""
+    if not found.legacy:
+        return []
+    marker, below = found.legacy
+    return [(marker + 1 + i, "a legacy line's number has %d digits, more than the %d a number "
+             "of the ledger can hold" % (len(m.group(1)), MAX_DIGITS))
+            for i, m in enumerate(map(NUMBERED.match, below))
+            if m and len(m.group(1)) > MAX_DIGITS]
+
+
+def long_heading(text):
+    """s4c r1 N5: whether a question heading of `text` has a number too long to hold."""
+    return any(m and len(m.group(1)) > MAX_DIGITS
+               for m in map(questions.QUESTION.match, text.splitlines()))
+
+
+def question_problems(path, cwd):
+    """s4c r1 N5: (name, line, message) of each question heading and Answered line of the
+    question file whose number has more digits than a number of the ledger can hold, by
+    R6's bound. `questions.parse` cannot read a heading too long, so the Answered lines are
+    read only when every heading fits."""
+    _home, asked, _unset = sought(path)
+    if asked is None:
+        return []
+    name, text = ledger.display(asked, cwd), read_text(asked)
+    rows = [(n, line, questions.QUESTION, "a question heading's")
+            for n, line in enumerate(text.splitlines(), 1)]
+    if not long_heading(text):
+        rows += [(n, line, questions.ANSWERED_LINE, "an Answered line's")
+                 for n, line in questions.parse(text).answered]
+    return [(name, n, "%s number has %d digits, more than the %d a number of the ledger can "
+             "hold" % (what, len(m.group(1)), MAX_DIGITS))
+            for n, m, what in ((n, pattern.match(line), what) for n, line, pattern, what in rows)
+            if m and len(m.group(1)) > MAX_DIGITS]
 
 
 def taken_numbers(found, path, cwd):
     """d65 R5: ([(number, place)] of every number the ledger, its legacy text and the
     question file take, the count of Answered lines with no number, the question file's
-    name or None)."""
-    name = None
+    name or None, and s4c R1: the count of the question file's own problems; s4c R3: whether
+    the records key is not set, so no question file was sought)."""
+    name, problems = None, 0
     taken = [(e.number, "a numbered line of %s" % found.path)
              for e in found.entries if e.number is not None]
     # N5: a line below the legacy marker that starts `N. ` counts, as design section 9's
     # check puts the next number above every number of the old ledger
     taken += [(int(m.group(1)), "a numbered line of the legacy text of %s" % found.path)
-              for m in map(NUMBERED.match, found.legacy[1] if found.legacy else ()) if m]
-    home = records_of(os.path.dirname(os.path.abspath(path)), "migrate")
-    asked = os.path.join(home, questions.NAME) if home is not None else None
+              for m in map(NUMBERED.match, found.legacy[1] if found.legacy else ())
+              if m and len(m.group(1)) <= MAX_DIGITS]
+    _home, asked, unset = sought(path)
     bare = 0
-    if asked is not None and os.path.isfile(asked):
+    if asked is not None:
         name, text = ledger.display(asked, cwd), read_text(asked)
+        # s4c r1 N5: with a heading too long to hold, `questions.parse` cannot read the
+        # file; `question_problems` names the heading
+        found_q = None if long_heading(text) else questions.parse(text)
+        problems = len(found_q.problems) if found_q else 0
+        # s4c r1 N5: a number too long to hold is a plan problem, never a number taken
         taken += [(int(m.group(1)), "a question heading of %s" % name)
-                  for m in map(questions.QUESTION.match, text.splitlines()) if m]
-        for _n, line in questions.parse(text).answered:
+                  for m in map(questions.QUESTION.match, text.splitlines())
+                  if m and len(m.group(1)) <= MAX_DIGITS]
+        for _n, line in (found_q.answered if found_q else ()):
             found_number = questions.ANSWERED_LINE.match(line)
+            if found_number and len(found_number.group(1)) > MAX_DIGITS:
+                continue
             if found_number:
                 taken.append((int(found_number.group(1)), "an Answered line of %s" % name))
             elif line.startswith("- "):
                 bare += 1
-    return taken, bare, name
+    return taken, bare, name, problems, unset
 
 
 def plan(found, path, cwd, number=None):
     """R1: (the plan's lines, its exit) for the Ledger `found` read from `path`."""
+    # s4c R6: the ledger's lint problems, then those of its legacy text; r1 N5: then the
+    # question file's numbers too long to hold
+    problems = [(found.path, n, m) for n, m in list(found.problems) + legacy_problems(found)]
+    problems += question_problems(path, cwd)
     in_force = [e for e in found.entries if e.section == ledger.IN_FORCE]
     rows = [(e,) + entry_line(e) for e in in_force]
     if number is not None:
@@ -269,7 +408,19 @@ def plan(found, path, cwd, number=None):
         if chosen is None:
             raise Refusal("%s: no entry %d is in force; `migrate --plan` lists the entries in "
                           "force" % (found.path, number))
-        return [chosen[1]] + ["  %s: %s" % pair for pair in chosen[2]], 0
+        lines = [chosen[1]] + ["  %s: %s" % pair for pair in chosen[2]]
+        _taken, _bare, name, asked, _unset = taken_numbers(found, path, cwd)
+        if asked:
+            # s4c r1 N1: the question file's line, as the whole plan prints it; the import
+            # refuses on it, and the exit stays the ledger's
+            lines.append(asked_said(name, asked))
+        if not problems:
+            return lines, 0
+        # s4c R1: the whole plan's problems, counted, and the command that lists them
+        count = len(problems)
+        return lines + ["%s: %s %s the import; `agentik decisions migrate --plan` lists %s" % (
+            found.path, plural(count, "problem"), "blocks" if count == 1 else "block",
+            "it" if count == 1 else "them")], 1
     said = [pair for row in rows for pair in row[2]]
     # N9: the areas that hold an entry in force
     areas = {e.area for e in in_force if e.area is not None}
@@ -280,11 +431,13 @@ def plan(found, path, cwd, number=None):
         plural(len(said), "sentence"), counts, plural(keyword, "sentence"))
     lines = [head] + [row[1] for row in rows] + left_out(found, read_text(path))
     lines += numbers(found, path, cwd)
-    if not found.problems:
+    if not problems:
         return lines, 0
-    # R5: the ledger's own lint problems, as the lint prints them, last
-    lines.append("these lint problems block the import:")
-    return lines + ["%s:%d: %s" % (found.path, n, m) for n, m in found.problems], 1
+    # R5: the ledger's own lint problems, as the lint prints them, last; s4c R6: with a
+    # problem of the legacy text among them, they are no longer lint problems alone
+    lines.append("these lint problems block the import:" if len(problems) == len(found.problems)
+                 else "these problems block the import:")
+    return lines + ["%s:%d: %s" % problem for problem in problems], 1
 
 
 def cmd_migrate(args, path, out, err):
@@ -304,6 +457,45 @@ def cmd_migrate(args, path, out, err):
 SUPERSEDED_AREA = "Superseded"
 REFUSED = "; nothing written"
 LEDGER_NAME = ledger.NAME
+
+
+def temp_prefix():
+    """s4c r1 B1: the prefix `common.commit_texts` gives its temp files. n267: read from
+    `common.TEMP_PREFIX`, which `commit_texts` uses too, never from a source."""
+    return common.TEMP_PREFIX
+
+
+def held_files(folder):
+    """s4c R5, r1 B1: the paths that make `folder` more than an interrupted write's leftovers:
+    `[folder]` itself when it is a file or a link, else each file and each link below it
+    that is not a temp file of `commit_texts`. An interrupt removes nothing, so its temp
+    files and empty folders count as absent; a file it already replaced counts. r1 B2: a
+    folder that cannot be listed may hold a file, so the walk raises its `OSError`."""
+    if not os.path.lexists(folder):
+        return []
+    if os.path.islink(folder) or not os.path.isdir(folder):
+        return [folder]
+    prefix, held = temp_prefix(), []
+
+    def unlisted(exc):
+        raise exc
+    for top, dirs, names in os.walk(folder, onerror=unlisted):
+        dirs.sort()
+        held += [os.path.join(top, name) for name in sorted(names)
+                 if not name.startswith(prefix)]
+        held += [os.path.join(top, name) for name in dirs
+                 if os.path.islink(os.path.join(top, name))]
+    return held
+
+
+def held_said(folder, held, show):
+    """s4c r1 B1: ` and holds <at most five paths> and <k> more`, or nothing when `folder`
+    is itself the file in the way; `show` gives a path as the refusal prints it."""
+    if held == [folder]:
+        return ""
+    named = ", ".join(show(p) for p in held[:5])
+    return " and holds %s%s" % (named, " and %d more" % (len(held) - 5) if len(held) > 5
+                                else "")
 
 
 def sha(data):
@@ -411,13 +603,12 @@ class Import:
             old = raw.decode("utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             raise Refusal("%s: unreadable: %s" % (path, exc))
-        if found.problems:
-            line, message = found.problems[0]
+        problems = list(found.problems) + legacy_problems(found)
+        if problems:
+            line, message = problems[0]
             raise Refusal("migrate: %s:%d: %s; `agentik decisions migrate --plan` lists every "
                           "problem%s" % (found.path, line, message, REFUSED))
-        home = records_of(place, "migrate")
-        asked = os.path.join(home, questions.NAME) if home is not None else None
-        asked = asked if asked is not None and os.path.isfile(asked) else None
+        home, asked, _unset = sought(path)
         if asked is not None:
             name = ledger.display(asked, cwd)
             try:
@@ -427,15 +618,27 @@ class Import:
             except (OSError, UnicodeDecodeError) as exc:
                 raise Refusal("migrate: %s: unreadable: %s%s" % (
                     name, getattr(exc, "strerror", None) or exc, REFUSED))
+            for _name, line, message in question_problems(path, cwd)[:1]:
+                # s4c r1 N5: a question file's number too long to hold
+                raise Refusal("migrate: %s:%d: %s; `agentik decisions migrate --plan` lists "
+                              "every problem%s" % (name, line, message, REFUSED))
             problems = questions.parse(read_text(asked)).problems
             asked_text = disk_text(asked)
             if problems:
                 line, message = problems[0]
                 raise Refusal("migrate: %s:%d: %s; `agentik decisions render --lint` lists "
                               "every problem%s" % (name, line, message, REFUSED))
-        if os.path.lexists(self.folder):
-            raise Refusal("migrate: %s/ exists beside the ledger already%s"
-                          % (ledger.display(self.folder, cwd), REFUSED))
+        try:
+            held = held_files(self.folder)
+        except OSError as exc:
+            # s4c r1 B2: a folder that cannot be listed counts as holding a file
+            raise Refusal("migrate: %s/ cannot be listed: %s%s" % (
+                ledger.display(exc.filename or self.folder, cwd), exc.strerror or exc,
+                REFUSED))
+        if held:
+            raise Refusal("migrate: %s/ exists beside the ledger already%s%s" % (
+                ledger.display(self.folder, cwd),
+                held_said(self.folder, held, lambda p: ledger.display(p, cwd)), REFUSED))
         if into is not None:
             # r1 N2: `--into` names a file that holds a block, as `render --into` takes it
             from . import render
@@ -457,12 +660,13 @@ class Import:
             if tail_parts(paragraph(entry)[1]) is None:
                 raise Refusal("migrate: %s:%d: entry %d's tail holds no date, which its ADR's "
                               "date: takes%s" % (found.path, entry.line, entry.number, REFUSED))
-        taken, _bare, _name = taken_numbers(found, path, cwd)
+        taken = taken_numbers(found, path, cwd)[0]
         self.next = max((n for n, _place in taken), default=0) + 1
         # R6: the archive, and the question file's Answered lines where it sits beside
         archived, self.left, self.said_q = [(LEDGER_NAME, raw, old)], None, None
-        # r1 N1: the file itself, its links followed, must sit inside the ledger's folder
-        real_place = os.path.realpath(place)
+        # r1 N1: the file itself, its links followed, must sit inside the ledger's folder;
+        # s4c R3: the folder of the file the ledger's path names
+        real_place = os.path.dirname(os.path.realpath(path))
         beside = asked is not None and os.path.realpath(home) == real_place
         inside = beside and os.path.realpath(asked).startswith(real_place.rstrip(os.sep) + os.sep)
         if inside:
@@ -610,7 +814,8 @@ class Import:
 
     def write(self):
         """Every text in one `commit_texts`, the folders made first and removed when the
-        write is refused."""
+        write is refused; s4c R5, r1 B1: an interrupt removes nothing, and the next run takes
+        its temp files and empty folders as absent."""
         made = []
         try:
             for place in self.folders:
@@ -660,4 +865,12 @@ def cmd_import(args, path, out, err):
         out.write("migrate: the import does not write the tree's file; `agentik decisions "
                   "render --scope tree` writes it\n")
     out.write(built.commit_line(gates) + "\n")
+    # s4c R4, r1 B3: the files a repo's scan may flag, the same globs in every repo, relative
+    # to the ledger's folder
+    from .init import scan_said
+    scan_said(out, "migrate", path, [os.path.join(built.folder, "*.md"),
+                                     os.path.join(built.folder, format2.ARCHIVE, "*"),
+                                     os.path.join(built.folder, adrlog.LOG),
+                                     os.path.join(os.path.dirname(os.path.abspath(path)),
+                                                  ".gitattributes")])
     return 0

@@ -195,7 +195,9 @@ class Invited(Base):
                               "loaded on every turn\n" + GATE_LINE % ("init", "CLAUDE.md") +
                               SAID % ("init", "CLAUDE.md", len(H.encode())) +
                               "init: next, `agentik decisions new` records a question; its "
-                              "answer becomes an entry and reaches CLAUDE.md\n")
+                              "answer becomes an entry and reaches CLAUDE.md\n"
+                              "init: a repo's secret or hygiene scan may flag these written "
+                              "files: CLAUDE.md\n")
         self.assertEqual(self.listed(), ["CLAUDE.md"])
         self.assertEqual(self.run_cli("render"), (0, "render: CLAUDE.md is fresh\n", ""))
 
