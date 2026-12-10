@@ -205,7 +205,8 @@ def cmd_ask(args, path, out, err):
     prefs = _preferences(path, os.path.dirname(path_q), idents, err) if idents or not some \
         else []
     asked = selector.asked_blocks(path, path_q, text, (named & open_numbers) if some
-                                  else open_numbers, err, ledger=False)
+                                  else open_numbers, err, ledger=False,
+                                  again=getattr(args, "again", False))  # s4e r1 R7
     fmt = getattr(args, "format", "claude") or "claude"
     fn = selector.question_of_agy if fmt == "agy" else selector.question_of
     calls = [fn(b) for b in asked] + [preference_question(one, fmt) for one in prefs]

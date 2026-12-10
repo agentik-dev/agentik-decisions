@@ -17,7 +17,9 @@ Refused, exit 1, nothing written: no questions file, no block N, a block whose a
 line holds text or that holds a non-blank line under it (`answer N` is the sitting's next
 step), a block with no base line or more than one, a lint problem of block N, an option
 L does not name or names twice, a T that is empty, holds a line break or a control
-character or is over the bound, a held lock. A line the owner typed above the answer
+character or is over the bound, a held lock. A ledger it cannot open or decode is
+refused first, exit 2, nothing written, as the other verbs refuse it (s4e R6). A line the
+owner typed above the answer
 line does not stop it: `answer` reads it as it does today. `--dry-run` makes every check
 and prints the line before and after; without `--yes` the verb shows them and asks once
 on a terminal (`y` or `yes` writes), and refuses where stdin is no terminal. It is the
@@ -32,7 +34,7 @@ import unicodedata
 from agentik_term import term
 
 from . import answer, ask, questions
-from .common import Refusal, commit_texts, disk_text, held, records_of
+from .common import Refusal, commit_texts, disk_text, held, read_text, records_of
 from .ledger import display
 
 __all__ = ["cmd_reply", "plan", "said", "SAY_MAX", "DONE"]
@@ -217,7 +219,9 @@ def run(args, path, out, err):
 
 
 def cmd_reply(args, path, out, err):
-    """R5: each refusal is exit 1, rendered through `refusal_card` on `err`."""
+    """R5: each refusal is exit 1, rendered through `refusal_card` on `err`; a ledger it
+    cannot open or decode is exit 2 first, as for the other verbs (s4e R6)."""
+    read_text(path)
     t = _term_of(args, out, err)
     try:
         return run(args, path, out, err)
