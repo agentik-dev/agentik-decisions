@@ -190,6 +190,26 @@ class R4Answer(d53.Fixture):
         self.assertEqual(adr.parse(self.read(self.placed(4))).status, "accepted")
 
 
+class ReviewOneR4(d53.Fixture):
+    """Review 1, R4 note 1: outside any ledger, `answer` with no landing flag keeps
+    argparse's required-argument error."""
+
+    def test_r4_outside_any_ledger_answer_needs_a_landing_flag(self):
+        empty = os.path.join(self.tmp, "empty")
+        os.makedirs(empty)
+        os.chdir(empty)
+        argv = ["answer", "1", "--pick", "Admin socket", "--source", "s", "--text", "T."]
+        for extra in ([], ["--ledger", os.path.join(empty, "DECISIONS.md")]):
+            with self.subTest(extra=extra):
+                said = self.refused(empty, *argv + extra)
+                self.assertIn("one of the arguments --area --amends --no-entry is required",
+                              said)
+                self.assertNotIn("no ledger", said)
+        # a format-2 ledger takes `answer` with none of the three, as d53 built it
+        R4Answer.asked4(self)
+        self.ok(*R4Answer.answer(self, "--pick", "Admin socket"))
+
+
 class R5Cut(Base):
 
     def test_r5_except_into_an_unparsable_draft(self):
