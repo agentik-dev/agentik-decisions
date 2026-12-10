@@ -8,10 +8,12 @@ before they convert it, and `questions.parse` takes `migrate.MAX_DIGITS`. R4 (n2
 fixture is the made-up spool daemon `spoold`."""
 
 import os
+import shutil
+import tempfile
 import unittest
 from unittest import mock
 
-from decisions import adrlog, ask, format2, ledger, migrate, questions
+from decisions import adrlog, ask, common, expire, format2, ledger, migrate, questions
 from decisions.common import Refusal
 from tests.test_d45_format_guard import EMPTY, NEW, QUESTIONS, snapshot
 from tests.test_d45_format_guard import Base as D45Base
@@ -143,6 +145,28 @@ class R3(D45Base):
         self.assertEqual(parsed.blocks, [])
         self.assertIn((3, "a question heading's number has 4 digits, more than the 3 a number "
                           "of the ledger can hold"), parsed.problems)
+
+
+class R4(unittest.TestCase):
+    """R4 (n280 N2): `expire`'s temp file takes `common.TEMP_PREFIX`."""
+
+    def test_r4_expire_follows_the_constant(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        path = os.path.join(folder, "NICE_TO_HAVE.md")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("# Rows\n")
+        seen, real = [], tempfile.mkstemp
+
+        def spy(*args, **kwargs):
+            seen.append(kwargs.get("prefix"))
+            return real(*args, **kwargs)
+        with mock.patch.object(common, "TEMP_PREFIX", ".other-"), \
+                mock.patch.object(tempfile, "mkstemp", spy):
+            expire.replaced(path, b"# Rows\n\nOne.\n")
+        self.assertEqual(seen, [".other-"])
+        with open(path, encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), "# Rows\n\nOne.\n")
 
 
 if __name__ == "__main__":
