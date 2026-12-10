@@ -436,6 +436,9 @@ GROUPS = (
      "check and maintain repo records and build rows"),
     ("system", ("doctor", "describe", "install-cli"),
      "environment checks, suite metadata, and launcher install"),
+    # e7 R1 (n286): format 2's verbs, so the groups hold every verb the parser adds
+    ("adr", ("propose", "accept", "reject", "prefer", "prefs", "trace", "milestone"),
+     "propose, accept and trace a format-2 ledger's ADRs and preferences"),
 )
 
 JSON_VERBS = frozenset(("doctor", "backlog", "questions", "expire", "analyze", "audit",
@@ -457,7 +460,7 @@ def _group_map():
 
 def top_help(parser):
     """ux13 R1 + ux15: scannable Level-1 help index with groups, verbs, and pointers."""
-    rows = described_verbs(parser, list(VERBS))
+    rows = described_verbs(parser)  # e7 R2: the parser's own list, no table passed
     plain_mode = term.Mode(surface=term.SURFACE_PLAIN, color=False)
     index_lines = term.format_help_index(
         name="agentik-decisions",
@@ -534,9 +537,13 @@ def group_help(group_name):
     ]
     for verb in verbs_tuple:
         stanza = DETAIL[verb].splitlines()
-        first = stanza[0]
-        desc = " ".join(ln.strip() for ln in stanza[1:]).split(".")[0].strip()
-        lines.append("  %-18s%s" % (verb, first))
+        # e7 R1: a stanza's forms are its unindented lines before the first indented one
+        # (`prefer` has five); the description is the text after them up to the first period
+        nforms = next((i for i, ln in enumerate(stanza) if ln[:1].isspace()), len(stanza))
+        forms, rest = stanza[:max(nforms, 1)], stanza[max(nforms, 1):]
+        desc = " ".join(ln.strip() for ln in rest).split(".")[0].strip()
+        lines.append("  %-18s%s" % (verb, forms[0]))
+        lines += ["  %-18s%s" % ("", form) for form in forms[1:]]
         if desc:
             for wrapped in textwrap.wrap(desc, 76, initial_indent="                    ",
                                          subsequent_indent="                    "):
@@ -559,7 +566,7 @@ def all_help(parser):
     for gname, gverbs, gsum in GROUPS:
         lines.append("  %-12s%s (%s)" % (gname, ", ".join(gverbs), gsum))
     lines += ["", flags_help().split("\n", 2)[2].rstrip(), "", LEDGER.rstrip()]
-    for verb in VERBS:
+    for verb in sub_map:  # e7 R2: every verb the parser adds, in help's order
         lines += ["", "%s:" % verb]
         lines += ["  " + ln for ln in sub_map[verb].format_help().splitlines()]
     return "\n".join(lines) + "\n"
@@ -1112,10 +1119,10 @@ def _handle_builtin_help(rest, t):
         if topic in _group_map():
             t.help_page(group_help(topic), version=VERSION, tool_name="agentik decisions")
             return 0
-        if topic in VERBS:
-            sub = next(a for a in parser._actions
-                       if a.__class__.__name__ == "_SubParsersAction").choices[topic]
-            t.help_page(sub.format_help(), version=VERSION, tool_name="agentik decisions")
+        subs = next(a for a in parser._actions
+                    if a.__class__.__name__ == "_SubParsersAction").choices
+        if topic in subs:  # e7 R2: every verb the parser adds, format 2's among them
+            t.help_page(subs[topic].format_help(), version=VERSION, tool_name="agentik decisions")
             return 0
         shown = topic if PLAIN.match(topic) else "that topic"
         t.refusal_card(label="help", state="unknown topic",

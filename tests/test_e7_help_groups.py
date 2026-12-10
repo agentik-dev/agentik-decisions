@@ -1,0 +1,118 @@
+"""e7-help-groups: row n286. R1: `cli.GROUPS` gains the group `adr`, so the groups' verbs,
+taken together, are the parser's verbs, each once; `help adr` prints the group's page. R2:
+`help <verb>` serves every verb the parser adds, `help all` lists each under its `<verb>:`
+heading, and `top_help` stops passing format 1's table. Format 1's group pages and verb pages
+are kept byte for byte. Every case runs in a temp home; no case reads a ledger."""
+
+import hashlib
+import io
+from unittest import mock
+
+import decisions
+from decisions import cli, plug
+from tests.hermetic import Hermetic
+
+ADR = ("propose", "accept", "reject", "prefer", "prefs", "trace", "milestone")
+ADR_SUMMARY = "propose, accept and trace a format-2 ledger's ADRs and preferences"
+
+# The pin's group pages (e979ac9, 0.46.4): sha256 of `help <group>`'s stdout
+PIN_PAGES = {
+    "ledger": "f41be194609aa5375f57f21cbc1aeb4c9620211fdbe83e3a6ac2bf4931a1d0cf",
+    "records": "32e9e6f795396583f0f975fb3a22fd1b4bcf538449990ecc0bbb5bbc6a88e805",
+    "system": "85d383526e38b2738a7d2dc26ddd644ce53ba1a0183ed48a656f4298d88b4318",
+}
+
+
+def parser_verbs():
+    """The verbs `cli.build_parser` adds, in help's order."""
+    return list(plug._subparsers(cli.build_parser()).choices)
+
+
+class HelpGroups(Hermetic):
+
+    def run_cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("decisions.cli.locate", side_effect=AssertionError("unexpected locate")):
+            code = decisions.main(list(argv), out=out, err=err)
+        return code, out.getvalue(), err.getvalue()
+
+    # R1: the groups
+
+    def test_r1_the_groups_verbs_are_the_parsers_verbs_each_once(self):
+        grouped = [verb for _, verbs, _ in cli.GROUPS for verb in verbs]
+        self.assertEqual(len(grouped), len(set(grouped)), grouped)
+        self.assertEqual(sorted(grouped), sorted(parser_verbs()))
+        self.assertEqual(len(grouped), 27)
+
+    def test_r1_the_adr_group(self):
+        self.assertEqual([name for name, _, _ in cli.GROUPS],
+                         ["ledger", "records", "system", "adr"])
+        self.assertEqual(cli.GROUPS[3], ("adr", ADR, ADR_SUMMARY))
+
+    def test_r1_help_adr_prints_the_groups_page(self):
+        code, out, err = self.run_cli("help", "adr")
+        self.assertEqual((code, err), (0, ""))
+        lines = out.splitlines()
+        self.assertEqual(lines[:3], ["agentik-decisions: adr (%s)" % ADR_SUMMARY, "", "adr:"])
+        listed = [line.split()[0] for line in lines[3:] if line.startswith("  ")
+                  and not line.startswith("   ")]
+        self.assertEqual(listed, list(ADR))
+        # each of `prefer`'s five forms on its own line, none read as its description
+        forms = [line[20:] for line in lines if line[20:].startswith("prefer ")]
+        self.assertEqual([form.split()[1] for form in forms],
+                         ["add", "reword", "reverse", "retire", "confirm"])
+
+    def test_r1_top_helps_adr_line_fits_its_width(self):
+        code, out, err = self.run_cli("help")
+        self.assertEqual((code, err), (0, ""))
+        groups = out.split("groups:\n", 1)[1].split("\n\n")[0].splitlines()
+        adr = [line for line in groups if line.startswith("  agentik-decisions help adr ")]
+        self.assertEqual(len(adr), 1, groups)
+        self.assertTrue(adr[0].endswith(", ".join(ADR)), adr)
+        self.assertTrue(all(len(line) <= 100 for line in out.splitlines()), out)
+
+    def test_r1_format_ones_group_pages_kept_byte_for_byte(self):
+        for group, digest in PIN_PAGES.items():
+            code, out, err = self.run_cli("help", group)
+            self.assertEqual((code, err), (0, ""), group)
+            self.assertEqual(hashlib.sha256(out.encode("utf-8")).hexdigest(), digest, group)
+
+    # R2: help topics
+
+    def test_r2_help_propose_and_accept_print_their_usage(self):
+        for verb in ("propose", "accept"):
+            code, out, err = self.run_cli("help", verb)
+            self.assertEqual((code, err), (0, ""), verb)
+            self.assertTrue(out.startswith("usage: agentik decisions %s " % verb), out)
+
+    def test_r2_help_serves_every_parser_verb_as_its_own_page(self):
+        subs = plug._subparsers(cli.build_parser()).choices
+        for verb in parser_verbs():
+            code, out, err = self.run_cli("help", verb)
+            self.assertEqual((code, err), (0, ""), verb)
+            self.assertEqual(out, subs[verb].format_help(), verb)
+
+    def test_r2_help_all_holds_each_verb_heading_in_helps_order(self):
+        code, out, err = self.run_cli("help", "all")
+        self.assertEqual((code, err), (0, ""))
+        names = parser_verbs()
+        headings = [line[:-1] for line in out.splitlines() if line[:-1] in names
+                    and line.endswith(":")]
+        self.assertEqual(headings, names)
+        self.assertEqual(len(headings), 27)
+        self.assertIn("  adr         %s (%s)" % (", ".join(ADR), ADR_SUMMARY), out)
+
+    def test_r2_an_unknown_topic_still_refuses(self):
+        code, out, err = self.run_cli("help", "nosuchtopic")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("unknown topic", err)
+        self.assertIn("no help topic 'nosuchtopic'", err)
+        self.assertIn("agentik decisions help", err)
+
+    def test_r2_top_help_passes_no_table(self):
+        with mock.patch("decisions.cli.described_verbs", wraps=cli.described_verbs) as spy:
+            code, _, err = self.run_cli("help")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(len(spy.call_args_list), 1)
+        args, kwargs = spy.call_args
+        self.assertEqual((len(args), kwargs), (1, {}))
