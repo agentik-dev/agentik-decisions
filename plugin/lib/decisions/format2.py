@@ -583,13 +583,15 @@ def legacy_area(folder, state, asked, refusal):
     if not headings or not asked.strip():
         raise refusal
     parsed, shaped, _on = found
-    # s4f1 R5: an area in force that `pick_area`'s rule names wins over a legacy heading
+    # s4f1 R5: an area in force wins over a legacy heading; review r1 B2: only by its exact
+    # name, a leading "The " left out, so a prefix picks among the legacy headings alone
     live = dict(areas(state))
-    own = lookup.pick_area(parsed._replace(areas=[Area(name, ("### " + name,), 0)
-                                                  for name in live]),
-                           asked, "show", legacy=False, absent=True)
-    if own is not None:
-        return area_text(own.name, live[own.name])
+    want = " ".join(asked.split()).lower()
+    wants = (want, want[4:]) if want.startswith("the ") and want[4:] else (want,)
+    own = [name for name in live
+           if any(w in lookup.area_keys(Area(name, (), 0)) for w in wants)]
+    if own:
+        return area_text(own[0], live[own[0]])
     pool = parsed._replace(areas=[heading for heading, _level in headings])
     area = lookup.pick_area(pool, asked, "show", legacy=False, absent=True)
     rest = asked.strip()[len(LEGACY):].strip()

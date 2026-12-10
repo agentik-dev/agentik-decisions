@@ -259,6 +259,17 @@ class R5(D66Base):
         self.assertTrue(self.ok("show", "--area", "The Build").startswith("### Build\n- 2.0 "))
         self.assertTrue(self.ok("show", "--area", "Build").startswith("### Build\n- 2.0 "))
 
+    def test_r5_a_prefix_of_the_area_in_force(self):
+        """review r1 B2: an area in force wins over a legacy heading only by its exact name;
+        a prefix of it picks among the legacy headings, as at the pin."""
+        self.fixture("\n### Bu\n\nThe legacy Bu text.\n", name="shadow")
+        self.assertEqual(self.ok("show", "--area", "Bu"), "### Bu\n\nThe legacy Bu text.\n")
+        self.fixture("\n### Notes\n\nA.\n", name="prefix")
+        self.assertIn("show: no area `Bui` is in force or in the archive's legacy text",
+                      flat(self.no("show", "--area", "Bui")))
+        self.fixture_n()
+        self.assertIn("show: no area `Bui` is in force", flat(self.no("show", "--area", "Bui")))
+
     def test_r5_zero_seven_and_a_fenced_seven(self):
         self.fixture("\n07. a zero seven\n\n```\n7. a fenced seven\n```\n", name="seven")
         err = self.no("show", "7")
