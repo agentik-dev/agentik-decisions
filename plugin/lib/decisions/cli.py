@@ -315,6 +315,50 @@ install-cli [--prefix P] [--force]
     one line says so and exits 0; --force places this one over it""",
 }
 
+# e8 R1 (n287): each verb's one summary on its group page, a whole phrase of at most two
+# wrapped lines; a stanza's text cut at its first `.` ended inside file names and ids
+SUMMARY = {
+    "show": "entries verbatim under their heading, a whole area, or a number only the archive "
+            "holds",
+    "find": "each entry whose title or body holds a word, and each legacy block that holds it",
+    "log": "a format-2 ledger's events from decisions/log.jsonl, oldest first",
+    "new": "the four-part question in OPEN-QUESTIONS.md, and on a format-1 ledger its "
+           "Proposed line",
+    "ask": "the open questions, rendered once through respeak, as AskUserQuestion or "
+           "ask_question calls",
+    "answer": "the owner's answer to an open question: a new entry, an amendment or none",
+    "render": "the lint, then the generated block in the CLAUDE.md beside the ledger, or in "
+              "PATH",
+    "init": "an empty ledger and its block in the CLAUDE.md beside it",
+    "migrate": "a format-1 ledger's import as format 2: its plan, or the import in one write",
+    "convert": "an imported ADR's conversion draft, its preview, or its rewrite",
+    "backlog": "each repo's NICE_TO_HAVE.md against its build order, or each row's state "
+               "against git",
+    "questions": "each repo's OPEN-QUESTIONS.md as one read, with each question's state",
+    "reply": "the owner's answer, at a terminal, typed onto an open question's answer line",
+    "expire": "the closed NICE items and the old S4 ones; --write appends them to "
+              "history/NICE-overflow.md",
+    "analyze": "churn from each repo's git history over a window, 14 days by default",
+    "audit": "the ledger's retire and rewrite candidates, or with --edits the commits that "
+             "change instruction text",
+    "rows": "each build row's stage from its folder and git, with its next act; `close` "
+            "marks a pushed row done",
+    "doctor": "the interpreter, the tool, the plugin, the provider, the ledger and respeak",
+    "describe": "this tool as one JSON object for the suite, and each setting it reads here",
+    "install-cli": "this plugin's lib/ frozen, and its launcher and links written under a "
+                   "prefix",
+    "propose": "a format-2 ledger's draft ADR in decisions/proposed/, under the next free "
+               "number",
+    "accept": "a format-2 ledger's drafts accepted, all or none, and DECISIONS.md rendered",
+    "reject": "a format-2 ledger's draft frozen as rejected; its number stays taken",
+    "prefer": "a format-2 ledger's preference added, reworded, reversed, retired or "
+              "confirmed",
+    "prefs": "a format-2 ledger's preferences in force, or those named; --lint checks them",
+    "trace": "a format-2 ledger's statements beside the .feature tests that cite them",
+    "milestone": "a format-2 ledger's milestone: its opening, what it owes, and its "
+                 "acceptance",
+}
+
 # ux13 R2: each verb's exit codes, the top help's at 7ca7b76, each code under a verb it
 # applies to; every verb also exits 2 on usage, as argparse refuses it
 EXITS = {
@@ -538,16 +582,13 @@ def group_help(group_name):
     for verb in verbs_tuple:
         stanza = DETAIL[verb].splitlines()
         # e7 R1: a stanza's forms are its unindented lines before the first indented one
-        # (`prefer` has five); the description is the text after them up to the first period
+        # (`prefer` has five); e8 R1 (n287): its summary is SUMMARY's whole phrase
         nforms = next((i for i, ln in enumerate(stanza) if ln[:1].isspace()), len(stanza))
-        forms, rest = stanza[:max(nforms, 1)], stanza[max(nforms, 1):]
-        desc = " ".join(ln.strip() for ln in rest).split(".")[0].strip()
+        forms = stanza[:max(nforms, 1)]
         lines.append("  %-18s%s" % (verb, forms[0]))
         lines += ["  %-18s%s" % ("", form) for form in forms[1:]]
-        if desc:
-            for wrapped in textwrap.wrap(desc, 76, initial_indent="                    ",
-                                         subsequent_indent="                    "):
-                lines.append(wrapped)
+        lines += textwrap.wrap(SUMMARY[verb], 76, initial_indent="                    ",
+                               subsequent_indent="                    ")
     lines += [
         "",
         "agentik decisions <verb> --help gives one verb's full forms, flags, and exit codes.",

@@ -1,0 +1,137 @@
+"""e8-group-summaries: row n287. R1: each verb on a group page (`help ledger`, `help records`,
+`help system`, `help adr`) gets one summary that is a whole phrase, wrapped to at most two
+lines of the page's text, in place of its description cut at the first `.`. The forms the page
+lists, the verb pages, the top help, `help all` and `describe --json` are kept. Every case runs
+in a temp home; no case reads a ledger."""
+
+import hashlib
+import io
+from unittest import mock
+
+import decisions
+from decisions import cli, plug
+from tests.hermetic import Hermetic
+
+GROUP_NAMES = ("ledger", "records", "system", "adr")
+INDENT = " " * 20
+
+# The tails a summary cut inside a file name, an id or a sentence ends in (row n287)
+CUT_TAILS = ("CLAUDE", "OPEN-QUESTIONS", "NICE_TO_HAVE", "history/NICE-overflow",
+             "decisions/log", " N", "the")
+
+# The pin's pages (e73ff34, 0.46.5), the version replaced by VERSION: sha256 of stdout
+PIN_UNCHANGED = {
+    ("help",): "ef4b63039d99deb76b17438740865b4d749c04c945ef3ea487d80be6470ef5ee",
+    ("describe", "--json"): "3a0c15c64c461df76809cd3198fd2d175430f4dfecfbde1359cdadd4d645a562",
+}
+# The verb pages and `help all` are argparse's text, which differs between Python 3.9 and
+# 3.12; so the pin is held on their sources: sha256 of the repr of each table at e73ff34
+PIN_SOURCES = {
+    "DETAIL": "e2106ae7e7a1ae1d90e807c0171d4fb4d3169599390c21c3db15bd1e197276c2",
+    "EXITS": "a52cfb702352910f2ea7497c6cac419b8a5536b974377089eb15479b7bd4ec52",
+    "GROUPS": "45f033a300b04d08c4b71636dacdbd60f74394505d4d7a9271d2502dc1d19521",
+}
+
+
+def parser_verbs():
+    """The verbs `cli.build_parser` adds, in help's order."""
+    return list(plug._subparsers(cli.build_parser()).choices)
+
+
+def e7_forms(verb):
+    """The form lines e7's group page prints for a verb: its stanza's unindented lines
+    before the first indented one."""
+    stanza = cli.DETAIL[verb].splitlines()
+    nforms = next((i for i, ln in enumerate(stanza) if ln[:1].isspace()), len(stanza))
+    return stanza[:max(nforms, 1)]
+
+
+def digest(text):
+    text = text.replace(cli.VERSION, "VERSION")
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+class GroupSummaries(Hermetic):
+
+    def run_cli(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("decisions.cli.locate", side_effect=AssertionError("unexpected locate")):
+            code = decisions.main(list(argv), out=out, err=err)
+        return code, out.getvalue(), err.getvalue()
+
+    def page(self, group):
+        """`help <group>` read as {verb: (forms, summary lines)}, in the page's order."""
+        code, out, err = self.run_cli("help", group)
+        self.assertEqual((code, err), (0, ""), group)
+        lines = out.splitlines()
+        self.assertEqual(lines[1:3], ["", "%s:" % group])
+        body = lines[3:lines.index("", 3)]
+        verbs = {}
+        for line in body:
+            if line[2:3] != " ":
+                verb = line.split()[0]
+                verbs[verb] = ([line[20:]], [])
+            elif line[20:] in e7_forms(verb) and not verbs[verb][1]:
+                verbs[verb][0].append(line[20:])
+            else:
+                self.assertTrue(line.startswith(INDENT), line)
+                verbs[verb][1].append(line[20:])
+        return verbs
+
+    def pages(self):
+        merged = {}
+        for group in GROUP_NAMES:
+            merged.update(self.page(group))
+        return merged
+
+    def test_r1_the_group_pages_hold_every_verb(self):
+        pages = self.pages()
+        self.assertEqual(sorted(pages), sorted(parser_verbs()))
+        self.assertEqual(len(pages), 27)
+
+    def test_r1_no_summary_ends_inside_a_name_an_id_or_a_sentence(self):
+        for verb, (_, summary) in self.pages().items():
+            text = " ".join(summary)
+            self.assertTrue(text, verb)
+            for tail in CUT_TAILS:
+                self.assertFalse(text.endswith(tail), (verb, text))
+
+    def test_r1_the_four_cut_summaries_of_the_row_are_whole(self):
+        pages = self.pages()
+        cut = {"render": "in the CLAUDE", "questions": "each repo's OPEN-QUESTIONS",
+               "accept": "drafts N", "trace": "statements beside the"}
+        for verb, tail in cut.items():
+            text = " ".join(pages[verb][1])
+            self.assertFalse(text.endswith(tail), (verb, text))
+            self.assertNotIn("CLAUDE ", text + " ", verb)
+            self.assertNotIn("OPEN-QUESTIONS ", text + " ", verb)
+
+    def test_r1_each_summary_wraps_to_at_most_two_lines(self):
+        for verb, (_, summary) in self.pages().items():
+            self.assertIn(len(summary), (1, 2), (verb, summary))
+            for line in summary:
+                self.assertLessEqual(len(INDENT + line), 76, (verb, line))
+
+    def test_r1_each_group_page_lists_every_form_line_e7_prints(self):
+        for verb, (forms, _) in self.pages().items():
+            self.assertEqual(forms, e7_forms(verb), verb)
+
+    def test_r1_the_verb_pages_and_help_all_are_kept(self):
+        for name, pinned in PIN_SOURCES.items():
+            text = repr(getattr(cli, name))
+            self.assertEqual(hashlib.sha256(text.encode("utf-8")).hexdigest(), pinned, name)
+        parser = cli.build_parser()
+        subs = plug._subparsers(parser).choices
+        for verb in parser_verbs():
+            for argv in (("help", verb), (verb, "--help")):
+                code, out, err = self.run_cli(*argv)
+                self.assertEqual((code, err), (0, ""), argv)
+                self.assertEqual(out, subs[verb].format_help(), argv)
+        code, out, err = self.run_cli("help", "all")
+        self.assertEqual((code, err, out), (0, "", cli.all_help(parser)))
+
+    def test_r1_the_top_help_and_describe_are_kept(self):
+        for argv, pinned in PIN_UNCHANGED.items():
+            code, out, err = self.run_cli(*argv)
+            self.assertEqual((code, err), (0, ""), argv)
+            self.assertEqual(digest(out), pinned, argv)

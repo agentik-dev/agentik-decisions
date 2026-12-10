@@ -15,11 +15,12 @@ from tests.hermetic import Hermetic
 ADR = ("propose", "accept", "reject", "prefer", "prefs", "trace", "milestone")
 ADR_SUMMARY = "propose, accept and trace a format-2 ledger's ADRs and preferences"
 
-# The pin's group pages (e979ac9, 0.46.4): sha256 of `help <group>`'s stdout
+# The group pages as e8 R1 (n287) gives each verb one summary: sha256 of `help <group>`'s
+# stdout (e979ac9's were f41be194, 32e9e6f7 and 85d38352)
 PIN_PAGES = {
-    "ledger": "f41be194609aa5375f57f21cbc1aeb4c9620211fdbe83e3a6ac2bf4931a1d0cf",
-    "records": "32e9e6f795396583f0f975fb3a22fd1b4bcf538449990ecc0bbb5bbc6a88e805",
-    "system": "85d383526e38b2738a7d2dc26ddd644ce53ba1a0183ed48a656f4298d88b4318",
+    "ledger": "beb8c27a10b6cf18ddaf4431952a545f82870c4f640de8b99d21d71435014526",
+    "records": "81fee8409ce86f743042551b80099937fa6a93bb11d7c84887ed9cc80bcf309e",
+    "system": "7b62fdf3a246ce25060f54aa93d4a41a019b5192ad4c3a8fa95f693192144c8b",
 }
 
 
