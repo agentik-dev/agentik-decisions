@@ -45,7 +45,12 @@ IMPORTED = re.compile(r"^- ([0-9]+\.0) (.+)$")
 STRAY = re.compile(r"\((?:rewords|replaces)\b", re.IGNORECASE)
 # R3: `MUST NOT` and `SHOULD NOT` are one keyword each, tried before `MUST` and `SHOULD`.
 KEYWORD = re.compile(r"\b(?:MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)\b")
-VERIFIED = re.compile(r"\bverified(?:\s+by\b|\s*:)", re.IGNORECASE)
+# s4a R2: `precise`'s keyword. `_MUST_` and `__MUST__` count, as `*MUST*` does; a keyword
+# joined by `-` to a word, as `MUST-NOT`, is not that keyword. `migrate` keeps `KEYWORD`
+PRECISE_KEYWORD = re.compile(r"(?<![\w-])_{0,2}(MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)_{0,2}"
+                             r"(?![\w-])")
+# s4a R2: `verified-by` is the clause too
+VERIFIED = re.compile(r"\bverified(?:(?:\s+|-)by\b|\s*:)", re.IGNORECASE)
 TEST_SHAPED = re.compile(r"\b(?:Test[A-Z][A-Za-z0-9_]*|test_[A-Za-z0-9_]+)\b")
 A_DATE = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b")
 # d56 R4: the two keys that name preferences, and the attribute each is read into
@@ -328,11 +333,11 @@ def _operations(number, lines, span):
 
 def precise(sentence, rules=None):
     """(refusals, warnings) of one statement's `sentence` (R3). Code spans and double-quoted
-    text are set aside first, as `vocab` sets them aside; `rules` is
+    text are set aside first, s4a R2: each that opens and closes in order; `rules` is
     `vocab.load_vocabulary`'s result. `parse` never runs it: a draft may be imprecise."""
-    bare = _set_aside(sentence)
+    bare = vocab.IN_ORDER_SPAN.sub(" ", sentence)
     refusals, warnings = [], []
-    keywords = [" ".join(word.split()) for word in KEYWORD.findall(bare)]
+    keywords = [" ".join(word.split()) for word in PRECISE_KEYWORD.findall(bare)]
     if not keywords:
         refusals.append("no RFC 2119 keyword (MUST, MUST NOT, SHOULD, SHOULD NOT or MAY, "
                         "in capitals)")

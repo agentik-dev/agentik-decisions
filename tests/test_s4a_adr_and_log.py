@@ -40,5 +40,30 @@ class R1(unittest.TestCase):
                                        "from `spoold.conf`.\n- retires 2.0\n"))
         self.assertEqual(parsed.removes, {"2.0": ("retires", None)})
 
+
+class R2(unittest.TestCase):
+    """R2: `precise` and note N5's cases."""
+
+    def test_r2_underscores_count_as_the_keyword(self):
+        for word in ("_MUST_", "__MUST__", "*MUST*"):
+            self.assertEqual(refused("`spoold` %s log each job." % word), [], word)
+
+    def test_r2_a_keyword_joined_by_a_hyphen_is_not_the_keyword(self):
+        self.assertEqual(refused("`spoold` MUST-NOT log a job, and MAY log a queue."), [])
+        self.assertEqual(refused("`spoold` MUST log a SHOULD-level job."), [])
+        self.assertIn("no RFC 2119 keyword", refused("`spoold` MUST-NOT log a job.")[0])
+
+    def test_r2_verified_by_is_refused(self):
+        self.assertIn("a `verified by` clause: the test names its statement, not the reverse",
+                      refused("`spoold` MUST log each job, verified-by the queue tests."))
+
+    def test_r2_an_inverted_pair_sets_aside_nothing(self):
+        many = "2 RFC 2119 keywords (MUST, SHOULD), where one is allowed"
+        self.assertEqual(refused('`spoold` MUST serve x" and SHOULD log "y.'), [many])
+        self.assertEqual(refused("spoold MUST serve x` and SHOULD log `y."), [many])
+
+    def test_r2_spans_in_order_are_still_set_aside(self):
+        self.assertEqual(refused('`spoold` MUST log "SHOULD" as text, and `MAY` too.'), [])
+
 if __name__ == "__main__":
     unittest.main()

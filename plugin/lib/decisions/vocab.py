@@ -17,6 +17,11 @@ VOCABULARY_REL = os.path.join(".agentik", "vocabulary.yaml")
 NO_AUTO_VOCAB_VARS = ("AGENTIK_NO_AUTO_VOCAB", "RESPEAK_NO_AUTO_VOCAB")
 CODE_SPAN = re.compile(r"`[^`\n]+`")
 QUOTED_SPAN = re.compile(r'"[^"\n]+"')
+# s4a R2: a code span or a double-quoted span that opens and closes in order: its mark opens
+# with no word character before it and no blank after it, and closes with no blank before
+# it and no word character after it, so a closing mark then an opening mark is no span
+IN_ORDER_SPAN = re.compile(r'(?<!\w)(?:`(?=[^\s`])[^`\n]*(?<=[^\s`])`'
+                           r'|"(?=[^\s"])[^"\n]*(?<=[^\s"])")(?!\w)')
 DEFAULT_ROW_CODE_PATTERN = (
     r"(?<![vV./-])\b(?!k8s\b|p2p\b|c2c\b)(?:(?:nm|al|hw|ux|nw|bs|lr|sc|ak|ar|dc|fk|rp|rw"
     r"|sq|sr|sw|sd|pl|lg|ld|fl|hk|gs|rj|lk|ab|aw|rl|pd|ci|bl|da)[0-9]{1,3}[a-z0-9]*"
