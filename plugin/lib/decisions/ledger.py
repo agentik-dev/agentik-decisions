@@ -335,23 +335,51 @@ def scalar(raw):
     return text
 
 
-def refuse_format(path, text, cwd=None):
+# e2 R1: a front matter line a YAML reader may take as `format: 2` where `format_of` does
+# not: the key in any case, indented or quoted, or a flow mapping `{...}` that holds it
+ANY_FORMAT_KEY = re.compile(r"[ \t]*([\"']?)format\1[ \t]*:(.*)$", re.IGNORECASE)
+FLOW = re.compile(r"[ \t]*\{(.*)\}[ \t]*(?:#.*)?$")
+
+
+def refuse_format(path, text, cwd=None, write=False):
     """d45 R2: a FormatRefusal naming `path` when `text` is a format this version does not
-    read; nothing otherwise."""
+    read; nothing otherwise. e2 R1: with `write`, also when `format_of` reads format 1 and
+    a YAML reader would read format 2: a second `format` key, a key after an unclosed
+    front matter's `---`, the key in another case, indented or quoted, or a flow mapping
+    that holds it. The refusal names the file and the line."""
     value = format_of(text)
     if value != READ_FORMAT:
         raise FormatRefusal("%s: format %s is not read by agentik-decisions %s; install a "
                             "version that reads it" % (display(path, cwd), value, VERSION))
+    lines = text.splitlines()
+    if not write or not lines or lines[0].lstrip("\ufeff").strip() != "---":
+        return
+    for n, line in enumerate(lines[1:], 2):
+        if line.strip() == "---":
+            return
+        found, flow = ANY_FORMAT_KEY.match(line), FLOW.match(line)
+        pairs = [found.group(2)] if found else [
+            item.partition(":")[2] for item in (flow.group(1).split(",") if flow else ())
+            if item.partition(":")[1] and item.partition(":")[0].strip().strip("\"'").lower()
+            == "format"]
+        if any(scalar(raw) == "2" for raw in pairs):
+            raise FormatRefusal("%s:%d: a YAML reader takes `%s` as format 2, and this tool "
+                                "reads the ledger as format 1; write one lower-case `format:` "
+                                "key at the start of its line, inside a front matter closed "
+                                "by `---`; nothing written" % (display(path, cwd), n,
+                                                               line.strip()))
 
 
-def format_guard(path, cwd=None):
+def format_guard(path, cwd=None, write=False):
     """d45 R3: `path`, once its front matter names the format this version reads; a file
-    that cannot be read passes, and the read that follows reports it as before."""
+    that cannot be read passes, and the read that follows reports it as before. e2 R1: a
+    verb that writes the ledger passes `write`, so `refuse_format` also refuses a front
+    matter a YAML reader reads as format 2; a read is unchanged."""
     try:
         text = read_text(path)
     except Refusal:
         return path
-    refuse_format(path, text, cwd)
+    refuse_format(path, text, cwd, write)
     return path
 
 
