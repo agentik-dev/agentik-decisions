@@ -31,6 +31,11 @@ entry's bytes are its line's in the folder's file `render --scope tree` writes.
 `--json` lists the first as `every_session_entries`, `marks` `[]` when none, and keeps
 `candidates`, the marked entries, as d33 had it. The text ends naming the owner's way to act: `new`, `ask` and `answer`.
 
+c7 R2 (n272): on a format-2 ledger the same checks run over the ADRs with a statement in
+force, `audit2` says how, in the same JSON shape; a check that cannot run there is named
+`not run`, never passed, and the text ends with that ledger's verbs, `propose` and
+`accept`.
+
 It parses the ledger tolerantly, as `show` does, and runs only `git rev-parse` and
 `git --no-optional-locks grep`, each bounded at `common.GIT_TIMEOUT`; it writes no
 file and takes no lock. Exit 0 whenever the view printed; 2 for usage, an unreadable
@@ -52,20 +57,21 @@ edit made in its resolution is seen there; a clean merge of two edits to separat
 of one file differs from both parents and is listed too (d37 r1 F3).
 """
 
+import collections
 import fnmatch
 import json
 import os
 import re
 import subprocess
 
-from . import common, render
+from . import common, format2, render
 from .common import Refusal, git_top, keeps_crlf, on_disk, read_text
-from .ledger import (IN_FORCE, IN_FORCE_CAP, amended, display, final_parenthetical, is_tree,
-                     load)
+from .ledger import (EVERY_SESSION, IN_FORCE, IN_FORCE_CAP, TREE_SESSION, amended, display,
+                     final_parenthetical, format_of, is_tree, load)
 from .ledger import is_every as in_every
 
-__all__ = ["cmd_audit", "cmd_edits", "edits", "guarded", "audit", "as_text", "tree_of",
-           "MARKS", "OWNER"]
+__all__ = ["cmd_audit", "cmd_edits", "edits", "guarded", "audit", "audit2", "as_text",
+           "tree_of", "MARKS", "OWNER", "OWNER2"]
 
 MARKS = ("P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8")
 AMENDED_AT = 3
@@ -89,6 +95,21 @@ OWNER = ("audit edits nothing. The owner acts in one batch: `agentik decisions n
          "retire or rewrite question, `ask` asks them, `answer` enters each: a rewrite is "
          "`answer N --amends M --shorter`, a retire moves the entry's line under "
          "`## Superseded`.")
+# c7 R2: a format-2 ledger's citations, `@adr-N.K` among them, and its lines
+WORDS2 = ("adr", "adrs", "entry", "entries", "statement", "statements")
+TOKEN2 = re.compile(r"\d+(?:\.\d+)?|\bto\b|-", re.IGNORECASE)
+STATEMENT_LINE = re.compile(r"^- (\d+)\.\d+ ")
+ADR_LINE = re.compile(r"^- (\d+) ")
+CLAUSE_END = re.compile(r"[.;](?:\s|$)")
+NOT_RUN = {
+    "P4": "not run: P4 (a tail longer than its paragraph): no imported ADR is in force, and an "
+          "ADR accepted in format 2 has no tail",
+    "P5": "not run: P5 (an ADR nothing cites): no repo of the tree was read",
+    "P7": "not run: P7 (a subject that is process, not product; hq entry 7): a reader "
+          "confirms it"}
+OWNER2 = ("audit edits nothing. The owner acts in one batch: `agentik decisions propose --title "
+          "T --area A` drafts the ADR that rewords or retires a statement, and `agentik "
+          "decisions accept N --preview` shows it before the owner's yes.")
 
 
 def aliases_of(top):
@@ -108,19 +129,30 @@ def cites_pattern(aliases):
                       r"(\d+(?:\s*(?:,|and|or|to|-)\s*\d+)*)" % names, re.IGNORECASE)
 
 
-def cited_numbers(text, pattern):
+def cites_pattern2(aliases):
+    """c7 R2: format 1's citations, `ADR N`, `ADRs N and M`, `statement N.K` and the tag
+    `@adr-N.K`, any case; a statement `N.K` cites ADR N."""
+    names = "|".join(re.escape(a) for a in sorted(set(aliases) | set(WORDS2), key=len,
+                                                  reverse=True))
+    return re.compile(r"(?<![\w-])(?:(?:%s)(?:\s+(?:%s))?\s+|@adr-)"
+                      r"(\d+(?:\.\d+)?(?:\s*(?:,|and|or|to|-)\s*\d+(?:\.\d+)?)*)"
+                      % (names, "|".join(WORDS2)), re.IGNORECASE)
+
+
+def cited_numbers(text, pattern, tokens=SPAN_TOKEN):
     """The numbers `text` cites. `N to M` and `N-M` name every number from N to M when
-    N < M <= N + RANGE_MAX; a date's `YYYY-MM-DD` names its parts only."""
+    N < M <= N + RANGE_MAX; a date's `YYYY-MM-DD` names its parts only; a statement
+    `N.K`, which `tokens` finds on a format-2 ledger, names N."""
     found = set()
     for match in pattern.finditer(text):
         group = match.group(1)
         spans = not DATE.search(group)
         last, ranged = None, False
-        for token in SPAN_TOKEN.findall(group):
-            if not token.isdigit():
+        for token in tokens.findall(group):
+            if not token[0].isdigit():
                 ranged = True
                 continue
-            n = int(token)
+            n = int(token.split(".")[0])
             if spans and ranged and last is not None and last < n <= last + RANGE_MAX:
                 found.update(range(last, n + 1))
             else:
@@ -188,10 +220,18 @@ def citations(entries, real, top, repos):
     # still pick it; the Python pattern decides what is cited (d33 fold, F2).
     ere = "(entry|entries|%s)([[:space:]]|$)" % "|".join(
         ERE_SPECIAL.sub(r"\\\1", a) for a in aliases)
-    unread = []
+    found, unread = cited_in_files(repos, ere, pattern, SPAN_TOKEN, [real])
+    return cited | found, unread
+
+
+def cited_in_files(repos, ere, pattern, tokens, skip):
+    """(the numbers the tracked text files of `repos` cite, the repos git could not read);
+    each path of `skip`, a file or a folder, is left out."""
+    cited, unread = set(), []
     for repo in repos:
-        inside = real.startswith(repo.rstrip(os.sep) + os.sep)
-        files = grep_files(repo, ere, [os.path.relpath(real, repo)] if inside else [])
+        exclude = [os.path.relpath(path, repo) for path in skip
+                   if path.startswith(repo.rstrip(os.sep) + os.sep)]
+        files = grep_files(repo, ere, exclude)
         if files is None:
             unread.append(repo)
             continue
@@ -202,14 +242,14 @@ def citations(entries, real, top, repos):
                     text = handle.read()
             except OSError:
                 continue
-            cited |= cited_numbers(text, pattern)
+            cited |= cited_numbers(text, pattern, tokens)
     return cited, unread
 
 
-def gone(entry, roots, verbs):
-    """The backticked paths and decisions verbs of `entry` that resolve nowhere."""
+def gone(text, roots, verbs):
+    """The backticked paths and decisions verbs of `text` that resolve nowhere."""
     missing = []
-    for token in TICKED.findall(entry.body):
+    for token in TICKED.findall(text):
         token = token.strip()
         verb = VERB.match(token)
         if verb:
@@ -295,7 +335,7 @@ def audit(path, repos, missing, verbs):
             marks.append(("P4", "tail %d B, paragraph %d B" % (tail_b, body_b)))
         if any_read and entry.number not in cited:
             marks.append(("P5", "nothing in the tree cites it"))
-        lost = gone(entry, roots, verbs)
+        lost = gone(entry.body, roots, verbs)
         if lost:
             marks.append(("P6", "gone: " + ", ".join(lost)))
         row = {"number": entry.number, "title": entry.title, "area": entry.area,
@@ -330,13 +370,164 @@ def audit(path, repos, missing, verbs):
             "tree": [r for r in repos if r not in unread], "not_read": missing + unread}
 
 
-def as_text(v, names=None):
-    """The text view; `names` maps a repo's path to the name its row gives it."""
+def tail_of(state, number):
+    """c7 R2: the tail of ADR `number` when `migrate --import` made it, its context
+    without the parentheses; "" for any other ADR, which has no tail."""
+    parsed = state.adrs.get(number)
+    if parsed is None or not any(e["event"] == "import" for _, e in state.logged.get(number, ())):
+        return ""
+    context = parsed.sections.get("Context", "").strip()
+    return context[1:-1] if context.startswith("(") and context.endswith(")") else ""
+
+
+def moved_clause(text, tail):
+    """c7 R2: P3's quote: the clause of a `tail` that says it moved, as format 1 quotes it,
+    else the sentence of a context that does; None when neither says it."""
+    found = MOVED.search(text)
+    if found is None:
+        return None
+    if tail:
+        start = text.rfind(";", 0, found.start()) + 1
+        return text[start:].split(";")[0].strip()
+    starts = [m.end() for m in CLAUSE_END.finditer(text, 0, found.start())]
+    end = CLAUSE_END.search(text, found.end())
+    clause = text[starts[-1] if starts else 0:end.end() if end else len(text)].strip()
+    return clause[:-1].strip() if clause.endswith(";") else clause
+
+
+def amended_times(state, tails):
+    """c7 R2: {statement in force: how many times it was amended}: each rewording in its
+    chain, and at the chain's root an imported `N.0`'s tail's count, as format 1 counts."""
+    prior = collections.defaultdict(list)
+    for old, news in state.reworded.items():
+        for new in news:
+            prior[new].append(old)
+
+    def times(ident, seen):
+        if ident in seen:
+            return 0
+        own = amended(tails.get(int(ident.split(".")[0]), "")) if ident.endswith(".0") else 0
+        return max([own] + [1 + times(old, seen | {ident}) for old in prior.get(ident, ())])
+
+    return {ident: times(ident, frozenset()) for ident in state.live}
+
+
+def lines_of(text, crlf, pattern):
+    """{N: the bytes of the lines of `text` that `pattern` gives to ADR N, line ends
+    included}."""
+    found = collections.Counter()
+    for line in text.split("\n"):
+        match = pattern.match(line)
+        if match:
+            found[int(match.group(1))] += on_disk(line + "\n", crlf)
+    return found
+
+
+def audit2(path, repos, missing, verbs):
+    """c7 R2 (n272): `audit`'s view of the format-2 ledger at `path`, in format 1's shape,
+    over the ADRs with a statement in force. P1 counts those ADRs against the cap; P2, a
+    statement amended three or more times; P3, an ADR's context, or an imported ADR's
+    tail, that says it moved; P4, an imported ADR's tail longer than its `N.0`; P5, an ADR
+    that no statement of another ADR in force and no tracked text file of the tree outside
+    the ledger and its folder cites; P6, over each statement in force; P8, as format 1.
+    P4 with no imported ADR in force, P5 with no repo read, and P7 are named not run."""
+    folder = format2.folder_of(path)
+    state = format2._state(folder, "audit")
+    view = format2.View(read_text(path), state)
+    real = os.path.realpath(path)
+    top = os.path.realpath(git_top(os.path.dirname(real)) or os.path.dirname(real))
+    target = os.path.join(os.path.dirname(path), render.TARGET)
+    crlf = keeps_crlf(target)
+    generated = render.block(view, path, target)
+    every_b, others_b = lines_of(generated, crlf, STATEMENT_LINE), lines_of(generated, crlf,
+                                                                           ADR_LINE)
+    statements = collections.defaultdict(list)
+    for ident in sorted(state.live, key=format2.ident_key):
+        statements[state.live[ident][1]].append(ident)
+    numbers = sorted(statements)
+    area = {n: (state.adrs[n].area or "").casefold() for n in numbers}
+    every = {n for n in numbers if area[n] == EVERY_SESSION.casefold()}
+    tree = {n for n in numbers if area[n] == TREE_SESSION.casefold()}
+    tree_b = {}
+    if tree:
+        tree_target, tree_text = render.tree_file(view, path)
+        tree_b = lines_of(tree_text, keeps_crlf(tree_target), STATEMENT_LINE)
+    tails = {n: tail_of(state, n) for n in state.adrs}
+    imported = {n for n in numbers if tails.get(n) and "%d.0" % n in state.live}
+    times = amended_times(state, tails)
+    aliases = aliases_of(top)
+    pattern = cites_pattern2(aliases)
+    cited = set()
+    for n in numbers:
+        for ident in statements[n]:
+            cited |= cited_numbers(state.live[ident][0], pattern, TOKEN2) - {n}
+    ere = "(%s)([[:space:]]|$)|@adr-[0-9]" % "|".join(
+        ERE_SPECIAL.sub(r"\\\1", a) for a in sorted(set(aliases) | set(WORDS2)))
+    found, unread = cited_in_files(repos, ere, pattern, TOKEN2,
+                                   [real, os.path.realpath(folder)])
+    cited |= found
+    any_read = len(unread) < len(repos)
+    roots = [top] + [r for r in repos if r != top] + [os.path.dirname(top)]
+    candidates, every_rows, tree_rows = [], [], []
+    for n in numbers:
+        parsed, marks = state.adrs[n], []
+        long_ = ["%s amended %d times" % (i, times[i]) for i in statements[n]
+                 if times[i] >= AMENDED_AT]
+        if long_:
+            marks.append(("P2", ", ".join(long_)))
+        tail = tails[n] if n in imported else ""
+        clause = moved_clause(tail or parsed.sections.get("Context", ""), tail)
+        if clause:
+            marks.append(("P3", '"%s"' % clause))
+        if n in imported:
+            tail_b, body_b = len(tail.encode()), len(state.live["%d.0" % n][0].encode())
+            if tail_b > body_b:
+                marks.append(("P4", "tail %d B, paragraph %d B" % (tail_b, body_b)))
+        if any_read and n not in cited:
+            marks.append(("P5", "nothing in the tree cites it"))
+        lost = [t for i in statements[n] for t in gone(state.live[i][0], roots, verbs)]
+        if lost:
+            marks.append(("P6", "gone: " + ", ".join(lost)))
+        row = {"number": n, "title": parsed.title, "area": parsed.area,
+               "every_session": n in every, "tree": n in tree,
+               "bytes": every_b[n] if n in every else tree_b.get(n, 0) if n in tree
+               else others_b[n],
+               "marks": [{"mark": m, "lead": False, "evidence": e} for m, e in marks]}
+        if row["every_session"]:
+            every_rows.append(row)
+        if row["tree"]:
+            tree_rows.append(row)
+        if marks:
+            candidates.append(row)
+    candidates.sort(key=lambda c: (not c["every_session"], not c["tree"]))
+    leads = []
+    words = [(n, title_words(state.adrs[n].title)) for n in numbers]
+    for i, (a, wa) in enumerate(words):
+        for b, wb in words[i + 1:]:
+            shared = wa & wb
+            if len(shared) >= 2 and 2 * len(shared) > min(len(wa), len(wb)):
+                leads.append({"mark": "P8", "lead": True, "numbers": [a, b],
+                              "titles": [state.adrs[a].title, state.adrs[b].title],
+                              "shared": sorted(shared)})
+    return {"ledger": path, "in_force": len(numbers), "cap": IN_FORCE_CAP,
+            "at_cap": len(numbers) >= IN_FORCE_CAP, "every_session": len(every),
+            "every_session_cap": None, "every_session_entries": every_rows,
+            "tree_session": len(tree), "tree_session_entries": tree_rows,
+            "block_bytes": render.block_bytes(generated, crlf) or 0,
+            "candidates": candidates, "leads": leads,
+            "not_detected": ([] if imported else ["P4"]) + ([] if any_read else ["P5"])
+            + ["P7"],
+            "tree": [r for r in repos if r not in unread], "not_read": missing + unread}
+
+
+def as_text(v, names=None, adrs=False):
+    """The text view; `names` maps a repo's path to the name its row gives it; `adrs`, a
+    format-2 ledger's (c7 R2): its ADRs counted, the checks not run named, its verbs."""
     def name(path):
         return (names or {}).get(path) or os.path.basename(path)
-    lines = ["audit: %s: %d of %d in force%s, %d under Every session%s; the block is "
+    lines = ["audit: %s: %d of %d%s in force%s, %d under Every session%s; the block is "
              "%s B, loaded on every turn" % (
-                 display(v["ledger"]), v["in_force"], v["cap"],
+                 display(v["ledger"]), v["in_force"], v["cap"], " ADRs" if adrs else "",
                  " (P1, at the cap)" if v["at_cap"] else "", v["every_session"],
                  ", %d under Every session of the tree" % v["tree_session"]
                  if v.get("tree_session") else "", "{:,}".format(v["block_bytes"]))]
@@ -344,7 +535,8 @@ def as_text(v, names=None):
     if v.get("tree_session"):
         groups.append(("Every session of the tree, the tree's, paid every turn in each of "
                        "its repos:", "tree"))
-    for title, group in groups + [("Other entries in force:", "other")]:
+    for title, group in groups + [("Other %s in force:" % ("ADRs" if adrs else "entries"),
+                                   "other")]:
         rows = (v["every_session_entries"] if group == "every" else
                 v["tree_session_entries"] if group == "tree" else
                 [c for c in v["candidates"] if not c["every_session"] and not c["tree"]])
@@ -358,13 +550,16 @@ def as_text(v, names=None):
         lines.append("P8 %d %s / %d %s: share %s" % (
             lead["numbers"][0], lead["titles"][0], lead["numbers"][1], lead["titles"][1],
             ", ".join(lead["shared"])))
-    if "P5" in v["not_detected"]:
-        lines.append(NOT_DETECTED_P5)
-    lines.append(NOT_DETECTED)
+    if adrs:
+        lines += [NOT_RUN[mark] for mark in v["not_detected"]]
+    else:
+        if "P5" in v["not_detected"]:
+            lines.append(NOT_DETECTED_P5)
+        lines.append(NOT_DETECTED)
     lines.append("tree: %s" % (", ".join(name(r) for r in v["tree"]) or "none"))
     if v["not_read"]:
         lines.append("not read: %s" % ", ".join(name(r) for r in v["not_read"]))
-    lines.append(OWNER)
+    lines.append(OWNER2 if adrs else OWNER)
     return "\n".join(lines) + "\n"
 
 
@@ -453,9 +648,12 @@ def cmd_edits(args, out, err):
 
 
 def cmd_audit(args, path, out, err):
-    from .cli import VERBS
+    from .cli import VERBS, VERBS2
     repos, missing, names = tree_of(args, path)
-    v = audit(path, repos, missing, set(VERBS))
+    # c7 R2: `cli.dispatch2` passes a format-2 ledger, whose verbs P6 knows too
+    adrs = format_of(read_text(path)) == format2.FORMAT
+    v = audit2(path, repos, missing, set(VERBS) | set(VERBS2)) if adrs \
+        else audit(path, repos, missing, set(VERBS))
     out.write(json.dumps(v, indent=2) + "\n" if getattr(args, "json", False)
-              else as_text(v, names))
+              else as_text(v, names, adrs))
     return 0

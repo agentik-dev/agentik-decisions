@@ -138,6 +138,8 @@ class R2Audit(R2Base):
         self.assertTrue(out.startswith("audit: DECISIONS.md: 6 of 25 ADRs in force, 1 under "
                                        "Every session, 1 under Every session of the tree; "),
                         out)
+        self.assertIn("\nOther ADRs in force:\n6 Queue bound held  29 B  P2 6.1 amended 3 times\n",
+                      out)
 
     def test_r2_the_json_is_format_1s_shape(self):
         self.build()
