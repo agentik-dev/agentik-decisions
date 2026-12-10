@@ -365,18 +365,67 @@ class Named(Base):
             self.assertIn(name, mine)
 
 
+# m1 R4: the modules and the `os` calls that start a process
+STARTERS = ("subprocess", "pty", "multiprocessing")
+OS_STARTS = ("system", "popen", "fork", "forkpty", "spawn", "exec", "posix_spawn")
+# m1 R4: the one reach of `subprocess` the module makes, to catch git's timeout
+ALLOWED = "common.subprocess.TimeoutExpired"
+
+
+def dotted_names(tree):
+    """Each name of `tree` and each attribute chain on a name, as `a.b.c`, outermost
+    chains alone."""
+    inner = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
+    found = []
+    for node in ast.walk(tree):
+        if id(node) in inner or not isinstance(node, (ast.Attribute, ast.Name)):
+            continue
+        parts, here = [], node
+        while isinstance(here, ast.Attribute):
+            parts.insert(0, here.attr)
+            here = here.value
+        if isinstance(here, ast.Name):
+            found.append(".".join([here.id] + parts))
+    return found
+
+
+def process_reaches(source):
+    """m1 R4: each import, name or attribute chain of `source` that can start a process
+    outside `common.bounded*`: a module of STARTERS, or an `os` call of OS_STARTS; ALLOWED
+    is the one reach let through."""
+    tree = ast.parse(source)
+    found = [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
+             for alias in node.names if alias.name.split(".")[0] in STARTERS]
+    found += [node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+              and node.module and node.module.split(".")[0] in STARTERS]
+    # m1 r1 N5: a relative import, `from . import subprocess` among them, by its dots
+    found += ["." * node.level + (node.module + "." if node.module else "") + alias.name
+              for node in ast.walk(tree)
+              if isinstance(node, ast.ImportFrom) for alias in node.names
+              if alias.name in STARTERS or (node.module == "os" and not node.level
+                                            and alias.name.startswith(OS_STARTS))]
+    for name in dotted_names(tree):
+        parts = name.split(".")
+        if name == ALLOWED:
+            continue
+        if any(part in STARTERS for part in parts) or any(
+                part == "os" and index + 1 < len(parts)
+                and parts[index + 1].startswith(OS_STARTS)
+                for index, part in enumerate(parts)):
+            found.append(name)
+    return found
+
+
 class Unchanged(Base):
     """Row 7."""
 
     def test_unchanged_milestone_imports_no_subprocess(self):
+        # m1 R4: what the module calls and reaches, not its import lines alone
         from decisions import milestone
         with open(milestone.__file__, encoding="utf-8") as handle:
-            tree = ast.parse(handle.read())
-        imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import)
-                    for alias in node.names}
-        imported |= {node.module for node in ast.walk(tree)
-                     if isinstance(node, ast.ImportFrom) and node.module}
-        self.assertNotIn("subprocess", imported)
+            source = handle.read()
+        self.assertEqual(process_reaches(source), [])
+        self.assertIn("common.bounded_err", dotted_names(ast.parse(source)))
 
     def test_unchanged_a_result_file_is_byte_identical(self):
         self.build_d()

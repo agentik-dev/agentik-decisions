@@ -633,11 +633,18 @@ def cmd_log(args, path, out, err):
         _title, opened, accepted = state.milestones.get(number, (None, None, None))
         if opened is None:
             raise Refusal("log: no line of the log opens milestone %d" % number)
+        # m1 R3: a milestone accepted twice has no one fold; the lint's line names it
+        again = [problem for problem in adrlog._milestones(state.events)
+                 if ": milestone %d is accepted again; " % number in problem]
+        if again:
+            err.writelines("log: %s\n" % problem for problem in again)
+            return 1
         lines = [event_line(e, state) for e in state.events
                  if e["event"] in adrlog.MILESTONE_EVENTS and e["milestone"] == number]
         if accepted is not None:
             event = accepted[1]
-            then = adrlog._fold(state.adrs, state.events[:event["log"]])
+            # m1 R1: an ADR converted later holds its N.0 in this view
+            then = adrlog.before(state, event["log"])
             proven = event.get("proven")
             proven = {i for i in proven if isinstance(i, str)} if isinstance(proven, list) \
                 else set()
