@@ -183,6 +183,23 @@ class R3(D66Base):
                 self.assertTrue(shown[1].startswith("pkg/decisions/archive/DECISIONS.md:"),
                                 shown)
 
+    def test_r3_a_ledger_outside_a_checkout(self):
+        """review r1 B1: with no checkout above the ledger, the paths stay relative to the
+        ledger's folder, from that folder and from a subfolder alike."""
+        self.fixture()
+        shutil.rmtree(self.path(".git"))
+        os.makedirs(self.path("sub"))
+        for cwd, ledger in ((self.repo, "DECISIONS.md"),
+                            (self.path("sub"), "../DECISIONS.md")):
+            os.chdir(cwd)
+            with self.subTest(cwd=cwd):
+                found = self.ok("--ledger", ledger, "find", "--log", "printed")
+                self.assertIn("\ndecisions/archive/DECISIONS.md:", "\n" + found)
+                self.assertNotIn(self.tmp, found)
+                shown = self.ok("--ledger", ledger, "show", "90").splitlines()
+                self.assertTrue(shown[1].startswith("decisions/archive/DECISIONS.md:"),
+                                shown)
+
 
 class R4(Bare):
     """`describe config` on a format-2 file with no `decisions/` says what `doctor` says."""
