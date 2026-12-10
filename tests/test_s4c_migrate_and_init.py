@@ -330,6 +330,44 @@ class R5(Base):
         self.assertIn("init: decisions is already there and holds decisions/log.jsonl; nothing "
                       "written", self.refused("init", "--format", "2"))
 
+    def unlistable(self, *parts):
+        """The folder `parts` below the repo, mode 0o300: it can be written and entered, not
+        listed."""
+        os.chmod(self.path(*parts), 0o300)
+        self.addCleanup(os.chmod, self.path(*parts), 0o755)
+
+    def test_r5_b2_an_unlistable_folder_refuses_naming_it(self):
+        self.build()
+        os.mkdir(self.path("decisions"))
+        self.write(os.path.join("decisions", "0009-real.md"), "a real ADR\n")
+        self.unlistable("decisions")
+        self.assertIn("migrate: decisions/ cannot be listed: Permission denied; nothing "
+                      "written", self.refused("migrate", "--import"))
+        self.build(questions=None, name="fresh")
+        os.remove(self.path("DECISIONS.md"))
+        os.mkdir(self.path("decisions"))
+        self.write(os.path.join("decisions", "log.jsonl"), '{"real": 1}\n')
+        self.unlistable("decisions")
+        self.assertIn("init: decisions cannot be listed: Permission denied; nothing written",
+                      self.refused("init", "--format", "2"))
+        os.chmod(self.path("decisions"), 0o755)
+        self.assertEqual(self.read("decisions/log.jsonl"), b'{"real": 1}\n')
+
+    def test_r5_b2_an_unlistable_subfolder_refuses_naming_it(self):
+        self.build()
+        os.makedirs(self.path("decisions", "archive"))
+        self.write(os.path.join("decisions", "archive", "x.md"), "x\n")
+        self.unlistable("decisions", "archive")
+        self.assertIn("migrate: decisions/archive/ cannot be listed: Permission denied; "
+                      "nothing written", self.refused("migrate", "--import"))
+        self.build(questions=None, name="fresh")
+        os.remove(self.path("DECISIONS.md"))
+        os.makedirs(self.path("decisions", "proposed"))
+        self.write(os.path.join("decisions", "proposed", "0001-x.md"), "x\n")
+        self.unlistable("decisions", "proposed")
+        self.assertIn("init: decisions/proposed cannot be listed: Permission denied; nothing "
+                      "written", self.refused("init", "--format", "2"))
+
     def test_r5_a_refused_write_removes_the_folders_it_made(self):
         from decisions import migrate
         from decisions.common import Refusal

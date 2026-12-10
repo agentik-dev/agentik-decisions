@@ -425,13 +425,17 @@ def held_files(folder):
     """s4c R5, r1 B1: the paths that make `folder` more than an interrupted write's leftovers:
     `[folder]` itself when it is a file or a link, else each file and each link below it
     that is not a temp file of `commit_texts`. An interrupt removes nothing, so its temp
-    files and empty folders count as absent; a file it already replaced counts."""
+    files and empty folders count as absent; a file it already replaced counts. r1 B2: a
+    folder that cannot be listed may hold a file, so the walk raises its `OSError`."""
     if not os.path.lexists(folder):
         return []
     if os.path.islink(folder) or not os.path.isdir(folder):
         return [folder]
     prefix, held = temp_prefix(), []
-    for top, dirs, names in os.walk(folder):
+
+    def unlisted(exc):
+        raise exc
+    for top, dirs, names in os.walk(folder, onerror=unlisted):
         dirs.sort()
         held += [os.path.join(top, name) for name in sorted(names)
                  if not name.startswith(prefix)]
@@ -576,7 +580,13 @@ class Import:
                 line, message = problems[0]
                 raise Refusal("migrate: %s:%d: %s; `agentik decisions render --lint` lists "
                               "every problem%s" % (name, line, message, REFUSED))
-        held = held_files(self.folder)
+        try:
+            held = held_files(self.folder)
+        except OSError as exc:
+            # s4c r1 B2: a folder that cannot be listed counts as holding a file
+            raise Refusal("migrate: %s/ cannot be listed: %s%s" % (
+                ledger.display(exc.filename or self.folder, cwd), exc.strerror or exc,
+                REFUSED))
         if held:
             raise Refusal("migrate: %s/ exists beside the ledger already%s%s" % (
                 ledger.display(self.folder, cwd),

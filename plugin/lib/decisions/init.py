@@ -105,7 +105,12 @@ def init_format2(args, out, err):
         raise Refusal("init: the ledger %s would be its own CLAUDE.md; nothing written"
                       % display(path))
     adrs = format2.folder_of(path)
-    held = held_files(adrs)
+    try:
+        held = held_files(adrs)
+    except OSError as exc:
+        # s4c r1 B2: a folder that cannot be listed counts as holding a file
+        raise Refusal("init: %s cannot be listed: %s; nothing written"
+                      % (display(exc.filename or adrs), exc.strerror or exc))
     if held:
         # s4c R5, r1 B1: the temp files and empty folders an interrupted run left count as
         # absent; a written file is named
