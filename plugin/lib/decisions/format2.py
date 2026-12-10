@@ -10,6 +10,7 @@ folder and lints it.
 
 import collections
 import difflib
+import io
 import os
 import re
 import subprocess
@@ -255,22 +256,45 @@ def _render(args, path, out, err):
         texts = [] if text == view else [(path, view)]
         if prefs is not None and not prefs[2]:
             texts.append(prefs[:2])
-        # review r1 F1: DECISIONS.md has no block, so its line states the file's own bytes
-        sizes = [file_bytes(name) for name, _text in texts]
         if text == view:
             out.write("render: %s is fresh\n" % display(path))
-        if texts:
-            commit_texts(texts)
-        for (name, _text), before in zip(texts, sizes):
-            after = file_bytes(name)
-            out.write("render: wrote %s: %d B to %d B, %+d B\n"
-                      % (display(name), before, after, after - before))
-        if prefs is not None and prefs[2]:
-            out.write("render: %s is fresh\n" % display(prefs[0]))
+        return _written(args, View(text, state), path, texts, prefs, out, err)
     code = render.render_block(args, View(text, state), path, out, err)
-    if not (args.check or args.lint or getattr(args, "scope", None) == "tree"):
-        render.gate_said(out, "render", list_gates(path, err, "render"))  # d48 R8
     return 1 if stale or code else code
+
+
+def _written(args, ledger, path, texts, prefs, out, err):
+    """s4f2 R1: plain `render`'s writes, `texts` and the block, by one `commit_texts`, so
+    a refused or failed block leaves no file written. The block's lines are held until
+    then and follow the lines of `texts`, as they did when each had its own write."""
+    from . import render
+    sizes = [file_bytes(name) for name, _text in texts]  # review r1 F1: the file's bytes
+    pending, held_out = list(texts), io.StringIO()
+
+    def joined(writes):
+        commit_texts(pending + list(writes))
+        del pending[:]
+    real = render.commit_texts
+    render.commit_texts = joined
+    try:
+        code = render.render_block(args, ledger, path, held_out, err)
+        if pending:
+            commit_texts(pending)
+    except Exception:
+        out.write(held_out.getvalue())  # the lines printed before a refusal, as before
+        raise
+    finally:
+        render.commit_texts = real
+    for (name, _text), before in zip(texts, sizes):
+        after = file_bytes(name)
+        out.write("render: wrote %s: %d B to %d B, %+d B\n"
+                  % (display(name), before, after, after - before))
+    if prefs is not None and prefs[2]:
+        out.write("render: %s is fresh\n" % display(prefs[0]))
+    out.write(held_out.getvalue())
+    if getattr(args, "scope", None) != "tree":
+        render.gate_said(out, "render", list_gates(path, err, "render"))  # d48 R8
+    return code
 
 
 # R6: the bytes past which `render --lint` warns on an area of the live view
