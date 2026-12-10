@@ -870,18 +870,15 @@ def cmd_log(args, path, out, err):
         # s4f1 R2: a number whose file is gone is refused, as `show N` refuses it; e3 R1:
         # the archive named, as `show N` names it
         if number not in state.adrs and number not in _drafts(folder):
-            _archive_utf8(folder, "log", (LEDGER_NAME, ANSWERED))
-            if archive_lines(folder, number):
-                raise Refusal("log: no ADR %d is in %s or its %s/; %s/ holds it, and "
-                              "`agentik decisions show %d` prints its lines" % (
-                                  number, _named(folder, folder), DRAFTS,
-                                  _named(folder, os.path.join(folder, ARCHIVE)), number))
+            _archived(folder, number)
             raise Refusal(_no_adr(folder, number, "log"))
         lines = [event_line(e, state) for e in events if _names(e, number)]
     elif adr.IDENT.match(target.strip()):
         ident = target.strip()
         number = int(ident.split(".")[0])
         parsed = state.adrs.get(number)
+        if parsed is None and number not in _drafts(folder):
+            _archived(folder, number)  # review r1 N1: as `log N` points at the archive
         # d67b R6: a converted ADR's file no longer adds its N.0, which the log keeps
         if parsed is None or (ident not in parsed.adds and not (
                 number in state.converted and ident == "%d.0" % number)):
@@ -895,6 +892,17 @@ def cmd_log(args, path, out, err):
         raise Refusal("log: `%s` is neither an ADR number N nor a statement N.K" % target)
     out.writelines(line + "\n" for line in lines)
     return 0
+
+
+def _archived(folder, number):
+    """e3 R1: a Refusal of `log` for a number the archive holds, naming the archive and the
+    `show` that prints its lines; review r1 N1: for `log N` and `log N.K` alike."""
+    _archive_utf8(folder, "log", (LEDGER_NAME, ANSWERED))
+    if archive_lines(folder, number):
+        raise Refusal("log: no ADR %d is in %s or its %s/; %s/ holds it, and `agentik "
+                      "decisions show %d` prints its lines" % (
+                          number, _named(folder, folder), DRAFTS,
+                          _named(folder, os.path.join(folder, ARCHIVE)), number))
 
 
 def doctor_line(path, cwd=None):

@@ -43,6 +43,18 @@ class R1(D66Base):
                     "%s is no ADR; the archive holds it:" % number))
         self.assertEqual(snapshot(self.repo), before)
 
+    def test_r1_log_n_k_of_a_number_the_archive_holds(self):
+        """review r1 N1: `log N.K` points at the archive as `log N` does."""
+        self.fixture()
+        for ident, number in (("5.0", "5"), ("90.1", "90")):
+            with self.subTest(ident=ident):
+                self.assertIn("log: no ADR %s is in decisions or its proposed/; "
+                              "decisions/archive/ holds it, and `agentik decisions show %s` "
+                              "prints its lines" % (number, number),
+                              self.refused("log", ident))
+        self.assertIn("log: no ADR in decisions adds the statement 99.1",
+                      self.refused("log", "99.1"))
+
     def test_r1_log_n_of_a_number_nothing_holds(self):
         self.fixture()
         for number in ("7", "99"):
