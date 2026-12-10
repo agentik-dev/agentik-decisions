@@ -158,5 +158,5 @@ class AskWait(Base):
         self.rendered()
         self.assertEqual(self.ask()[0], 0)
         for block in questions.parse(self.read(self.questions)).blocks:
-            self.assertEqual(block.base, questions.digests(block.text) + (questions.MARK,))
+            self.assertTrue(questions.is_rendered(block))  # s4e R1: one mark after its digests
             self.assertEqual(answer.since(block), [])

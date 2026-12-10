@@ -89,13 +89,14 @@ new --title T --stands S --choice C --option "L: E" ... --recommend R [--report 
     its Proposed line in the ledger; on a format-2 ledger, the question alone under the next
     free number, and with --area A --statement S also draft ADR N holding its statements""",
     "ask": """\
-ask [N... | P<n>...] [--format claude|agy]
+ask [N... | P<n>...] [--format claude|agy] [--again]
     the open questions, rendered once through respeak and written back, as
     AskUserQuestion calls (default) or Antigravity ask_question calls (--format agy); on a
     format-2 ledger, the question file alone is written; a `Preference` question asks
     about each preference with two departures or more since its last change, at most
     four, and P<n> asks one alone; a last `Accept` question asks the drafts ready to
-    accept, as `accept --preview` prints them""",
+    accept, as `accept --preview` prints them; on format 1, --again renders each asked
+    question again, a kept render too""",
     "answer": """\
 answer N (--pick L | --other T) --source S [--text P | --add S]
     (--area A | --amends M [--shorter] [--title T] [--move-to A] | --no-entry)
@@ -716,6 +717,8 @@ def build_parser(term_obj=None):
     asks.add_argument("--format", choices=("claude", "agy"), default="claude",
                       help="JSON shape: claude (AskUserQuestion, default) or agy "
                            "(Antigravity ask_question)")
+    asks.add_argument("--again", action="store_true",
+                      help="format 1: render each asked question again, a kept render too")
 
     answer = add_verb("answer", parents=[ledger],
                              help="the owner's answer to question N, into the ledger")

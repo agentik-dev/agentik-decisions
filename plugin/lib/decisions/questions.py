@@ -24,8 +24,12 @@ typed since. A block has a base only when exactly one line above its answer line
 that exact shape (d42): with none, or with two or more, it has none, each such line
 stays in its text as any line does, and every line of it is the owner's. A second
 base line in a block is a problem; a block with none is not. A block whose render `ask`
-kept holds one D more at its end, MARK, the digest of `<!-- decisions: rendered -->`
-(ux16 R2): while its other Ds are its text's, `ask` renders it no more.
+kept holds one D more at its end, its mark (s4e R1): the first 8 hex digits of the sha256
+of the render's tag and the block's text as the file holds it, its base line out and
+each line's trailing blanks cut, so a whitespace-only edit changes it. The tag is what
+decides a render besides the text (`selector.render_tag`). While its other Ds are its
+text's and its mark is the text's under the tag of this run, `ask` renders it no more.
+A base line that ends in MARK, the mark before s4e (ux16 R2), renders once more.
 """
 
 import collections
@@ -35,7 +39,7 @@ import re
 from . import ledger
 
 __all__ = ["Block", "Questions", "parse", "replace_block", "remove_block", "add_answered",
-           "option_label", "is_decided", "digest", "digests", "stamped", "MARK", "is_rendered", "BASE", "HEAD", "DECIDED", "ANSWERED", "ANSWER", "LABELS",
+           "option_label", "is_decided", "digest", "digests", "stamped", "MARK", "mark_of", "source", "is_rendered", "BASE", "HEAD", "DECIDED", "ANSWERED", "ANSWER", "LABELS",
            "RECOMMENDED", "OPEN_CAP", "OPTIONS_MIN", "OPTIONS_MAX", "TAIL", "ANSWERED_LINE", "NAME"]
 
 NAME = "OPEN-QUESTIONS.md"
@@ -151,7 +155,7 @@ def digest(line):
     return hashlib.sha256(" ".join(line.split()).encode("utf-8")).hexdigest()[:8]
 
 
-# ux16 R2: the base line's last D after a render `ask` kept.
+# ux16 R2: the base line's last D after a render `ask` kept, before s4e R1's mark.
 MARK = digest("<!-- decisions: rendered -->")
 
 
@@ -168,20 +172,47 @@ def digests(text):
     return tuple(found)
 
 
-def is_rendered(block):
-    """True when `block`'s base line is its text's digests then MARK: its render was kept
-    and no line has changed since (ux16 R2)."""
-    return block.base == digests(block.text) + (MARK,)
+def source(text):
+    """Block text `text` as the file holds it once stamped: its heading, one blank line,
+    then its lines, base lines out, each line's trailing blanks cut, no blank line at
+    either end (s4e R1)."""
+    lines = [line.rstrip() for line in text.rstrip("\n").splitlines()]
+    rest = [line for line in lines[1:] if not BASE.match(line)]
+    while rest and not rest[0]:
+        rest.pop(0)
+    while rest and not rest[-1]:
+        rest.pop()
+    return "\n".join(lines[:1] + ([""] + rest if rest else []))
 
 
-def stamped(text, mark=False):
-    """Block text `text` with its base line, its own paragraph under the heading, MARK at
-    its end when `mark`; a base line it held goes."""
+def mark_of(text, tag):
+    """The mark of block text `text` rendered under `tag`: the first 8 hex digits of the
+    sha256 of the tag and `source(text)`, byte for byte (s4e R1)."""
+    return hashlib.sha256(("%s\n%s\n%s" % (MARK, tag, source(text))).encode("utf-8")) \
+        .hexdigest()[:8]
+
+
+def is_rendered(block, tag=None):
+    """True when `block`'s base line is its text's digests then its mark under `tag`: its
+    render was kept and no byte of it has changed since (ux16 R2, s4e R1). With `tag`
+    None, True when its base line holds one D after its text's digests, a mark under any
+    tag."""
+    found = digests(block.text)
+    if tag is None:
+        return block.base is not None and block.base[:-1] == found and \
+            len(block.base) == len(found) + 1
+    return block.base == found + (mark_of(block.text, tag),)
+
+
+def stamped(text, tag=None):
+    """Block text `text` with its base line, its own paragraph under the heading, its mark
+    under `tag` at its end unless `tag` is None; a base line it held goes."""
     lines = text.rstrip("\n").splitlines()
     rest = [line for line in lines[1:] if not BASE.match(line.rstrip())]
     while rest and not rest[0].strip():
         rest.pop(0)
-    base = "<!-- decisions: base %s -->" % " ".join(digests(text) + ((MARK,) if mark else ()))
+    marks = () if tag is None else (mark_of(text, tag),)
+    base = "<!-- decisions: base %s -->" % " ".join(digests(text) + marks)
     return "\n".join(lines[:1] + ["", base] + ([""] + rest if rest else []))
 
 

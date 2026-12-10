@@ -1,0 +1,157 @@
+"""s4e-questions-and-guards: the S4 rows of `ask`, `answer`, `reply`, the format guard and
+`render --into`. R1: a render mark folds in the block's text byte for byte, the contract,
+the repo's respeak config and the renderer, and `ask --again` renders each asked block once
+more. R2: `since` counts a typed copy of the mark line as typed. R4: `--title`'s edges.
+R6: `reply` beside a ledger it cannot read, and `render --into` a format-2 DECISIONS.md.
+R7: `init` over a format-2 ledger. A stub renderer only; temp homes and temp repos."""
+
+import io
+import json
+import os
+import shutil
+import tempfile
+from unittest import mock
+
+import decisions
+from decisions import answer, questions, speak
+from tests.test_ask import REWORDS
+from tests.test_new import PARTS, Base
+from tests.test_ux16_ask_wait import LINE, ONE, SOURCED
+
+LEGACY = "<!-- decisions: rendered -->"
+
+
+class Asking(Base):
+    """Three open questions, 9 to 11, and a stub renderer at RESPEAK_ROOT."""
+
+    def setUp(self):
+        super().setUp()
+        side = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, side)
+        self.side = side
+        self.stub = self.renderer("respeak")
+        self.log, self.text = os.path.join(side, "log"), os.path.join(side, "text")
+        self.env = {"RESPEAK_ROOT": self.stub, "STUB_LOG": self.log, "STUB_TEXT": self.text}
+        for title in ("Q one", "Q two", "Q three"):
+            argv = list(PARTS)
+            argv[argv.index("--title") + 1] = title
+            code, _, err = self.run_cli(*argv)
+            self.assertEqual(code, 0, err)
+
+    def renderer(self, name):
+        root = os.path.join(self.side, name)
+        os.makedirs(os.path.join(root, "scripts"))
+        self.write(os.path.join(root, "scripts", "respeak-render.sh"), SOURCED)
+        return root
+
+    def rendered(self, reword=()):
+        """The stub's text: every open block as it stands, reworded where named."""
+        blocks = []
+        for block in questions.parse(self.read(self.questions)).blocks:
+            text = block.text
+            if block.number in reword:
+                for old, new in REWORDS:
+                    text = text.replace(old, new)
+            blocks.append(text)
+        self.write(self.text, "\n\n".join(blocks) + "\n")
+
+    def ask(self, *argv, env=None):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, self.env if env is None else env):
+            code = decisions.main(["ask"] + list(argv) + ["--ledger", self.ledger],
+                                  out=out, err=err)
+        return code, out.getvalue(), err.getvalue()
+
+    def runs(self):
+        if not os.path.exists(self.log):
+            return 0
+        with open(self.log, encoding="utf-8") as handle:
+            return sum(1 for line in handle if line.startswith("--mode"))
+
+    def marked(self):
+        """The first ask: every block rendered once and marked; nothing renders after it."""
+        self.rendered()
+        code, _, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, LINE % 3, 1))
+        code, _, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, "", 1))
+
+    def edit(self, old, new, number=10):
+        """Block `number`'s text with `old` once replaced by `new`, its base line kept."""
+        text = self.read(self.questions)
+        block = next(b for b in questions.parse(text).blocks if b.number == number)
+        lines = text.splitlines(keepends=True)
+        body = "".join(lines[block.start:block.stop])
+        self.assertIn(old, body)
+        self.write(self.questions, "".join(lines[:block.start]) + body.replace(old, new, 1)
+                   + "".join(lines[block.stop:]))
+
+
+class R1RenderMark(Asking):
+
+    def test_r1_a_whitespace_only_edit_renders_again(self):
+        self.marked()
+        self.edit("Keeps one interpreter.", "Keeps   one  interpreter.")
+        self.rendered()
+        code, out, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, ONE, 2))
+        self.assertEqual(len(json.loads(out)[0]["questions"]), 3)
+        code, _, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, "", 2))
+
+    def test_r1_a_removed_blank_line_renders_again(self):
+        self.marked()
+        self.edit("\n\n**The choice.**", "\n**The choice.**")
+        self.rendered()
+        code, _, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, ONE, 2))
+
+    def test_r1_a_repo_config_change_renders_again(self):
+        config = os.path.join(self.tmp, ".claude", "respeak")
+        os.makedirs(config)
+        self.write(os.path.join(config, "config.yaml"), "version: 3\n")
+        self.marked()
+        self.write(os.path.join(config, "config.yaml"), "version: 4\n")
+        code, _, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, LINE % 3, 2))
+        self.write(os.path.join(config, "glossary.md"), "spool: the print queue\n")
+        code, _, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, LINE % 3, 3))
+
+    def test_r1_a_contract_change_renders_again(self):
+        self.marked()
+        with mock.patch.object(speak, "CONTRACT", speak.CONTRACT + "Keep each date.\n"):
+            code, _, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, LINE % 3, 2))
+
+    def test_r1_another_renderer_renders_again(self):
+        self.marked()
+        code, _, err = self.ask(env=dict(self.env, RESPEAK_ROOT=self.renderer("respeak-2")))
+        self.assertEqual((code, err, self.runs()), (0, LINE % 3, 2))
+
+    def test_r1_again_renders_every_marked_block_once_more(self):
+        self.marked()
+        before = self.read(self.questions)
+        code, out, err = self.ask("--again")
+        self.assertEqual((code, err, self.runs()), (0, LINE % 3, 2))
+        self.assertEqual(self.read(self.questions), before)
+        self.assertEqual(len(json.loads(out)[0]["questions"]), 3)
+        code, _, err = self.ask("--again", "10")
+        self.assertEqual((code, err, self.runs()), (0, ONE, 3))
+        code, _, err = self.ask()
+        self.assertEqual((code, err, self.runs()), (0, "", 3))
+
+    def test_r1_no_renderer_cannot_match_a_mark(self):
+        self.marked()
+        empty = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, empty)
+        code, out, err = self.ask(env=dict(self.env, RESPEAK_ROOT=empty))
+        self.assertEqual((code, self.runs()), (0, 1))
+        self.assertEqual(err, "ask: no respeak (RESPEAK_ROOT or an installed plugin); the "
+                         "questions stay as written\n")
+        self.assertEqual(len(json.loads(out)[0]["questions"]), 3)
+
+
+if __name__ == "__main__":
+    import unittest
+    unittest.main()
