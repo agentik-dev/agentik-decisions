@@ -184,5 +184,15 @@ class R8(Base):
         for argv in (("log",), ("log", "2"), ("log", "2.0")):
             self.assertIn("log.jsonl:7: a convert line needs a date", self.refused(*argv))
 
+
+class R9(Base):
+    """R9: one lint line for a second import line after a convert line."""
+
+    def test_r9_import_convert_import(self):
+        self.converted_2()
+        self.append(self.log()[2])
+        self.assertEqual(self.one_problem(),
+                         "log.jsonl:8: a second digest line for ADR 2, whose first is line 3")
+
 if __name__ == "__main__":
     unittest.main()

@@ -487,7 +487,7 @@ def lint(folder):
 def _against_the_log(adrs, texts, events, broken):
     """I1 and I2: one digest line per ADR, its file's digest, a file for each line and a
     line for each file."""
-    problems, lines = [], {}
+    problems, lines, named = [], {}, set()
     for number, event in adr_events(events):
         lines.setdefault(event["adr"], []).append(number)
     converts = converted(events)
@@ -495,6 +495,8 @@ def _against_the_log(adrs, texts, events, broken):
         # d67b R6: the digest in force is the import line's until its convert line
         found, in_force = _convert_lines(number, at, events, converts)
         problems += found
+        # s4a R9: each of these problems opens `log.jsonl:L:`, L the line it names
+        named.update(int(problem.split(":")[1]) for problem in found)
         if number in broken:
             continue
         if number not in adrs:
@@ -517,6 +519,9 @@ def _against_the_log(adrs, texts, events, broken):
         if event["event"] == "import" and last.get(event["adr"], 0) > at:
             # d67b R6: the file is the convert line's now, no longer the import line's; r1
             # B3b: `_convert_lines` names an import line that does not add N.0 alone
+            continue
+        if at in named:
+            # s4a R9: a line `_convert_lines` names gets that one problem
             continue
         parsed = adrs.get(event["adr"])
         if event["event"] == "accept" and parsed is not None and \
