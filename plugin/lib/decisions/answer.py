@@ -224,8 +224,10 @@ def since(block):
     whose digest the block's base line lacks (d41 ruling 3), or every one of them for a
     block with no base line (d42 ruling 3); in order, stripped. Runs of spaces count as
     one, and each digest of the base holds one line of `block`; a line deleted since is
-    none. The answer line and what is under it stay T (d28)."""
-    held_lines = collections.Counter(block.base or ())
+    none. The answer line and what is under it stay T (d28). A trailing MARK, ux16's mark,
+    holds no line, so a typed copy of its line counts as typed (s4e R2)."""
+    base = tuple(block.base or ())
+    held_lines = collections.Counter(base[:-1] if base[-1:] == (questions.MARK,) else base)
     lines = []
     for line in block.text.splitlines():
         if line.startswith(questions.ANSWER):

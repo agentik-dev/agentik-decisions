@@ -152,6 +152,42 @@ class R1RenderMark(Asking):
         self.assertEqual(len(json.loads(out)[0]["questions"]), 3)
 
 
+class R2TypedMark(Asking):
+
+    def legacy(self, number=10):
+        """Block `number` marked as ux16 left it: its digests then MARK."""
+        text = self.read(self.questions)
+        block = next(b for b in questions.parse(text).blocks if b.number == number)
+        stamped = questions.stamped(block.text)
+        stamped = stamped.replace(" -->", " %s -->" % questions.MARK, 1)
+        self.write(self.questions, questions.replace_block(text, block, stamped))
+        block = next(b for b in questions.parse(self.read(self.questions)).blocks
+                     if b.number == number)
+        self.assertEqual(block.base, questions.digests(block.text) + (questions.MARK,))
+
+    def typed(self, number=10):
+        self.edit("\n\n**Your answer:**", "\n\n%s\n\n**Your answer:**" % LEGACY, number)
+        return next(b for b in questions.parse(self.read(self.questions)).blocks
+                    if b.number == number)
+
+    def test_r2_a_typed_mark_line_is_typed_under_the_old_mark(self):
+        self.legacy()
+        self.assertEqual(answer.since(self.typed()), [LEGACY])
+
+    def test_r2_a_typed_mark_line_is_typed_under_a_new_mark(self):
+        self.marked()
+        self.assertEqual(answer.since(self.typed()), [LEGACY])
+
+    def test_r2_ask_skips_the_block_and_renders_none_of_it(self):
+        self.legacy()
+        self.typed()
+        self.rendered()
+        code, out, err = self.ask("10")
+        self.assertEqual((code, self.runs(), json.loads(out)), (0, 0, []))
+        self.assertEqual(err, "ask: question 10 holds lines typed since it was written; run "
+                         "agentik decisions answer 10 --other for it first; not asked\n")
+
+
 if __name__ == "__main__":
     import unittest
     unittest.main()
