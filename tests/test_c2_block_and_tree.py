@@ -5,6 +5,7 @@ the interpreter that runs it (R4, n270), and the instruct skill names the last c
 the `Generated from` line (R5, n271). Format-2 repos are test_d47's fixture, format-1
 ledgers the sectioned sample; the project is the made-up spool daemon `spoold`."""
 
+import argparse
 import os
 import shlex
 import shutil
@@ -318,6 +319,18 @@ class R5Skill(unittest.TestCase):
         mac = " ".join(text.split("- The Mac's:")[1].split("- The tree's:")[0].split())
         for word in ("last code span", "`Generated from`", "`decisions/`"):
             self.assertIn(word, mac)
+
+
+class HelpLine(unittest.TestCase):
+    """c2 r1 N3: render's help line holds on both formats and names no `init`."""
+
+    def test_n3_render_help(self):
+        from decisions import cli
+        verbs = [action for action in cli.build_parser()._actions
+                 if isinstance(action, argparse._SubParsersAction)][0]
+        said = {choice.dest: choice.help for choice in verbs._choices_actions}
+        self.assertEqual(said["render"], "the lint (--lint counts imported ADRs), then the "
+                         "block rewritten in the CLAUDE.md that holds it")
 
 
 if __name__ == "__main__":
