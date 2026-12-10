@@ -19,6 +19,7 @@ from tests.test_plugin import PLUGIN
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILL = os.path.join(PLUGIN, "skills", "audit-claude-md", "SKILL.md")
+COMMAND = os.path.join(PLUGIN, "commands", "audit.md")
 SOURCE = os.path.join(ROOT, "design", "readme", "source.md")
 SORT = ("rule", "twice", "stale", "one act", "in the repo", "for people", "import", "keeps")
 # format 1's `audit --json` keys, and a candidate row's (packet d33 section 3)
@@ -323,6 +324,13 @@ class R2Audit(R2Base):
         out = self.ok("audit")
         self.assertIn("`agentik decisions propose --title T --area A`", out)
         self.assertNotIn("--amends", out)
+
+    def test_r2_n3_the_command_page_names_format_2(self):
+        """r1 N3: `/decisions:audit` names the format-2 verbs and the checks not run."""
+        flat = " ".join(read(COMMAND).split())
+        self.assertIn("On a format-2 ledger, P7 is not run", flat)
+        self.assertIn("`propose` drafts the ADR that rewords or retires a statement", flat)
+        self.assertIn("`accept N --preview` shows it before the owner's yes", flat)
 
     def test_r2_the_guide_lists_audit(self):
         line = next(l for l in read(SOURCE).splitlines() if l.startswith("`format: 2`"))
