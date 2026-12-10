@@ -964,6 +964,12 @@ def _renumber(number, path, out, err):
             raise Refusal("%s: draft ADR %d holds a `## %s` section, and a conversion draft "
                           "keeps the number of the ADR it converts; nothing written"
                           % (verb, number, adr.COVERAGE))
+        key = front_value(held, "adr")
+        if key is None or not adr.NUMBER.match(key) or int(key) != number:
+            # s4f2 R2: a key that does not parse, or names another ADR, is never rewritten
+            raise Refusal("%s: the draft %s holds `adr: %s`, and its name holds ADR %d; "
+                          "make them agree first; nothing written"
+                          % (verb, display(draft), key or "", number))
         new = next_number(path)
         text = renumbered(held, number, new)
         name = os.path.basename(draft)
@@ -1009,6 +1015,7 @@ def renumbered(text, old, new):
     heading = re.compile(r"^# ADR %d:" % old)
     added = re.compile(r"^- %d\.([1-9][0-9]*)(?=[ \t])" % old)
     fence, decision, titled = 0, False, False
+    hint = PLACEHOLDER % old  # s4f2 R2: propose's placeholder names the new number too
     for index, line in enumerate(lines):
         bare = line.rstrip("\r\n")
         if fence < 2:
@@ -1025,6 +1032,8 @@ def renumbered(text, old, new):
             decision = bare.strip() == "## Decision"
         elif decision and added.match(line):
             lines[index] = added.sub(lambda m: "- %d.%s" % (new, m.group(1)), line)
+        elif decision and bare == hint:
+            lines[index] = PLACEHOLDER % new + line[len(bare):]
     return "".join(lines)
 
 
@@ -1082,7 +1091,12 @@ class Batch:
                     if number in state.adrs else "No draft ADR %d is in %s/%s/." % (
                         number, FOLDER, DRAFTS))
                 continue
-            text = texts[number] if texts and number in texts else _bytes_text(draft)
+            try:
+                text = texts[number] if texts and number in texts else _bytes_text(draft)
+            except Refusal as exc:
+                # s4f2 R2: a draft that cannot be read is one refusal of the batch
+                self.refusals.append("ADR %d: %s." % (number, exc))
+                continue
             try:
                 parsed = adr.parse(text)
             except adr.Malformed as exc:
@@ -1424,8 +1438,15 @@ def cmd_reject(args, path, out, err):
         try:
             parsed = adr.parse(text)
         except adr.Malformed as exc:
-            raise Refusal("reject: ADR %d: %s. Nothing written." % (number,
-                                                                    exc.at(display(draft))))
+            # s4f2 R2: an unfilled skeleton is rejected with its placeholder line dropped
+            text = unfilled(text)
+            try:
+                parsed = adr.parse(text) if text is not None else None
+            except adr.Malformed:
+                parsed = None
+            if parsed is None:
+                raise Refusal("reject: ADR %d: %s. Nothing written." % (
+                    number, exc.at(display(draft))))
         if parsed.number != number or not os.path.basename(draft).startswith("%04d-" % number):
             raise Refusal("reject: the draft %s must hold ADR %d and be named %04d-<slug>.md. "
                           "Nothing written." % (display(draft), number, number))
@@ -1446,6 +1467,15 @@ def cmd_reject(args, path, out, err):
     from .render import gate_said
     gate_said(out, "reject", list_gates(path, err, "reject"))
     return 0
+
+
+def unfilled(text):
+    """s4f2 R2: `text` with each line that is propose's placeholder, for any number, left
+    out; None where it holds none."""
+    hint = re.compile(r"^%s$" % re.escape(PLACEHOLDER).replace(r"%d", r"[1-9][0-9]*"))
+    lines = adr._lines(text)
+    kept = [line for line in lines if not hint.match(adr._bare(line))]
+    return "".join(kept) if len(kept) < len(lines) else None
 
 
 def _with(adrs, number, parsed):

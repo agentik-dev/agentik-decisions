@@ -68,3 +68,46 @@ class R1Render(Base):
         out = self.ok("render")
         self.assertTrue(out.startswith("render: DECISIONS.md is fresh\n"
                                        "render: CLAUDE.md is fresh\n"), out)
+
+
+class R2Renumber(Base):
+
+    def test_r2_renumber_rewrites_the_hint(self):
+        self.repo(drafts={3: ADR3})
+        self.ok("propose", "--title", "Spool limits", "--area", "Queue")
+        self.draft(5, ADR5)
+        out = self.ok("propose", "--renumber", "4")
+        self.assertIn("draft ADR 4 is now ADR 6", out)
+        text = self.read(os.path.join(self.decisions, "proposed", "0006-spool-limits.md"))
+        self.assertIn(format2.PLACEHOLDER % 6, text)
+        self.assertNotIn(format2.PLACEHOLDER % 4, text)
+
+    def test_r2_renumber_refuses_a_wrong_adr_key(self):
+        repo = self.repo(drafts={3: ADR3})
+        for key in ("0001", "7", "five"):
+            with self.subTest(key=key):
+                self.draft(5, ADR5.replace("adr: 5\n", "adr: %s\n" % key))
+                said = self.refused(repo, "propose", "--renumber", "5")
+                self.assertIn("`adr: %s`" % key, said)
+                self.assertIn("0005-draft.md", said)
+                self.assertIn("nothing written", said)
+
+    def test_r2_reject_takes_a_skeleton(self):
+        self.repo(drafts={3: ADR3})
+        self.ok("propose", "--title", "Spool limits", "--area", "Queue")
+        out = self.ok("reject", "4", "--reason", "abandoned")
+        self.assertIn("reject: ADR 4 Spool limits is rejected", out)
+        parsed = adr.parse(self.read(self.placed(4)))
+        self.assertEqual(parsed.status, "rejected")
+        self.assertEqual(parsed.operations, ())
+        self.assertEqual(adrlog.lint(self.decisions), [])
+        self.ok("render", "--check")
+
+    def test_r2_non_utf8_draft(self):
+        repo = self.repo(drafts={3: ADR3})
+        path = os.path.join(self.decisions, "proposed", "0005-draft.md")
+        with open(path, "wb") as handle:
+            handle.write(ADR5.replace("Why 5.", "Why \xe9.").encode("latin-1"))
+        said = self.refused(repo, "accept", "3", "5", "--source", "s")
+        self.assertIn("accept: ADR 5: decisions/proposed/0005-draft.md: unreadable:", said)
+        self.assertTrue(said.endswith("Nothing written."), said)
