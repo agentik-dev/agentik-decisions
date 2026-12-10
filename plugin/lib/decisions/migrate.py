@@ -721,7 +721,10 @@ class Import:
         if _checkout_top(os.path.abspath(path)) is not None:
             attributes = os.path.join(place, ".gitattributes")
             was = read_text(attributes) if os.path.exists(attributes) else ""
-            if format2.UNION not in (line.strip() for line in was.splitlines()):
+            from .init import union_held
+            # c4 R2: the union line spaced otherwise, or with a leading `/`, is held, as
+            # `init` reads it
+            if not union_held(was):
                 self.union = attributes
                 texts.append((attributes, was + ("\n" if was and not was.endswith("\n")
                                                  else "") + format2.UNION + "\n"))
