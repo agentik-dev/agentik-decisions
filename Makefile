@@ -34,6 +34,8 @@ gates:
 # n275 R1: the venv run and the floor run start at the same time, each with its stdout
 # and stderr in its own files under $$tmp. After both end, the venv run prints whole,
 # then the floor run, each run's stderr before its stdout, so the log never interleaves.
+# R2: the exit is the venv run's when it is not 0, else the floor run's; a missing floor
+# prints its line after the venv run and counts as a floor run that exits 2.
 FLOOR ?= /usr/bin/python3
 FLOOR_TESTS = $(patsubst %.py,%,$(subst /,.,$(filter-out tests/test_bounded.py,$(wildcard tests/test_*.py))))
 test:
@@ -46,10 +48,10 @@ test:
 	--skips-allow "$$tmp/tests/skips.allow" $(FLOOR_TESTS) >"$$tmp/floor.out" 2>"$$tmp/floor.err" & floor=$$!; fi; \
 	wait $$venv; code=$$?; fcode=0; [ -z "$$floor" ] || { wait $$floor; fcode=$$?; }; \
 	cat "$$tmp/venv.err" >&2; cat "$$tmp/venv.out"; \
-	if [ -z "$$floor" ]; then [ $$code -eq 0 ] || exit 1; echo "test: the floor unrun, no $(FLOOR)" >&2; exit 2; fi; \
+	if [ -z "$$floor" ]; then echo "test: the floor unrun, no $(FLOOR)" >&2; fcode=2; else \
 	echo "test: the floor, $(FLOOR), tests/test_bounded.py excepted"; \
-	cat "$$tmp/floor.err" >&2; cat "$$tmp/floor.out"; \
-	[ $$code -eq 0 ] || exit 1; exit $$fcode
+	cat "$$tmp/floor.err" >&2; cat "$$tmp/floor.out"; fi; \
+	[ $$code -eq 0 ] || exit $$code; exit $$fcode
 
 lint:
 	$(PY) -m compileall -q src plugin/lib tests

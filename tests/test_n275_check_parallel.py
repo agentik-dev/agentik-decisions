@@ -117,3 +117,39 @@ class R1Parallel(Parallel):
         venv, _, floor_part = run.stdout.partition("test: the floor, ")
         self.assertEqual(len(re.findall(r"^skips: 0 allowed$", venv, re.M)), 1, run.stdout)
         self.assertEqual(len(re.findall(r"^skips: 0 allowed$", floor_part, re.M)), 1, run.stdout)
+
+
+class R2Exit(Parallel):
+    """R2: the exit is the venv run's when it is not 0, else the floor run's; a missing floor
+    prints its line after the venv run and exits 2 when the venv run passed."""
+
+    def test_r2_a_failing_venv_run_gives_its_own_code_and_the_floor_still_prints(self):
+        run = self.run_test(venv_exit=3)
+        self.assertExit(run, 3)
+        self.assertOrder(run.stdout, "suite: the venv run, stdout\n",
+                         "test: the floor, %s, tests/test_bounded.py excepted\n"
+                         % os.path.join(self.bin, "floor"), "suite: the floor run, stdout\n")
+
+    def test_r2_a_failing_floor_run_after_a_green_venv_run_gives_the_floors_code(self):
+        self.assertExit(self.run_test(floor_exit=4), 4)
+
+    def test_r2_when_both_fail_the_venv_runs_code_wins(self):
+        self.assertExit(self.run_test(venv_exit=3, floor_exit=4), 3)
+
+    def test_r2_both_green_is_0(self):
+        self.assertExit(self.run_test(), 0)
+
+    def test_r2_a_missing_floor_after_a_green_venv_run_is_2(self):
+        absent = os.path.join(self.bin, "absent")
+        run = self.run_test(floor=absent)
+        self.assertExit(run, 2)
+        self.assertOrder(run.stdout, "suite: the venv run, stdout\n", "skips: 0 allowed\n",
+                         "test: the floor unrun, no %s\n" % absent)
+        self.assertNotIn("test: the floor, ", run.stdout)
+
+    def test_r2_a_missing_floor_after_a_failing_venv_run_prints_its_line_and_gives_the_venvs_code(self):
+        absent = os.path.join(self.bin, "absent")
+        run = self.run_test(venv_exit=3, floor=absent)
+        self.assertExit(run, 3)
+        self.assertOrder(run.stdout, "suite: the venv run, stdout\n",
+                         "test: the floor unrun, no %s\n" % absent)
