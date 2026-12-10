@@ -304,5 +304,18 @@ class B1(Base):
                       "archive holds" % ("9" * 30), adrlog.lint(self.path("decisions")))
 
 
+class N6(Base):
+    """Review 1 N6: an `archive/` folder that cannot be listed is one lint line."""
+
+    def test_n6_an_archive_folder_that_cannot_be_listed(self):
+        self.converted_setup()
+        held = self.path("decisions", "archive")
+        os.chmod(held, 0)
+        self.addCleanup(os.chmod, held, 0o755)
+        said = "log.jsonl:1: archive/ cannot be listed: Permission denied"
+        self.assertEqual(adrlog.lint(self.path("decisions")), [said])
+        self.assertEqual(self.one_problem(), said)
+
+
 if __name__ == "__main__":
     unittest.main()

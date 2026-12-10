@@ -749,6 +749,13 @@ def _archive(folder, events):
         return problems
     named, place = events[at[0] - 1][ARCHIVE], os.path.join(folder, ARCHIVE)
     problems += _next(folder, events, at[0])
+    try:
+        listed = sorted(os.listdir(place)) if os.path.isdir(place) else []
+    except OSError as exc:
+        # s4a r1 N6: one problem, no traceback; no file in it can be checked
+        problems.append("%s:%d: %s/ cannot be listed: %s"
+                        % (LOG, at[0], ARCHIVE, exc.strerror or exc))
+        return problems
     for name, digest in sorted(named.items()):
         path = os.path.join(place, name)
         if not os.path.isfile(path):
@@ -766,7 +773,7 @@ def _archive(folder, events):
         if found != digest:
             problems.append("%s:%d: %s/%s differs from the digest the migrate line holds"
                             % (LOG, at[0], ARCHIVE, name))
-    for name in sorted(os.listdir(place)) if os.path.isdir(place) else ():
+    for name in listed:
         # r1 N7: a name that starts with `.` is a file manager's, no archive file
         if name not in named and not name.startswith("."):
             problems.append("%s:%d: %s/%s is a file the migrate line does not name"
