@@ -211,9 +211,10 @@ def cmd_render(args, path, out, err):
     if getattr(args, "draft", None) is not None:
         raise Refusal("render: --draft is not built for a format-2 ledger; nothing written")
     into = getattr(args, "into", None)
-    if into and inside(os.path.abspath(os.path.expanduser(into)), folder_of(path)):
-        # s4f1 R3 (review r1 N9): a file of the ADR folder never takes the block, whatever
-        # it holds
+    # s4f1 R3 (review r1 N9): a file of the ADR folder never takes the block, whatever it
+    # holds; review r1 B1: its path is not normalized first, so `link/..` resolves as the
+    # file system resolves it
+    if into and inside(os.path.join(os.getcwd(), os.path.expanduser(into)), folder_of(path)):
         raise Refusal("render: --into %s is in %s, and render writes no file there; nothing "
                       "written" % (display(into), _named(folder_of(path), folder_of(path))))
     if args.check or args.lint:
@@ -613,9 +614,24 @@ def legacy_area(folder, state, asked, refusal):
 
 
 def inside(path, folder):
-    """s4f1 R3: True when `path`, its links followed, lies in `folder`, its links followed."""
-    real, top = os.path.realpath(path), os.path.realpath(folder)
-    return real == top or real.startswith(top.rstrip(os.sep) + os.sep)
+    """s4f1 R3: True when `path`, its links and `..` resolved, lies in `folder`. Review r1 B1:
+    the folder is known by its (st_dev, st_ino), so another letter case on a file system
+    that folds case names it too."""
+    try:
+        top = os.stat(folder)
+    except OSError:
+        return False
+    here = os.path.realpath(path)
+    while True:
+        try:
+            if os.path.samestat(os.stat(here), top):
+                return True
+        except OSError:
+            pass
+        up = os.path.dirname(here)
+        if up == here:
+            return False
+        here = up
 
 
 def _files(folder):

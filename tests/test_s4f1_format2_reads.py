@@ -171,6 +171,31 @@ class R3(D47Base):
         with open(target, "rb") as handle:
             self.assertEqual(handle.read(), text.encode("utf-8"))
 
+    def test_r3_render_into_by_identity(self):
+        """review r1 B1: the folder is known by (st_dev, st_ino), not by its spelling: another
+        letter case, a `..` after a link, a hard link."""
+        self.repo()
+        text = make(13, ["- 13.1 `spoold` MAY print `x`."]).replace(
+            "Why 13.", "Why 13.\n\n%s\n%s" % (BEGIN, END))
+        self.add(13, text)
+        target = os.path.join(self.decisions, "0013-decision.md")
+        top, base = os.path.split(self.decisions)
+        upper = os.path.join(top, base.upper())
+        elsewhere = os.path.join(self.tmp, "elsewhere")
+        os.makedirs(elsewhere)
+        os.symlink(os.path.join(self.decisions, "proposed"), os.path.join(elsewhere, "up"))
+        hard = os.path.join(top, "hard.md")
+        os.link(target, hard)
+        for into, refused in ((os.path.join(upper, "0013-decision.md"), os.path.isdir(upper)),
+                              (os.path.join(elsewhere, "up", "..", "0013-decision.md"), True),
+                              (hard, False)):
+            code, out, err = self.run_cli("render", "--into", into)
+            if refused:
+                self.assertEqual(code, 2, into + out + err)
+                self.assertIn("render writes no file there; nothing written", flat(err))
+            with open(target, "rb") as handle:
+                self.assertEqual(handle.read(), text.encode("utf-8"), into)
+
 
 class R4(D48Base):
     """n230: the union line matched after spaces and a leading `/`; `--title ---`; the README
