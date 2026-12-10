@@ -534,17 +534,18 @@ def holds_markers(text):
     return bool(begins or ends)
 
 
-def invited(target, path, named=None):
+def invited(target, path, named=None, word=shlex.quote):
     """dc2 R2: (what `target` is, the act that gives it a block) for a target that holds no
     block. The CLAUDE.md beside the ledger at `path`, however it was named, takes its block
-    from `init`, with `--ledger` when the run named one (`named`, quoted as `locate` does);
-    any other file takes it once it holds the two marker lines."""
+    from `init`, with `--ledger` when the run named one (`named`, quoted by `word`, as
+    `locate` does unless the caller passes `shell_word`); any other file takes it once it
+    holds the two marker lines."""
     state = "holds no generated block" if os.path.exists(target) else "is absent"
     here = os.path.realpath(os.path.dirname(os.path.abspath(target)))
     if os.path.basename(target) == TARGET and \
             here == os.path.realpath(os.path.dirname(os.path.abspath(path))):
         return state, "`agentik decisions init%s` adds it" % (
-            " --ledger %s" % shlex.quote(named) if named else "")
+            " --ledger %s" % word(named) if named else "")
     return state, ("a file takes the block once it holds the two marker lines, `%s` then "
                    "`%s`, each alone on a line" % (BEGIN, END))
 
@@ -822,7 +823,8 @@ def render_block(args, ledger, path, out, err):
         os.path.realpath(os.path.dirname(os.path.abspath(path)))
     if not holds_markers(old) and (args.check or not alone):
         # dc2 R1 to R3: render rewrites a block that is there and adds one only where R2 says
-        state, after = invited(target, path, getattr(args, "ledger", None))
+        # e1 R3 (c2 N5): the named `init` runs on both formats; a `~/` stays outside quotes
+        state, after = invited(target, path, getattr(args, "ledger", None), shell_word)
         if alone:
             named = getattr(args, "ledger", None)
             after = "`agentik decisions render%s` writes it holding the block alone" % (

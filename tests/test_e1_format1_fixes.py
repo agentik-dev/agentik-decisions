@@ -177,6 +177,9 @@ class R3NoMarkers(Base):
                 if argv[1] == "--ledger":
                     command = self.named_step(["render", "--ledger", named])
                     self.assertEqual(command[3:], ["--ledger", os.path.expanduser(named)])
+                    self.assertIn("; `agentik decisions init --ledger ~/'my work/spoold/"
+                                  "DECISIONS.md'` adds it\n", self.run_cli(
+                                      "render", "--ledger", named)[2])
                 code, out, err = self.run_cli(*argv)
                 self.assertEqual(code, 0, out + err)
                 self.assertTrue(self.read(claude).startswith(HAND + "\n" + render.BEGIN),

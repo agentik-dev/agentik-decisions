@@ -25,9 +25,11 @@ EMPTY = "# Decisions\n\n## %s\n\n## %s\n\n## %s\n" % (IN_FORCE, PROPOSED, SUPERS
 
 
 def cmd_init(args, out, err):
+    path = where(getattr(args, "ledger", None), os.getcwd())
+    if unmarked_format2(path):
+        return add_block2(path, out, err)  # e1 R3 (c2 N5), with or without `--format 2`
     if getattr(args, "format", None) == "2":
         return init_format2(args, out, err)
-    path = where(getattr(args, "ledger", None), os.getcwd())
     if os.path.lexists(path):
         way = in_the_way(path)  # dc1 r1 F4, F5: a folder or a link to nothing is said
         if way:
@@ -181,11 +183,60 @@ def init_format2(args, out, err):
     gate_said(out, "init", listed)
     for dest, _was, _new, _crlf, old in said:
         hand_said(out, "init", dest, old)
+    next_act2(out, target)
+    scan_said(out, "init", path, [path, os.path.join(adrs, adrlog.LOG)] +
+              [dest for dest, *_rest in said] + ([attributes] if union is not None else []))
+    return 0
+
+
+def next_act2(out, target):
     out.write("init: next, `agentik decisions propose --title T --area A` writes a draft ADR, "
               "and `agentik decisions accept N --source S` records it and reaches %s\n"
               % display(target))
-    scan_said(out, "init", path, [path, os.path.join(adrs, adrlog.LOG)] +
-              [dest for dest, *_rest in said] + ([attributes] if union is not None else []))
+
+
+def unmarked_format2(path):
+    """e1 R3 (c2 N5): True where the file at `path` is a format-2 ledger this version reads
+    and the CLAUDE.md beside it is a file that holds no marker line, the case `render`
+    refuses and names `init` for."""
+    from . import format2
+    target = os.path.join(os.path.dirname(path), TARGET)
+    if not os.path.isfile(path) or not os.path.isfile(target) or is_ledger(target, path) \
+            or os.path.basename(path).casefold() == TARGET.casefold():
+        return False
+    if format2.located(path, os.path.dirname(path)) is None:
+        return False
+    try:
+        return not holds_markers(read_text(target))
+    except Refusal:
+        return False  # an unreadable CLAUDE.md is refused where it was before
+
+
+def add_block2(path, out, err):
+    """e1 R3 (c2 N5): the block from the format-2 ledger at `path` under the lines of the
+    CLAUDE.md beside it, which holds none, as format 1's `add_block` adds it; the ledger,
+    its ADR folder and its log untouched. A lint problem prints as `render` prints it,
+    exit 1, nothing written."""
+    from . import adrlog, format2
+    folder = format2.folder_of(path)
+    problems = format2.problems_of(path, folder)
+    if problems:
+        out.writelines(problem + "\n" for problem in problems)
+        return 1
+    target = os.path.join(os.path.dirname(path), TARGET)
+    old = read_text(target)
+    refuse_another(old, target, path, "init")
+    view = format2.View(read_text(path), adrlog.fold(folder))
+    was, crlf = disk_text(target), keeps_crlf(target)
+    new = apply(old, block(view, path, target), display(target))
+    one_block(new, display(target), "init")
+    commit_texts([(target, new)])
+    out.write("init: %s is already there; it stays as it is\n" % display(path))
+    out.write("init: wrote %s: %s\n" % (display(target), growth(was, new, crlf)))
+    gate_said(out, "init", [(target, list_gate(target, err, "init"))])
+    hand_said(out, "init", target, old)
+    next_act2(out, target)
+    scan_said(out, "init", path, [target])
     return 0
 
 
