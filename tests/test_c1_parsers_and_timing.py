@@ -12,7 +12,11 @@ import unittest
 from unittest import mock
 
 from tests import test_ak6_plug
+from tests.test_d67a_coverage_draft import SENTENCE1, SENTENCE2
+from tests import test_d67c_convert as d67c
+from tests.test_d67c_convert import ROWS, with_rows
 
+DRAFT = "decisions/proposed/0002-three-limits.md"
 Usage = collections.namedtuple("Usage", "ru_utime ru_stime")
 
 
@@ -50,6 +54,21 @@ class R1(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual((len(result.failures), result.errors), (1, []))
         self.assertIn("1.1", result.failures[0][1])
+
+
+class R3(d67c.Base):
+    """R3 (n265): an extra coverage row at a row's end is named, not the row before it."""
+
+    def test_r3_an_extra_row_names_its_own_line(self):
+        said = self.preview_refused(with_rows(ROWS + "- dropped (an extra row): One more.\n"),
+                                    "in the row at %s:24" % DRAFT)
+        self.assertNotIn("%s:23" % DRAFT, said)
+        self.assertIn("character %d," % (len(SENTENCE1) + 1 + len(SENTENCE2) + 1), said)
+
+    def test_r3_extra_text_in_the_last_row_names_that_row(self):
+        said = self.preview_refused(with_rows(ROWS[:-1] + " One more.\n"),
+                                    "in the row at %s:23" % DRAFT)
+        self.assertIn("character %d," % (len(SENTENCE1) + 1 + len(SENTENCE2) + 1), said)
 
 
 if __name__ == "__main__":
