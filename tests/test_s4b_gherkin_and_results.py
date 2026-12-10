@@ -137,5 +137,109 @@ class R1(Folder):
              ("features/o.feature", 13)], []))
 
 
+class R2(Folder):
+    """R2 (n218, n238, n239, n240): a `uri` names a file read when both are one file by
+    `os.stat`; a `file:` uri is its path; `path:line:col` is uri `path`, line `line`."""
+
+    def test_r2_a_location_with_a_column(self):
+        self.assertEqual(results._where("a.feature:3:5"), ("a.feature", 3))
+        self.assertEqual(results.read_cucumber_json(json.dumps(
+            [{"elements": [{"location": "a.feature:3:5", "steps": []}]}])),
+            [results.Result("a.feature", 3, "other")])
+
+    def one(self):
+        self.write("features/a.feature", ONE)
+        return gherkin.read_folder(self.path("features"))[0][0]
+
+    def test_r2_results_a_file_uri(self):
+        test = self.one()
+        for uri in ("file://" + self.path("features", "a.feature"),
+                    "file:" + self.path("features", "a.feature"), "file:features/a.feature"):
+            with self.subTest(uri=uri):
+                self.assertEqual(results.status(
+                    test, [results.Result(uri, 2, "passed")], self.repo), "passed")
+
+    def test_r2_results_a_case_difference_and_a_parent_form(self):
+        test = self.one()
+        insensitive = os.path.exists(self.path("Features", "A.feature"))
+        for uri, want in (("Features/A.feature", "passed" if insensitive else "not run"),
+                          ("../spoold/features/a.feature", "passed")):
+            with self.subTest(uri=uri):
+                self.assertEqual(results.status(
+                    test, [results.Result(uri, 2, "passed")], self.repo), want)
+
+    def outcomes(self, tests, uri, report=None, passed=True):
+        report = report or self.path("r.json")
+        states, notes = cucumber.outcomes(tests, [(report, [cucumber.Result(uri, 2, passed)])])
+        return {(os.path.relpath(p, self.repo), line): s for (p, line), s in states.items()}, \
+            notes
+
+    def test_r2_a_uri_through_a_folder_link(self):
+        self.write("specs/a.feature", ONE)
+        self.link("specs", "features")
+        tests = gherkin.read_folder(self.path("features"))[0]
+        outside = os.path.join(self.tmp, "runs", "r.json")
+        for report in (self.path("r.json"), outside):
+            with self.subTest(report=report):
+                self.assertEqual(self.outcomes(tests, "features/a.feature", report),
+                                 ({("features/a.feature", 2): "passed"}, []))
+
+    def test_r2_a_uri_naming_a_file_link(self):
+        self.write("features/a.feature", ONE)
+        self.link("a.feature", "features", "alias.feature")
+        tests = gherkin.read_folder(self.path("features"))[0]
+        self.assertEqual(self.outcomes(tests, "features/alias.feature", passed=False),
+                         ({("features/a.feature", 2): "failed"}, []))
+
+    def test_r2_one_file_under_two_paths_gives_each_path_the_result(self):
+        self.write("features/a.feature", ONE)
+        self.link("a.feature", "features", "alias.feature")
+        tests = [gherkin.tests(self.path("features", name), ONE)[0]
+                 for name in ("a.feature", "alias.feature")]
+        self.assertEqual(self.outcomes(tests, "features/a.feature", passed=False),
+                         ({("features/a.feature", 2): "failed",
+                           ("features/alias.feature", 2): "failed"}, []))
+
+    def test_r2_cucumber_a_case_difference_a_parent_form_and_a_file_uri(self):
+        tests = [self.one()]
+        insensitive = os.path.exists(self.path("Features", "A.feature"))
+        note = "%s: Features/A.feature names no feature file read" % self.path("r.json")
+        for uri, want in (
+                ("Features/A.feature", ({("features/a.feature", 2): "passed"}, [])
+                 if insensitive else ({}, [note])),
+                ("../spoold/features/a.feature", ({("features/a.feature", 2): "passed"}, [])),
+                ("file://" + self.path("features", "a.feature"),
+                 ({("features/a.feature", 2): "passed"}, []))):
+            with self.subTest(uri=uri):
+                self.assertEqual(self.outcomes(tests, uri), want)
+
+    def suite(self):
+        """300 tests in 30 files, and 3,000 results, ten at each test's line."""
+        for index in range(30):
+            self.write("features/f%02d.feature" % index, many(index))
+        tests = gherkin.read_folder(self.path("features"))[0]
+        self.assertEqual(len(tests), 300)
+        uris = [(os.path.relpath(t.path, self.repo), t.line) for t in tests] * 10
+        return tests, uris
+
+    def test_r2_timing_results_status(self):
+        tests, uris = self.suite()
+        given = [results.Result(uri, line, "passed") for uri, line in uris]
+        began = time.monotonic()
+        found = [results.status(test, given, self.repo) for test in tests]
+        spent = time.monotonic() - began
+        self.assertEqual(set(found), {"passed"})
+        self.assertLess(spent, 2.0)
+
+    def test_r2_timing_cucumber_outcomes(self):
+        tests, uris = self.suite()
+        given = [cucumber.Result(uri, line, True) for uri, line in uris]
+        began = time.monotonic()
+        states, notes = cucumber.outcomes(tests, [(self.path("r.json"), given)])
+        spent = time.monotonic() - began
+        self.assertEqual((len(states), set(states.values()), notes), (300, {"passed"}, []))
+        self.assertLess(spent, 2.0)
+
+
 if __name__ == "__main__":
     unittest.main()

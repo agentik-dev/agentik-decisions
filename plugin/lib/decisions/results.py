@@ -9,6 +9,7 @@ pytest-bdd all write. The tool never runs a test; a report is an optional input.
 import json
 import os
 from typing import NamedTuple
+from urllib.parse import unquote, urlsplit
 
 FAILED = ("failed", "ambiguous")
 
@@ -27,9 +28,13 @@ class Unreadable(ValueError):
 
 
 def _where(text):
-    """(path, line) of a `path:line` location, else (None, None)."""
+    """(path, line) of a `path:line` location, else (None, None); s4b R2: `path:line:col`
+    reads as (path, line)."""
     if isinstance(text, str) and ":" in text:
         path, _, line = text.rpartition(":")
+        head, _, first = path.rpartition(":")
+        if head and first.isdigit() and line.isdigit():
+            return head, int(first)
         if path and line.isdigit():
             return path, int(line)
     return None, None
@@ -116,18 +121,47 @@ def read_cucumber_json(text):
     return found
 
 
+def _path(uri):
+    """s4b R2: the path a report's `uri` names; a `file:` uri is read as its path."""
+    if uri.startswith("file:"):
+        return unquote(urlsplit(uri).path)
+    return uri
+
+
 def _against(root, path):
-    """`path` read against `root`: an absolute path stays, links and `.` resolved."""
-    return os.path.realpath(os.path.join(root, path))
+    """s4b R2: the file `path` names, read against `root`: its (device, inode) by
+    `os.stat`, else, when no file is there, its real path."""
+    path = os.path.join(root, path)
+    try:
+        info = os.stat(path)
+    except (OSError, ValueError):
+        try:
+            return os.path.realpath(path)
+        except ValueError:
+            return None
+    return info.st_dev, info.st_ino
+
+
+# s4b R2: the results list last read, its root, and {uri: file}, so that each uri of one
+# list is resolved once over the calls of `status` that read it, never once per test
+_RESOLVED = [None, None, {}]
 
 
 def status(test, results, root):
     """`passed`, `failed`, `not run` or `other` for one `gherkin.Test`. A result counts when
-    its uri, read against `root`, is the test's path (read against `root` too). A plain
-    scenario takes the results at its line; a table those at its row lines, or, with none
-    there, those at its outline's line, which every table of that outline then shares."""
+    its uri, read against `root`, names the test's file (read against `root` too), the
+    same file by `os.stat`; a `file:` uri is read as its path. A plain scenario takes the
+    results at its line; a table those at its row lines."""
+    if _RESOLVED[0] is not results or _RESOLVED[1] != root:
+        _RESOLVED[:] = [results, root, {}]
+    known = _RESOLVED[2]
     path = _against(root, test.path)
-    mine = [one for one in results if _against(root, one.uri) == path]
+    mine = []
+    for one in results:
+        if one.uri not in known:
+            known[one.uri] = _against(root, _path(one.uri))
+        if path is not None and known[one.uri] == path:
+            mine.append(one)
     if test.outline is None:
         found, rows = [one for one in mine if one.line == test.line], ()
     else:
