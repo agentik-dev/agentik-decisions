@@ -372,9 +372,11 @@ def root_lines(lines, every=False):
 YAML_INT = re.compile(r"[-+]?(?:0b[01_]+|0x[0-9a-fA-F_]+|0o[0-7_]+|0[0-7_]+|0|[1-9][0-9_]*)$")
 EXPLICIT = re.compile(r"[ \t]*\?[ \t]+([\"']?)format\1[ \t]*(?:#.*)?$", re.IGNORECASE)
 EXPLICIT_VALUE = re.compile(r"[ \t]*:(?:[ \t]+(.*))?$")
-# where a node starts: a line's start, after `[`, `{` or `,`, or after `:`, `-` or `?` and a
-# blank; a `*` inside a plain scalar is text
-ANCHORED = re.compile(r"(?:^|[\[{,]|[:?-][ \t])[ \t]*(?:<<[ \t]*:|\*[^\s,\[\]{}])")
+# a merge key or an alias where a node starts; e5 r1 B2: a line's block indicators, `-`, `?`
+# or `:` and a blank, after its indentation; a node's properties, an anchor or a tag
+NODE = re.compile(r"<<[ \t]*:|\*[^\s,\[\]{}]")
+LEAD = re.compile(r"[ \t]*(?:[-?:](?:[ \t]+|$))*")
+PROPERTY = re.compile(r"[&!][^\s,\[\]{}]*(?:[ \t]+|$)")
 QUOTED = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'")
 
 
@@ -391,6 +393,38 @@ def uncommented(line):
     masked = QUOTED.sub(lambda quoted: "'" * len(quoted.group(0)), line)
     cut = COMMENT.search(masked)
     return line[:cut.start()] if cut else line
+
+
+def anchored(line, depth=0):
+    """e5 r1 B2: (True when the bare `line` holds a merge key or an alias where a node
+    starts, the depth of the flow collections open after it). A node starts after the
+    line's indentation and its `- `, `? ` or `: ` indicators, after a `: ` (or a `:` in a
+    flow collection), and, only inside a flow collection, after a `[`, `{`, `,` or `? `;
+    `depth` is the flow collections opened on earlier lines and not closed. A `[` or `{`
+    opens one only where a node starts; elsewhere a `*`, `-`, `?`, `,`, `[` or `{` is text
+    of a plain scalar."""
+    text = bare(line)
+    i, start = LEAD.match(text).end(), True
+    while i < len(text):
+        char, after = text[i], text[i + 1:i + 2]
+        if start:
+            if NODE.match(text, i):
+                return True, depth
+            prop = PROPERTY.match(text, i)
+            if char in " \t" or prop or char in "[{":
+                depth += char in "[{"
+                i = prop.end() if prop else i + 1
+                continue
+            start = False
+        if char == ":" and (not after or after in " \t" or (depth and after in ",[]{}")):
+            start = True
+        elif depth and (char in ",[{" or (char == "?" and (not after or after in " \t"))):
+            depth += char in "[{"
+            start = True
+        elif depth and char in "]}":
+            depth -= 1
+        i += 1
+    return False, depth
 
 
 def reads_two(raw):
@@ -472,8 +506,10 @@ def refuse_format(path, text, cwd=None, write=False):
     close = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
     if close is None or not any("format" in line.lower() for line in lines[1:close]):
         return
+    depth = 0
     for n, line in root_lines(lines, every=True):
-        if ANCHORED.search(bare(line)):
+        found, depth = anchored(line, depth)
+        if found:
             raise FormatRefusal("%s:%d: a YAML reader may take `%s` as format 2: this tool does "
                                 "not follow an alias or a merge key, and it reads the ledger "
                                 "as format 1; write the front matter with no alias or merge "

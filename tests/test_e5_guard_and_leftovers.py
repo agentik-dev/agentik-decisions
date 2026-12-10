@@ -115,6 +115,48 @@ class R1FixB1(D45Base):
                      "{status: '#1', format: 2}")
 
 
+class R1FixB2(D45Base):
+    """Review 1 B2: a `-` or `?` starts a node only after a line's indentation, and a `,` or
+    `[` only inside a flow collection; a `*` after one inside a plain scalar is text, and a
+    `format: 1` front matter that holds one writes, as at 25e0314."""
+
+    refused = R1Guard.refused
+
+    def writes(self, head):
+        repo = self.repo("spoold", head + EMPTY)
+        path = os.path.join(repo, "DECISIONS.md")
+        self.assertEqual(ledger.format_guard(path, repo, write=True), path)
+        code, out, err = self.run_cli(*NEW)
+        self.assertEqual(code, 0, out + err)
+
+    def test_r1_b2_a_comma_then_a_star(self):
+        self.writes("---\nformat: 1\nnote: one, *two* three\n---\n")
+
+    def test_r1_b2_a_dash_then_a_star(self):
+        self.writes("---\nformat: 1\ntitle: rules - *not* final\n---\n")
+
+    def test_r1_b2_a_question_mark_then_a_star(self):
+        self.writes("---\nformat: 1\nnote: why ? *x\n---\n")
+
+    def test_r1_b2_a_bracket_then_a_star(self):
+        self.writes("---\nformat: 1\nnote: a [*b] c\n---\n")
+
+    def test_r1_b2_a_node_start_is_still_found(self):
+        cases = [("tags: &t [a]\nlist: [a, *t]", 4, "list: [a, *t]"),
+                 ("tags: &t [a]\nlist: [*t]", 4, "list: [*t]"),
+                 ("tags: &t [a]\nmap: {a: 1, b: *t}", 4, "map: {a: 1, b: *t}"),
+                 ("tags: &t [a]\nlist:\n  - *t", 5, "- *t"),
+                 ("tags: &t [a]\nlist:\n  - - *t", 5, "- - *t"),
+                 ("tags: &t [a]\n? *t\n: 1", 4, "? *t"),
+                 ("tags: &t [a]\nlist: [a,\n  b, *t]", 5, "b, *t]"),
+                 ("tags: &t {a: 1}\nmap:\n  <<: *t", 5, "<<: *t")]
+        for body, line, quoted in cases:
+            with self.subTest(body=body):
+                self.refused("---\nformat: 1\n%s\n---\n" % body, line, quoted, ANCHOR)
+                os.chdir(self.tmp)
+                shutil.rmtree(os.path.join(self.tmp, "spoold"))
+
+
 class R2Records(Records):
     """R2 (n283, N4): in a records repo, the refusal of a question heading's number names
     the questions file in the records folder, as the refusal of a sixth question does."""
