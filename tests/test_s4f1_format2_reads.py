@@ -8,7 +8,7 @@ import os
 import re
 import subprocess
 
-from decisions import adr
+from decisions import adr, adrlog
 from tests.test_d45_format_guard import snapshot
 from tests.test_d46_adr_log import S91, make
 from tests.test_d47_format2_reads import Base as D47Base
@@ -103,6 +103,24 @@ class R2(D47Base):
         self.assertLess(said.index("11"), said.index("9"))
         self.assertLess(said.index("23"), said.index("22"))
         self.assertEqual(said[:3], ["1", "23", "22"])
+
+    def test_r2_log_a_date_no_calendar_reads(self):
+        """review r1 N2: by the calendar date; a line whose date is no calendar date prints
+        after the dated lines, in file order."""
+        self.repo()
+        for number, date in ((24, "2027-1-1"), (25, " 2000-01-01"), (26, "2026-12-10T00:00"),
+                             (27, "2026-02-30"), (28, "2099-01-02")):
+            text = make(number, ["- %d.1 `spoold` MAY log `x%d`." % (number, number)])
+            with open(os.path.join(self.decisions, "%04d-decision.md" % number), "wb") as h:
+                h.write(text.encode("utf-8"))
+            adrlog.append(os.path.join(self.decisions, adrlog.LOG),
+                          adrlog.record("accept", adr.parse(text), text, date))
+        said = [line.split()[3] for line in self.ok("log").splitlines()]
+        self.assertEqual(said[-5:], ["28", "24", "25", "26", "27"])
+        dated_lines = [line.split()[0] for line in self.ok("log").splitlines()][:-4]
+        self.assertEqual(dated_lines, sorted(dated_lines))
+        self.assertEqual([line.split()[3] for line in self.ok("log", "24").splitlines()],
+                         ["24"])
 
     def test_r2_log_n_of_a_file_gone(self):
         repo = self.repo()

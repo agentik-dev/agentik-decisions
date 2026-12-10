@@ -9,6 +9,7 @@ folder and lints it.
 """
 
 import collections
+import datetime
 import difflib
 import os
 import re
@@ -721,8 +722,24 @@ def event_line(event, state):
 
 
 def by_date(events):
-    """s4f1 R2: `events` by date, oldest first, and in file order within a date."""
-    return sorted(events, key=lambda event: str(event.get("date", "")))
+    """s4f1 R2: `events` by date, oldest first, and in file order within a date. Review r1
+    N2: by the calendar date; an event whose date is no calendar date `YYYY-MM-DD` comes
+    after the dated ones, in file order."""
+    return sorted(events, key=calendar_key)
+
+
+CALENDAR = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+
+
+def calendar_key(event):
+    """review r1 N2: (0, its date) for an event whose date is a calendar date, else (1,)."""
+    date = event.get("date")
+    if isinstance(date, str) and CALENDAR.match(date):
+        try:
+            return (0, datetime.date.fromisoformat(date))
+        except ValueError:
+            pass
+    return (1,)
 
 
 def _names(event, number):
