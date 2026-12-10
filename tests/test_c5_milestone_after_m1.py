@@ -91,3 +91,42 @@ class R1(Fixture):
             "added since milestone 1's acceptance:", "2.4   uncited",
             "removed since milestone 1's acceptance:", DROPPED])
         self.assertEqual(after, before)
+
+
+class R2(Fixture):
+    """R2 (N3): `retires 2.4` after the conversion: 2.4, never delivered, leaves the owed
+    set; a statement the conversion took from 2.0 stays owed once retired."""
+
+    def retire(self, ident):
+        name = os.path.join("decisions", "0009-limits-as-set.md")
+        self.write(name, adr.with_status(retiring(ident), "accepted"))
+        text = self.read(name).decode("utf-8")
+        adrlog.append(self.path("decisions", adrlog.LOG),
+                      adrlog.record("accept", adr.parse(text), text, DATE, SOURCE))
+        code, out, err = self.run_cli("render")
+        self.assertEqual(code, 0, out + err)
+        self.clean()
+        self.commit("decisions", "DECISIONS.md", "CLAUDE.md")
+
+    def test_r2_a_retired_statement_never_delivered_is_not_owed(self):
+        self.first()
+        self.convert()
+        self.retire("2.4")
+        out = self.milestone("open", "2", "--title", "Second")[1]
+        self.assertEqual(out.splitlines()[1:5],
+                         ["added since milestone 1's acceptance:", "9.1   uncited",
+                          "removed since milestone 1's acceptance:", DROPPED])
+        self.assertNotIn("2.4", out)
+        skeleton = self.milestone("open", "2", "--skeleton")[1]
+        self.assertNotIn("2.4", skeleton)
+        self.write("features/limits.feature", LIMITS + REVERSAL)
+        self.commit("features", "decisions")
+        self.milestone("accept", "2", "--source", SOURCE, "--no-results")
+
+    def test_r2_a_retired_statement_taken_from_2_0_stays_owed(self):
+        self.first()
+        self.convert()
+        self.retire("2.1")
+        out = self.milestone("open", "2", "--title", "Second")[1]
+        self.assertIn("2.1   retired by ADR 9", out)
+        self.assertIn(DROPPED + "\n", out)

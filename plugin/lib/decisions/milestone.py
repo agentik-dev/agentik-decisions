@@ -143,17 +143,27 @@ def removed_line(ident, owed, state, links, base):
 
 def _rewords(ident, state, then):
     """True when `ident` reworded, through one rewording or several, a statement in force
-    in `then`."""
+    in `then`. c5 R2: a statement a conversion adds from no sentence of `N.0` rewords
+    nothing, so once retired it is owed by no milestone that never delivered it."""
     seen, todo = set(), [ident]
     while todo:
         new = todo.pop()
         for old, by in state.reworded.items():
-            if new in by and old not in seen:
+            if new in by and old not in seen and _taken(old, new, state):
                 if old in then.live:
                     return True
                 seen.add(old)
                 todo.append(old)
     return False
+
+
+def _taken(old, new, state):
+    """c5 R2: False where `old` is `N.0` of an ADR N converted and `new` is a statement its
+    file adds that no coverage row names; True for every other rewording."""
+    for n in state.converted:
+        if old == "%d.0" % n and n in state.adrs:
+            return new not in _unnamed(state.adrs[n])
+    return True
 
 
 def _sentence(ident, state):
