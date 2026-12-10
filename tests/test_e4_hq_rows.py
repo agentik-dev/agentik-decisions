@@ -145,6 +145,20 @@ class R2ListFirstLane(unittest.TestCase):
             self.assertGreaterEqual(found, at, "%r not found after offset %d" % (needle, at))
             at = found + len(needle)
 
+    def folder_first(self, text):
+        """r1 B1: the lane makes the repo's `.claude/` folder before it writes the list,
+        since `gates write` makes no missing folder."""
+        self.assertNotIn("makes a missing", text)
+        made = text.index("`mkdir -p ")
+        self.assertLess(made, text.index(".claude/edit-gates --from"))
+        self.assertEqual(text[made:].split("`")[1].split()[-1].rstrip("/").split("/")[-1],
+                         ".claude")
+
+    def test_r2_b1_the_lanes_make_the_folder_first(self):
+        text = step(INSTRUCT, 7)
+        self.folder_first(text[text.index("- an instruction file"):])
+        self.folder_first(step(AUDIT, 6))
+
     def test_r2_instruct_step_7_names_the_list_then_the_file(self):
         text = step(INSTRUCT, 7)
         self.lane(text)

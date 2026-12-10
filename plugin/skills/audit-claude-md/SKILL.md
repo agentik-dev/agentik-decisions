@@ -59,8 +59,9 @@ hand-written lines. The block between the GENERATED markers is the ledger's text
    prints its entry. Then the new pages. Then the hand text: when an edit-gates list
    names the file, by `agentik session gates write <file> --from <draft> --preview`, its
    diff shown, then `--expect <hash>`. When none names it, the list first, since auto
-   mode refuses an ordinary edit: `agentik session gates write .claude/edit-gates
-   --from <list draft> --preview`, the draft the list with the file's line added, its
+   mode refuses an ordinary edit: make the repo's `.claude/` folder when it is missing
+   (`mkdir -p .claude`), then `agentik session gates write .claude/edit-gates --from
+   <list draft> --preview`, the draft the list with the file's line added, its
    diff shown, then `--expect <hash>`; then `agentik session gates write <file> --from
    <draft> --preview` and `--expect <hash>` as above. If the gate refuses and that
    command is not installed, print the diff for the owner to apply.

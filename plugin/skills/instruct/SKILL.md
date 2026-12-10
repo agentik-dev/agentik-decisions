@@ -134,10 +134,11 @@ then pass it to every `agentik decisions` command with `--ledger`:
      an edit tool or a shell write: the gate refuses both;
    - a hand line or a page no list names: an ordinary edit in the main thread;
    - an instruction file (`CLAUDE.md`, `AGENTS.md`) no list names, a first `CLAUDE.md`
-     among them: the list first, since auto mode refuses an ordinary edit of it. Write the
+     among them: the list first, since auto mode refuses an ordinary edit of it. Make
+     the repo's `.claude/` folder when it is missing (`mkdir -p .claude`). Write the
      repo's list with the file's line added to an ungated draft, run `agentik session
      gates write .claude/edit-gates --from <list draft> --preview`, then `--expect
-     <hash>`; `gates write` makes a missing list. Then write the file the same way:
+     <hash>`. Then write the file the same way:
      `agentik session gates write <file> --from <draft> --preview`, then `--expect
      <hash>`. Both diffs go in step 6's question.
 8. **Check, commit and say when it takes effect.** `agentik decisions render --check`
