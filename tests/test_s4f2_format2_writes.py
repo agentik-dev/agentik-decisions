@@ -114,6 +114,17 @@ class R2Renumber(Base):
         self.assertTrue(said.endswith("Nothing written."), said)
 
 
+    def test_r2_reject_of_a_non_utf8_draft(self):
+        # review r1 N3: `reject` names its verb and says nothing is written, as `accept` does
+        repo = self.repo(drafts={3: ADR3})
+        path = os.path.join(self.decisions, "proposed", "0005-draft.md")
+        with open(path, "wb") as handle:
+            handle.write(ADR5.replace("Why 5.", "Why \xe9.").encode("latin-1"))
+        said = self.refused(repo, "reject", "5", "--reason", "r")
+        self.assertIn("reject: ADR 5: decisions/proposed/0005-draft.md: unreadable:", said)
+        self.assertTrue(said.endswith("Nothing written."), said)
+
+
 class R3Twice(Base):
 
     def test_r3_named_twice(self):

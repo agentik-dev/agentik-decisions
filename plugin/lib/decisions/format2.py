@@ -1464,7 +1464,11 @@ def cmd_reject(args, path, out, err):
             raise Refusal("reject: %s Nothing written." % (
                 "ADR %d is in the log already." % number if number in state.logged else
                 "No draft ADR %d is in %s/%s/." % (number, FOLDER, DRAFTS)))
-        text = _bytes_text(draft)
+        try:
+            text = _bytes_text(draft)
+        except Refusal as exc:
+            # s4f2 review r1 N3: the verb and `Nothing written.`, as `accept` says them
+            raise Refusal("reject: ADR %d: %s. Nothing written." % (number, exc))
         if _holds_coverage(text):
             # s4f2 R7: as `accept` refuses it; only a conversion draft holds the section
             raise Refusal("reject: ADR %d holds a `## %s` section, which only a conversion "
