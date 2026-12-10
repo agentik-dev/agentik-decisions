@@ -6,11 +6,16 @@ number too long to hold. R2 (n214) is not built: s4a's R1 keeps `- retires N.0` 
 and d65's `accept` takes `(rewords N.0)`. Temp homes and temp repos only."""
 
 import collections
+import inspect
+import os
 import resource
+import shutil
+import tempfile
 import time
 import unittest
 from unittest import mock
 
+from decisions import common, migrate
 from tests import test_ak6_plug
 from tests.test_d67a_coverage_draft import SENTENCE1, SENTENCE2
 from tests import test_d67c_convert as d67c
@@ -69,6 +74,33 @@ class R3(d67c.Base):
         said = self.preview_refused(with_rows(ROWS[:-1] + " One more.\n"),
                                     "in the row at %s:23" % DRAFT)
         self.assertIn("character %d," % (len(SENTENCE1) + 1 + len(SENTENCE2) + 1), said)
+
+
+class R4(unittest.TestCase):
+    """R4 (n267): one constant prefix, and no source read with `inspect`."""
+
+    def test_r4_the_constant(self):
+        self.assertEqual(common.TEMP_PREFIX, ".decisions-")
+        self.assertEqual(migrate.temp_prefix(), common.TEMP_PREFIX)
+
+    def test_r4_no_source_is_read(self):
+        with mock.patch.object(inspect, "getsource", side_effect=OSError("no source")):
+            self.assertEqual(migrate.temp_prefix(), ".decisions-")
+
+    def test_r4_both_follow_the_constant(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        seen = []
+        real = tempfile.mkstemp
+
+        def spy(*args, **kwargs):
+            seen.append(kwargs.get("prefix"))
+            return real(*args, **kwargs)
+        with mock.patch.object(common, "TEMP_PREFIX", ".other-", create=True), \
+                mock.patch.object(tempfile, "mkstemp", spy):
+            common.commit_texts([(os.path.join(folder, "a.md"), "a\n")])
+            self.assertEqual(migrate.temp_prefix(), ".other-")
+        self.assertEqual(seen, [".other-"])
 
 
 if __name__ == "__main__":
