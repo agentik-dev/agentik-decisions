@@ -222,6 +222,16 @@ class R3NoMarkers(Base):
         self.assertEqual(self.run_cli(*command[2:])[0], 0)
         self.assertTrue(self.read(claude).startswith(HAND + "\n" + render.BEGIN))
 
+    def test_r3_init_format_1_refuses_as_at_the_pin(self):
+        # r1 N2: `--format 1` beside a format-2 ledger writes nothing, exit 2, as at the pin
+        repo = self.repo()
+        self.write(os.path.join(repo, TARGET), HAND)
+        before = snapshot(self.tmp)
+        code, out, err = self.run_cli("init", "--format", "1")
+        self.assertEqual((code, out), (2, ""), err)
+        self.assertIn("format 2 is not read by", err)
+        self.assertEqual(snapshot(self.tmp), before)
+
     def test_r3_both_formats_and_the_refusals(self):
         # format 1: the named init adds the block, as at the pin
         one = self.home("work", "one")

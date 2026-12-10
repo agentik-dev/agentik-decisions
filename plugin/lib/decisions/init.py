@@ -26,8 +26,9 @@ EMPTY = "# Decisions\n\n## %s\n\n## %s\n\n## %s\n" % (IN_FORCE, PROPOSED, SUPERS
 
 def cmd_init(args, out, err):
     path = where(getattr(args, "ledger", None), os.getcwd())
-    if unmarked_format2(path):
-        return add_block2(path, out, err)  # e1 R3 (c2 N5), with or without `--format 2`
+    if getattr(args, "format", None) != "1" and unmarked_format2(path):
+        # e1 R3 (c2 N5), with or without `--format 2`; r1 N2: `--format 1` refuses as before
+        return add_block2(path, out, err)
     if getattr(args, "format", None) == "2":
         return init_format2(args, out, err)
     if os.path.lexists(path):
