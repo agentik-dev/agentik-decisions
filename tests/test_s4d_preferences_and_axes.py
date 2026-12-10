@@ -15,7 +15,7 @@ from tests.test_d50_preferences_log import ADD1, P1_TEXT, SEQUENCE, add
 from tests.test_d55_preferences_verbs import Fixture
 
 # The line ends `str.splitlines` splits on beside CR and LF
-LINE_ENDS = (" ", " ", "\x85", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e")
+LINE_ENDS = ("\u2028", "\u2029", "\x85", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e")
 
 
 def refusals(log, event):
@@ -366,6 +366,17 @@ class N3(unittest.TestCase):
             with self.subTest(text=typographic):
                 self.assertEqual(adr.precise("The tool %s." % typographic)[0],
                                  adr.precise("The tool %s." % straight)[0])
+
+
+
+class N8(unittest.TestCase):
+    """Review 1, N8: this module writes U+2028 and U+2029 as escapes."""
+
+    def test_n8_the_module_holds_no_literal_line_separator(self):
+        with open(__file__.replace(".pyc", ".py"), encoding="utf-8") as handle:
+            source = handle.read()
+        self.assertEqual([ch for ch in ("\u2028", "\u2029") if ch in source], [])
+        self.assertEqual(LINE_ENDS[:2], ("\u2028", "\u2029"))
 
 
 if __name__ == "__main__":
