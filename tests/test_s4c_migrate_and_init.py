@@ -283,6 +283,20 @@ class R4B3(Base):
                 self.assertEqual(out.splitlines()[-1], SCAN % ("init", files))
 
 
+class R6Detail(Base):
+    """r1 N3: `migrate`'s help counts every problem `--plan N` counts and names every
+    refusal of `--import`."""
+
+    def test_r6_n3_the_help_names_the_long_legacy_number(self):
+        from decisions import cli
+        text = " ".join(cli.DETAIL["migrate"].split())
+        self.assertIn("then the question file's line on its own lint problems and the count "
+                      "of the problems that block the import: the ledger's lint problems and "
+                      "its legacy numbers too long to hold, if any;", text)
+        self.assertIn("a lint problem of the ledger or its question file, a legacy number "
+                      "too long to hold, a decisions/ folder that holds a file", text)
+
+
 class R5Readme(Base):
     """r1 N2: the README's source names a `decisions/` folder that holds a file."""
 

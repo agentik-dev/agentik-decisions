@@ -130,16 +130,18 @@ migrate --plan [N] | --import [--into PATH] [--preview]
     then for each entry in force its bytes, sentences, clause markers, amendments and
     sentences by class (normative, history or evidence); what would not become an ADR with a
     statement; the next free number; and the ledger's lint problems, which block the import;
-    N prints entry N's line and each of its sentences with its class, then the count of the
-    ledger's lint problems, if any; writes nothing, takes
-    no lock, and runs in any checkout or outside git
+    N prints entry N's line and each of its sentences with its class, then the question
+    file's line on its own lint problems and the count of the problems that block the
+    import: the ledger's lint problems and its legacy numbers too long to hold, if any;
+    writes nothing, takes no lock, and runs in any checkout or outside git
     --import: the import in one write, under the write lock, in any checkout: each entry in
     force becomes ADR N with one statement N.0, its paragraph verbatim; each numbered
     Superseded line an ADR with none; the old file and the Answered lines of a question file
     beside it go to decisions/archive/; the log gets a migrate line and one import line per
     ADR; DECISIONS.md becomes the live view and the block is rendered; refused, with nothing
     written, on a format-2 ledger, a lint problem of the ledger or its question file, a
-    decisions/ folder that holds a file, an entry numbered 0, an entry whose tail holds no
+    legacy number too long to hold, a decisions/ folder that holds a file, a decisions/
+    folder that cannot be listed, an entry numbered 0, an entry whose tail holds no
     date, or an --into file with no block; --into names the file that holds the block;
     --preview writes nothing; commits nothing""",
     "convert": """\
