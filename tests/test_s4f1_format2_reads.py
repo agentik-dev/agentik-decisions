@@ -50,8 +50,10 @@ class R1(D47Base):
         self.ok("render")
         text = self.read(os.path.join(repo, "CLAUDE.md"))
         first = text.split(BEGIN + "\n", 1)[1].split("\n", 1)[0]
-        self.assertEqual(first, "Generated from `DECISIONS.md` by `agentik decisions render`; "
-                                "change an ADR in `decisions/` and rerun it, never this block.")
+        # d68 R1's line, which met s4f1 R1 at the chain's merge: the ADR folder is the source
+        self.assertEqual(first, "Generated from `decisions/` by `agentik decisions render`; "
+                                "change a rule with `agentik decisions propose`, never by "
+                                "editing this block or `DECISIONS.md`.")
         self.assertNotIn("edit the ledger", text)
 
     def test_r1_no_adr_folder(self):

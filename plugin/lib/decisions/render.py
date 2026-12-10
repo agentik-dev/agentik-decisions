@@ -66,11 +66,13 @@ from . import questions
 from .ask import LOCK, NEW_WAIT
 from .common import (GIT_TIMEOUT, Refusal, bounded, commit_texts, disk_text, held, keeps_crlf,
                      on_disk, read_text, records_of, write_text)
-from .ledger import (DATE, IN_FORCE, TREE_SESSION, amended, display, final_parenthetical,
-                     folded, is_every, is_tree, lint, load, ordered, parse)
+from .ledger import (DATE, IN_FORCE, READ_FORMAT, TREE_SESSION, amended, display,
+                     final_parenthetical, folded, format_of, is_every, is_tree, lint, load,
+                     ordered, parse)
 from .tree import tilde as real_tilde
-from .tree import (REPO_VARIABLES, SCOPE_COMMAND, canonical, ceiling_for, is_tree_file, loaded_bytes,
-                   markers, named_ledger, rule_words, strip_comments, title_warnings, tree_text)
+from .tree import (REPO_VARIABLES, SCOPE_COMMAND, canonical, ceiling_for, first_line, is_tree_file,
+                   loaded_bytes, markers, named_ledger, rule_words, shell_word, strip_comments,
+                   title_warnings, tree_text)
 
 __all__ = ["cmd_render", "block", "apply", "tilde", "is_ledger", "block_bytes", "growth",
            "tail_note", "tree_file", "list_gate", "gate_said", "holds_markers", "invited",
@@ -477,17 +479,25 @@ def block(ledger, path, target, tails=False):
     source = os.path.basename(path) if beside else tilde(path)
     # ux4: the full forms, since the bare `decisions <verb>` alias ends (commons GUIDE §10)
     command, show = "agentik decisions render", "agentik decisions show N"
-    if not beside:
-        command += " --ledger %s --into %s" % (source, tilde(target))
-        show += " --ledger %s" % source
-    elif os.path.basename(target) != TARGET:
-        command += " --into %s" % os.path.basename(target)
+    propose = "agentik decisions propose"
     lines = getattr(ledger, "block_lines", None)  # d47 R4: a format-2 ledger passes its own
-    # s4f1 R1: on format 2 the ledger is a rendered view; the ADR folder is what changes
-    edit = "edit the ledger" if lines is None else "change an ADR in `%s/`" % (
-        "decisions" if beside else tilde(os.path.join(os.path.dirname(path), "decisions")))
-    pieces = ["Generated from `%s` by `%s`; %s and rerun it, never this block."
-              % (source, command, edit)]
+    # c2 R1: on format 2 each path in a command is one shell word; c2 r1 B1 (ADR 1.2): a
+    # format-1 block prints as at the pin
+    quoted = shell_word if lines is not None else str
+    if not beside:
+        word = quoted(source)
+        command += " --ledger %s --into %s" % (word, quoted(tilde(target)))
+        show += " --ledger %s" % word
+        propose += " --ledger %s" % word
+    elif os.path.basename(target) != TARGET:
+        command += " --into %s" % quoted(os.path.basename(target))
+    if lines is None:
+        pieces = ["Generated from `%s` by `%s`; edit the ledger and rerun it, never this "
+                  "block." % (source, command)]
+    else:  # d68 R1: the ADR folder is the source, and propose the act
+        folder = "decisions/" if beside else tilde(os.path.join(
+            os.path.dirname(os.path.abspath(path)), "decisions")) + "/"
+        pieces = [first_line(folder, command, propose, source)]
     if lines is not None:
         every, others, lead = lines
     else:
@@ -789,6 +799,11 @@ def render_block(args, ledger, path, out, err):
         raise Refusal("render: the target %s is the ledger itself; nothing written"
                       % display(target))
     old = read_text(target) if os.path.exists(target) else ""
+    if format_of(old) != READ_FORMAT:
+        # s4e R6, r1 B3: a ledger of another format, by its front matter and whatever its
+        # name, this repo's or another's, takes no block
+        raise Refusal("render: the target %s is a format-%s ledger; render writes no block "
+                      "into a ledger; nothing written" % (display(target), format_of(old)))
     away = os.path.dirname(os.path.realpath(target)) != \
         os.path.realpath(os.path.dirname(target))
     if args.into or away:
@@ -800,9 +815,19 @@ def render_block(args, ledger, path, out, err):
             raise Refusal("render: %s is a tree's file, written by `%s`; the repo's block "
                           "never replaces it; nothing written" % (display(target),
                                                                   SCOPE_COMMAND))
-    if not holds_markers(old):
-        # dc2 R1 to R3: render rewrites a block that is there and never adds one
+    # c2 R2 (n203): the CLAUDE.md beside a format-2 ledger, absent, is written holding the
+    # block alone; c2 r1 B1 (ADR 1.2): a format-1 ledger's is refused as at the pin
+    alone = getattr(ledger, "block_lines", None) is not None and \
+        not os.path.lexists(target) and os.path.basename(target) == TARGET and \
+        os.path.realpath(os.path.dirname(target)) == \
+        os.path.realpath(os.path.dirname(os.path.abspath(path)))
+    if not holds_markers(old) and (args.check or not alone):
+        # dc2 R1 to R3: render rewrites a block that is there and adds one only where R2 says
         state, after = invited(target, path, getattr(args, "ledger", None))
+        if alone:
+            named = getattr(args, "ledger", None)
+            after = "`agentik decisions render%s` writes it holding the block alone" % (
+                " --ledger %s" % shell_word(named) if named else "")
         if args.check:
             out.write("render: %s %s; %s\n" % (display(target), state, after))
             measure(out, target, apply(old, block(ledger, path, target), display(target)),

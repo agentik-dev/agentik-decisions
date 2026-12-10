@@ -460,10 +460,9 @@ LEDGER_NAME = ledger.NAME
 
 
 def temp_prefix():
-    """s4c r1 B1: the prefix `common.commit_texts` gives its temp files, read from its
-    source, so the two cannot drift apart."""
-    import inspect
-    return re.search(r'mkstemp\(prefix="([^"]+)"', inspect.getsource(commit_texts)).group(1)
+    """s4c r1 B1: the prefix `common.commit_texts` gives its temp files. n267: read from
+    `common.TEMP_PREFIX`, which `commit_texts` uses too, never from a source."""
+    return common.TEMP_PREFIX
 
 
 def held_files(folder):
