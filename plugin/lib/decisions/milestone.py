@@ -375,8 +375,9 @@ def _changed(top, folder, base):
 
 
 def _links(folder, base):
-    """m1 R5: the top folder of each repo checked out at a gitlink, a submodule's among
-    them, that the index of the repo holding `folder` records below it."""
+    """m1 R5: (top, recorded) of each repo checked out at a gitlink, a submodule's among
+    them, that the index of the repo holding `folder` records below it; m1 r1 B1:
+    `recorded` the commits that repo records for it, in its index and at its HEAD."""
     said = _git(["ls-files", "-s", "-z", "--", "."], folder)
     if said is None or said[0] != 0:
         raise _failed("ls-files", said or (1, "", ""), folder, base)
@@ -385,11 +386,44 @@ def _links(folder, base):
         mode, _space, rest = entry.partition(" ")
         if mode != "160000" or "\t" not in rest:
             continue
-        path = os.path.join(folder, rest.split("\t", 1)[1])
+        rel = rest.split("\t", 1)[1]
+        path = os.path.join(folder, rel)
         top = _top(path, base) if os.path.isdir(path) else None
         if top is not None and _identity(top) == _identity(path):
-            found.append(top)
+            recorded = {rest.split(" ", 1)[0]}
+            head = _git(["rev-parse", "-q", "--verify", "HEAD:./" + rel], folder)
+            if head is not None and head[0] == 0 and head[1].strip():
+                recorded.add(head[1].strip())
+            found.append((top, sorted(recorded)))
     return found
+
+
+def _moved(top, recorded, base):
+    """m1 r1 B1: ({identity: "modified"} of each file that differs between a commit of
+    `recorded` and the working tree of the repo at `top`, [path] of each `.feature` file
+    deleted between them). A commit the repo lacks reads the whole repo modified."""
+    found, deleted = {}, []
+    head = _git(["rev-parse", "-q", "--verify", "HEAD"], top)
+    for commit in recorded:
+        if head is not None and head[0] == 0 and head[1].strip() == commit:
+            continue
+        held = _git(["cat-file", "-e", commit + "^{commit}"], top)
+        if held is None or held[0] != 0:
+            found.setdefault(_identity(top), "modified")
+            continue
+        said = _git(["diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", commit,
+                     "--", "."], top)
+        if said is None or said[0] != 0:
+            raise _failed("diff", said or (1, "", ""), top, base)
+        entries = said[1].split("\0")
+        for code, rel in zip(entries[0::2], entries[1::2]):
+            path = os.path.join(top, rel)
+            identity = _identity(path)
+            if identity is not None:
+                found.setdefault(identity, "modified")
+            elif code == "D" and rel.endswith(".feature") and not os.path.lexists(path):
+                deleted.append(path)
+    return found, deleted
 
 
 def _gone(path, folder):
@@ -418,31 +452,42 @@ def _word(file, changed):
 
 class Owners:
     """r1 B3: what the nearest repo above each file read says of it, where that repo is
-    not the folder's; each folder and each repo is asked once."""
+    not the folder's; each folder and each repo is asked once. m1 r1 B1: a repo at a
+    gitlink alone answers for its files."""
 
     def __init__(self, base):
-        self.base, self.tops, self.changed = base, {}, {}
+        self.base, self.tops, self.changed, self.linked = base, {}, {}, set()
 
-    def word(self, file, top):
-        """The word the repo nearest above `file` says of it, or None where that repo is
-        `top`, the folder's, or no repo holds the file."""
+    def word(self, file, top, changed):
+        """The word the repo nearest above `file` says of it where that repo is not `top`,
+        the folder's; else, or where that repo is no gitlink's and says none, the word of
+        `changed`, the folder's repo; None for no word."""
         here = os.path.dirname(file)
         if here not in self.tops:
             self.tops[here] = _top(here, self.base)
         own = self.tops[here]
         if own is None or (top is not None and _identity(own) == _identity(top)):
-            return None
+            return _word(file, changed)
         self.ask(own)
-        return _word(file, self.changed[own][0])
+        word = _word(file, self.changed[own][0])
+        return word if word or own in self.linked else _word(file, changed)
 
-    def ask(self, own):
+    def ask(self, own, recorded=None):
         """What the repo at `own` reports, and, m1 R5, each repo at a gitlink below it, so a
-        deletion in one where no file is read is seen."""
+        deletion in one where no file is read is seen. m1 r1 B1: a repo at a gitlink also
+        reports each file that differs from the commits `recorded` for it."""
         if own in self.changed:
             return
-        self.changed[own] = _changed(own, own, self.base)
-        for link in _links(own, self.base):
-            self.ask(link)
+        found, deleted = _changed(own, own, self.base)
+        if recorded is not None:
+            self.linked.add(own)
+            moved, gone = _moved(own, recorded, self.base)
+            for identity, word in moved.items():
+                found.setdefault(identity, word)
+            deleted = deleted + gone
+        self.changed[own] = found, deleted
+        for link, commits in _links(own, self.base):
+            self.ask(link, commits)
 
     def deleted(self):
         """r1 N1: each path the repos asked report deleted."""
@@ -537,10 +582,10 @@ class Acceptance:
             top, commits[name] = _repo(folder, base)
             changed, deleted = _changed(top, folder, base) if top is not None else ({}, [])
             # m1 R5: each repo at a gitlink below the folder is asked, files read or none
-            for link in _links(folder, base) if top is not None else ():
-                owners.ask(link)
+            for link, recorded in _links(folder, base) if top is not None else ():
+                owners.ask(link, recorded)
             for file in gherkin.feature_paths(folder):
-                word = owners.word(file, top) or _word(file, changed)
+                word = owners.word(file, top, changed)
                 if word:
                     self.reasons.append("%s is %s" % (display(file, base), word))
             # r1 N1: a file deleted and not committed, which the commit holds and the

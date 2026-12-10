@@ -239,3 +239,37 @@ class R5(D63Base):
             handle.write("    And one more step\n")
         git(lib, "-c", "user.name=t", "-c", "user.email=t", "commit", "-q", "-a", "-m", "more")
         self.assertEqual(self.reasons("--no-results"), ["features/lib/sub.feature is modified"])
+
+    def commit_in(self, lib, message):
+        git(lib, "-c", "user.name=t", "-c", "user.email=t", "commit", "-q", "-a", "-m", message)
+
+    def test_r5_b1_a_submodule_moved_by_another_file(self):
+        """r1 B1: a submodule moved to a commit that changes `notes.txt` alone reads no
+        `.feature` file below it modified."""
+        self.build_d()
+        lib = self.submodule(("notes.txt", "notes\n"))
+        with open(os.path.join(lib, "notes.txt"), "a", encoding="utf-8") as handle:
+            handle.write("more\n")
+        self.commit_in(lib, "notes")
+        self.assertEqual(git(lib, "status", "--porcelain") or "", "")
+        self.accepted("--no-results")
+
+    def test_r5_b1_a_moved_submodule_adds_or_deletes_a_feature(self):
+        """r1 B1: a file that differs between the recorded commit and the submodule's
+        working tree is read: one the new commit adds is modified, one it deletes is
+        deleted."""
+        for how in ("adds", "deletes"):
+            with self.subTest(how=how):
+                self.build_d()
+                lib = self.submodule(("notes.txt", "notes\n"))
+                if how == "adds":
+                    with open(os.path.join(lib, "new.feature"), "w",
+                              encoding="utf-8") as handle:
+                        handle.write(EXTRA.replace("Feature: ", "Feature: New ", 1))
+                    git(lib, "add", "new.feature")
+                    want = ["features/lib/new.feature is modified"]
+                else:
+                    git(lib, "rm", "-q", "sub.feature")
+                    want = ["features/lib/sub.feature is deleted"]
+                self.commit_in(lib, how)
+                self.assertEqual(self.reasons("--no-results"), want)
