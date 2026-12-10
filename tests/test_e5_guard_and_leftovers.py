@@ -95,3 +95,22 @@ class R1Guard(D45Base):
                 code, out, err = self.run_cli(*NEW)
                 self.assertEqual(code, 0, out + err)
 
+
+class R2Records(Records):
+    """R2 (n283, N4): in a records repo, the refusal of a question heading's number names
+    the questions file in the records folder, as the refusal of a sixth question does."""
+
+    def test_r2_new_names_the_records_file(self):
+        self.out()
+        self.ledger()
+        questions = os.path.join(self.records, "OPEN-QUESTIONS.md")
+        write(questions, QUESTIONS.replace("## 8.", "## %s." % LONG, 1))
+        before = read(questions)
+        code, out, err = self.run_cli("new", *PARTS)
+        self.assertEqual(code, 2, out + err)
+        shown = ledger.display(questions, self.repo)
+        self.assertNotEqual(shown, "OPEN-QUESTIONS.md")
+        self.assertIn("new: %s:3: " % shown + TOO_LONG % "a question heading's", said(out, err))
+        self.assertEqual(read(questions), before)
+        self.assertFalse(os.path.exists(os.path.join(self.repo, "OPEN-QUESTIONS.md")))
+
