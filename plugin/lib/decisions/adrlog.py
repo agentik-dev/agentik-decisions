@@ -385,10 +385,13 @@ def rebuilt(parsed):
 
 def before(state, count):
     """m1 R1: the fold of the first `count` lines of `state`'s log. An ADR whose convert
-    line comes later holds `N.0`, rebuilt from its coverage rows, not its statements now."""
+    line comes later holds `N.0`, rebuilt from its coverage rows, not its statements now.
+    c5 R1: the log is read by its order of record: an import line is the migrate line's,
+    which is the log's first, so each import line counts wherever it stands."""
     adrs = {number: rebuilt(parsed) if state.converted.get(number, 0) > count else parsed
             for number, parsed in state.adrs.items()}
-    return _fold(adrs, state.events[:count])
+    return _fold(adrs, state.events[:count] + [event for event in state.events[count:]
+                                               if event["event"] == "import"])
 
 
 def resolve(ident, state):

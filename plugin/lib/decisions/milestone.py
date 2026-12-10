@@ -143,17 +143,27 @@ def removed_line(ident, owed, state, links, base):
 
 def _rewords(ident, state, then):
     """True when `ident` reworded, through one rewording or several, a statement in force
-    in `then`."""
+    in `then`. c5 R2: a statement a conversion adds from no sentence of `N.0` rewords
+    nothing, so once retired it is owed by no milestone that never delivered it."""
     seen, todo = set(), [ident]
     while todo:
         new = todo.pop()
         for old, by in state.reworded.items():
-            if new in by and old not in seen:
+            if new in by and old not in seen and _taken(old, new, state):
                 if old in then.live:
                     return True
                 seen.add(old)
                 todo.append(old)
     return False
+
+
+def _taken(old, new, state):
+    """c5 R2: False where `old` is `N.0` of an ADR N converted and `new` is a statement its
+    file adds that no coverage row names; True for every other rewording."""
+    for n in state.converted:
+        if old == "%d.0" % n and n in state.adrs:
+            return new not in _unnamed(state.adrs[n])
+    return True
 
 
 def _sentence(ident, state):
@@ -403,6 +413,22 @@ def _links(folder, base):
     return found
 
 
+def _nested(folder, base):
+    """c5 R3: the top of each repo below `folder`, `folder` aside, found by its `.git`
+    entry: a repo no gitlink records, untracked or ignored, among them."""
+    found = []
+    for here, dirs, files in os.walk(folder):
+        held = ".git" in dirs or ".git" in files
+        if ".git" in dirs:
+            dirs.remove(".git")
+        if not held or _identity(here) == _identity(folder):
+            continue
+        own = _top(here, base)
+        if own is not None and _identity(own) == _identity(here):
+            found.append(own)
+    return found
+
+
 def _moved(top, recorded, base):
     """m1 r1 B1: ({identity: "modified"} of each file that differs between a commit of
     `recorded` and the working tree of the repo at `top`, [path] of each `.feature` file
@@ -593,6 +619,11 @@ class Acceptance:
                 word = owners.word(file, top, changed)
                 if word:
                     self.reasons.append("%s is %s" % (display(file, base), word))
+            # c5 R3: each repo below the folder that no gitlink records, untracked or
+            # ignored, is asked for deletions; r1 B1: after the word loop, so a file in a
+            # gitlink of such a repo stays untracked
+            for own in _nested(folder, base) if top is not None else ():
+                owners.ask(own)
             # r1 N1: a file deleted and not committed, which the commit holds and the
             # digest lacks
             gone = {_gone(path, folder) for path in deleted + owners.deleted()}
