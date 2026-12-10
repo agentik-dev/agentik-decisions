@@ -126,9 +126,12 @@ def live_view(ledger_text, state):
     return "\n".join(parts)
 
 
-# R4: the lead line before the block's second part, with format 1's `show N` command
+# R4: the lead line before the block's second part, with format 1's `show N` command; d68
+# R2: `other` only after one or more Every session statements
 LEAD = "The other ADRs in force, one line each; `%s` reads one."
 LEAD_AREAS = "The other areas in force, one line each, with their ADRs; `%s` reads one ADR."
+LEAD_ALONE = "The ADRs in force, one line each; `%s` reads one."
+LEAD_AREAS_ALONE = "The areas in force, one line each, with their ADRs; `%s` reads one ADR."
 Named = collections.namedtuple("Named", "name")
 
 
@@ -143,13 +146,14 @@ def block_lines(ledger_text, state):
     The tree's area is the folder file's, never the block's."""
     found = areas(state)
     rest = [(name, items) for name, items in found if area_key(name)[0] == 2]
+    every = _every(found, EVERY_SESSION)
     if front_value(ledger_text, "block") == "areas":
         others = ["- %s: ADRs %s" % (name, ", ".join(str(n) for n in sorted(
             {state.live[ident][1] for ident, _ in items}))) for name, items in rest]
-        return _every(found, EVERY_SESSION), others, LEAD_AREAS
+        return every, others, LEAD_AREAS if every else LEAD_AREAS_ALONE
     numbers = sorted({state.live[ident][1] for _, items in rest for ident, _ in items})
     others = ["- %d %s (%s)" % (n, state.adrs[n].title, state.adrs[n].area) for n in numbers]
-    return _every(found, EVERY_SESSION), others, LEAD
+    return every, others, LEAD if every else LEAD_ALONE
 
 
 def tree_area(state):

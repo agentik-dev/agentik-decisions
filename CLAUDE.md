@@ -18,7 +18,7 @@ The plugin `decisions@agentik` and its stdlib Python tool, run as `agentik decis
 <!-- BEGIN GENERATED: decisions -->
 Generated from `decisions/` by `agentik decisions render`; change a rule with `agentik decisions propose`, never by editing this block or `DECISIONS.md`.
 
-The other ADRs in force, one line each; `agentik decisions show N` reads one.
+The ADRs in force, one line each; `agentik decisions show N` reads one.
 
 - 1 A format-2 ledger is a generated live view (Ledger format)
 - 2 What accept refuses (Acceptance)
