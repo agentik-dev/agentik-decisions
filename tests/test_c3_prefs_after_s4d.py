@@ -41,7 +41,8 @@ class R1(unittest.TestCase):
                 self.assertEqual(bold(title), "**P1. Why?**")
 
     def test_r1_a_title_ending_a_question_mark_before_its_replaces(self):
-        self.assertEqual(bold("Why?", replaces="user:P2"), "**P1. Why? (in place of user:P2)**")
+        self.assertEqual(bold("Why?", replaces="user:P2"),
+                         "**P1. Why (in place of user:P2)?**")  # c3 r1 N1
         self.assertEqual(bold("Two. ", replaces="user:P2"), "**P1. Two (in place of user:P2).**")
 
     def test_r1_a_title_with_no_stop_still_gets_one(self):
@@ -51,6 +52,22 @@ class R1(unittest.TestCase):
         events = [dict(ADD1, title="Why? ")]
         self.assertEqual(preferences.lint(preferences.render(events), events), [])
 
+
+
+class N1(unittest.TestCase):
+    """Review 1 of c3, N1: with `replaces`, a title's closing `?` goes after the tail as a
+    closing `.` does, so the bold head closes on one stop either way."""
+
+    def test_n1_the_closing_mark_follows_the_tail(self):
+        for title, stop in (("Two.", "."), ("Two. ", "."), ("Two", "."), ("Two?", "?"),
+                            ("Two? ", "?"), ("Two?\n", "?")):
+            with self.subTest(title=title):
+                self.assertEqual(bold(title, replaces="tree:P3"),
+                                 "**P1. Two (in place of tree:P3)%s**" % stop)
+
+    def test_n1_the_file_still_equals_its_render(self):
+        events = [dict(ADD1, title="Why?", replaces="user:P2")]
+        self.assertEqual(preferences.lint(preferences.render(events), events), [])
 
 # One line of each kind that `check` accepts after [ADD1]
 KINDS = {"add": (ADD1, []), "reword": (dict(SEQUENCE[0]), [ADD1]),

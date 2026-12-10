@@ -269,10 +269,10 @@ def _rendered(state):
         for ident in idents:
             p = state.live[ident]
             tail = " (in place of %s)" % p.replaces if p.replaces else ""
-            # s4d R2, c3 R1: one stop; a title's own `?` is kept and no `.` follows it
+            # s4d R2, c3 R1, c3 r1 N1: one stop after the tail, the title's own `?` or `.`
             title = _one_line(p.title).rstrip()
-            title = title[:-1] if title.endswith(".") else title
-            stop = "" if title.endswith("?") else "."
+            stop = title[-1] if title.endswith(("?", ".")) else "."
+            title = title[:-1] if title.endswith(("?", ".")) else title
             out += ["", "**%s. %s%s%s** %s" % (ident, title, tail, stop, _one_line(p.text))]
     return "\n".join(out) + "\n"
 
