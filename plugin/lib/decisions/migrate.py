@@ -341,8 +341,8 @@ def long_heading(text):
 def question_problems(path, cwd):
     """s4c r1 N5: (name, line, message) of each question heading and Answered line of the
     question file whose number has more digits than a number of the ledger can hold, by
-    R6's bound. `questions.parse` cannot read a heading too long, so the Answered lines are
-    read only when every heading fits."""
+    R6's bound. The Answered lines are read only when every heading fits, so a heading too
+    long to hold is named alone; `questions.parse` reports such a heading since c1 R5."""
     _home, asked, _unset = sought(path)
     if asked is None:
         return []
@@ -375,8 +375,8 @@ def taken_numbers(found, path, cwd):
     bare = 0
     if asked is not None:
         name, text = ledger.display(asked, cwd), read_text(asked)
-        # s4c r1 N5: with a heading too long to hold, `questions.parse` cannot read the
-        # file; `question_problems` names the heading
+        # s4c r1 N5: with a heading too long to hold, the file is not parsed here, so its
+        # problems and Answered lines are not counted; `question_problems` names the heading
         found_q = None if long_heading(text) else questions.parse(text)
         problems = len(found_q.problems) if found_q else 0
         # s4c r1 N5: a number too long to hold is a plan problem, never a number taken
@@ -868,12 +868,11 @@ def cmd_import(args, path, out, err):
         out.write("migrate: the import does not write the tree's file; `agentik decisions "
                   "render --scope tree` writes it\n")
     out.write(built.commit_line(gates) + "\n")
-    # s4c R4, r1 B3: the files a repo's scan may flag, the same globs in every repo, relative
-    # to the ledger's folder
+    # s4c R4, r1 B3: the files a repo's scan may flag, relative to the ledger's folder; e3
+    # R5: `.gitattributes` only when the run wrote it
     from .init import scan_said
     scan_said(out, "migrate", path, [os.path.join(built.folder, "*.md"),
                                      os.path.join(built.folder, format2.ARCHIVE, "*"),
-                                     os.path.join(built.folder, adrlog.LOG),
-                                     os.path.join(os.path.dirname(os.path.abspath(path)),
-                                                  ".gitattributes")])
+                                     os.path.join(built.folder, adrlog.LOG)] +
+              ([built.union] if built.union else []))
     return 0

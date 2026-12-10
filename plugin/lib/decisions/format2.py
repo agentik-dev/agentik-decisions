@@ -15,6 +15,7 @@ import io
 import os
 import re
 import subprocess
+import unicodedata
 
 from . import adr, adrlog, lookup, questions
 from .ask import LOCK, NEW_WAIT
@@ -356,6 +357,15 @@ def _named(folder, path):
     return os.path.relpath(path, os.path.dirname(folder))
 
 
+def _from_top(folder, path):
+    """e3 R3, review r1 B1: `path` relative to the top of the checkout that holds the ADR
+    folder `folder`, as `show N`'s archive lines and `find --log` name it from any working
+    directory; relative to the ledger's folder outside a checkout."""
+    from . import render  # render imports nothing of this module; read late all the same
+    top = render._checkout_top(folder)
+    return os.path.relpath(path, top) if top is not None else _named(folder, path)
+
+
 def _read(folder, verb):
     """s4f1 R2: `_state` for `show`, `find` and `log`, the file a refusal names relative to
     the ledger's folder: `decisions/0011-decision.md`, never absolute or a bare name."""
@@ -454,9 +464,10 @@ def cmd_show(args, path, out, err):
             held_ = archive_lines(folder, number)
             if not held_:
                 raise Refusal(_no_adr(folder, number))
-            # d66 R1: the archive's lines, which --full leaves as they are
+            # d66 R1: the archive's lines, which --full leaves as they are; e3 R3, review
+            # r1 B1: each path relative to the checkout's top
             lines.append("%d is no ADR; the archive holds it:" % number)
-            lines += ["%s:%d (%s): %s" % (display(name), line, where_, text)
+            lines += ["%s:%d (%s): %s" % (_from_top(folder, name), line, where_, text)
                       for name, line, where_, text in held_]
             continue
         lines.append("ADR %d: %s (%s; %s)" % (number, parsed.title, parsed.area, status))
@@ -481,13 +492,13 @@ UNLOGGED = "no log line"
 NEVER = ("rejected", UNLOGGED)
 
 
-def _no_adr(folder, number):
+def _no_adr(folder, number, verb="show"):
     """`show`'s refusal of a number nothing holds; d66 R1: the archive, where there is one,
-    named as a third place read."""
+    named as a third place read. e3 R1: `log N`'s too, in its voice."""
     if os.path.isdir(os.path.join(folder, ARCHIVE)):
-        return "show: no ADR %d is in %s, its %s/ or its %s/" % (
-            number, _named(folder, folder), DRAFTS, ARCHIVE)
-    return "show: no ADR %d is in %s or its %s/" % (number, _named(folder, folder), DRAFTS)
+        return "%s: no ADR %d is in %s, its %s/ or its %s/" % (
+            verb, number, _named(folder, folder), DRAFTS, ARCHIVE)
+    return "%s: no ADR %d is in %s or its %s/" % (verb, number, _named(folder, folder), DRAFTS)
 
 
 def file_lines(path):
@@ -714,7 +725,8 @@ def cmd_find(args, path, out, err):
             for number, line in enumerate(text.split("\n"), 1):
                 line = line.rstrip("\r")
                 if word in line.lower():
-                    out.write("%s:%d: %s\n" % (display(found), number, line))
+                    # e3 R3, review r1 B1: relative to the checkout's top, from any folder
+                    out.write("%s:%d: %s\n" % (_from_top(folder, found), number, line))
         return 0
     state = _read(folder, "find")
     _archive_utf8(folder, "find", (LEDGER_NAME,))
@@ -849,21 +861,27 @@ def cmd_log(args, path, out, err):
         numbers = {n for n, parsed in state.adrs.items()
                    if parsed.area.casefold() == area.strip().casefold()}
         if not numbers:
-            raise Refusal("log: no ADR in %s has the area %r" % (_named(folder, folder), area))
+            # e3 R2: a value quoted as `quoted` quotes it; review r1 N3: stripped, as the
+            # match reads it
+            raise Refusal("log: no ADR in %s has the area %s" % (_named(folder, folder),
+                                                                  quoted(area.strip())))
         lines = [event_line(e, state) for e in events if e["adr"] in numbers]
     elif target is None:
         lines = [event_line(e, state) for e in by_date(state.events)]
     elif adrlog.WHOLE_ADR.match(target.strip()):
         number = int(target)
-        # s4f1 R2: a number whose file is gone is refused, as `show N` refuses it
+        # s4f1 R2: a number whose file is gone is refused, as `show N` refuses it; e3 R1:
+        # the archive named, as `show N` names it
         if number not in state.adrs and number not in _drafts(folder):
-            raise Refusal("log: no ADR %d is in %s or its %s/" % (
-                number, _named(folder, folder), DRAFTS))
+            _archived(folder, number)
+            raise Refusal(_no_adr(folder, number, "log"))
         lines = [event_line(e, state) for e in events if _names(e, number)]
     elif adr.IDENT.match(target.strip()):
         ident = target.strip()
         number = int(ident.split(".")[0])
         parsed = state.adrs.get(number)
+        if parsed is None and number not in _drafts(folder):
+            _archived(folder, number)  # review r1 N1: as `log N` points at the archive
         # d67b R6: a converted ADR's file no longer adds its N.0, which the log keeps
         if parsed is None or (ident not in parsed.adds and not (
                 number in state.converted and ident == "%d.0" % number)):
@@ -874,9 +892,29 @@ def cmd_log(args, path, out, err):
                 if ident in event.get(key, []):
                     lines += [event_line(event, state)] + _context(event, state)
     else:
-        raise Refusal("log: %r is neither an ADR number N nor a statement N.K" % target)
+        raise Refusal("log: %s is neither an ADR number N nor a statement N.K" % quoted(target))
     out.writelines(line + "\n" for line in lines)
     return 0
+
+
+def quoted(value):
+    """e3 R2: `value` between backticks, as the read verbs quote a name; review r1 N2: a
+    value that holds a backtick or a control character as `%r` shows it, so it stays one
+    unambiguous line."""
+    if "`" in value or any(unicodedata.category(ch) == "Cc" for ch in value):
+        return repr(value)
+    return "`%s`" % value
+
+
+def _archived(folder, number):
+    """e3 R1: a Refusal of `log` for a number the archive holds, naming the archive and the
+    `show` that prints its lines; review r1 N1: for `log N` and `log N.K` alike."""
+    _archive_utf8(folder, "log", (LEDGER_NAME, ANSWERED))
+    if archive_lines(folder, number):
+        raise Refusal("log: no ADR %d is in %s or its %s/; %s/ holds it, and `agentik "
+                      "decisions show %d` prints its lines" % (
+                          number, _named(folder, folder), DRAFTS,
+                          _named(folder, os.path.join(folder, ARCHIVE)), number))
 
 
 def doctor_line(path, cwd=None):
@@ -939,8 +977,20 @@ def next_number(path):
     its `proposed/` and its `archive/`; each `adr` of the log; the question file's `## N.`
     headings and its Answered `- N. ` lines; the `- N. ` lines of `decisions/answered.md`;
     d65 R5: never below the `next` of the log's `migrate` line.
+    e2 R3: a heading's or a `- N. ` line's number is measured before it is converted, as
+    `questions.parse` measures it: one longer than `migrate.MAX_DIGITS` is a refusal that
+    names its line.
     The caller holds the write lock."""
     from .ask import QUESTION
+    from .migrate import MAX_DIGITS  # migrate imports this module
+
+    def taken(name, rows):
+        for n, m, what in rows:
+            if len(m.group(1)) > MAX_DIGITS:
+                raise Refusal("%s:%d: %s number has %d digits, more than the %d a number of "
+                              "the ledger can hold; nothing written"
+                              % (display(name), n, what, len(m.group(1)), MAX_DIGITS))
+        return [int(m.group(1)) for _n, m, _what in rows]
     folder = folder_of(path)
     numbers = []
     for place in (folder, os.path.join(folder, DRAFTS), os.path.join(folder, ARCHIVE)):
@@ -959,14 +1009,17 @@ def next_number(path):
     asked = os.path.join(home, questions.NAME) if home is not None else None
     if asked is not None and os.path.isfile(asked):
         text = read_text(asked)
-        numbers += [int(m.group(1)) for m in map(QUESTION.match, text.splitlines()) if m]
-        numbers += [int(m.group(1)) for m in (questions.ANSWERED_LINE.match(line)
-                                              for _, line in questions.parse(text).answered)
-                    if m]
+        rows = [(n, m, "a question heading's")
+                for n, m in enumerate(map(QUESTION.match, text.splitlines()), 1) if m]
+        rows += [(n, m, "an Answered line's")
+                 for n, m in ((n, questions.ANSWERED_LINE.match(line))
+                              for n, line in questions.parse(text).answered) if m]
+        numbers += taken(asked, rows)
     answered = os.path.join(folder, ANSWERED)
     if os.path.isfile(answered):
-        numbers += [int(m.group(1)) for m in map(questions.ANSWERED_LINE.match,
-                                                 read_text(answered).splitlines()) if m]
+        numbers += taken(answered, [
+            (n, m, "an answered line's") for n, m in enumerate(
+                map(questions.ANSWERED_LINE.match, read_text(answered).splitlines()), 1) if m])
     return max(numbers, default=0) + 1
 
 

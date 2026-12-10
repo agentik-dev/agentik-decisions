@@ -481,16 +481,14 @@ def block(ledger, path, target, tails=False):
     command, show = "agentik decisions render", "agentik decisions show N"
     propose = "agentik decisions propose"
     lines = getattr(ledger, "block_lines", None)  # d47 R4: a format-2 ledger passes its own
-    # c2 R1: on format 2 each path in a command is one shell word; c2 r1 B1 (ADR 1.2): a
-    # format-1 block prints as at the pin
-    quoted = shell_word if lines is not None else str
+    # c2 R1, e1 R1 (n199, ADR 8.1): on both formats each path in a command is one shell word
     if not beside:
-        word = quoted(source)
-        command += " --ledger %s --into %s" % (word, quoted(tilde(target)))
+        word = shell_word(source)
+        command += " --ledger %s --into %s" % (word, shell_word(tilde(target)))
         show += " --ledger %s" % word
         propose += " --ledger %s" % word
     elif os.path.basename(target) != TARGET:
-        command += " --into %s" % quoted(os.path.basename(target))
+        command += " --into %s" % shell_word(os.path.basename(target))
     if lines is None:
         pieces = ["Generated from `%s` by `%s`; edit the ledger and rerun it, never this "
                   "block." % (source, command)]
@@ -536,17 +534,18 @@ def holds_markers(text):
     return bool(begins or ends)
 
 
-def invited(target, path, named=None):
+def invited(target, path, named=None, word=shlex.quote):
     """dc2 R2: (what `target` is, the act that gives it a block) for a target that holds no
     block. The CLAUDE.md beside the ledger at `path`, however it was named, takes its block
-    from `init`, with `--ledger` when the run named one (`named`, quoted as `locate` does);
-    any other file takes it once it holds the two marker lines."""
+    from `init`, with `--ledger` when the run named one (`named`, quoted by `word`, as
+    `locate` does unless the caller passes `shell_word`); any other file takes it once it
+    holds the two marker lines."""
     state = "holds no generated block" if os.path.exists(target) else "is absent"
     here = os.path.realpath(os.path.dirname(os.path.abspath(target)))
     if os.path.basename(target) == TARGET and \
             here == os.path.realpath(os.path.dirname(os.path.abspath(path))):
         return state, "`agentik decisions init%s` adds it" % (
-            " --ledger %s" % shlex.quote(named) if named else "")
+            " --ledger %s" % word(named) if named else "")
     return state, ("a file takes the block once it holds the two marker lines, `%s` then "
                    "`%s`, each alone on a line" % (BEGIN, END))
 
@@ -817,19 +816,21 @@ def render_block(args, ledger, path, out, err):
             raise Refusal("render: %s is a tree's file, written by `%s`; the repo's block "
                           "never replaces it; nothing written" % (display(target),
                                                                   SCOPE_COMMAND))
-    # c2 R2 (n203): the CLAUDE.md beside a format-2 ledger, absent, is written holding the
-    # block alone; c2 r1 B1 (ADR 1.2): a format-1 ledger's is refused as at the pin
-    alone = getattr(ledger, "block_lines", None) is not None and \
-        not os.path.lexists(target) and os.path.basename(target) == TARGET and \
+    # c2 R2, e1 R2 (n203, ADR 8.1): the CLAUDE.md beside its ledger, absent, is written
+    # holding the block alone, on both formats
+    alone = not os.path.lexists(target) and os.path.basename(target) == TARGET and \
         os.path.realpath(os.path.dirname(target)) == \
         os.path.realpath(os.path.dirname(os.path.abspath(path)))
     if not holds_markers(old) and (args.check or not alone):
         # dc2 R1 to R3: render rewrites a block that is there and adds one only where R2 says
-        state, after = invited(target, path, getattr(args, "ledger", None))
+        # c2 r1 N2: a format-2 hint keeps a named ledger's `~/` outside the quotes; e1 r1 B2
+        # (ADR 8.1): a format-1 hint quotes it as at the pin, where `~` expands all the same
+        word = shell_word if getattr(ledger, "block_lines", None) is not None else shlex.quote
+        state, after = invited(target, path, getattr(args, "ledger", None), word)
         if alone:
             named = getattr(args, "ledger", None)
             after = "`agentik decisions render%s` writes it holding the block alone" % (
-                " --ledger %s" % shell_word(named) if named else "")
+                " --ledger %s" % word(named) if named else "")
         if args.check:
             out.write("render: %s %s; %s\n" % (display(target), state, after))
             measure(out, target, apply(old, block(ledger, path, target), display(target)),

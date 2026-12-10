@@ -58,10 +58,12 @@ class Unreadable(ValueError):
                          else "%s: %s" % (path, message))
 
 
-def read(path):
-    """The events of the log at `path`, in file order; a missing file is none. A blank
-    line, a line that is not a JSON object, or one whose `event` is unknown is
-    `Unreadable`, so an event's index plus one is its line number."""
+def read(path, blanks=None):
+    """The events of the log at `path`, in file order; a missing file is none. A line that
+    is not a JSON object, or one whose `event` is unknown, is `Unreadable`, so an event's
+    index plus one is its line number. e2 R2: a blank line is skipped, and its number is
+    added to the list `blanks` when one is given; below it, an event's index plus one is
+    its line number less the blank lines above it."""
     if not os.path.exists(path):
         return []
     with open(path, "rb") as handle:
@@ -74,13 +76,15 @@ def read(path):
             raw = data.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise Unreadable(path, number, "not UTF-8 (%s)" % exc)
+        if not raw.strip():
+            if blanks is not None:
+                blanks.append(number)
+            continue
         events.append(_event(path, number, raw))
     return events
 
 
 def _event(path, number, raw):
-    if not raw.strip():
-        raise Unreadable(path, number, "a blank line")
     try:
         event = json.loads(raw, object_pairs_hook=_unique)
     except _Twice as exc:
@@ -466,8 +470,9 @@ def lint(folder):
     d62 R3: a milestone is opened once and accepted once, after a line that opens it, with a
     `log` below the accept line's number. A `status:` line is checked against the fold once the log and the files agree, and
     `proposed` outside `proposed/` is a problem."""
+    blanks = []
     try:
-        events = read(os.path.join(folder, LOG))
+        events = read(os.path.join(folder, LOG), blanks)
     except Unreadable as exc:
         return ["%s:%d: %s" % (LOG, exc.line, exc.message)]
     problems, adrs, texts, numbered, owners = [], {}, {}, {}, {}
@@ -502,6 +507,9 @@ def lint(folder):
         elif agree and number in state.logged and parsed.status != state.status(number):
             problems.append("ADR %d: status: %s, where the log makes it %s"
                             % (number, parsed.status, state.status(number)))
+    # e2 R2: each blank line is one problem, after `agree` is taken, as readers skip it
+    problems += ["%s:%d: a blank line, which readers skip; delete it" % (LOG, n)
+                 for n in blanks]
     return sorted(problems, key=_order)
 
 
