@@ -262,7 +262,7 @@ After an unknown `## ` heading no entry belongs to the section or the area befor
 When an `OPEN-QUESTIONS.md` sits beside the ledger, its first heading starts `# Decisions for the owner`, at most five questions are open, each block holds the four labels in order, 2 to 4 options with the first alone recommended and no two labels equal ignoring case, and an answer line, no two blocks share a number, and each question has its Proposed line; front matter and a `## ` line inside a code fence are skipped.
 Lines under `## Decided without asking` are `- ` bullets after an optional paragraph, and each line under `## Answered` ends in `(DATE; source)`.
 Each problem prints `file:line: message`, and the exit is 1.
-Otherwise it rewrites the block between `<!-- BEGIN GENERATED: decisions -->` and `<!-- END GENERATED: decisions -->` in place; a file without them gets nothing, exit 2, and `init` adds it.
+Otherwise it rewrites the block between `<!-- BEGIN GENERATED: decisions -->` and `<!-- END GENERATED: decisions -->` in place; a file without them gets nothing, exit 2, and `init` adds it; where the `CLAUDE.md` beside the ledger is absent, `render` writes it holding the block alone.
 `--check` writes nothing: it prints a unified diff and exits 1 when the block is stale, 0 when it is fresh.
 `--check` and `--lint` print the file's loaded bytes, comments aside and imports included, beside its ceiling; `--ceiling` exits 1 over it.
 `--lint` warns, its exit unchanged, on an `Every session` title outside the ten behaviours and on a hand-written line holding `never`, `always`, `must` or `only`.

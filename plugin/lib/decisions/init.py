@@ -10,6 +10,7 @@ outside a git work tree with no `--ledger`, and where the CLAUDE.md holds marker
 not one block or a block another ledger rendered."""
 
 import os
+import shlex
 
 from .common import Refusal, commit_texts, disk_text, keeps_crlf, read_text
 from .ledger import (IN_FORCE, PROPOSED, SUPERSEDED, display, in_the_way, lint, parse,
@@ -86,8 +87,15 @@ def init_format2(args, out, err):
     path = where(getattr(args, "ledger", None), os.getcwd())
     if os.path.lexists(path):
         way = in_the_way(path)
-        raise Refusal("init: %s; nothing written" % way if way else
-                      "init: a ledger is already at %s; nothing written" % path)
+        if way:
+            raise Refusal("init: %s; nothing written" % way)
+        # c2 R2 (n203): `render` writes the block where CLAUDE.md is absent or holds one
+        target = os.path.join(os.path.dirname(path), TARGET)
+        named = getattr(args, "ledger", None)
+        hint = "" if os.path.exists(target) and not holds_markers(read_text(target)) else \
+            "; `agentik decisions render%s` writes its block" % (
+                " --ledger %s" % shlex.quote(named) if named else "")
+        raise Refusal("init: a ledger is already at %s; nothing written%s" % (path, hint))
     folder = os.path.dirname(path)
     if not os.path.isdir(folder):
         raise Refusal("init: %s is no folder; nothing written" % folder)

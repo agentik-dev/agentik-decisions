@@ -806,9 +806,17 @@ def render_block(args, ledger, path, out, err):
             raise Refusal("render: %s is a tree's file, written by `%s`; the repo's block "
                           "never replaces it; nothing written" % (display(target),
                                                                   SCOPE_COMMAND))
-    if not holds_markers(old):
-        # dc2 R1 to R3: render rewrites a block that is there and never adds one
+    # c2 R2 (n203): the CLAUDE.md beside the ledger, absent, is written holding the block alone
+    alone = not os.path.lexists(target) and os.path.basename(target) == TARGET and \
+        os.path.realpath(os.path.dirname(target)) == \
+        os.path.realpath(os.path.dirname(os.path.abspath(path)))
+    if not holds_markers(old) and (args.check or not alone):
+        # dc2 R1 to R3: render rewrites a block that is there and adds one only where R2 says
         state, after = invited(target, path, getattr(args, "ledger", None))
+        if alone:
+            named = getattr(args, "ledger", None)
+            after = "`agentik decisions render%s` writes it holding the block alone" % (
+                " --ledger %s" % shlex.quote(named) if named else "")
         if args.check:
             out.write("render: %s %s; %s\n" % (display(target), state, after))
             measure(out, target, apply(old, block(ledger, path, target), display(target)),

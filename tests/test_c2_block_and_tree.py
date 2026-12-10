@@ -13,7 +13,7 @@ import sys
 import tempfile
 import unittest
 
-from decisions import render, tree
+from decisions import render
 from tests.hermetic import SAMPLE
 from tests.test_d47_format2_reads import ADR3, ADR9
 from tests.test_d47_format2_reads import Base as D47Base
@@ -145,6 +145,7 @@ class R2NoClaude(Base):
     def test_r2_format_one_writes_it(self):
         repo = self.home("work", "spoold")
         self.format_one(repo)
+        git(repo, "init", "-q")
         os.chdir(repo)
         code, out, err = self.run_cli("render")
         self.assertEqual(code, 0, out + err)
