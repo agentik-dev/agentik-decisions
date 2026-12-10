@@ -281,9 +281,10 @@ def _coverage(lines, span):
     return rows
 
 
-def _ident(raw, line, number=None, imported=False):
+def _ident(raw, line, number=None):
     """`raw` as a canonical identifier `N.K`; an added one (`number` given) must be
-    `number.K` with K from 1, or `number.0` where `imported` (d65 R3)."""
+    `number.K`. s4a R6: `IMPORTED` reads every `- N.0 text` line first, so an added `N.0`
+    reaches here from that line alone (d65 R3)."""
     match = IDENT.match(raw.strip())
     if not match:
         raise Malformed(line, "%r is not a statement identifier N.K" % raw.strip())
@@ -291,8 +292,6 @@ def _ident(raw, line, number=None, imported=False):
         if int(match.group(1)) != number:
             raise Malformed(line, "statement %s is not ADR %d's: an ADR adds %d.K only"
                             % (raw, number, number))
-        if match.group(2) == "0" and not imported:
-            raise Malformed(line, "statement %s: K counts from 1 (N.0 is the import's)" % raw)
     return match.group(0)
 
 
@@ -307,7 +306,7 @@ def _operations(number, lines, span):
         retire, add, whole = RETIRE.match(raw), ADD.match(raw), IMPORTED.match(raw)
         if whole and not retire:
             # d65 R3: no parenthetical is read from an imported statement's sentence
-            ident = _ident(whole.group(1), line, number, imported=True)
+            ident = _ident(whole.group(1), line, number)
             op = Operation("adds", ident, (), whole.group(2), line)
             added.add(ident)
         elif retire:

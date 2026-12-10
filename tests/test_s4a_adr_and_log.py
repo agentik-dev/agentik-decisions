@@ -126,5 +126,29 @@ class R5(unittest.TestCase):
                          '{"event":"accept","adr":2,"date":"2026-12-09","digest":"sha256:0",'
                          '"title":"t","log":3,"zeta":1,"alpha":2}')
 
+
+class R6(Base):
+    """R6: a `migrate` line's `next` too low; an accept line for a file that adds N.0."""
+
+    def test_r6_next_at_or_below_a_number_held(self):
+        self.converted_setup()
+        self.check(0)
+        for low in (8, 5):
+            self.set_line(0, dict(self.log()[0], next=low))
+            self.assertEqual(self.one_problem(), "log.jsonl:1: the migrate line's next %d is "
+                             "not above 8, a number the archive holds" % low)
+
+    def test_r6_an_accept_line_for_a_file_that_adds_n0(self):
+        self.converted_setup()
+        text = adr.with_status(DOC.replace("9.1", "9.0"), "accepted")
+        self.write(os.path.join("decisions", TEN), text)
+        self.append(adrlog.record("accept", adr.parse(text), text, DATE, SOURCE))
+        self.assertIn("ADR 9: log.jsonl:7 accepts it, and its file adds 9.0, which an import "
+                      "line alone adds", adrlog.lint(self.path("decisions")))
+
+    def test_r6_a_draft_that_adds_n0_parses_as_at_the_pin(self):
+        self.assertEqual(adr.parse(DOC.replace("9.1", "9.0")).adds,
+                         {"9.0": "`spoold` MUST read its limits from `spoold.conf`."})
+
 if __name__ == "__main__":
     unittest.main()

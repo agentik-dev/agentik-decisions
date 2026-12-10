@@ -514,7 +514,13 @@ def _against_the_log(adrs, texts, events, broken):
             # d67b R6: the file is the convert line's now, no longer the import line's; r1
             # B3b: `_convert_lines` names an import line that does not add N.0 alone
             continue
-        problem = _listed(event, adrs.get(event["adr"]), at)
+        parsed = adrs.get(event["adr"])
+        if event["event"] == "accept" and parsed is not None and \
+                "%d.0" % parsed.number in parsed.adds:
+            # s4a R6: N.0 is added by an import line alone
+            problems.append("ADR %d: %s:%d accepts it, and its file adds %d.0, which an "
+                            "import line alone adds" % (parsed.number, LOG, at, parsed.number))
+        problem = _listed(event, parsed, at)
         if problem:
             problems.append(problem)
     return problems
@@ -720,6 +726,7 @@ def _archive(folder, events):
         return ["%s:%d: an import line in a log with no migrate line" % (LOG, imported[0])] \
             if imported else problems
     named, place = events[at[0] - 1][ARCHIVE], os.path.join(folder, ARCHIVE)
+    problems += _next(folder, events, at[0])
     for name, digest in sorted(named.items()):
         path = os.path.join(place, name)
         if not os.path.isfile(path):
@@ -743,6 +750,29 @@ def _archive(folder, events):
             problems.append("%s:%d: %s/%s is a file the migrate line does not name"
                             % (LOG, at[0], ARCHIVE, name))
     return problems
+
+
+def _next(folder, events, at):
+    """s4a R6: the problem of a `migrate` line at `at` whose `next` is not above every
+    number the archive holds, as `migrate --import` counts them, and every number an import
+    line names; else none."""
+    from . import format2, migrate, questions  # format2 imports this module
+    archived, numbers = format2.archived_ledger(folder), []
+    if archived is not None:
+        parsed = archived[1]
+        numbers += [entry.number for entry in parsed.entries if entry.number is not None]
+        numbers += [int(m.group(1)) for m in map(migrate.NUMBERED.match,
+                                                 parsed.legacy[1] if parsed.legacy else ()) if m]
+    answered = format2.file_lines(os.path.join(folder, ARCHIVE, format2.ANSWERED))
+    numbers += [int(m.group(1)) for m in map(questions.ANSWERED_LINE.match,
+                                             answered[1] if answered is not None else ()) if m]
+    imported = [event["adr"] for event in events if event["event"] == "import"]
+    high = max(numbers + imported, default=0)
+    if events[at - 1]["next"] > high:
+        return []
+    return ["%s:%d: the migrate line's next %d is not above %d, a number %s"
+            % (LOG, at, events[at - 1]["next"], high,
+               "the archive holds" if high in numbers else "an import line names")]
 
 
 def _order(problem):
