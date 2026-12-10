@@ -745,4 +745,11 @@ def cmd_import(args, path, out, err):
         out.write("migrate: the import does not write the tree's file; `agentik decisions "
                   "render --scope tree` writes it\n")
     out.write(built.commit_line(gates) + "\n")
+    # s4c R4: the files a repo's scan may flag, the same globs in every repo
+    from .init import scan_said
+    scan_said(out, "migrate", [os.path.join(built.folder, "*.md"),
+                               os.path.join(built.folder, format2.ARCHIVE, "*"),
+                               os.path.join(built.folder, adrlog.LOG),
+                               os.path.join(os.path.dirname(os.path.abspath(path)),
+                                            ".gitattributes")])
     return 0

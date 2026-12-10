@@ -525,7 +525,7 @@ class Review1(Base):
         out = self.imported("--into", "NOTES.md")
         self.assertIn(E1[len("1. **Queue first.** "):E1.rindex(" (")],
                       self.read("NOTES.md").decode("utf-8"))
-        self.assertIn("NOTES.md", out.splitlines()[-1])
+        self.assertIn("NOTES.md", out.splitlines()[-2])
         self.write("OTHER.md", "# other\n")
         for name in ("NOSUCH.md", "OTHER.md"):
             self.assertEqual(self.run_cli("render", "--into", name)[0], 2, name)
@@ -538,7 +538,7 @@ class Review1(Base):
                                capture_output=True, text=True, check=True)
         changed = sorted(line[3:] for line in found.stdout.splitlines())
         self.assertIn(".claude/edit-gates", changed)
-        last = out.splitlines()[-1]
+        last = out.splitlines()[-2]
         self.assertTrue(last.startswith("migrate: commits nothing; commit "), last)
         named = last[len("migrate: commits nothing; commit "):-len(" in one commit")].split(", ")
         self.assertEqual([p for p in changed if not any(
@@ -554,7 +554,7 @@ class Review1(Base):
                    "the owner)\n\n### Every session of the tree\n\n2. **Two.** B rule. "
                    "(2026-01-09; the owner)\n", questions=None, name="hq")
         lines = self.imported().splitlines()
-        self.assertEqual(lines[-2], self.TREE_LINE)
+        self.assertEqual(lines[-3], self.TREE_LINE)
         self.assertEqual(lines.count(self.TREE_LINE), 1)
 
     def test_n6_an_import_line_with_no_migrate_line(self):

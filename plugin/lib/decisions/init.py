@@ -70,7 +70,15 @@ def cmd_init(args, out, err):
     gate_said(out, "init", listed)
     hand_said(out, "init", target, old)  # dc3 R2
     next_act(out, target)
+    scan_said(out, "init", [path, target] + ([agents_path] if new_a is not None else []))
     return 0
+
+
+def scan_said(out, verb, files):
+    """s4c R4: the line, after the others, on the files written that a repo's secret or
+    hygiene scan may flag, as paths or globs to copy; it names no tool."""
+    out.write("%s: a repo's secret or hygiene scan may flag these written files: %s\n"
+              % (verb, ", ".join(display(f) for f in files)))
 
 
 # d48 R1: a format-2 ledger's front matter; the rest of DECISIONS.md is its render
@@ -146,6 +154,8 @@ def init_format2(args, out, err):
     out.write("init: next, `agentik decisions propose --title T --area A` writes a draft ADR, "
               "and `agentik decisions accept N --source S` records it and reaches %s\n"
               % display(target))
+    scan_said(out, "init", [path, os.path.join(adrs, adrlog.LOG)] +
+              [dest for dest, *_rest in said] + ([attributes] if union is not None else []))
     return 0
 
 
@@ -189,6 +199,7 @@ def add_block(path, out, err, agents_md=False):
         gate_said(out, "init", [(agents_path, list_gate(agents_path, err, "init"))])
         hand_said(out, "init", agents_path, old_a)
         next_act(out, agents_path)
+        scan_said(out, "init", [agents_path])
         return 0
     ledger, problems = lint(path)
     if problems:
@@ -221,4 +232,5 @@ def add_block(path, out, err, agents_md=False):
     gate_said(out, "init", listed)
     hand_said(out, "init", target, old)  # dc3 R2
     next_act(out, target)
+    scan_said(out, "init", [target] + ([agents_path] if new_a is not None else []))
     return 0

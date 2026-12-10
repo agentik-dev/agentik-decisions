@@ -194,3 +194,45 @@ class R3(Base):
                 code, out, err = self.run_cli("migrate", *argv)
                 self.assertEqual((code, out), (2, ""), err)
                 self.assertFalse(os.path.exists(self.path("decisions")))
+
+
+SCAN = "%s: a repo's secret or hygiene scan may flag these written files: %s"
+
+
+class R4(Base):
+    """R4 (n251, n256): the line on the files a repo's scan may flag."""
+
+    def test_r4_the_import_names_its_files_last(self):
+        self.build()
+        lines = self.imported().splitlines()
+        self.assertEqual(lines[-1], SCAN % ("migrate", "decisions/*.md, decisions/archive/*, "
+                                            "decisions/log.jsonl, .gitattributes"))
+        self.assertTrue(lines[-2].startswith("migrate: commits nothing; "), lines)
+        self.assertNotIn("agentik", lines[-1])
+
+    def test_r4_a_preview_names_no_files(self):
+        self.build()
+        code, out, err = self.run_cli("migrate", "--import", "--preview")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("scan", out)
+
+    def test_r4_init_names_the_files_it_wrote(self):
+        self.build(questions=None)
+        os.remove(self.path("DECISIONS.md"))
+        for argv, files in ((("init",), "DECISIONS.md, CLAUDE.md"),
+                            (("init", "--agents-md"), "AGENTS.md"),
+                            (("init", "--format", "2"), None)):
+            with self.subTest(argv=argv):
+                if files is None:
+                    for name in ("DECISIONS.md", "CLAUDE.md", "AGENTS.md"):
+                        os.remove(self.path(name))
+                    files = ("DECISIONS.md, decisions/log.jsonl, CLAUDE.md, .gitattributes")
+                code, out, err = self.run_cli(*argv)
+                self.assertEqual(code, 0, out + err)
+                self.assertEqual(out.splitlines()[-1], SCAN % ("init", files))
+
+    def test_r4_init_beside_a_ledger_names_claude_md(self):
+        self.build(questions=None)
+        code, out, err = self.run_cli("init")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(out.splitlines()[-1], SCAN % ("init", "CLAUDE.md"))
