@@ -63,6 +63,20 @@ class R1LinkedNice(Fixture):
         linked_nice(self.repo, target)
         self.refused((self.repo,), target)
 
+    def test_r1_b2_a_link_to_a_nested_repos_file_is_refused(self):
+        sub = repo_at(os.path.join(self.repo, "sub"),
+                      {"NICE_TO_HAVE.md": NICE, "HANDOFF.md": HANDOFF})
+        target = os.path.join(sub, "NICE_TO_HAVE.md")
+        linked_nice(self.repo, os.path.join("sub", "NICE_TO_HAVE.md"))
+        before = snapshot(self.top)
+        code, _, err = self.run_cli(self.repo, "--write")
+        self.assertEqual(code, 2, err)
+        top = os.path.realpath(self.repo)
+        self.assertIn("expire: %s is a link to %s, in the repo %s, not %s; nothing written"
+                      % (os.path.join(top, "NICE_TO_HAVE.md"), os.path.realpath(target),
+                         os.path.realpath(sub), top), " ".join(err.split()))
+        self.assertEqual(snapshot(self.top), before)
+
     def test_r1_the_dry_view_still_reads_the_linked_file(self):
         linked_nice(self.repo, self.shared())
         before = snapshot(self.top)
