@@ -47,6 +47,9 @@ DONE_TO = {"reword": "reworded", "reverse": "reversed", "retire": "retired",
            "confirm": "confirmed"}
 LINES = re.compile(r"[^\n]*\n|[^\n]+\Z")
 BREAK = re.compile(r"[ \t]*(?:\r\n|\r|\n)\s*")
+# s4d R2: the line ends `str.splitlines` splits on beside CR and LF, which BREAK does not
+# join, so a title or a text that holds one is refused
+OTHER_BREAK = re.compile("[\u2028\u2029\x85\x0b\x0c\x1c\x1d\x1e]")
 # The tool's own text under the heading, the design's three sentences on one line.
 PREAMBLE = ("Guidance for design work, not rules. A design may depart from a paragraph below "
             "when its ADR names the paragraph in `departs-from` and gives the reason. What "
@@ -256,8 +259,9 @@ def _rendered(state):
         for ident in idents:
             p = state.live[ident]
             tail = " (in place of %s)" % p.replaces if p.replaces else ""
-            out += ["", "**%s. %s%s.** %s" % (ident, _one_line(p.title), tail,
-                                                _one_line(p.text))]
+            title = _one_line(p.title)
+            title = title[:-1] if title.endswith(".") else title    # s4d R2: one full stop
+            out += ["", "**%s. %s%s.** %s" % (ident, title, tail, _one_line(p.text))]
     return "\n".join(out) + "\n"
 
 
@@ -310,6 +314,12 @@ def _refusals(acc, event):
                 refusals.append("The %s holds %s in capitals, a keyword of the ledger's "
                                 "statements that a preference does not use."
                                 % (key, " ".join(found.group(0).split())))
+            other = OTHER_BREAK.search(event[key])
+            if other:
+                refusals.append("The %s holds U+%04X, a line end the file does not join; "
+                                "write a newline or a space." % (key, ord(other.group(0))))
+    if isinstance(event.get("title"), str) and "**" in event["title"]:
+        refusals.append("The title holds **, which would end the bold of the rendered title.")
     if "replaces" in event and not (isinstance(event["replaces"], str)
                                     and REPLACES.match(event["replaces"])):
         refusals.append("replaces %r names no preference of a file above, which is written "
@@ -406,8 +416,19 @@ def lint(file_text, events):
 
 def append(path, event):
     """Append `event`'s line and a newline to the log at `path`; onto a log whose last line
-    lacks its newline, a newline first, so that line stays one event."""
-    data = (line(event) + "\n").encode("utf-8")
+    lacks its newline, a newline first, so that line stays one event. s4d R2: a Refusal,
+    with nothing written, for a line UTF-8 cannot encode and for a folder that is missing."""
+    text = line(event)
+    try:
+        data = (text + "\n").encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise Refusal("The line %s holds U+%04X, which UTF-8 cannot encode; nothing is "
+                      "written." % (text.encode("utf-8", "backslashreplace").decode("utf-8"),
+                                    ord(exc.object[exc.start])))
+    folder = os.path.dirname(os.path.abspath(path))
+    if not os.path.isdir(folder):
+        raise Refusal("The folder %s does not exist, so the preferences log cannot be "
+                      "written; nothing is written." % folder)
     with open(path, "ab+") as handle:
         handle.seek(0, os.SEEK_END)
         if handle.tell():
