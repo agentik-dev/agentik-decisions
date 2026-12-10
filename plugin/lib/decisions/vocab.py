@@ -27,10 +27,12 @@ MARKDOWN_CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", re.DOTALL)
 # cross one line end, as Markdown joins it, and never a blank line
 IN_ORDER_QUOTE = re.compile(r'(?<!\w)"(?=[^\s"])[^"\r\n]*(?:(?:\r\n|\r|\n)[^"\r\n]*)?'
                             r'(?<=[^\s"])"(?!\w)')
-# s4d R1: a typographic double-quoted span, from an opening mark to the next closing mark;
-# its marks show their order, and it may cross one line end too
-TYPOGRAPHIC_QUOTE = re.compile("\u201c[^\u201c\u201d\r\n]*(?:(?:\r\n|\r|\n)"
-                               "[^\u201c\u201d\r\n]*)?\u201d")
+# s4d R1: a typographic double-quoted span, from an opening mark to the next closing mark,
+# which may cross one line end too; review r1 N3: its marks keep the in-order rule of the
+# straight marks, so `x \u201c MUST \u201d y` and `x\u201cMUST\u201dy` are no span
+TYPOGRAPHIC_QUOTE = re.compile("(?<!\\w)\u201c(?=[^\\s\u201c\u201d])[^\u201c\u201d\r\n]*"
+                               "(?:(?:\r\n|\r|\n)[^\u201c\u201d\r\n]*)?"
+                               "(?<=[^\\s\u201c\u201d])\u201d(?!\\w)")
 
 
 def in_order_aside(text):

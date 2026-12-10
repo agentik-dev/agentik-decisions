@@ -333,5 +333,40 @@ class N1(unittest.TestCase):
             "line is dated on or after the line before it."])
 
 
+
+# Review 1, N3: each typographic form beside its straight form
+QUOTE_FORMS = (("x \u201c MUST \u201d y", 'x " MUST " y'),
+               ("x\u201cMUST\u201dy", 'x"MUST"y'),
+               ("x \u201cMUST\u201dy", 'x "MUST"y'),
+               ("x\u201cMUST\u201d y", 'x"MUST" y'),
+               ("x \u201cMUST\u201d y", 'x "MUST" y'))
+
+
+class N3(unittest.TestCase):
+    """Review 1, N3 (amends R1): typographic quotes follow the in-order rule of straight
+    quotes."""
+
+    def test_n3_in_order_aside_treats_both_forms_alike(self):
+        for typographic, straight in QUOTE_FORMS:
+            with self.subTest(text=typographic):
+                kept = "MUST" in vocab.in_order_aside(typographic)
+                self.assertEqual(kept, "MUST" in vocab.in_order_aside(straight))
+        self.assertIn("MUST", vocab.in_order_aside("x \u201c MUST \u201d y"))
+        self.assertIn("MUST", vocab.in_order_aside("x\u201cMUST\u201dy"))
+        self.assertNotIn("MUST", vocab.in_order_aside("x \u201cMUST\u201d y"))
+
+    def test_n3_check_refuses_a_keyword_between_quotes_out_of_order(self):
+        for typographic, straight in QUOTE_FORMS:
+            with self.subTest(text=typographic):
+                self.assertEqual(refusals([], dict(ADD1, text=typographic + ", even over z")),
+                                 refusals([], dict(ADD1, text=straight + ", even over z")))
+
+    def test_n3_precise_treats_both_forms_alike(self):
+        for typographic, straight in QUOTE_FORMS:
+            with self.subTest(text=typographic):
+                self.assertEqual(adr.precise("The tool %s." % typographic)[0],
+                                 adr.precise("The tool %s." % straight)[0])
+
+
 if __name__ == "__main__":
     unittest.main()
