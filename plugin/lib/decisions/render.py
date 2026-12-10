@@ -70,8 +70,8 @@ from .ledger import (DATE, IN_FORCE, READ_FORMAT, TREE_SESSION, amended, display
                      final_parenthetical, folded, format_of, is_every, is_tree, lint, load,
                      ordered, parse)
 from .tree import tilde as real_tilde
-from .tree import (REPO_VARIABLES, SCOPE_COMMAND, canonical, ceiling_for, is_tree_file, loaded_bytes,
-                   markers, named_ledger, rule_words, strip_comments, title_warnings, tree_text)
+from .tree import (REPO_VARIABLES, SCOPE_COMMAND, canonical, ceiling_for, first_line, is_tree_file,
+                   loaded_bytes, markers, named_ledger, rule_words, strip_comments, title_warnings, tree_text)
 
 __all__ = ["cmd_render", "block", "apply", "tilde", "is_ledger", "block_bytes", "growth",
            "tail_note", "tree_file", "list_gate", "gate_said", "holds_markers", "invited",
@@ -478,14 +478,21 @@ def block(ledger, path, target, tails=False):
     source = os.path.basename(path) if beside else tilde(path)
     # ux4: the full forms, since the bare `decisions <verb>` alias ends (commons GUIDE §10)
     command, show = "agentik decisions render", "agentik decisions show N"
+    propose = "agentik decisions propose"
     if not beside:
         command += " --ledger %s --into %s" % (source, tilde(target))
         show += " --ledger %s" % source
+        propose += " --ledger %s" % source
     elif os.path.basename(target) != TARGET:
         command += " --into %s" % os.path.basename(target)
-    pieces = ["Generated from `%s` by `%s`; edit the ledger and rerun it, never this block."
-              % (source, command)]
     lines = getattr(ledger, "block_lines", None)  # d47 R4: a format-2 ledger passes its own
+    if lines is None:
+        pieces = ["Generated from `%s` by `%s`; edit the ledger and rerun it, never this "
+                  "block." % (source, command)]
+    else:  # d68 R1: the ADR folder is the source, and propose the act
+        folder = "decisions/" if beside else tilde(os.path.join(
+            os.path.dirname(os.path.abspath(path)), "decisions")) + "/"
+        pieces = [first_line(folder, command, propose, source)]
     if lines is not None:
         every, others, lead = lines
     else:

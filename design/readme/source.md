@@ -90,7 +90,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.45.5`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.46.0`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -286,6 +286,15 @@ Exit codes:
 
 The plugin has conventions and no data; a repository owns its ledger. Only the owner types a command; the model runs the tool.
 
+A question put to the owner leaves no doubt about who acts.
+The question, each option and the recommendation are written in the third person, and the two parties are `the owner` and `the session`.
+Each option's label names an outcome, what happens when the owner picks it.
+The `decisions` skill holds this rule, and the contract `ask` gives respeak keeps it.
+Before: `--option "Let me review it first: you wait until I have read it"`.
+After: `--option "Owner review before merge: the session waits until the owner has read the diff"`.
+
+On a format-2 ledger the block's first line names the ADR folder `decisions/` as its source and `agentik decisions propose` as the command that changes a rule.
+
 | part | name | what it does |
 |---|---|---|
 | skill | `decisions` | consult, cite and draft entries before touching a decided area |
@@ -378,7 +387,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.45.5`, rendered `2026-12-10`, `1911` unittest cases.
+Status: version `0.46.0`, rendered `2026-12-09`, `1755` unittest cases.
 
 | Surface | State |
 |---|---|
