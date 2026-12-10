@@ -9,6 +9,7 @@ folder and lints it.
 """
 
 import collections
+import datetime
 import difflib
 import io
 import os
@@ -18,7 +19,7 @@ import subprocess
 from . import adr, adrlog, lookup, questions
 from .ask import LOCK, NEW_WAIT
 from .common import GIT_TIMEOUT, Refusal, bounded, commit_texts, held, read_text, records_of
-from .ledger import EVERY_SESSION, HEADING, TREE_SESSION, display, format_of, scalar, where
+from .ledger import EVERY_SESSION, HEADING, TREE_SESSION, Area, display, format_of, scalar, where
 from .ledger import NAME as LEDGER_NAME, parse as parse_ledger
 
 __all__ = ["FOLDER", "folder_of", "located", "front_matter", "front_value", "live_view",
@@ -39,17 +40,26 @@ def folder_of(path):
     return os.path.join(os.path.dirname(os.path.abspath(path)), FOLDER)
 
 
-def located(ledger, cwd):
+def located(ledger, cwd, refuse=False):
     """R1: the path of the ledger `ledger` names from `cwd` when it is a format-2 ledger
     this version reads: `format: 2` in its front matter and a `decisions/` folder beside it.
     None otherwise, and the caller keeps d45's refusal: a format-2 file with no ADR folder
-    is not a ledger these verbs can read, and `render` would empty it."""
+    is not a ledger these verbs can read, and `render` would empty it. s4f1 R1: with
+    `refuse`, a format-2 file with no ADR folder is a Refusal naming the folder. c4 R4: it
+    names the ledger as `--ledger` gave it, else relative to the repo, and the folder beside
+    it, never by an absolute path the tool made."""
     path = where(ledger, cwd)
     try:
         text = read_text(path)
     except Refusal:
         return None
-    if format_of(text) != FORMAT or not os.path.isdir(folder_of(path)):
+    if format_of(text) != FORMAT:
+        return None
+    if not os.path.isdir(folder_of(path)):
+        if refuse:
+            shown = (ledger.rstrip(os.sep) or ledger) if ledger else os.path.basename(path)
+            raise Refusal("%s: format 2 reads its ADRs from %s/, and there is no such folder"
+                          % (shown, os.path.join(os.path.dirname(shown), FOLDER)))
         return None
     return path
 
@@ -127,9 +137,12 @@ def live_view(ledger_text, state):
     return "\n".join(parts)
 
 
-# R4: the lead line before the block's second part, with format 1's `show N` command
+# R4: the lead line before the block's second part, with format 1's `show N` command; d68
+# R2: `other` only after one or more Every session statements
 LEAD = "The other ADRs in force, one line each; `%s` reads one."
 LEAD_AREAS = "The other areas in force, one line each, with their ADRs; `%s` reads one ADR."
+LEAD_ALONE = "The ADRs in force, one line each; `%s` reads one."
+LEAD_AREAS_ALONE = "The areas in force, one line each, with their ADRs; `%s` reads one ADR."
 Named = collections.namedtuple("Named", "name")
 
 
@@ -144,13 +157,14 @@ def block_lines(ledger_text, state):
     The tree's area is the folder file's, never the block's."""
     found = areas(state)
     rest = [(name, items) for name, items in found if area_key(name)[0] == 2]
+    every = _every(found, EVERY_SESSION)
     if front_value(ledger_text, "block") == "areas":
         others = ["- %s: ADRs %s" % (name, ", ".join(str(n) for n in sorted(
             {state.live[ident][1] for ident, _ in items}))) for name, items in rest]
-        return _every(found, EVERY_SESSION), others, LEAD_AREAS
+        return every, others, LEAD_AREAS if every else LEAD_AREAS_ALONE
     numbers = sorted({state.live[ident][1] for _, items in rest for ident, _ in items})
     others = ["- %d %s (%s)" % (n, state.adrs[n].title, state.adrs[n].area) for n in numbers]
-    return _every(found, EVERY_SESSION), others, LEAD
+    return every, others, LEAD if every else LEAD_ALONE
 
 
 def tree_area(state):
@@ -205,6 +219,13 @@ def cmd_render(args, path, out, err):
                       "ledger has none; nothing written")
     if getattr(args, "draft", None) is not None:
         raise Refusal("render: --draft is not built for a format-2 ledger; nothing written")
+    into = getattr(args, "into", None)
+    # s4f1 R3 (review r1 N9): a file of the ADR folder never takes the block, whatever it
+    # holds; review r1 B1: its path is not normalized first, so `link/..` resolves as the
+    # file system resolves it; c4 R4: the refusal names it as it was given
+    if into and inside(os.path.join(os.getcwd(), os.path.expanduser(into)), folder_of(path)):
+        raise Refusal("render: --into %s is in %s, and render writes no file there; nothing "
+                      "written" % (into, _named(folder_of(path), folder_of(path))))
     if args.check or args.lint:
         return _render(args, path, out, err)
     home = records_of(os.path.dirname(os.path.abspath(path)), "render", write=True)
@@ -329,6 +350,27 @@ def _state(folder, verb):
         raise Refusal("%s: %s; `agentik decisions render --check` lints the folder" % (verb, exc))
 
 
+def _named(folder, path):
+    """s4f1 R2: `path`, in or at the ADR folder `folder`, relative to the ledger's folder, as
+    the refusals of `show`, `find` and `log` name it whatever the working directory."""
+    return os.path.relpath(path, os.path.dirname(folder))
+
+
+def _read(folder, verb):
+    """s4f1 R2: `_state` for `show`, `find` and `log`, the file a refusal names relative to
+    the ledger's folder: `decisions/0011-decision.md`, never absolute or a bare name."""
+    try:
+        return adrlog.fold(folder)
+    except adrlog.Unreadable as exc:
+        name = _named(folder, exc.path)
+        said = "%s:%d: %s" % (name, exc.line, exc.message) if exc.line is not None \
+            else "%s: %s" % (name, exc.message)
+    except adr.Malformed as exc:
+        said = "%s:%d: %s" % (_named(folder, os.path.join(folder, exc.path or "")), exc.line,
+                              exc.message)
+    raise Refusal("%s: %s; `agentik decisions render --check` lints the folder" % (verb, said))
+
+
 def _drafts(folder):
     """{N: Adr} of the drafts in `proposed/` that parse; the first by name keeps a number."""
     found = {}
@@ -353,7 +395,8 @@ def _pick_areas(state, asked, verb):
     found = [name for name in names if name == wanted] or \
         [name for name in names if name.casefold() == wanted.casefold()]
     if not found:
-        raise Refusal("%s: no area %r is in force; the areas are %s"
+        # s4f1 R5: a name quoted in backticks, as lookup.pick_area quotes it
+        raise Refusal("%s: no area `%s` is in force; the areas are %s"
                       % (verb, asked, ", ".join(names) or "none"))
     return found
 
@@ -378,7 +421,7 @@ def cmd_show(args, path, out, err):
     """R7: ADR N's statements and where each went, `--full` its other sections; an area of
     the live view; bare, every area."""
     folder = folder_of(path)
-    state = _state(folder, "show")
+    state = _read(folder, "show")
     if args.numbers and args.area is not None:
         raise Refusal("show: name ADR numbers or --area, not both")
     if args.full and not args.numbers:
@@ -389,6 +432,7 @@ def cmd_show(args, path, out, err):
             picked = _pick_areas(state, args.area, "show")
         except Refusal as exc:
             # d66 R3: an area in force wins; else a heading of the archive's legacy text
+            _archive_utf8(folder, "show", (LEDGER_NAME,))
             out.write(legacy_area(folder, state, args.area, exc))
             return 0
         out.write("\n".join(area_text(area, found[area]) for area in picked))
@@ -401,10 +445,12 @@ def cmd_show(args, path, out, err):
     for number in args.numbers:
         parsed = state.adrs.get(number)
         if parsed is not None:
-            status = state.status(number) if number in state.logged else parsed.status
+            # s4f1 R2: a file with no log line has no status of its own
+            status = state.status(number) if number in state.logged else UNLOGGED
         elif number in drafts:
             parsed, status = drafts[number], "proposed"
         else:
+            _archive_utf8(folder, "show", (LEDGER_NAME, ANSWERED))
             held_ = archive_lines(folder, number)
             if not held_:
                 raise Refusal(_no_adr(folder, number))
@@ -415,7 +461,9 @@ def cmd_show(args, path, out, err):
             continue
         lines.append("ADR %d: %s (%s; %s)" % (number, parsed.title, parsed.area, status))
         for ident, sentence in parsed.adds.items():
-            lines += statement_lines(ident, sentence, state)
+            # s4f1 R2: a rejected or unlogged ADR's statements never in the in-force form
+            lines += ["%s not in force: %s" % (ident, sentence)] if status in NEVER \
+                else statement_lines(ident, sentence, state)
         if args.full:
             lines += ["", "## Context", parsed.sections["Context"], "",
                       "## Consequences", parsed.sections["Consequences"]]
@@ -427,13 +475,19 @@ def cmd_show(args, path, out, err):
     return 0
 
 
+# s4f1 R2: `show N`'s status of an ADR file with no log line; the statements of such an ADR
+# and of a rejected one print as never in force
+UNLOGGED = "no log line"
+NEVER = ("rejected", UNLOGGED)
+
+
 def _no_adr(folder, number):
     """`show`'s refusal of a number nothing holds; d66 R1: the archive, where there is one,
     named as a third place read."""
     if os.path.isdir(os.path.join(folder, ARCHIVE)):
-        return "show: no ADR %d is in %s, its %s/ or its %s/" % (number, display(folder),
-                                                                DRAFTS, ARCHIVE)
-    return "show: no ADR %d is in %s or its %s/" % (number, display(folder), DRAFTS)
+        return "show: no ADR %d is in %s, its %s/ or its %s/" % (
+            number, _named(folder, folder), DRAFTS, ARCHIVE)
+    return "show: no ADR %d is in %s or its %s/" % (number, _named(folder, folder), DRAFTS)
 
 
 def file_lines(path):
@@ -455,6 +509,20 @@ def file_lines(path):
         on += [i] * len(piece.splitlines() if last else (piece + "\n").splitlines())
     return (raw.replace("\r\n", "\n").replace("\r", "\n"),
             [piece.rstrip("\r") for piece in pieces], on)
+
+
+def _archive_utf8(folder, verb, names):
+    """c4 R5: a Refusal in `verb`'s voice naming the first file of `names` in `archive/`
+    that is there and is not UTF-8, so a reader never takes it as holding nothing."""
+    for name in names:
+        found = os.path.join(folder, ARCHIVE, name)
+        try:
+            with open(found, "rb") as handle:
+                handle.read().decode("utf-8")
+        except OSError:
+            continue  # a file not there holds nothing; the lint names the rest
+        except UnicodeDecodeError as exc:
+            raise Refusal("%s: %s: not UTF-8 (%s)" % (verb, _named(folder, found), exc))
 
 
 def archived_ledger(folder):
@@ -486,10 +554,12 @@ def archive_lines(folder, number):
                 at = on[entry.line - 1]
                 found.append((name, at + 1, where_, lines[at]))
         marker, below = parsed.legacy or (0, [])
+        inner = fenced(below)
         for i, line in enumerate(below):
-            numbered = migrate.NUMBERED.match(line)
+            # s4f1 R5: a line inside a code fence, or numbered `07. `, is not entry 7
+            numbered = None if i in inner else migrate.NUMBERED.match(line)
             at = on[marker + i]
-            if numbered and int(numbered.group(1)) == number and \
+            if numbered and numbered.group(1) == str(number) and \
                     (name, at + 1, "legacy", lines[at]) not in found:
                 found.append((name, at + 1, "legacy", lines[at]))
     answered = os.path.join(folder, ARCHIVE, ANSWERED)
@@ -512,6 +582,38 @@ def legacy_of(folder):
     return archived[1], migrate.shaped_at(archived[1].legacy[1]), archived[3]
 
 
+def fenced(lines):
+    """s4f1 R5: the indexes of `lines` inside a code fence, its fence lines included; a
+    fence left open runs to the end. The fence is d64's `migrate.FENCE`, as `shaped_at`
+    reads it."""
+    from . import migrate  # migrate imports this module
+    inner, fence = set(), None
+    for i, line in enumerate(lines):
+        opens = migrate.FENCE.match(line)
+        if fence is not None:
+            inner.add(i)
+            if opens and opens.group(1)[0] == fence[0] and len(opens.group(1)) >= len(fence):
+                fence = None
+        elif opens:
+            inner.add(i)
+            fence = opens.group(1)
+    return inner
+
+
+def unfenced(parsed):
+    """s4f1 R5: the archived Ledger `parsed` with each heading line of its legacy text that
+    lies in a code fence indented by four blanks, so `lookup`'s readers take it as text."""
+    marker, below = parsed.legacy
+    inner = fenced(below)
+    return parsed._replace(legacy=(marker, [
+        "    " + line if i in inner and HEADING.match(line.rstrip()) else line
+        for i, line in enumerate(below)]))
+
+
+# s4f1 R5: the word `show` and `find` print before a legacy heading shaped like `N.K`
+LEGACY = "legacy "
+
+
 def marked(line):
     """d66 R3, R4: a heading line with `legacy` and a blank before its text."""
     head = HEADING.match(line.rstrip())
@@ -524,31 +626,74 @@ def legacy_area(folder, state, asked, refusal):
     `lookup.legacy_text` gives it, each heading shaped like `N.K` marked. With no legacy
     heading, `refusal`, the area in force's own, stands."""
     found = legacy_of(folder)
-    headings = lookup.legacy_areas(found[0]) if found is not None else []
+    # s4f1 R5: a heading inside a code fence is text, never a heading
+    headings = lookup.legacy_areas(unfenced(found[0])) if found is not None else []
     if not headings or not asked.strip():
         raise refusal
     parsed, shaped, _on = found
-    area = lookup.pick_area(parsed._replace(areas=[]), asked, "show", absent=True)
+    # s4f1 R5: an area in force wins over a legacy heading; review r1 B2: only by its exact
+    # name, a leading "The " left out, so a prefix picks among the legacy headings alone
+    live = dict(areas(state))
+    want = " ".join(asked.split()).lower()
+    wants = (want, want[4:]) if want.startswith("the ") and want[4:] else (want,)
+    own = [name for name in live
+           if any(w in lookup.area_keys(Area(name, (), 0)) for w in wants)]
+    if own:
+        return area_text(own[0], live[own[0]])
+    pool = parsed._replace(areas=[heading for heading, _level in headings])
+    area = lookup.pick_area(pool, asked, "show", legacy=False, absent=True)
+    rest = asked.strip()[len(LEGACY):].strip()
+    if area is None and asked.strip().lower().startswith(LEGACY) and rest:
+        # s4f1 R5: the form `show` prints, `legacy 02.1 Old`, names the heading `02.1 Old`
+        area = lookup.pick_area(pool, rest, "show", legacy=False, absent=True)
     if area is None:
-        raise Refusal("show: no area %r is in force or in the archive's legacy text; the "
+        raise Refusal("show: no area `%s` is in force or in the archive's legacy text; the "
                       "areas are %s; the legacy headings are %s"
-                      % (asked, ", ".join(name for name, _ in areas(state)) or "none",
+                      % (asked, ", ".join(live) or "none",
                          ", ".join(heading.name for heading, _level in headings)))
     level = dict((heading.line, level) for heading, level in headings)[area.line]
-    start = area.line - parsed.legacy[0] - 1
-    lines = lookup.legacy_text(parsed, area, level).split("\n")
+    marker, below = parsed.legacy
+    inner = fenced(below)
+    start = area.line - marker - 1
+    stop = next((i for i in range(start + 1, len(below)) if i not in inner
+                 and HEADING.match(below[i].rstrip())
+                 and len(HEADING.match(below[i].rstrip()).group(1)) <= level), len(below))
+    lines = "\n".join(line.rstrip() for line in below[start:stop]).rstrip("\n").split("\n")
     return "\n".join(marked(line) if start + i in shaped else line
-                     for i, line in enumerate(lines))
+                     for i, line in enumerate(lines)) + "\n"
+
+
+def inside(path, folder):
+    """s4f1 R3: True when `path`, its links and `..` resolved, lies in `folder`. Review r1 B1:
+    the folder is known by its (st_dev, st_ino), so another letter case on a file system
+    that folds case names it too."""
+    try:
+        top = os.stat(folder)
+    except OSError:
+        return False
+    here = os.path.realpath(path)
+    while True:
+        try:
+            if os.path.samestat(os.stat(here), top):
+                return True
+        except OSError:
+            pass
+        up = os.path.dirname(here)
+        if up == here:
+            return False
+        here = up
 
 
 def _files(folder):
     """R8: every regular file of `folder`, then of its `proposed/` and `archive/`, by name;
-    r1 N1: in `archive/`, no name that starts with `.`, as the lint passes over it."""
+    r1 N1: in `archive/`, no name that starts with `.`, as the lint passes over it. s4f1 R3:
+    no link that leads out of `folder`."""
     archive = os.path.join(folder, ARCHIVE)
     for place in (folder, os.path.join(folder, DRAFTS), archive):
         for name in sorted(os.listdir(place)) if os.path.isdir(place) else ():
             path = os.path.join(place, name)
-            if os.path.isfile(path) and not (place == archive and name.startswith(".")):
+            if os.path.isfile(path) and not (place == archive and name.startswith(".")) \
+                    and inside(path, folder):
                 yield path
 
 
@@ -571,7 +716,8 @@ def cmd_find(args, path, out, err):
                 if word in line.lower():
                     out.write("%s:%d: %s\n" % (display(found), number, line))
         return 0
-    state = _state(folder, "find")
+    state = _read(folder, "find")
+    _archive_utf8(folder, "find", (LEDGER_NAME,))
     for ident in sorted(state.live, key=ident_key):
         sentence, number, area = state.live[ident]
         if word in sentence.lower() or word in state.adrs[number].title.lower():
@@ -590,6 +736,7 @@ def legacy_found(folder, word):
         return []
     parsed, shaped, on = found
     marker = parsed.legacy[0]
+    parsed = unfenced(parsed)  # s4f1 R5: a heading inside a code fence is text
     heads = {heading.line for heading, _level in lookup.legacy_areas(parsed)}
     said, under = [], None
     for line, heading, text in lookup.legacy_blocks(parsed):
@@ -622,6 +769,27 @@ def event_line(event, state):
     return line + (": " + "; ".join(parts) if parts else "")
 
 
+def by_date(events):
+    """s4f1 R2: `events` by date, oldest first, and in file order within a date. Review r1
+    N2: by the calendar date; an event whose date is no calendar date `YYYY-MM-DD` comes
+    after the dated ones, in file order."""
+    return sorted(events, key=calendar_key)
+
+
+CALENDAR = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+
+
+def calendar_key(event):
+    """review r1 N2: (0, its date) for an event whose date is a calendar date, else (1,)."""
+    date = event.get("date")
+    if isinstance(date, str) and CALENDAR.match(date):
+        try:
+            return (0, datetime.date.fromisoformat(date))
+        except ValueError:
+            pass
+    return (1,)
+
+
 def _names(event, number):
     """True when `event` is ADR `number`'s or adds or removes one of its statements."""
     prefix = "%d." % number
@@ -641,7 +809,7 @@ def cmd_log(args, path, out, err):
     the milestone lines print in the first form alone. d63 R6: `--milestone M`, M's lines
     and, once M is accepted, each statement in force then, proven or in force."""
     folder = folder_of(path)
-    state = _state(folder, "log")
+    state = _read(folder, "log")
     target, area = args.target, args.area
     if target is not None and area is not None:
         raise Refusal("log: name N, N.K or --area, not two of them")
@@ -653,11 +821,18 @@ def cmd_log(args, path, out, err):
         _title, opened, accepted = state.milestones.get(number, (None, None, None))
         if opened is None:
             raise Refusal("log: no line of the log opens milestone %d" % number)
+        # m1 R3: a milestone accepted twice has no one fold; the lint's line names it
+        again = [problem for problem in adrlog._milestones(state.events)
+                 if ": milestone %d is accepted again; " % number in problem]
+        if again:
+            err.writelines("log: %s\n" % problem for problem in again)
+            return 1
         lines = [event_line(e, state) for e in state.events
                  if e["event"] in adrlog.MILESTONE_EVENTS and e["milestone"] == number]
         if accepted is not None:
             event = accepted[1]
-            then = adrlog._fold(state.adrs, state.events[:event["log"]])
+            # m1 R1: an ADR converted later holds its N.0 in this view
+            then = adrlog.before(state, event["log"])
             proven = event.get("proven")
             proven = {i for i in proven if isinstance(i, str)} if isinstance(proven, list) \
                 else set()
@@ -666,23 +841,24 @@ def cmd_log(args, path, out, err):
                       for ident in sorted(then.live, key=ident_key)]
         out.writelines(line + "\n" for line in lines)
         return 0
-    # d62 R2: `log N`, `log N.K` and `log --area` read the ADR events alone
-    events = [event for _line, event in adrlog.adr_events(state.events)]
+    # d62 R2: `log N`, `log N.K` and `log --area` read the ADR events alone; s4f1 R2: by
+    # date, then in file order within a date
+    events = by_date(event for _line, event in adrlog.adr_events(state.events))
     lines = []
     if area is not None:
         numbers = {n for n, parsed in state.adrs.items()
                    if parsed.area.casefold() == area.strip().casefold()}
         if not numbers:
-            raise Refusal("log: no ADR in %s has the area %r" % (display(folder), area))
+            raise Refusal("log: no ADR in %s has the area %r" % (_named(folder, folder), area))
         lines = [event_line(e, state) for e in events if e["adr"] in numbers]
     elif target is None:
-        lines = [event_line(e, state) for e in state.events]
+        lines = [event_line(e, state) for e in by_date(state.events)]
     elif adrlog.WHOLE_ADR.match(target.strip()):
         number = int(target)
-        if number not in state.adrs and number not in state.logged and \
-                number not in _drafts(folder):
-            raise Refusal("log: no ADR %d is in %s or its %s/" % (number, display(folder),
-                                                                  DRAFTS))
+        # s4f1 R2: a number whose file is gone is refused, as `show N` refuses it
+        if number not in state.adrs and number not in _drafts(folder):
+            raise Refusal("log: no ADR %d is in %s or its %s/" % (
+                number, _named(folder, folder), DRAFTS))
         lines = [event_line(e, state) for e in events if _names(e, number)]
     elif adr.IDENT.match(target.strip()):
         ident = target.strip()
@@ -691,7 +867,8 @@ def cmd_log(args, path, out, err):
         # d67b R6: a converted ADR's file no longer adds its N.0, which the log keeps
         if parsed is None or (ident not in parsed.adds and not (
                 number in state.converted and ident == "%d.0" % number)):
-            raise Refusal("log: no ADR in %s adds the statement %s" % (display(folder), ident))
+            raise Refusal("log: no ADR in %s adds the statement %s" % (_named(folder, folder),
+                                                                        ident))
         for key in ("adds", "retires"):
             for event in events:
                 if ident in event.get(key, []):

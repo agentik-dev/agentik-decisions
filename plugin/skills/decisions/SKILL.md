@@ -78,6 +78,13 @@ paraphrase or trim an entry: a paraphrase is new, undecided text.
   `--option "Label: effect"` flags name the answers, the first the recommended
   one. It writes the question into OPEN-QUESTIONS.md and a Proposed line into
   the ledger, both under the same new number.
+- **The voice of a question.** The question, each option's label and effect, and the
+  recommendation are written in the third person. The two parties are `the owner` and
+  `the session`, each with its verb: `the owner types the answer`, `the session writes
+  the draft`. Each option's label names an outcome, what happens when it is picked; it
+  is no sentence the owner would be asserting and no instruction whose speaker is
+  unclear. No first- or second-person word stands in any of them, possessives included,
+  since such a word reads as either party's once the owner picks the option.
 - On a format-2 ledger, `agentik-decisions propose --title T --area A` writes a draft
   ADR, and `agentik-decisions new` with `--area A --statement S` writes one beside its
   question when the owner must choose. Only `agentik-decisions accept N... --source S`,

@@ -20,7 +20,10 @@ import decisions
 from tests.hermetic import Hermetic
 
 GIT = shutil.which("git") or "/usr/bin/git"
-TODAY = datetime.date.today()
+DATE = datetime.date
+# s4e R5: each test reads today again in Fixture.setUp, and its fixture and the tool's
+# clock both take that one day, so a run that crosses local midnight passes.
+TODAY = DATE.today()
 
 
 def ago(days):
@@ -35,19 +38,24 @@ def row(ident, level, area, finding, date):
     return "| %s | %s | %s | %s | `x.py:1` | %s, a review |\n" % (ident, level, area, finding, date)
 
 
-NICE = ("# Nice to have\n\nFindings that block nothing; the archive is "
-        "history/NICE-overflow.md.\n\n## Rows\n\n" + HEADER
-        + row("n1", "S4", "`a.py`", "Closed %s abc1234: the old lead" % ago(1), ago(1))
-        + row("n2", "S4", "`b.py`", "an old S4 on no step", ago(15))
-        + row("n3", "S4", "`c.py`", "an S4 at the bound", ago(14))
-        + row("n4", "S3", "`d.py`", "an old S3", ago(40))
-        + row("n5", "S4", "`on/path.py`", "an old S4 on an open step's path", ago(40))
-        + row("n6", "S4", "`e.py`", "an S4 with no date", "the review")
-        + row("n7", "S4", "`gone/step.py`", "an old S4 on a done step's path", ago(40))
-        + "\n## Bullets\n\n"
-        + "- An unlevelled old note, %s: it says\n  more on a second line.\n" % ago(30)
-        + "- ~~A struck note.~~ %s\n" % ago(2)
-        + "- S2: a fresh S2 note, %s.\n" % ago(3))
+def nice():
+    """The fixture's NICE_TO_HAVE.md, dated against TODAY."""
+    return ("# Nice to have\n\nFindings that block nothing; the archive is "
+            "history/NICE-overflow.md.\n\n## Rows\n\n" + HEADER
+            + row("n1", "S4", "`a.py`", "Closed %s abc1234: the old lead" % ago(1), ago(1))
+            + row("n2", "S4", "`b.py`", "an old S4 on no step", ago(15))
+            + row("n3", "S4", "`c.py`", "an S4 at the bound", ago(14))
+            + row("n4", "S3", "`d.py`", "an old S3", ago(40))
+            + row("n5", "S4", "`on/path.py`", "an old S4 on an open step's path", ago(40))
+            + row("n6", "S4", "`e.py`", "an S4 with no date", "the review")
+            + row("n7", "S4", "`gone/step.py`", "an old S4 on a done step's path", ago(40))
+            + "\n## Bullets\n\n"
+            + "- An unlevelled old note, %s: it says\n  more on a second line.\n" % ago(30)
+            + "- ~~A struck note.~~ %s\n" % ago(2)
+            + "- S2: a fresh S2 note, %s.\n" % ago(3))
+
+
+NICE = nice()
 HANDOFF = ("# Handoff\n\nThe build order.\n\n<!-- decisions: build order -->\n\n"
            "## The build order\n\n| # | item | level | repo | where | state |\n"
            "|---|---|---|---|---|---|\n"
@@ -87,10 +95,26 @@ def snapshot(top):
     return found
 
 
+def fixed(day):
+    """`datetime.date` with today `day`, the date the tool takes in place of its clock."""
+    class Fixed(DATE):
+        @classmethod
+        def today(cls):
+            return day
+    return Fixed
+
+
 class Fixture(Hermetic):
 
     def setUp(self):
+        global TODAY, NICE
         super().setUp()
+        TODAY = DATE.today()       # s4e R5: once a test
+        NICE = nice()
+        patch = mock.patch("decisions.expire.datetime",
+                           types.SimpleNamespace(date=fixed(TODAY)))
+        patch.start()                  # enterContext is 3.11; the floor is 3.9
+        self.addCleanup(patch.stop)
         self.fresh()
 
     def fresh(self):
@@ -598,9 +622,12 @@ class ExpireFoldTwo(Fixture):
     read = ExpireLosesNothing.read
     write_bytes = ExpireFold.write_bytes
     at_repo = ExpireFold.at_repo
-    struck = nl_lines(NICE.encode())[20]
+    @property
+    def struck(self):
+        return nl_lines(NICE.encode())[20]
 
-    def other(self, name, nice=NICE):
+    def other(self, name, nice=None):
+        nice = NICE if nice is None else nice
         return repo_at(os.path.join(self.top, name), {"NICE_TO_HAVE.md": nice, "HANDOFF.md": HANDOFF})
 
     def linked(self, repo, target):
@@ -696,3 +723,41 @@ class ExpireFoldTwo(Fixture):
         self.assertTrue(archive.startswith(old))
         self.assertEqual(archive.count(self.struck), 2)
         self.assertNotIn(self.struck, self.read(self.nice))
+
+
+class Midnight(DATE):
+    """`datetime.date` whose today moves one day on once `crossed` is set: local midnight
+    between a test's fixture and the tool's read."""
+    crossed = False
+
+    @classmethod
+    def today(cls):
+        return DATE.today() + datetime.timedelta(days=1 if Midnight.crossed else 0)
+
+
+class R5Midnight(Fixture):
+    """s4e R5 (n210, n226): a clock that changes date after the fixture is built leaves the
+    ages, the view's today and the archive's heading on the fixture's day."""
+
+    def setUp(self):
+        patch = mock.patch.object(datetime, "date", Midnight)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(setattr, Midnight, "crossed", False)
+        super().setUp()
+        Midnight.crossed = True
+        self.assertEqual(datetime.date.today(), TODAY + datetime.timedelta(days=1))
+
+    def test_r5_ages_stay_on_the_fixtures_day(self):
+        v = self.view()
+        self.assertEqual(v["today"], TODAY.isoformat())
+        aged = [(e["line"], e["level"], e["age"]) for e in v["repos"][0]["expired"]
+                if e["reason"] == "aged"]
+        self.assertEqual(aged, [(10, "S4", 15), (15, "S4", 40), (19, None, 30)])
+        self.assertNotIn(11, self.lines(v, "expired"))
+
+    def test_r5_the_archive_heading_takes_the_fixtures_day(self):
+        code, out, err = self.run_cli(self.repo, "--write")
+        self.assertEqual(code, 0, err)
+        with open(self.archive, encoding="utf-8") as handle:
+            self.assertIn("## %s: `expire --days 14`, from " % TODAY.isoformat(), handle.read())
