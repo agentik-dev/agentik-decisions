@@ -153,3 +153,38 @@ class R2Exit(Parallel):
         self.assertExit(run, 3)
         self.assertOrder(run.stdout, "suite: the venv run, stdout\n",
                          "test: the floor unrun, no %s\n" % absent)
+
+
+BOUNDED = """import os
+import unittest
+
+
+class Bounded(unittest.TestCase):
+
+    def test_venv_only(self):
+        run = os.environ.get("N275_RUN", "venv")
+        print("bounded: the %s run" % run)
+        self.assertEqual(run, "venv")
+"""
+
+
+class R3Fixture(Parallel):
+    """R3: the module runs the recipe on a temp copy with a fake floor; the floor run
+    still takes FLOOR_TESTS, each module but tests/test_bounded.py."""
+
+    def test_r3_the_fake_floor_meets_the_venv_run_and_skips_test_bounded(self):
+        self.write(os.path.join("tests", "test_bounded.py"), BOUNDED)
+        self.commit("bounded")
+        run = self.run_test(meet=True)
+        self.assertExit(run, 0)
+        self.assertEqual(sorted(os.listdir(self.marks)), ["floor", "venv"])
+        venv, line, floor = run.stdout.partition(
+            "test: the floor, %s, tests/test_bounded.py excepted\n" % os.path.join(self.bin, "floor"))
+        self.assertTrue(line, run.stdout)
+        self.assertIn("bounded: the venv run\n", venv)
+        self.assertNotIn("bounded:", floor)
+        self.assertIn("suite: the floor run, stdout\n", floor)
+        # the runs' output files stay in the recipe's temp folder, outside the tree
+        left = [line for line in self.git("status", "--porcelain").splitlines()
+                if "__pycache__" not in line]
+        self.assertEqual(left, [])
