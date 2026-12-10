@@ -28,6 +28,8 @@ TARGETS = ("statements", "context", "preference", "dropped", "?")
 KINDS = ("adds", "rewords", "replaces", "retires", "unbuilt")
 
 FENCE = "---"
+# s4a R1: a UTF-8 byte-order mark, as `str` decoding with "utf-8" keeps it
+BOM = "﻿"
 BLANKS = " \t"
 KEY = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(.*))?$")
 NUMBER = re.compile(r"^[1-9][0-9]*$")
@@ -117,7 +119,10 @@ class Adr:
 def parse(text):
     """The `Adr` of one file's `text`, or `Malformed` naming the first line at fault. A line
     ends at `\n` and nowhere else, a `\r` before it belonging to the ending, as in `digest`
-    and `with_status`."""
+    and `with_status`. s4a R1: a byte-order mark at the start is `Malformed` at line 1."""
+    if text.startswith(BOM):
+        raise Malformed(1, "the file starts with a UTF-8 byte-order mark, and an ADR file "
+                        "holds none")
     lines = [_bare(line) for line in _lines(text)]
     keys, body = _front_matter(lines)
     expected = "# ADR %s: %s" % (keys["adr"], keys["title"])
