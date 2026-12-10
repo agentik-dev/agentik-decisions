@@ -9,12 +9,17 @@ fixture is the made-up spool daemon `spoold`."""
 
 import os
 import unittest
+from unittest import mock
 
-from decisions import adrlog, ledger
-from tests.test_d45_format_guard import EMPTY
+from decisions import adrlog, ask, format2, ledger, migrate, questions
+from decisions.common import Refusal
+from tests.test_d45_format_guard import EMPTY, NEW, QUESTIONS, snapshot
 from tests.test_d45_format_guard import Base as D45Base
 from tests.test_d47_format2_reads import Base as D47Base
 
+LONG = "8" * 5000
+TOO_LONG = ("a question heading's number has 5000 digits, more than the 4299 a number of the "
+            "ledger can hold; nothing written")
 WRITE = ("a YAML reader takes `%s` as format 2, and this tool reads the ledger as format 1; "
          "write one lower-case `format:` key at the start of its line, inside a front matter "
          "closed by `---`; nothing written")
@@ -93,6 +98,51 @@ class R2(D47Base):
         self.assertEqual(code, 1, out + err)
         self.assertIn(BLANK, out + err)
         self.assertNotIn("Traceback", out + err)
+
+
+class R3(D45Base):
+    """R3 (n280 N1, N4): a number too long to hold is never `int()`ed by `next_number`."""
+
+    add = D47Base.add  # `D47Base.repo` adds the format-2 fixture's ADRs with it
+
+    def test_r3_format1_new_refuses_a_long_heading(self):
+        repo = self.repo("spoold", EMPTY)
+        self.write(os.path.join(repo, "OPEN-QUESTIONS.md"),
+                   QUESTIONS.replace("## 8.", "## %s." % LONG, 1))
+        before = snapshot(repo)
+        code, out, err = self.run_cli(*NEW)
+        said = " ".join((out + err).split())
+        self.assertEqual(code, 2, said)
+        self.assertIn("new: OPEN-QUESTIONS.md:3: " + TOO_LONG, said)
+        self.assertEqual(snapshot(repo), before)
+
+    def test_r3_format1_an_answered_line(self):
+        text = QUESTIONS + "\n## Answered\n\n- %s. A night ferry: Both.\n" % LONG
+        at = text.splitlines().index("- %s. A night ferry: Both." % LONG) + 1
+        with self.assertRaises(Refusal) as caught:
+            ask.next_number(ledger.parse(EMPTY), text, EMPTY)
+        self.assertEqual(str(caught.exception), "new: OPEN-QUESTIONS.md:%d: an Answered line's"
+                         % at + TOO_LONG[len("a question heading's"):])
+
+    def test_r3_format2_next_number(self):
+        repo = D47Base.repo(self)
+        self.write(os.path.join(repo, "OPEN-QUESTIONS.md"),
+                   QUESTIONS.replace("## 8.", "## %s." % LONG, 1))
+        with self.assertRaises(Refusal) as caught:
+            format2.next_number(os.path.join(repo, "DECISIONS.md"))
+        self.assertEqual(str(caught.exception), "OPEN-QUESTIONS.md:3: " + TOO_LONG)
+
+    def test_r3_a_heading_of_4299_digits_counts(self):
+        text = QUESTIONS.replace("## 8.", "## %s." % ("8" * 4299), 1)
+        self.assertEqual(ask.next_number(ledger.parse(EMPTY), text, EMPTY), int("8" * 4299) + 1
+                         if len("8" * 4299) <= migrate.MAX_DIGITS else None)
+
+    def test_r3_parse_takes_the_bound_of_migrate(self):
+        with mock.patch.object(migrate, "MAX_DIGITS", 3):
+            parsed = questions.parse(QUESTIONS.replace("## 8.", "## 1234.", 1))
+        self.assertEqual(parsed.blocks, [])
+        self.assertIn((3, "a question heading's number has 4 digits, more than the 3 a number "
+                          "of the ledger can hold"), parsed.problems)
 
 
 if __name__ == "__main__":

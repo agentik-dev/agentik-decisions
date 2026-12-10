@@ -35,7 +35,6 @@ A base line that ends in MARK, the mark before s4e (ux16 R2), renders once more.
 import collections
 import hashlib
 import re
-import sys
 
 from . import ledger
 
@@ -313,8 +312,8 @@ def parse(text):
                          % HEAD))
     blocks, decided, answered = [], [], []
     # n268: a number's length is compared before it is converted, by migrate's bound: the
-    # most digits a number of the ledger holds; a Python older than 3.11 takes 3.11's limit
-    most = (getattr(sys, "get_int_max_str_digits", lambda: 0)() or 4300) - 1
+    # most digits a number of the ledger holds; e2 R3: read from migrate, not copied
+    from .migrate import MAX_DIGITS as most  # migrate imports this module
     for start, stop in zip(heads, heads[1:]):
         head = lines[start].rstrip()
         rows = [(i + 1, lines[i].rstrip()) for i in range(start + 1, stop) if lines[i].strip()]
