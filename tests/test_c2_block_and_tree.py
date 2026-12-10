@@ -330,7 +330,7 @@ class HelpLine(unittest.TestCase):
                  if isinstance(action, argparse._SubParsersAction)][0]
         said = {choice.dest: choice.help for choice in verbs._choices_actions}
         self.assertEqual(said["render"], "the lint (--lint counts imported ADRs), then the "
-                         "block rewritten in the CLAUDE.md that holds it")
+                         "block rewritten in a CLAUDE.md")
 
 
 if __name__ == "__main__":

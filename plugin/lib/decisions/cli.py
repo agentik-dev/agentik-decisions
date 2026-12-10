@@ -780,7 +780,7 @@ def build_parser(term_obj=None):
 
     render = add_verb("render", parents=[ledger],
                              help="the lint (--lint counts imported ADRs), then the block "
-                             "rewritten in the CLAUDE.md that holds it")
+                             "rewritten in a CLAUDE.md")
     render.add_argument("--into", default=None,
                         help="the target; the default is the CLAUDE.md beside the ledger, "
                         "or under --scope tree the folder's")
