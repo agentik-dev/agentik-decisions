@@ -62,8 +62,9 @@ FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 # N5: a numbered line of the legacy text
 NUMBERED = re.compile(r"^([0-9]+)\. ")
 # s4c R6: the most digits a number of the ledger holds, so that the number after it still
-# converts to text; a number's length is compared before it is converted
-MAX_DIGITS = (sys.get_int_max_str_digits() or 4300) - 1
+# converts to text; a number's length is compared before it is converted. A Python older
+# than 3.11 has no limit, and takes the one 3.11 sets by default
+MAX_DIGITS = (getattr(sys, "get_int_max_str_digits", lambda: 0)() or 4300) - 1
 
 
 def plural(count, word, many=None):
