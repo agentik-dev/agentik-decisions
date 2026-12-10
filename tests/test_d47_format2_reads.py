@@ -16,7 +16,7 @@ import time
 from unittest import mock
 
 import decisions
-from decisions import adr, adrlog, doctor
+from decisions import adr, adrlog, cli, doctor
 from decisions.common import VERSION
 from tests.hermetic import Hermetic
 from tests.test_d45_format_guard import BLOCK, snapshot
@@ -116,7 +116,12 @@ class Dispatch(Base):
 
     def test_r1_other_verbs_are_refused(self):
         repo = self.repo()
-        # d53 built `new` and `answer` for a format-2 ledger, d54 built `ask`; `audit` stays refused
+        # d53 built `new` and `answer` for a format-2 ledger, d54 built `ask`, c7 R2 `audit`:
+        # no verb is left, so the refusal is shown for `audit` taken out of VERBS2
+        patcher = mock.patch.dict(cli.VERBS2)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        del cli.VERBS2["audit"]
         verbs = [["audit"]]
         for argv in verbs:
             before = snapshot(repo, os.environ["HOME"])

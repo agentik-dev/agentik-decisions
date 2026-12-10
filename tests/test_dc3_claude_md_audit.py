@@ -33,7 +33,9 @@ PAGE = os.path.join(PLUGIN, "skills", "audit-claude-md", "SKILL.md")
 # the sha256 of the brief's page, word for word (R3)
 # review 1's ruling: step 3 runs `render --lint --draft <draft>`; no other word changes
 # the owner, 2026-12-08: the heading over the numbered steps is "The steps"
-PAGE_SHA = "3db9c8a10656b077d2ee05ff7825676c191a2dab1dd403b45b9a84bb65d08aaf"
+# c7 R1: step 2 takes its findings from `agentik consult review --yes`
+# c7 r1 B1 and N6: `--json`, the findings on its `output` page, the draft from `proposed`
+PAGE_SHA = "8832244475159d10808798773c1cd4dfb021b223196c12d52a002afc83e612fe"
 NAMES = ("rule", "twice", "stale", "one act", "in the repo", "for people", "import", "keeps")
 DRAFTED = re.compile(r"(?m)^render: as drafted in (\S+), (\S+) would load ([\d,]+) B, comments "
                      r"aside and imports included; the ceiling for a repo's file is 3,072 B$")
@@ -235,7 +237,8 @@ class Page(Fixture):
     def test_7_the_page_names_the_eight_and_no_figure(self):
         text = self.text()
         for name in NAMES:
-            self.assertIn("**%s**" % name, text, name)
+            # c7 R1: the sort is consult's rubric, so the page names none of it
+            self.assertNotIn("**%s**" % name, text, name)
         self.assertIsNone(re.search(r"\d[\d,]*\s*(B|KB|bytes)\b", text))
         flat = " ".join(text.split())
         for test in EIGHT:

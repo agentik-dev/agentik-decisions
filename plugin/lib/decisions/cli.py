@@ -284,7 +284,7 @@ analyze [churn] [REPO...] [--since Nd|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]
 audit [REPO...] [--tree FILE] [--json]
     the ledger's retire and rewrite candidates, marks P1 to P6 and P8 a lead, Every session
     first with each line's bytes in the block; P5 reads the tree, each REPO, FILE's repos
-    or the ledger's git top; writes nothing
+    or the ledger's git top; on a format-2 ledger, its ADRs in force; writes nothing
 audit --edits C [REPO] [--json]
     each commit after C that touches instruction text (CLAUDE.md, DECISIONS.md, AGENTS.md,
     .claude/rules, .claude/settings*.json at the top) without an `instruct:` subject;
@@ -1430,7 +1430,8 @@ VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.
           "new": format2_questions.cmd_new, "answer": format2_questions.cmd_answer,
           "ask": format2_ask.cmd_ask, "prefer": format2_prefs.cmd_prefer,
           "prefs": format2_prefs.cmd_prefs, "trace": trace.cmd_trace,
-          "milestone": milestone.cmd_milestone, "convert": convert.cmd_convert}
+          "milestone": milestone.cmd_milestone, "convert": convert.cmd_convert,
+          "audit": cmd_audit}  # c7 R2: `audit` reads a format-2 ledger too
 # d53 R1: format 1's `answer` names where its entry lands, as argparse once required
 LANDS_REQUIRED = "one of the arguments --area --amends --no-entry is required"
 # d48: the verbs that write a format-2 ledger, in no help list as `log` is in none
