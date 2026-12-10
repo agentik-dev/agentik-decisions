@@ -96,7 +96,7 @@ class R2FormatOneNoClaude(Base):
         code, out, err = self.run_cli("init")
         self.assertEqual((code, out), (2, ""), err)
         self.assertIn("init: a ledger is already at %s; nothing written\n"
-                      % os.path.join(repo, "DECISIONS.md"), err)
+                      % os.path.join(os.path.realpath(repo), "DECISIONS.md"), err)
         self.assertNotIn("decisions render", err)
 
     def test_r2_check_names_render(self):

@@ -83,9 +83,9 @@ class Invited(Base):
         self.assertFalse(os.path.lexists(os.path.join(self.repo, ".claude")))
 
     def test_2_no_claude_md_gets_nothing(self):
-        self.refuses(["render"], refusal("CLAUDE.md", "is absent", INIT))
-        self.assertFalse(os.path.lexists(self.claude))
-        self.assertFalse(os.path.lexists(os.path.join(self.repo, ".claude")))
+        # e1 R2 (n203, ADR 8.1): render writes the absent CLAUDE.md holding the block alone
+        self.assertEqual(self.run_cli("render")[0], 0)
+        self.assertEqual(self.read(self.claude), BLOCK)
 
     def test_3_a_stale_block_between_hand_lines_is_rewritten(self):
         stale = BEGIN + "\nold text\n" + END + "\n"
@@ -158,7 +158,8 @@ class Invited(Base):
             code, out, err = self.run_cli("render", "--check")
             self.assertEqual(code, 1, err)
             lines = out.splitlines()
-            self.assertEqual(lines[0], "render: CLAUDE.md %s; %s" % (state, INIT))
+            self.assertEqual(lines[0], "render: CLAUDE.md %s; %s" % (state, INIT if hand else
+                             "`agentik decisions render` writes it holding the block alone"))
             self.assertFalse([l for l in lines if l.startswith("+++")], out)
             self.assertEqual(lines[-1], loads)
             self.assertEqual(len(lines), 2, out)
@@ -242,7 +243,8 @@ class Invited(Base):
         self.round_trip(["render"], "render: CLAUDE.md is fresh\n")
         for path in (self.claude, self.gates):
             os.unlink(path)
-        self.round_trip(["render"], "render: CLAUDE.md is fresh\n")
+        self.assertEqual(self.run_cli("render")[0], 0)  # e1 R2: render writes it itself
+        self.assertEqual(self.run_cli("render")[:2], (0, "render: CLAUDE.md is fresh\n"))
         sub = os.path.join(self.repo, "sub")
         os.mkdir(sub)
         self.write(os.path.join(sub, "DECISIONS.md"), L)

@@ -815,10 +815,9 @@ def render_block(args, ledger, path, out, err):
             raise Refusal("render: %s is a tree's file, written by `%s`; the repo's block "
                           "never replaces it; nothing written" % (display(target),
                                                                   SCOPE_COMMAND))
-    # c2 R2 (n203): the CLAUDE.md beside a format-2 ledger, absent, is written holding the
-    # block alone; c2 r1 B1 (ADR 1.2): a format-1 ledger's is refused as at the pin
-    alone = getattr(ledger, "block_lines", None) is not None and \
-        not os.path.lexists(target) and os.path.basename(target) == TARGET and \
+    # c2 R2, e1 R2 (n203, ADR 8.1): the CLAUDE.md beside its ledger, absent, is written
+    # holding the block alone, on both formats
+    alone = not os.path.lexists(target) and os.path.basename(target) == TARGET and \
         os.path.realpath(os.path.dirname(target)) == \
         os.path.realpath(os.path.dirname(os.path.abspath(path)))
     if not holds_markers(old) and (args.check or not alone):
