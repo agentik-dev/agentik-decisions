@@ -220,5 +220,45 @@ class R10(Base):
                          "Permission denied")
 
 
+class B1(Base):
+    """Review 1 B1: a number of the archive too long to compare is one lint line naming its
+    file and line, never a `ValueError`."""
+
+    def grown(self, name, row):
+        """`archive/<name>` with `row` added last; the 1-based number of that line."""
+        held = self.path("decisions", "archive", name)
+        with open(held, "rb") as handle:
+            count = handle.read().count(b"\n")
+        with open(held, "a", encoding="utf-8") as handle:
+            handle.write(row + "\n")
+        return count + 1
+
+    def test_b1_an_answered_line_of_5000_digits(self):
+        self.converted_setup()
+        at = self.grown("answered.md", "- %s. a long one" % ("1" * 5000))
+        want = ["log.jsonl:1: archive/answered.md differs from the digest the migrate line "
+                "holds",
+                "log.jsonl:1: archive/answered.md:%d holds a number of 5000 digits, more than "
+                "the 30 the lint compares" % at]
+        self.assertEqual(adrlog.lint(self.path("decisions")), want)
+        self.assertEqual(self.check(1), want)
+
+    def test_b1_a_legacy_line_of_5000_digits(self):
+        self.converted_setup()
+        at = self.grown("DECISIONS.md", "%s. a long one" % ("7" * 5000))
+        want = ["log.jsonl:1: archive/DECISIONS.md differs from the digest the migrate line "
+                "holds",
+                "log.jsonl:1: archive/DECISIONS.md:%d holds a number of 5000 digits, more than "
+                "the 30 the lint compares" % at]
+        self.assertEqual(adrlog.lint(self.path("decisions")), want)
+        self.assertEqual(self.check(1), want)
+
+    def test_b1_a_number_of_30_digits_is_compared(self):
+        self.converted_setup()
+        self.grown("answered.md", "- %s. a long one" % ("9" * 30))
+        self.assertIn("log.jsonl:1: the migrate line's next 9 is not above %s, a number the "
+                      "archive holds" % ("9" * 30), adrlog.lint(self.path("decisions")))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -27,6 +27,8 @@ MIGRATE = "migrate"
 ARCHIVE = "archive"
 # r1 B3: the highest milestone number, 9 digits as in a `@milestone-M` tag
 MILESTONE_MAX = 999999999
+# s4a r1 B1: the most digits of a number in `archive/` that the lint compares with `next`
+LONG = 30
 # r1 N2: what a milestone line's title, source or date never holds: a C0 control
 # character, DEL, NEL or a Unicode line or paragraph separator
 CONTROL = re.compile("[\x00-\x1f\x7f\x85\u2028\u2029]")
@@ -777,22 +779,35 @@ def _next(folder, events, at):
     number the archive holds, as `migrate --import` counts them, and every number an import
     line names; else none."""
     from . import format2, migrate, questions  # format2 imports this module
-    archived, numbers = format2.archived_ledger(folder), []
+    archived, numbers, held = format2.archived_ledger(folder), [], []
     if archived is not None:
-        parsed = archived[1]
+        parsed, on = archived[1], archived[3]
         numbers += [entry.number for entry in parsed.entries if entry.number is not None]
-        numbers += [int(m.group(1)) for m in map(migrate.NUMBERED.match,
-                                                 parsed.legacy[1] if parsed.legacy else ()) if m]
+        for index, text in enumerate(parsed.legacy[1] if parsed.legacy else ()):
+            match = migrate.NUMBERED.match(text)
+            if match:
+                held.append((match.group(1), format2.LEDGER_NAME, on[parsed.legacy[0] + index]))
     answered = format2.file_lines(os.path.join(folder, ARCHIVE, format2.ANSWERED))
-    numbers += [int(m.group(1)) for m in map(questions.ANSWERED_LINE.match,
-                                             answered[1] if answered is not None else ()) if m]
+    for index, text in enumerate(answered[1] if answered is not None else ()):
+        match = questions.ANSWERED_LINE.match(text)
+        if match:
+            held.append((match.group(1), format2.ANSWERED, index))
+    problems = []
+    for digits, name, index in held:
+        # s4a r1 B1: a number's length is read before `int`, as R7 reads a range's
+        if len(digits) > LONG:
+            problems.append("%s:%d: %s/%s:%d holds a number of %d digits, more than the %d "
+                            "the lint compares" % (LOG, at, ARCHIVE, name, index + 1,
+                                                   len(digits), LONG))
+        else:
+            numbers.append(int(digits))
     imported = [event["adr"] for event in events if event["event"] == "import"]
     high = max(numbers + imported, default=0)
     if events[at - 1]["next"] > high:
-        return []
-    return ["%s:%d: the migrate line's next %d is not above %d, a number %s"
-            % (LOG, at, events[at - 1]["next"], high,
-               "the archive holds" if high in numbers else "an import line names")]
+        return problems
+    return problems + ["%s:%d: the migrate line's next %d is not above %d, a number %s"
+                       % (LOG, at, events[at - 1]["next"], high,
+                          "the archive holds" if high in numbers else "an import line names")]
 
 
 def _order(problem):
