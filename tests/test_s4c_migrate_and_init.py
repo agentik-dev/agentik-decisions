@@ -3,6 +3,7 @@ fixtures are d64's and d65's fixture L, a temp git repo holding the made-up spoo
 `spoold`'s format-1 ledger. Classes r1 to r6 are the packet's rulings."""
 
 import os
+from unittest import mock
 
 from tests.test_d64_migrate_plan import E1, LEDGER, QUESTIONS as BROKEN
 from tests.test_d65_migrate_import import QUESTIONS, Base
@@ -142,3 +143,54 @@ class R2(Base):
         from decisions import migrate
         self.assertEqual(migrate.classify("Landed in 0a1b2c3d."), "history")
         self.assertEqual(migrate.classify("Read `0a1b2c3d` and \"retired\" jobs."), "evidence")
+
+
+class R3(Base):
+    """R3 (n249): where the question file is sought, the exits table and the parser."""
+
+    def test_r3_no_records_key_says_the_question_file_was_not_sought(self):
+        from decisions import common
+        self.build()
+        unset = {"state": "unset", "repo": self.repo, "records": None, "holder": None,
+                 "prefix": None}
+        with mock.patch.object(common, "records_answer", lambda folder: unset):
+            lines = self.plan()
+        self.assertEqual(lines[-1], "no question file was sought: this repo keeps its records "
+                         "out of its tree and the key agentik.records is not set; `git config "
+                         "agentik.records <folder>` sets it")
+        self.assertEqual(lines[-2], "next free number: 7, 1 past 6, a numbered line of "
+                         "DECISIONS.md")
+
+    def test_r3_the_question_file_is_sought_beside_the_real_path(self):
+        self.build(questions=None)
+        os.mkdir(self.path("real"))
+        os.rename(self.path("DECISIONS.md"), self.path("real", "DECISIONS.md"))
+        self.write(os.path.join("real", "OPEN-QUESTIONS.md"), QUESTIONS)
+        os.symlink(os.path.join("real", "DECISIONS.md"), self.path("DECISIONS.md"))
+        lines = self.plan()
+        self.assertIn("next free number: 9, 1 past 8, an Answered line of "
+                      "real/OPEN-QUESTIONS.md", lines)
+
+    def test_r3_the_exits_table_names_the_three_cases(self):
+        from decisions import cli
+        said = " ".join(dict(cli.EXITS["migrate"])["2"].split())
+        for case in ("no ledger", "an unreadable question file",
+                     "a records key that does not resolve"):
+            with self.subTest(case=case):
+                self.assertIn(case, said)
+
+    def test_r3_an_unreadable_question_file_exits_2(self):
+        self.build()
+        os.chmod(self.path("OPEN-QUESTIONS.md"), 0)
+        self.addCleanup(os.chmod, self.path("OPEN-QUESTIONS.md"), 0o644)
+        code, out, err = self.run_cli("migrate", "--plan")
+        self.assertEqual((code, out), (2, ""), err)
+
+    def test_r3_no_flag_is_abbreviated(self):
+        for i, argv in enumerate((("--pl",), ("--imp",), ("--import", "--prev"),
+                                  ("--plan", "--int", "x"))):
+            with self.subTest(argv=argv):
+                self.build(name="spoold%d" % i)
+                code, out, err = self.run_cli("migrate", *argv)
+                self.assertEqual((code, out), (2, ""), err)
+                self.assertFalse(os.path.exists(self.path("decisions")))

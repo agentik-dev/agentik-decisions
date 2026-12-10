@@ -353,8 +353,10 @@ EXITS = {
                 ("1", "`migrate --plan`: a plan that lists lint problems of the ledger, which "
                       "block the import; `migrate --plan N`: entry N's plan and the count of "
                       "those problems"),
-                ("2", "usage, `migrate` without --plan or --import or with both, a format-2 "
-                      "ledger, an N that names no entry in force, an unreadable ledger; "
+                ("2", "usage, `migrate` without --plan or --import or with both, no ledger, "
+                      "a format-2 ledger, an N that names no entry in force, an unreadable "
+                      "ledger, an unreadable question file, a records key that does not "
+                      "resolve; "
                       "`migrate --import`: a lint problem of the ledger or its question file, "
                       "a decisions/ folder present, an entry numbered 0, a tail with no "
                       "date, an --into file with no block, a failed check, a failed write; "
@@ -798,7 +800,8 @@ def build_parser(term_obj=None):
     # d64 R1, d65 R1: exactly one of `--plan` and `--import`; `--plan` is False when absent,
     # since a bare `--plan` gives None and argparse counts a value equal to the default as
     # not given
-    migrate_p = add_verb("migrate", parents=[ledger],
+    # s4c R3: no flag of `migrate` is read from an abbreviation
+    migrate_p = add_verb("migrate", parents=[ledger], allow_abbrev=False,
                          help="--plan [N]: what an import of this format-1 ledger would do; "
                          "--import: the import, in one write")
     which = migrate_p.add_mutually_exclusive_group(required=True)

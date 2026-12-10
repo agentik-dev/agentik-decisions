@@ -19,8 +19,8 @@ import re
 import shutil
 import tempfile
 
-from . import adr, adrlog, format2, ledger, questions, vocab
-from .common import Refusal, commit_texts, disk_text, read_text, records_of
+from . import adr, adrlog, common, format2, ledger, questions, vocab
+from .common import RECORDS_KEY, Refusal, commit_texts, disk_text, read_text, records_of
 
 __all__ = ["cmd_migrate", "plan", "refuse_format2", "paragraph", "markers", "classify",
            "CLASSES", "entry_text", "Import"]
@@ -279,7 +279,7 @@ def numbers(found, path, cwd):
     """R5: the line on the next free number, and the one on the Answered lines with no
     number, left out at 0. The question file is the one `records_of` finds, as
     `format2.next_number` finds it; with none, the ledger's numbers alone count."""
-    taken, bare, name, problems = taken_numbers(found, path, cwd)
+    taken, bare, name, problems, unset = taken_numbers(found, path, cwd)
     if not taken:
         said = ["next free number: 1; no number is taken"]
     else:
@@ -291,13 +291,30 @@ def numbers(found, path, cwd):
         # s4c R1: the question file's own problems, counted in one line
         said.append("%s has %s of its own, which block the import; `agentik decisions render "
                     "--lint` lists them" % (name, plural(problems, "lint problem")))
+    if unset:
+        # s4c R3: the question file that was not sought, and how to set the key
+        said.append("no question file was sought: this repo keeps its records out of its tree "
+                    "and the key %s is not set; `git config %s <folder>` sets it"
+                    % (RECORDS_KEY, RECORDS_KEY))
     return said
+
+
+def sought(path):
+    """s4c R3: (the records folder of the ledger's real folder, None where the key is not set,
+    the question file there or None, whether the key is not set). A link is followed, so the
+    question file is sought beside the file the ledger's path names."""
+    place = os.path.dirname(os.path.realpath(path))
+    home = records_of(place, "migrate")
+    asked = os.path.join(home, questions.NAME) if home is not None else None
+    unset = home is None and (common.records_answer(place) or {}).get("state") == "unset"
+    return home, (asked if asked is not None and os.path.isfile(asked) else None), unset
 
 
 def taken_numbers(found, path, cwd):
     """d65 R5: ([(number, place)] of every number the ledger, its legacy text and the
     question file take, the count of Answered lines with no number, the question file's
-    name or None, and s4c R1: the count of the question file's own problems)."""
+    name or None, and s4c R1: the count of the question file's own problems; s4c R3: whether
+    the records key is not set, so no question file was sought)."""
     name, problems = None, 0
     taken = [(e.number, "a numbered line of %s" % found.path)
              for e in found.entries if e.number is not None]
@@ -305,10 +322,9 @@ def taken_numbers(found, path, cwd):
     # check puts the next number above every number of the old ledger
     taken += [(int(m.group(1)), "a numbered line of the legacy text of %s" % found.path)
               for m in map(NUMBERED.match, found.legacy[1] if found.legacy else ()) if m]
-    home = records_of(os.path.dirname(os.path.abspath(path)), "migrate")
-    asked = os.path.join(home, questions.NAME) if home is not None else None
+    _home, asked, unset = sought(path)
     bare = 0
-    if asked is not None and os.path.isfile(asked):
+    if asked is not None:
         name, text = ledger.display(asked, cwd), read_text(asked)
         problems = len(questions.parse(text).problems)
         taken += [(int(m.group(1)), "a question heading of %s" % name)
@@ -319,7 +335,7 @@ def taken_numbers(found, path, cwd):
                 taken.append((int(found_number.group(1)), "an Answered line of %s" % name))
             elif line.startswith("- "):
                 bare += 1
-    return taken, bare, name, problems
+    return taken, bare, name, problems, unset
 
 
 def plan(found, path, cwd, number=None):
@@ -485,9 +501,7 @@ class Import:
             line, message = found.problems[0]
             raise Refusal("migrate: %s:%d: %s; `agentik decisions migrate --plan` lists every "
                           "problem%s" % (found.path, line, message, REFUSED))
-        home = records_of(place, "migrate")
-        asked = os.path.join(home, questions.NAME) if home is not None else None
-        asked = asked if asked is not None and os.path.isfile(asked) else None
+        home, asked, _unset = sought(path)
         if asked is not None:
             name = ledger.display(asked, cwd)
             try:
@@ -531,8 +545,9 @@ class Import:
         self.next = max((n for n, _place in taken), default=0) + 1
         # R6: the archive, and the question file's Answered lines where it sits beside
         archived, self.left, self.said_q = [(LEDGER_NAME, raw, old)], None, None
-        # r1 N1: the file itself, its links followed, must sit inside the ledger's folder
-        real_place = os.path.realpath(place)
+        # r1 N1: the file itself, its links followed, must sit inside the ledger's folder;
+        # s4c R3: the folder of the file the ledger's path names
+        real_place = os.path.dirname(os.path.realpath(path))
         beside = asked is not None and os.path.realpath(home) == real_place
         inside = beside and os.path.realpath(asked).startswith(real_place.rstrip(os.sep) + os.sep)
         if inside:
