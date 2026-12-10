@@ -110,6 +110,19 @@ class R2FormatOneNoClaude(Base):
         self.assertEqual(snapshot(self.tmp), before)
         self.assertFalse(os.path.lexists(os.path.join(repo, TARGET)))
 
+    def test_r2_the_render_init_names_runs(self):
+        # r1 B1, ADR 8.1's warrant: at the pin `init --format 2` beside a format-1 ledger with
+        # no CLAUDE.md names `render`, and that `render` exits 2 writing nothing
+        repo = self.repo_one()
+        code, out, err = self.run_cli("init", "--format", "2")
+        self.assertEqual((code, out), (2, ""), err)
+        found = re.search(r"; `([^`]*)` writes its block", err)
+        self.assertIsNotNone(found, err)
+        self.assertEqual(found.group(1), "agentik decisions render")
+        code, out, err = self.run_cli(*shlex.split(found.group(1))[2:])
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue(self.read(os.path.join(repo, TARGET)).startswith(render.BEGIN))
+
     def test_r2_check_with_a_ledger_named_and_its_command_runs(self):
         repo = self.repo_one(self.home("my work", "spoold"))
         os.chdir(self.tmp)
