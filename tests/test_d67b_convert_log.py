@@ -361,15 +361,15 @@ class After(Base):
         self.write(os.path.join("decisions", "proposed", name),
                    OWN % "\n## Coverage\n- 9.1: The limits move to a file.\n")
         tail = "\n## Context\nThe limits move to a file.\n\n## Consequences\n\n"
-        for status in ("proposed", "rejected"):
-            if status == "rejected":
-                code, out, err = self.run_cli("reject", "9", "--reason", "not wanted")
-                self.assertEqual(code, 0, out + err)
-                self.assertIn("## Coverage", self.adr_file(9))
+        for status in ("proposed",):
             code, out, err = self.run_cli("show", "9", "--full")
             self.assertEqual((code, err), (0, ""))
             self.assertTrue(out.startswith("ADR 9: Limits as set (Build; %s)\n" % status), out)
             self.assertTrue(out.endswith(tail), out)
+        # s4f2 R7: `reject` refuses the draft as `accept` does, so no rejected ADR holds it
+        code, out, err = self.run_cli("reject", "9", "--reason", "not wanted")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("holds a `## Coverage` section", " ".join((out + err).split()))
 
     def test_r7_a_milestone_opened_before_the_conversion_owes_nothing(self):
         self.converted_setup()

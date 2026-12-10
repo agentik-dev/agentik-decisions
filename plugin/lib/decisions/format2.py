@@ -1464,6 +1464,11 @@ def cmd_reject(args, path, out, err):
                 "ADR %d is in the log already." % number if number in state.logged else
                 "No draft ADR %d is in %s/%s/." % (number, FOLDER, DRAFTS)))
         text = _bytes_text(draft)
+        if _holds_coverage(text):
+            # s4f2 R7: as `accept` refuses it; only a conversion draft holds the section
+            raise Refusal("reject: ADR %d holds a `## %s` section, which only a conversion "
+                          "draft of an imported ADR holds. Nothing written."
+                          % (number, adr.COVERAGE))
         try:
             parsed = adr.parse(text)
         except adr.Malformed as exc:

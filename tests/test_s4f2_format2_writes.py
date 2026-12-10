@@ -336,3 +336,12 @@ class R6Prefs(d55.Fixture):
         self.assertEqual(code, 1, out + err)
         self.assertIn("%s differs from its render from the log" % display(target), out)
         self.assertNotIn("\nPREFERENCES.md differs", "\n" + out)
+
+
+class R7Reject(Base):
+
+    def test_r7_reject_refuses_a_coverage_section(self):
+        repo = self.repo(drafts={3: ADR3, 5: ADR5 + "\n## Coverage\n- 5.1: The bound.\n"})
+        said = self.refused(repo, "reject", "5", "--reason", "r")
+        self.assertIn("reject: ADR 5 holds a `## Coverage` section, which only a conversion "
+                      "draft of an imported ADR holds. Nothing written.", said)
