@@ -720,7 +720,7 @@ def _milestones(events):
 def _archive(folder, events):
     """d65 R5: one `migrate` line, the log's first; each file it names in `archive/` with
     that digest, and no other file there. A log with no `migrate` line has no check, unless
-    it holds an `import` line (r1 N6)."""
+    it holds an `import` line (r1 N6) or the folder holds `archive/` (s4a R10)."""
     at = [number for number, event in enumerate(events, 1) if event["event"] == MIGRATE]
     problems = []
     for number in at:
@@ -730,10 +730,16 @@ def _archive(folder, events):
         elif number != 1:
             problems.append("%s:%d: the migrate line is not the log's first" % (LOG, number))
     if not at:
-        # r1 N6: an import line is the migrate line's; a log with neither has no check
+        # r1 N6: an import line is the migrate line's; s4a R10: so is `archive/`
         imported = [n for n, event in enumerate(events, 1) if event["event"] == "import"]
-        return ["%s:%d: an import line in a log with no migrate line" % (LOG, imported[0])] \
-            if imported else problems
+        if imported:
+            problems.append("%s:%d: an import line in a log with no migrate line"
+                            % (LOG, imported[0]))
+        elif os.path.isdir(os.path.join(folder, ARCHIVE)):
+            # the import line's problem names the one missing line already
+            problems.append("%s/: an archive folder, and %s holds no migrate line"
+                            % (ARCHIVE, LOG))
+        return problems
     named, place = events[at[0] - 1][ARCHIVE], os.path.join(folder, ARCHIVE)
     problems += _next(folder, events, at[0])
     for name, digest in sorted(named.items()):

@@ -194,5 +194,28 @@ class R9(Base):
         self.assertEqual(self.one_problem(),
                          "log.jsonl:8: a second digest line for ADR 2, whose first is line 3")
 
+
+class R10(Base):
+    """R10: an `archive/` with no `migrate` line; an archive file that cannot be read."""
+
+    def test_r10_an_archive_with_no_migrate_line(self):
+        place = tempfile.mkdtemp(prefix="decisions-s4a-")
+        self.addCleanup(shutil.rmtree, place, True)
+        self.assertEqual(adrlog.lint(place), [])
+        os.makedirs(os.path.join(place, adrlog.ARCHIVE))
+        with open(os.path.join(place, adrlog.ARCHIVE, "DECISIONS.md"), "w") as handle:
+            handle.write("# Decisions\n")
+        self.assertEqual(adrlog.lint(place),
+                         ["archive/: an archive folder, and log.jsonl holds no migrate line"])
+
+    def test_r10_an_archive_file_that_cannot_be_read(self):
+        self.converted_setup()
+        held = self.path("decisions", "archive", "answered.md")
+        os.chmod(held, 0)
+        self.addCleanup(os.chmod, held, 0o644)
+        self.assertEqual(self.one_problem(), "log.jsonl:1: archive/answered.md cannot be read: "
+                         "Permission denied")
+
+
 if __name__ == "__main__":
     unittest.main()
