@@ -22,9 +22,10 @@ in the view, and `--write` refuses the call.
 
 With `--write`, a line break of that kind in any repo given, even one with nothing to
 move, refuses every repo before any write. Then every repo with something to move is
-checked before any is written: HEAD holds the bytes the view was parsed from, the
-archive reads, and its real path lies inside the repo (so no two repos share it
-through a link); else nothing is written (exit 2). A repo named twice, by any
+checked before any is written: NICE_TO_HAVE.md's real path lies inside the repo, HEAD
+holds the bytes the view was parsed from, the archive reads, and its real path lies
+inside the repo (so no two repos share either file through a link); else nothing is
+written (exit 2). A repo named twice, by any
 spelling of one real path, is taken once. Then, under the repo's lock, NICE_TO_HAVE.md is
 read once as bytes, and those bytes are the ones compared (with the view's, so with
 HEAD's blob), parsed and cut; the archive is read there too. The items' lines, with
@@ -316,10 +317,21 @@ def replaced(path, data):
         raise
 
 
+def not_linked_out(v, tail="; nothing written"):
+    """e4 R1 (n13): NICE_TO_HAVE.md's real path lies inside the repo. A link to a file
+    outside it is refused, so no two repos share one file under two locks. Under the
+    lock the caller's tail says what was written."""
+    real, top = os.path.realpath(v["nice"]), os.path.realpath(v["home"])
+    if os.path.commonpath([real, top]) != top:
+        raise Refusal("expire: %s is a link to %s, outside %s%s"
+                      % (v["nice"], real, top, tail))
+
+
 def checked(v):
     """Every check before any write (ruling 5), after every repo's line breaks: HEAD
     holds the very bytes the view parsed, the archive reads, and its real path lies
     inside the repo, whose lock is the one held over it."""
+    not_linked_out(v)
     v["head"] = head_holds(v["nice"], v["data"])
     if v["head"] is None:
         raise Refusal("expire: HEAD does not hold %s as it stands; commit it first; "
@@ -338,6 +350,7 @@ def moved(v, days, today, err):
         data = disk_bytes(v["nice"])
         if data != v["data"]:
             raise Refusal("expire: %s changed under the run" % v["nice"])
+        not_linked_out(v, "")
         v["head"] = head_holds(v["nice"], data)
         if v["head"] is None:
             raise Refusal("expire: HEAD does not hold %s as it stands" % v["nice"])
