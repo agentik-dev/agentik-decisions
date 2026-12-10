@@ -188,8 +188,12 @@ class Classes(Base):
         self.build()
         lines = self.plan("4")
         self.assertEqual(lines[0], self.plan()[4])
+        # s4c r1 N1: the question file's line follows, as the whole plan prints it
         self.assertEqual(lines[1:], ["  history: " + S4[0], "  evidence: " + S4[1],
-                                     "  normative: " + S4[2], "  normative: " + S4[3]])
+                                     "  normative: " + S4[2], "  normative: " + S4[3],
+                                     "OPEN-QUESTIONS.md has 2 lint problems of its own, which "
+                                     "block the import; `agentik decisions render --lint` "
+                                     "lists them"])
 
     def test_r3_an_entry_not_in_force_is_refused(self):
         self.build()
