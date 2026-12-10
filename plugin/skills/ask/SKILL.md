@@ -9,10 +9,10 @@ allowed-tools: Bash(agentik-decisions *), AskUserQuestion
 # Ask
 
 The owner is asked once per session, in one batch: when the session blocks on the owner, or at close.
-Owner questions use plain domain and software-engineering terminology (`session`, `handoff`, `task`,
-`spec`, `status bar`, `test queue`), `metaphor_budget: 0` (never coined spatial or architectural
-metaphors like `window`, `door`, `seat`, `sitting`), zero bare internal row IDs without plain
-meaning first, and zero `U+2014` em-dashes.
+Owner questions keep the voice of a question, as the `decisions` skill states it, and use plain domain
+and software-engineering terminology (`session`, `handoff`, `task`, `spec`, `status bar`, `test queue`),
+`metaphor_budget: 0` (never coined spatial or architectural metaphors like `window`, `door`, `seat`,
+`sitting`), zero bare internal row IDs without plain meaning first, and zero `U+2014` em-dashes.
 
 1. Each block carries a base line under its heading, `<!-- decisions: base ... -->`, which `new` and `ask` write:
    a line whose digest it lacks is the owner's typing, committed or not, so a commit moves nothing; a block with

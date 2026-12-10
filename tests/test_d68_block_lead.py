@@ -183,6 +183,15 @@ class Voice(unittest.TestCase):
                      "since "):
             self.assertIn(word, body)
 
+    def test_r5_r6_the_pointers(self):
+        for parts in (("commands", "new.md"), ("skills", "instruct", "SKILL.md"),
+                      ("skills", "ask", "SKILL.md")):
+            text = page(*parts)
+            self.assertEqual(text.lower().count(RULE), 1, parts)
+            line = " ".join(text.split())
+            at = line.lower().index(RULE)
+            self.assertIn("`decisions` skill", line[at - 80:at + 120], parts)
+
     def test_r5_no_description_grows(self):
         # each page's front matter in bytes at the pin, d67c5e5
         for parts, size in ((("commands", "new.md"), 301),
@@ -190,4 +199,8 @@ class Voice(unittest.TestCase):
                             (("skills", "ask", "SKILL.md"), 240),
                             (("skills", "decisions", "SKILL.md"), 231)):
             self.assertLessEqual(len(description(page(*parts)).encode()), size, parts)
+
+    def test_r5_r6_the_render_keeps_the_voice(self):
+        for word in ("third person", "`the owner`", "`the session`"):
+            self.assertIn(word, speak.CONTRACT)
 

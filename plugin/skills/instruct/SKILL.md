@@ -95,7 +95,8 @@ then pass it to every `agentik decisions` command with `--ledger`:
      ordinary turn without it.
 5. **Draft the exact text and test it** against the eight tests below and its layer's
    test. For a ledger entry, put the change as a question with `agentik decisions new`,
-   your draft its recommended option, then run `agentik decisions answer --preview` with
+   worded as the voice of a question in the `decisions` skill says, your draft its
+   recommended option, then run `agentik decisions answer --preview` with
    the answer you would enter (`--amends M` when an entry covers it). The preview makes
    every check `answer` makes, prints the entry as written, the diff of each file
    `render` would change and each file's loaded bytes beside its ceiling, and writes
