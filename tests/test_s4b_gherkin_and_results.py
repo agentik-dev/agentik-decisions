@@ -437,5 +437,19 @@ class N4(Folder):
                 self.assertTrue(notes[0].endswith(tail), notes[0])
 
 
+class N5(unittest.TestCase):
+    """Review 1's N5: `_where` reads a location with an empty path as no location."""
+
+    def test_n5_an_empty_path_is_no_location(self):
+        for text, want in ((":3:5", (None, None)), (":3", (None, None)),
+                           ("a.feature:3:5", ("a.feature", 3)), ("a:b:5", ("a:b", 5)),
+                           ("a.feature:3", ("a.feature", 3))):
+            with self.subTest(text=text):
+                self.assertEqual(results._where(text), want)
+        with self.assertRaises(results.Unreadable):
+            results.read_cucumber_json(json.dumps(
+                [{"elements": [{"location": ":3:5", "steps": []}]}]))
+
+
 if __name__ == "__main__":
     unittest.main()

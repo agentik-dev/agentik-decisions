@@ -30,12 +30,12 @@ class Unreadable(ValueError):
 
 def _where(text):
     """(path, line) of a `path:line` location, else (None, None); s4b R2: `path:line:col`
-    reads as (path, line)."""
+    reads as (path, line); an empty path is no location (s4b review 1, N5)."""
     if isinstance(text, str) and ":" in text:
         path, _, line = text.rpartition(":")
         head, _, first = path.rpartition(":")
-        if head and first.isdigit() and line.isdigit():
-            return head, int(first)
+        if first.isdigit() and line.isdigit():
+            return (head, int(first)) if head else (None, None)
         if path and line.isdigit():
             return path, int(line)
     return None, None
