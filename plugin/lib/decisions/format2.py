@@ -1280,20 +1280,22 @@ class Cut:
                 continue
             lines = adr._lines(text)
             gone = {op.line - 1 for op in ops}
-            if len(ops) == len(adr_.adds):      # d54 N1: removals alone are not accepted
-                self.empty.append(number)
-                self.listed += [(op.adds, op.sentence) for op in ops]  # s4f2 R5
-                continue
             # s4f2 R5: a `retires A.B` line is no kept statement's, so it goes with the cut
             # ones; a `(rewords A.B)` or `(replaces A.B)` stays with its own statement
             retires = [op for op in adr_.operations if op.kind in ("retires", "unbuilt")]
+            retired = [adr._bare(lines[op.line - 1]).rstrip()[len("- "):] for op in retires]
+            if len(ops) == len(adr_.adds):      # d54 N1: removals alone are not accepted
+                self.empty.append(number)
+                # s4f2 R5, c6 R2: its draft stays as it is, `retires` lines and all
+                self.listed += [(op.adds, op.sentence) for op in ops] + [
+                    tuple(line.split(" ", 1)) for line in retired]
+                continue
             gone |= {op.line - 1 for op in retires}
             self.texts[number] = "".join(l for i, l in enumerate(lines) if i not in gone)
             self.titles[number] = adr_
             self.left += [(number, op.adds, adr._bare(lines[op.line - 1]).rstrip()[
                 len("- %s" % op.adds):], op.sentence) for op in ops]
-            self.retired[number] = [adr._bare(lines[op.line - 1]).rstrip()[len("- "):]
-                                    for op in retires]
+            self.retired[number] = retired
             self.listed += [(op.adds, op.sentence) for op in ops] + [
                 tuple(line.split(" ", 1)) for line in self.retired[number]]
         self.numbers = [n for n in numbers if n not in self.empty]
