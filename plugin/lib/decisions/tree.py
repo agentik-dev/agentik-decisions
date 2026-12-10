@@ -17,6 +17,7 @@ four, each file once. The ceilings are in CEILINGS and nowhere else.
 import os
 import posixpath
 import re
+import shlex
 import subprocess
 
 from .common import GIT_TIMEOUT, bounded
@@ -188,7 +189,11 @@ def tree_text(ledger, path, short_tail, begin, end):
             source, SCOPE_COMMAND)
     else:  # d68 R3: R1's sentence, from the repo's ADR folder
         folder = posixpath.join(posixpath.dirname(source), "decisions") + "/"
-        said = first_line(folder, SCOPE_COMMAND, "agentik decisions propose", source)
+        # c2 R3 (n269): propose names the main checkout's ledger, so a sibling repo's session
+        # drafts into it
+        propose = "agentik decisions propose --ledger %s" % shell_word(
+            tilde(os.path.join(main, rel)))
+        said = first_line(folder, SCOPE_COMMAND, propose, source)
     text = (
         "<!-- %s: loaded by every session started in a repo of this folder or in a worktree "
         "under one, and by their helpers.\n"
@@ -205,6 +210,22 @@ def tree_text(ledger, path, short_tail, begin, end):
         "%s\n" % (tilde(target), repo, repo, tree, begin, said, tilde(os.path.join(main, rel)),
                   "".join(e + "\n" for e in entries), end))
     return target, text
+
+
+def shell_word(path):
+    """c2 R1 (n199): `path` as one shell word, as `answer` quotes one: `shlex.quote` when it
+    holds a shell metacharacter or a space, with a leading `~/` kept outside the quotes so
+    the shell still expands it; a plain path unchanged. c2 r1 N1: a `~` no shell expands, one
+    neither at the word's start nor after `=` or `:`, is no reason to quote."""
+    head, rest = ("~/", path[2:]) if path.startswith("~/") and len(path) > 2 else ("", path)
+    if rest and SAFE_WORD.match(rest.replace("~", "")) and \
+            not re.search(r"[=:]~" if head else r"(^|[=:])~", rest):
+        return head + rest
+    return head + shlex.quote(rest)
+
+
+# the characters `shlex.quote` leaves bare
+SAFE_WORD = re.compile(r"[\w@%+=:,./-]*\Z", re.ASCII)
 
 
 def first_line(folder, command, propose, ledger):
