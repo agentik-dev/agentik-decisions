@@ -140,3 +140,33 @@ class R2(D47Base):
             code, out, err = self.run_cli(*argv, "--ledger", ledger)
             self.assertEqual(code, 2, out + err)
             self.assertIn(said, flat(err))
+
+
+class R3(D47Base):
+    """n228: `find --log` reads no link out of `decisions/`; `render --into` an ADR file."""
+
+    def test_r3_find_log_reads_no_link_out(self):
+        self.repo()
+        outside = os.path.join(self.tmp, "outside.md")
+        self.write(outside, "a zebra line\n")
+        os.symlink(outside, os.path.join(self.decisions, "0030-link.md"))
+        os.symlink(outside, os.path.join(self.decisions, "proposed", "0031-link.md"))
+        os.symlink(outside, os.path.join(self.decisions, "archive", "notes.md"))
+        os.symlink(os.path.join(self.decisions, "0009-decision.md"),
+                   os.path.join(self.decisions, "proposed", "0032-inside.md"))
+        self.assertEqual(self.ok("find", "--log", "zebra"), "")
+        found = self.ok("find", "--log", "admin_uids").splitlines()
+        self.assertTrue(any(line.startswith("decisions/proposed/0032-inside.md:")
+                            for line in found), found)
+
+    def test_r3_render_into_an_adr_file(self):
+        self.repo()
+        text = make(13, ["- 13.1 `spoold` MAY print `x`."]).replace(
+            "Why 13.", "Why 13.\n\n%s\n%s" % (BEGIN, END))
+        adr.parse(text)
+        self.add(13, text)
+        target = os.path.join(self.decisions, "0013-decision.md")
+        code, out, err = self.run_cli("render", "--into", target)
+        self.assertNotEqual(code, 0, out + err)
+        with open(target, "rb") as handle:
+            self.assertEqual(handle.read(), text.encode("utf-8"))

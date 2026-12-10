@@ -210,6 +210,12 @@ def cmd_render(args, path, out, err):
                       "ledger has none; nothing written")
     if getattr(args, "draft", None) is not None:
         raise Refusal("render: --draft is not built for a format-2 ledger; nothing written")
+    into = getattr(args, "into", None)
+    if into and inside(os.path.abspath(os.path.expanduser(into)), folder_of(path)):
+        # s4f1 R3 (review r1 N9): a file of the ADR folder never takes the block, whatever
+        # it holds
+        raise Refusal("render: --into %s is in %s, and render writes no file there; nothing "
+                      "written" % (display(into), _named(folder_of(path), folder_of(path))))
     if args.check or args.lint:
         return _render(args, path, out, err)
     home = records_of(os.path.dirname(os.path.abspath(path)), "render", write=True)
@@ -553,14 +559,22 @@ def legacy_area(folder, state, asked, refusal):
                      for i, line in enumerate(lines))
 
 
+def inside(path, folder):
+    """s4f1 R3: True when `path`, its links followed, lies in `folder`, its links followed."""
+    real, top = os.path.realpath(path), os.path.realpath(folder)
+    return real == top or real.startswith(top.rstrip(os.sep) + os.sep)
+
+
 def _files(folder):
     """R8: every regular file of `folder`, then of its `proposed/` and `archive/`, by name;
-    r1 N1: in `archive/`, no name that starts with `.`, as the lint passes over it."""
+    r1 N1: in `archive/`, no name that starts with `.`, as the lint passes over it. s4f1 R3:
+    no link that leads out of `folder`."""
     archive = os.path.join(folder, ARCHIVE)
     for place in (folder, os.path.join(folder, DRAFTS), archive):
         for name in sorted(os.listdir(place)) if os.path.isdir(place) else ():
             path = os.path.join(place, name)
-            if os.path.isfile(path) and not (place == archive and name.startswith(".")):
+            if os.path.isfile(path) and not (place == archive and name.startswith(".")) \
+                    and inside(path, folder):
                 yield path
 
 
