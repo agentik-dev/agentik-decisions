@@ -43,8 +43,8 @@ unless `--shorter`, which is valid only with `--amends`. `--add S` in place of
 `--text`, under `--amends M` alone, appends S to the paragraph as it stands and
 prints no `replaced:`. `--title T`, valid only with `--amends M`, replaces M's bold
 title with T, stripped, with a period unless it ends in `.`, `?` or `!`, and
-prints `retitled:` with the old title after any `replaced:`; an empty T, or one that
-holds a newline or `**`, is refused. `--no-entry` writes no entry. One of the three is required: argparse refuses with exit 2.
+prints `retitled:` with the old title after any `replaced:` when the title changes; an
+empty T, one that holds a newline or `**`, or one with no letter or digit is refused. `--no-entry` writes no entry. One of the three is required: argparse refuses with exit 2.
 `--text` is the body only, in both modes (D22): `answer` writes the bold title
 and the `(DATE; source)` tail, and `--amends` keeps M's own, so a `--text` that
 opens with a bold title or ends in a dated tail is refused, as is a `--text` or
@@ -359,6 +359,10 @@ def cmd_answer(args, path, out, err):
         title_to = ask.clean(title_to)
         if not title_to:
             raise Refusal("answer: empty --title; nothing written")
+        if not any(char.isalnum() for char in title_to):
+            # s4e R4: an end mark alone gets past the shape and fails only the lint
+            raise Refusal("answer: --title holds no letter or digit, only punctuation; name "
+                          "the title in words; nothing written")
         if not title_to.endswith((".", "?", "!")):
             title_to += "."
     if getattr(args, "every_turn", False) and args.no_entry:
@@ -410,6 +414,8 @@ def cmd_answer(args, path, out, err):
                 retitled = TITLED.match(next(e.body for e in before.entries
                                              if e.section == IN_FORCE
                                              and e.number == args.amends)).group(1)
+                # s4e R4: `retitled:` names a title that changed
+                retitled = None if retitled == title_to else retitled
             # d31: the tail before, when form T2 cuts any of it.
             was = final_parenthetical(next(e.body for e in before.entries
                                            if e.section == IN_FORCE

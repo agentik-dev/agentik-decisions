@@ -13,9 +13,12 @@ import tempfile
 from unittest import mock
 
 import decisions
-from decisions import answer, questions, speak
+from decisions import answer, cli, questions, speak
+from tests.hermetic import SAMPLE
+from tests import test_answer
+from tests.test_answer_head import Repo
 from tests.test_ask import REWORDS
-from tests.test_new import PARTS, Base
+from tests.test_new import PARTS, SAMPLE_QUESTIONS, Base, sha
 from tests.test_ux16_ask_wait import LINE, ONE, SOURCED
 
 LEGACY = "<!-- decisions: rendered -->"
@@ -186,6 +189,54 @@ class R2TypedMark(Asking):
         self.assertEqual((code, self.runs(), json.loads(out)), (0, 0, []))
         self.assertEqual(err, "ask: question 10 holds lines typed since it was written; run "
                          "agentik decisions answer 10 --other for it first; not asked\n")
+
+
+class R4Title(Repo, Base):
+    """`answer --amends 3 --title T` on the sample ledger, whose entry 3 is titled
+    `One interpreter.`; Answer's helpers, borrowed so its tests run once."""
+
+    new, answer = test_answer.Answer.new, test_answer.Answer.answer
+    NEW1 = test_answer.Answer.NEW1
+
+    def setUp(self):
+        super().setUp()
+        shutil.copy(SAMPLE_QUESTIONS, self.questions)
+        self.new("Pin the interpreter")
+
+    def files(self):
+        return sha(self.ledger), sha(self.questions)
+
+    def titled(self, title, *more):
+        return self.answer("9", "--pick", "pin", "--source", "s", "--amends", "3", "--add",
+                           self.NEW1, "--title=" + title, *more)
+
+    def test_r4_each_answer_help_line_is_at_most_91_characters(self):
+        self.assertLessEqual(max(len(line) for line in cli.DETAIL["answer"].splitlines()), 91)
+
+    def test_r4_a_title_of_punctuation_alone_is_refused(self):
+        before = self.files()
+        for title in (".", "?", "!", " ?! ", "...", "-.", "`!`"):
+            with self.subTest(title=title):
+                code, out, err = self.titled(title)
+                self.assertEqual((code, out), (2, ""), err)
+                self.assertIn("answer: --title holds no letter or digit, only punctuation; "
+                              "name the title in words; nothing written", err)
+                self.assertEqual(self.files(), before)
+
+    def test_r4_retitled_prints_only_when_the_title_changes(self):
+        for more in (("--preview",), ()):
+            with self.subTest(more=more):
+                code, out, err = self.titled("  One  interpreter ", *more)
+                self.assertEqual(code, 0, err)
+                self.assertNotIn("retitled:", out)
+        self.assertIn("\n3. **One interpreter.** ", self.read(self.ledger))
+        with open(SAMPLE, encoding="utf-8") as handle:
+            self.assertIn("\n3. **One interpreter.** ", handle.read())
+
+    def test_r4_retitled_still_prints_for_a_new_title(self):
+        code, out, err = self.titled("One pinned interpreter")
+        self.assertEqual(code, 0, err)
+        self.assertIn("\nretitled: One interpreter.\n", out)
 
 
 if __name__ == "__main__":
