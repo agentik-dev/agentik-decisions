@@ -436,6 +436,9 @@ GROUPS = (
      "check and maintain repo records and build rows"),
     ("system", ("doctor", "describe", "install-cli"),
      "environment checks, suite metadata, and launcher install"),
+    # e7 R1 (n286): format 2's verbs, so the groups hold every verb the parser adds
+    ("adr", ("propose", "accept", "reject", "prefer", "prefs", "trace", "milestone"),
+     "propose, accept and trace a format-2 ledger's ADRs and preferences"),
 )
 
 JSON_VERBS = frozenset(("doctor", "backlog", "questions", "expire", "analyze", "audit",
@@ -534,9 +537,13 @@ def group_help(group_name):
     ]
     for verb in verbs_tuple:
         stanza = DETAIL[verb].splitlines()
-        first = stanza[0]
-        desc = " ".join(ln.strip() for ln in stanza[1:]).split(".")[0].strip()
-        lines.append("  %-18s%s" % (verb, first))
+        # e7 R1: a stanza's forms are its unindented lines before the first indented one
+        # (`prefer` has five); the description is the text after them up to the first period
+        nforms = next((i for i, ln in enumerate(stanza) if ln[:1].isspace()), len(stanza))
+        forms, rest = stanza[:max(nforms, 1)], stanza[max(nforms, 1):]
+        desc = " ".join(ln.strip() for ln in rest).split(".")[0].strip()
+        lines.append("  %-18s%s" % (verb, forms[0]))
+        lines += ["  %-18s%s" % ("", form) for form in forms[1:]]
         if desc:
             for wrapped in textwrap.wrap(desc, 76, initial_indent="                    ",
                                          subsequent_indent="                    "):
