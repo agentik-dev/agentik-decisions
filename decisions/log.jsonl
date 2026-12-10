@@ -5,3 +5,4 @@
 {"event":"accept","adr":5,"date":"2026-12-09","digest":"sha256:f78baa773a7c70ebcad5d27ce558f2e8b1d878c93b6186b6a374ba2f851c5669","adds":["5.1","5.2","5.3"],"retires":[]}
 {"event":"accept","adr":6,"date":"2026-12-09","digest":"sha256:d8c2afe2450808463c4d697882fb65d144a0fe86ca681d9a3aeca719329e100a","adds":["6.1","6.2","6.3"],"retires":[]}
 {"event":"accept","adr":7,"date":"2026-12-10","digest":"sha256:df2ffe25c8a662505399fd49220f3fbab16fb21298135126d53d398312fb9d4a","adds":["7.1"],"retires":["3.1"]}
+{"event":"accept","adr":8,"date":"2026-12-10","digest":"sha256:26c77668fd0922bc19e0e8195d353a21ea7d070aad15481f2fe6f05a24aea7da","adds":["8.1"],"retires":["1.2"]}
