@@ -224,9 +224,24 @@ def citations(entries, real, top, repos):
     return cited | found, unread
 
 
-def cited_in_files(repos, ere, pattern, tokens, skip):
+def outside_blocks(text):
+    """c7 r1 B2: `text` with each block between the GENERATED markers left out, the
+    marker lines too; a marker in a fenced example is no marker."""
+    lines = text.split("\n")
+    begins, ends = render.markers(lines, render.BEGIN, render.END)
+    drop = set()
+    for begin in begins:
+        end = next((e for e in ends if e > begin), None)
+        if end is not None:
+            drop.update(range(begin, end + 1))
+    return "\n".join(line for i, line in enumerate(lines) if i not in drop)
+
+
+def cited_in_files(repos, ere, pattern, tokens, skip, blocks=True):
     """(the numbers the tracked text files of `repos` cite, the repos git could not read);
-    each path of `skip`, a file or a folder, is left out."""
+    each path of `skip`, a file or a folder, is left out. With `blocks` False, the text
+    between the GENERATED markers is left out of each file (c7 r1 B2): it is the ledger's
+    own text, so it cites nothing."""
     cited, unread = set(), []
     for repo in repos:
         exclude = [os.path.relpath(path, repo) for path in skip
@@ -242,7 +257,7 @@ def cited_in_files(repos, ere, pattern, tokens, skip):
                     text = handle.read()
             except OSError:
                 continue
-            cited |= cited_numbers(text, pattern, tokens)
+            cited |= cited_numbers(text if blocks else outside_blocks(text), pattern, tokens)
     return cited, unread
 
 
@@ -464,7 +479,7 @@ def audit2(path, repos, missing, verbs):
     ere = "(%s)([[:space:]]|$)|@adr-[0-9]" % "|".join(
         ERE_SPECIAL.sub(r"\\\1", a) for a in sorted(set(aliases) | set(WORDS2)))
     found, unread = cited_in_files(repos, ere, pattern, TOKEN2,
-                                   [real, os.path.realpath(folder)])
+                                   [real, os.path.realpath(folder)], blocks=False)
     cited |= found
     any_read = len(unread) < len(repos)
     roots = [top] + [r for r in repos if r != top] + [os.path.dirname(top)]

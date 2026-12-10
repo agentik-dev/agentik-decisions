@@ -9,10 +9,12 @@ import json
 import os
 import subprocess
 
+from decisions import format2, render
+from decisions.common import read_text
 from decisions.ledger import TREE_SESSION
 from tests.test_d45_format_guard import snapshot
 from tests.test_d46_adr_log import ADR9, make
-from tests.test_d47_format2_reads import S11, S12, Base
+from tests.test_d47_format2_reads import FRONT, S11, S12, Base
 from tests.test_plugin import PLUGIN
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -96,6 +98,23 @@ class R2Base(Base):
 
     def marks(self, view, number):
         return {m["mark"]: m["evidence"] for m in self.row(view, number)["marks"]}
+
+    def p5(self, view):
+        return sorted(r["number"] for r in view["candidates"]
+                      if any(m["mark"] == "P5" for m in r["marks"]))
+
+    def rendered(self, keys=""):
+        """r1: the fixture with no citing file, `keys` in the ledger's front matter, and a
+        CLAUDE.md holding the block `render` writes for it."""
+        repo = self.build(cites=False)
+        path = os.path.join(repo, "DECISIONS" + ".md")
+        self.write(path, FRONT.replace("---\n", "---\n" + keys, 1) + "# Decisions\n")
+        state = format2._state(format2.folder_of(path), "audit")
+        block = render.block(format2.View(read_text(path), state), path,
+                             os.path.join(repo, "CLAUDE.md"))
+        self.write(os.path.join(repo, "CLAUDE.md"), "# spoold\n\n" + block)
+        subprocess.run(["git", "-C", repo, "add", "."], check=True)
+        return repo
 
 
 class R1Skill(Base):
@@ -212,6 +231,17 @@ class R2Audit(R2Base):
               if any(m["mark"] == "P5" for m in r["marks"])]
         self.assertEqual(p5, [8])
         self.assertEqual(self.marks(view, 8)["P5"], "nothing in the tree cites it")
+
+    def test_r2_b2_the_default_block_cites_nothing(self):
+        """r1 B2: ADR 7 alone is cited, by statement 8.1; the block's lines cite nothing."""
+        self.rendered()
+        self.assertEqual(self.p5(self.view()), [1, 6, 8, 9, 10])
+
+    def test_r2_b2_an_areas_block_cites_nothing(self):
+        """r1 B2: under `block: areas` the block's `- Transport: ADRs 7, 8, 9` cites none."""
+        repo = self.rendered("block: areas\n")
+        self.assertIn("\n- Transport: ADRs 7, 8, 9\n", read(os.path.join(repo, "CLAUDE.md")))
+        self.assertEqual(self.p5(self.view()), [1, 6, 8, 9, 10])
 
     def test_r2_p5_not_run_when_no_repo_is_read(self):
         self.build()
