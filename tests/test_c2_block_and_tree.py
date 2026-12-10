@@ -214,6 +214,21 @@ class R2NoClaude(Base):
         self.assertIn("init: a ledger is already at %s; nothing written; `agentik decisions "
                       "render` writes its block" % os.path.join(repo, "DECISIONS.md"), err)
 
+    def test_r2_init_on_a_dangling_link(self):
+        # c2 r1 B2: CLAUDE.md a link to nothing; render names init, so init names no render
+        repo = self.repo()
+        os.remove(os.path.join(repo, TARGET))
+        os.symlink(os.path.join(self.tmp, "gone.md"), os.path.join(repo, TARGET))
+        code, out, err = self.run_cli("render")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("`agentik decisions init` adds it", err)
+        code, out, err = self.run_cli("init", "--format", "2")
+        self.assertEqual((code, out), (2, ""), err)
+        self.assertIn("init: a ledger is already at %s; nothing written\n" % os.path.join(
+            repo, "DECISIONS.md"), err)
+        self.assertNotIn("render", err)
+        self.assertFalse(os.path.exists(os.path.join(repo, TARGET)))
+
 
 class R3TreeFile(Base):
     """R3: a tree's file from a format-2 ledger names that ledger in its propose command."""

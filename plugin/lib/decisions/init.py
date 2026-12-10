@@ -89,10 +89,12 @@ def init_format2(args, out, err):
         way = in_the_way(path)
         if way:
             raise Refusal("init: %s; nothing written" % way)
-        # c2 R2 (n203): `render` writes the block where CLAUDE.md is absent or holds one
+        # c2 R2 (n203): `render` writes the block where CLAUDE.md is absent or holds one;
+        # c2 r1 B2: a name on disk, a link to nothing among them, with no markers gets no hint
         target = os.path.join(os.path.dirname(path), TARGET)
         named = getattr(args, "ledger", None)
-        hint = "" if os.path.exists(target) and not holds_markers(read_text(target)) else \
+        text = read_text(target) if os.path.exists(target) else ""
+        hint = "" if os.path.lexists(target) and not holds_markers(text) else \
             "; `agentik decisions render%s` writes its block" % (
                 " --ledger %s" % shlex.quote(named) if named else "")
         raise Refusal("init: a ledger is already at %s; nothing written%s" % (path, hint))
