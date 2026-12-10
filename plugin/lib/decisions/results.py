@@ -4,6 +4,7 @@ pytest-bdd all write. The tool never runs a test; a report is an optional input.
 
     read_cucumber_json(text) -> [Result]
     status(test, results, root) -> 'passed' | 'failed' | 'not run' | 'other'
+    statuses(tests, results, root) -> [status of each test]
 """
 
 import json
@@ -154,9 +155,24 @@ def _against(root, path):
     return info.st_dev, info.st_ino
 
 
-# s4b R2: the results list last read, its root, and {uri: file}, so that each uri of one
-# list is resolved once over the calls of `status` that read it, never once per test
-_RESOLVED = [None, None, {}]
+def statuses(tests, results, root):
+    """The status of each `gherkin.Test` of `tests`, in its order, as `status` gives it.
+    Each uri and each test's path is resolved once per call (s4b R2); nothing is kept
+    between calls (s4b review 1, B1)."""
+    files, mine = {}, {}
+    for one in results:
+        if one.uri not in files:
+            files[one.uri] = _against(root, _path(one.uri))
+        if files[one.uri] is not None:
+            mine.setdefault(files[one.uri], []).append(one)
+    paths = {}
+    found = []
+    for test in tests:
+        if test.path not in paths:
+            paths[test.path] = _against(root, test.path)
+        path = paths[test.path]
+        found.append(_one(test, mine.get(path, []) if path is not None else []))
+    return found
 
 
 def status(test, results, root):
@@ -165,16 +181,11 @@ def status(test, results, root):
     same file by `os.stat`; a `file:` uri is read as its path. A plain scenario takes the
     results at its line; a table those at its row lines alone (s4b R3), so a result at its
     outline's line passes no row, and a table with none reads `not run`."""
-    if _RESOLVED[0] is not results or _RESOLVED[1] != root:
-        _RESOLVED[:] = [results, root, {}]
-    known = _RESOLVED[2]
-    path = _against(root, test.path)
-    mine = []
-    for one in results:
-        if one.uri not in known:
-            known[one.uri] = _against(root, _path(one.uri))
-        if path is not None and known[one.uri] == path:
-            mine.append(one)
+    return statuses([test], results, root)[0]
+
+
+def _one(test, mine):
+    """The status of `test` from `mine`, the results that name its file."""
     if test.outline is None:
         found, rows = [one for one in mine if one.line == test.line], ()
     else:

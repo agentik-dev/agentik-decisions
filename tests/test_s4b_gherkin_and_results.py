@@ -3,6 +3,7 @@ results readers and `trace`. Each class is one ruling, R1 to R5; each case rebui
 review note's case from its words in a temp folder. The features are d64's spool daemon
 `spoold`, made up."""
 
+import gc
 import json
 import os
 import socket
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import time
 import unittest
+import weakref
 
 import decisions
 from decisions import adrlog, cucumber, gherkin, results, trace
@@ -222,13 +224,13 @@ class R2(Folder):
         uris = [(os.path.relpath(t.path, self.repo), t.line) for t in tests] * 10
         return tests, uris
 
-    def test_r2_timing_results_status(self):
+    def test_r2_timing_results_statuses(self):
         tests, uris = self.suite()
         given = [results.Result(uri, line, "passed") for uri, line in uris]
         began = time.monotonic()
-        found = [results.status(test, given, self.repo) for test in tests]
+        found = results.statuses(tests, given, self.repo)
         spent = time.monotonic() - began
-        self.assertEqual(set(found), {"passed"})
+        self.assertEqual((len(found), set(found)), (300, {"passed"}))
         self.assertLess(spent, 2.0)
 
     def test_r2_timing_cucumber_outcomes(self):
@@ -316,6 +318,66 @@ class R5(Folder):
         self.assertNotIn("\x1b", said)
         self.assertNotIn("\n", said)
         self.assertEqual(said.count("a\\u001bb\\u000ac.feature"), 3, said)
+
+
+class Given(list):
+    """A results list that a weak reference can name."""
+
+
+class B1(Folder):
+    """Review 1's B1: `results` keeps no cache between calls; `statuses` resolves each uri
+    once per call, and `status` reads one test as the pin reads it."""
+
+    def test_b1_a_file_replaced_between_two_calls_with_one_list(self):
+        self.write("features/a.feature", ONE)
+        target = self.path("features", "a.feature")
+        test = gherkin.tests(target, ONE)[0]
+        given = [results.Result("features/a.feature", 2, "passed")]
+        self.assertEqual(results.status(test, given, self.repo), "passed")
+        os.remove(target)
+        self.write("features/keep.txt", "x")
+        self.write("features/a.feature", ONE)
+        self.assertEqual(results.status(test, given, self.repo), "passed")
+        self.assertEqual(results.statuses([test], given, self.repo), ["passed"])
+
+    def test_b1_a_relative_root_with_the_working_directory_changed(self):
+        tests = {}
+        for name in ("x", "y"):
+            path = os.path.join(self.tmp, "r", name, "features", "a.feature")
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w") as handle:
+                handle.write(ONE)
+            tests[name] = gherkin.tests(path, ONE)[0]
+        given = [results.Result("features/a.feature", 2, "passed")]
+        for name in ("x", "y"):
+            with self.subTest(name=name):
+                os.chdir(os.path.join(self.tmp, "r", name))
+                self.assertEqual(results.status(tests[name], given, "."), "passed")
+                self.assertEqual(results.statuses([tests[name]], given, "."), ["passed"])
+
+    def test_b1_no_call_keeps_the_results_list_alive(self):
+        self.write("features/a.feature", ONE)
+        test = gherkin.tests(self.path("features", "a.feature"), ONE)[0]
+        given = Given([results.Result("features/a.feature", 2, "passed")])
+        held = weakref.ref(given)
+        self.assertEqual(results.status(test, given, self.repo), "passed")
+        self.assertEqual(results.statuses([test], given, self.repo), ["passed"])
+        del given
+        gc.collect()
+        self.assertIsNone(held())
+
+    def test_b1_statuses_reads_each_test_as_status_does(self):
+        self.write("features/a.feature", ONE)
+        self.write("features/o.feature", OUTLINE)
+        tests = gherkin.read_folder(self.path("features"))[0]
+        given = [results.Result("features/a.feature", 2, "failed"),
+                 results.Result("features/o.feature", 7, "passed"),
+                 results.Result("features/o.feature", 8, "passed")]
+        self.assertEqual(results.statuses(tests, given, self.repo),
+                         [results.status(test, given, self.repo) for test in tests])
+        self.assertEqual(sorted(results.statuses(tests, given, self.repo)),
+                         ["failed", "other"])
+        self.assertEqual(results.statuses([], given, self.repo), [])
 
 
 if __name__ == "__main__":
