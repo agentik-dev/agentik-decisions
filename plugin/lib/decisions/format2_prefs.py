@@ -371,8 +371,10 @@ def problems(path, verb):
         return [NO_LOG] if os.path.exists(target) else []
     try:
         events = preferences.read(log)
-    except preferences.Unreadable as exc:
-        return [str(exc)]  # s4f2 R6: one problem, exit 1, as a malformed ADR is
+    except (Refusal, OSError) as exc:
+        # s4f2 R6, review r1 B3: a log that cannot be read for any reason, a denied read
+        # too, is one problem, exit 1, as a malformed ADR is
+        return [str(exc)]
     name = display(target)
     found = []
     if os.path.exists(target):
@@ -488,17 +490,23 @@ def cmd_prefs(args, path, out, err):
             return _drawn(out, path, ident)
     home = home_of(path, "prefs")
     log = paths(home)[1] if home is not None else None
+    if args.lint and not args.idents:
+        # review r1 B3: a log that cannot be read is `problems`' one problem, exit 1
+        found = problems(path, "prefs")
+        try:
+            events = events_of(log, "prefs", "") if log is not None else []
+        except (Refusal, OSError):
+            events = None
+        out.writelines(problem + "\n" for problem in found)
+        if events is not None:
+            err.writelines("prefs: warning: %s\n" % w for w in preferences.warnings(events)
+                           + _unmatched(path, events))
+        return 1 if found else 0
     events = events_of(log, "prefs", "") if log is not None else []
     if views:
         return _departs(out, err, path, events, ident)
     if args.lint:
-        if args.idents:
-            raise Refusal("prefs: --lint checks the whole file and takes no P<n>")
-        found = problems(path, "prefs")
-        out.writelines(problem + "\n" for problem in found)
-        err.writelines("prefs: warning: %s\n" % w for w in preferences.warnings(events)
-                       + _unmatched(path, events))
-        return 1 if found else 0
+        raise Refusal("prefs: --lint checks the whole file and takes no P<n>")
     state = preferences.fold(events)
     shown = in_order(state)
     if not args.idents:

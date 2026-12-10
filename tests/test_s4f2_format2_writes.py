@@ -426,3 +426,30 @@ class ReviewOneB2(d47.Base):
         self.assertIn("render: wrote %s" % display(target), out)
         code, out, err = self.run_cli("render", "--check", "--scope", "tree")
         self.assertEqual(code, 0, out + err)
+
+
+class ReviewOneB3(d55.Fixture):
+    """Review 1 B3: a log that cannot be read for any reason is one problem, exit 1."""
+
+    def test_b3_log_no_permission(self):
+        self.made()
+        self.ok(*d55.add_argv())
+        os.chmod(self.log_path, 0)
+        self.addCleanup(os.chmod, self.log_path, 0o644)
+        for argv in (["render", "--check"], ["render", "--lint"], ["prefs", "--lint"]):
+            with self.subTest(argv=argv):
+                code, out, err = self.run_cli(*argv)
+                self.assertEqual(code, 1, out + err)
+                self.assertEqual(len(out.splitlines()), 1, out)
+                self.assertIn("log.jsonl: unreadable: [Errno 13] Permission denied", out)
+                self.assertEqual(err, "")
+
+    def test_b3_prefs_lint_of_a_malformed_log(self):
+        self.made()
+        self.ok(*d55.add_argv())
+        with open(self.log_path, "a", encoding="utf-8") as handle:
+            handle.write("{not json\n")
+        code, out, err = self.run_cli("prefs", "--lint")
+        self.assertEqual(code, 1, out + err)
+        self.assertEqual(len(out.splitlines()), 1, out)
+        self.assertIn("log.jsonl:2: not JSON", out)
