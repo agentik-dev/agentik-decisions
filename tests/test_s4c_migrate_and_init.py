@@ -304,3 +304,40 @@ class R5(Base):
         with mock.patch.object(migrate, "commit_texts", refused):
             self.assertEqual(self.run_cli("migrate", "--import")[0], 2)
         self.assertFalse(os.path.exists(self.path("decisions")))
+
+
+# R6: a legacy line numbered with 5,000 digits, the last line of fixture L
+HUGE = "1" * 5000
+LONG = LEDGER + "%s. An old rule.\n" % HUGE
+LONG_LINE = len(LEDGER.splitlines()) + 1
+LONG_SAID = ("DECISIONS.md:%d: a legacy line's number has 5000 digits, more than the 4299 a "
+             "number of the ledger can hold" % LONG_LINE)
+
+
+class R6(Base):
+    """R6 (n258, its first half): a legacy number too long to hold is a plan problem."""
+
+    def test_r6_the_plan_names_the_line(self):
+        self.build(LONG)
+        lines = self.plan(code=1)
+        self.assertEqual(lines[-2:], ["these problems block the import:", LONG_SAID])
+        self.assertIn("next free number: 9, 1 past 8, an Answered line of OPEN-QUESTIONS.md",
+                      lines)
+
+    def test_r6_plan_n_counts_it(self):
+        self.build(LONG)
+        self.assertEqual(self.plan("4", code=1)[-1], "DECISIONS.md: 1 problem blocks the "
+                         "import; `agentik decisions migrate --plan` lists it")
+
+    def test_r6_the_import_refuses_on_it(self):
+        self.build(LONG)
+        for argv in (("--preview",), ()):
+            with self.subTest(argv=argv):
+                said = self.refused("migrate", "--import", *argv)
+                self.assertIn("migrate: %s; `agentik decisions migrate --plan` lists every "
+                              "problem; nothing written" % LONG_SAID, said)
+
+    def test_r6_a_number_that_fits_counts(self):
+        self.build(LEDGER + "%s. An old rule.\n" % ("9" * 20))
+        self.assertIn("next free number: %d, 1 past %s, a numbered line of the legacy text of "
+                      "DECISIONS.md" % (10 ** 20, "9" * 20), self.plan())

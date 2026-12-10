@@ -350,14 +350,15 @@ EXITS = {
     "init": (("0", "the answer"), ("2", "usage, a refusal")),
     "migrate": (("0", "`migrate --plan`: the plan; `migrate --import`: the import, written, "
                       "or with --preview printed"),
-                ("1", "`migrate --plan`: a plan that lists lint problems of the ledger, which "
-                      "block the import; `migrate --plan N`: entry N's plan and the count of "
-                      "those problems"),
+                ("1", "`migrate --plan`: a plan that lists lint problems of the ledger, or a "
+                      "legacy number too long to hold, which block the import; `migrate "
+                      "--plan N`: entry N's plan and the count of those problems"),
                 ("2", "usage, `migrate` without --plan or --import or with both, no ledger, "
                       "a format-2 ledger, an N that names no entry in force, an unreadable "
                       "ledger, an unreadable question file, a records key that does not "
                       "resolve; "
                       "`migrate --import`: a lint problem of the ledger or its question file, "
+                      "a legacy number too long to hold, "
                       "a decisions/ folder that holds a file, an entry numbered 0, a tail with no "
                       "date, an --into file with no block, a failed check, a failed write; "
                       "nothing written")),

@@ -17,6 +17,7 @@ import hashlib
 import os
 import re
 import shutil
+import sys
 import tempfile
 
 from . import adr, adrlog, common, format2, ledger, questions, vocab
@@ -60,6 +61,9 @@ SHAPED = re.compile(r"^([0-9]+\.[0-9]+)(?=\s|$|:|\.(?![0-9]))")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 # N5: a numbered line of the legacy text
 NUMBERED = re.compile(r"^([0-9]+)\. ")
+# s4c R6: the most digits a number of the ledger holds, so that the number after it still
+# converts to text; a number's length is compared before it is converted
+MAX_DIGITS = (sys.get_int_max_str_digits() or 4300) - 1
 
 
 def plural(count, word, many=None):
@@ -310,6 +314,18 @@ def sought(path):
     return home, (asked if asked is not None and os.path.isfile(asked) else None), unset
 
 
+def legacy_problems(found):
+    """s4c R6: (line, message) of each numbered line of `found`'s legacy text whose number has
+    more digits than a number of the ledger can hold."""
+    if not found.legacy:
+        return []
+    marker, below = found.legacy
+    return [(marker + 1 + i, "a legacy line's number has %d digits, more than the %d a number "
+             "of the ledger can hold" % (len(m.group(1)), MAX_DIGITS))
+            for i, m in enumerate(map(NUMBERED.match, below))
+            if m and len(m.group(1)) > MAX_DIGITS]
+
+
 def taken_numbers(found, path, cwd):
     """d65 R5: ([(number, place)] of every number the ledger, its legacy text and the
     question file take, the count of Answered lines with no number, the question file's
@@ -321,7 +337,8 @@ def taken_numbers(found, path, cwd):
     # N5: a line below the legacy marker that starts `N. ` counts, as design section 9's
     # check puts the next number above every number of the old ledger
     taken += [(int(m.group(1)), "a numbered line of the legacy text of %s" % found.path)
-              for m in map(NUMBERED.match, found.legacy[1] if found.legacy else ()) if m]
+              for m in map(NUMBERED.match, found.legacy[1] if found.legacy else ())
+              if m and len(m.group(1)) <= MAX_DIGITS]
     _home, asked, unset = sought(path)
     bare = 0
     if asked is not None:
@@ -340,6 +357,8 @@ def taken_numbers(found, path, cwd):
 
 def plan(found, path, cwd, number=None):
     """R1: (the plan's lines, its exit) for the Ledger `found` read from `path`."""
+    # s4c R6: the ledger's lint problems, then those of its legacy text
+    problems = list(found.problems) + legacy_problems(found)
     in_force = [e for e in found.entries if e.section == ledger.IN_FORCE]
     rows = [(e,) + entry_line(e) for e in in_force]
     if number is not None:
@@ -349,10 +368,10 @@ def plan(found, path, cwd, number=None):
             raise Refusal("%s: no entry %d is in force; `migrate --plan` lists the entries in "
                           "force" % (found.path, number))
         lines = [chosen[1]] + ["  %s: %s" % pair for pair in chosen[2]]
-        if not found.problems:
+        if not problems:
             return lines, 0
         # s4c R1: the whole plan's problems, counted, and the command that lists them
-        count = len(found.problems)
+        count = len(problems)
         return lines + ["%s: %s %s the import; `agentik decisions migrate --plan` lists %s" % (
             found.path, plural(count, "problem"), "blocks" if count == 1 else "block",
             "it" if count == 1 else "them")], 1
@@ -366,11 +385,13 @@ def plan(found, path, cwd, number=None):
         plural(len(said), "sentence"), counts, plural(keyword, "sentence"))
     lines = [head] + [row[1] for row in rows] + left_out(found, read_text(path))
     lines += numbers(found, path, cwd)
-    if not found.problems:
+    if not problems:
         return lines, 0
-    # R5: the ledger's own lint problems, as the lint prints them, last
-    lines.append("these lint problems block the import:")
-    return lines + ["%s:%d: %s" % (found.path, n, m) for n, m in found.problems], 1
+    # R5: the ledger's own lint problems, as the lint prints them, last; s4c R6: with a
+    # problem of the legacy text among them, they are no longer lint problems alone
+    lines.append("these lint problems block the import:" if problems == found.problems
+                 else "these problems block the import:")
+    return lines + ["%s:%d: %s" % (found.path, n, m) for n, m in problems], 1
 
 
 def cmd_migrate(args, path, out, err):
@@ -511,8 +532,9 @@ class Import:
             old = raw.decode("utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             raise Refusal("%s: unreadable: %s" % (path, exc))
-        if found.problems:
-            line, message = found.problems[0]
+        problems = list(found.problems) + legacy_problems(found)
+        if problems:
+            line, message = problems[0]
             raise Refusal("migrate: %s:%d: %s; `agentik decisions migrate --plan` lists every "
                           "problem%s" % (found.path, line, message, REFUSED))
         home, asked, _unset = sought(path)
