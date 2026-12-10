@@ -348,7 +348,7 @@ class Accept(Base):
         cases = [(["9", "13"], "ADR 13 removes 7.1, which is not in force."),
                  (["14"], "Statement 14.1 is refused: no RFC 2119 keyword"),
                  (["3"], "ADR 3 is in the log already."),
-                 (["9", "9"], "ADR 9 is in the log already.")]
+                 (["9", "9"], "ADR 9 is named twice in the batch.")]
         for numbers, sentence in cases:
             with self.subTest(numbers=numbers):
                 said = self.refused(repo, "accept", *numbers, "--source", "s")

@@ -1078,6 +1078,13 @@ class Batch:
     (d54 R3: a draft as `--except` cuts it)."""
 
     def __init__(self, path, numbers, verb, rules, date, texts=None):
+        numbers = list(numbers)
+        twice = [n for n in dict.fromkeys(numbers) if numbers.count(n) > 1]
+        if twice:
+            # s4f2 R3: a number named twice is refused before any other check
+            self.items, self.before, self.after = [], None, None
+            self.refusals = ["ADR %d is named twice in the batch." % n for n in twice]
+            return
         folder = folder_of(path)
         self.before = state = _state(folder, verb)
         adrs, events = dict(state.adrs), list(state.events)

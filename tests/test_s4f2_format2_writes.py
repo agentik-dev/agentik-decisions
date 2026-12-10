@@ -111,3 +111,19 @@ class R2Renumber(Base):
         said = self.refused(repo, "accept", "3", "5", "--source", "s")
         self.assertIn("accept: ADR 5: decisions/proposed/0005-draft.md: unreadable:", said)
         self.assertTrue(said.endswith("Nothing written."), said)
+
+
+class R3Twice(Base):
+
+    def test_r3_named_twice(self):
+        repo = self.repo()
+        for numbers in (["9", "9"], ["3", "9", "3"]):
+            with self.subTest(numbers=numbers):
+                said = self.refused(repo, "accept", *numbers, "--source", "s")
+                twice = numbers[0]
+                self.assertIn("accept: ADR %s is named twice in the batch. Nothing written."
+                              % twice, said)
+                self.assertNotIn("not in force", said)
+                self.assertNotIn("in the log already", said)
+        said = self.refused(repo, "accept", "9", "9", "--preview")
+        self.assertIn("ADR 9 is named twice in the batch.", said)
