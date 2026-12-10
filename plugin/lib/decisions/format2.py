@@ -939,8 +939,20 @@ def next_number(path):
     its `proposed/` and its `archive/`; each `adr` of the log; the question file's `## N.`
     headings and its Answered `- N. ` lines; the `- N. ` lines of `decisions/answered.md`;
     d65 R5: never below the `next` of the log's `migrate` line.
+    e2 R3: a heading's or a `- N. ` line's number is measured before it is converted, as
+    `questions.parse` measures it: one longer than `migrate.MAX_DIGITS` is a refusal that
+    names its line.
     The caller holds the write lock."""
     from .ask import QUESTION
+    from .migrate import MAX_DIGITS  # migrate imports this module
+
+    def taken(name, rows):
+        for n, m, what in rows:
+            if len(m.group(1)) > MAX_DIGITS:
+                raise Refusal("%s:%d: %s number has %d digits, more than the %d a number of "
+                              "the ledger can hold; nothing written"
+                              % (display(name), n, what, len(m.group(1)), MAX_DIGITS))
+        return [int(m.group(1)) for _n, m, _what in rows]
     folder = folder_of(path)
     numbers = []
     for place in (folder, os.path.join(folder, DRAFTS), os.path.join(folder, ARCHIVE)):
@@ -959,14 +971,17 @@ def next_number(path):
     asked = os.path.join(home, questions.NAME) if home is not None else None
     if asked is not None and os.path.isfile(asked):
         text = read_text(asked)
-        numbers += [int(m.group(1)) for m in map(QUESTION.match, text.splitlines()) if m]
-        numbers += [int(m.group(1)) for m in (questions.ANSWERED_LINE.match(line)
-                                              for _, line in questions.parse(text).answered)
-                    if m]
+        rows = [(n, m, "a question heading's")
+                for n, m in enumerate(map(QUESTION.match, text.splitlines()), 1) if m]
+        rows += [(n, m, "an Answered line's")
+                 for n, m in ((n, questions.ANSWERED_LINE.match(line))
+                              for n, line in questions.parse(text).answered) if m]
+        numbers += taken(asked, rows)
     answered = os.path.join(folder, ANSWERED)
     if os.path.isfile(answered):
-        numbers += [int(m.group(1)) for m in map(questions.ANSWERED_LINE.match,
-                                                 read_text(answered).splitlines()) if m]
+        numbers += taken(answered, [
+            (n, m, "an answered line's") for n, m in enumerate(
+                map(questions.ANSWERED_LINE.match, read_text(answered).splitlines()), 1) if m])
     return max(numbers, default=0) + 1
 
 

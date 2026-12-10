@@ -82,12 +82,23 @@ def legacy_numbers(ledger_text):
 def next_number(ledger, questions_text, ledger_text=""):
     """One more than the highest number in the ledger (its legacy part read from
     `ledger_text`), the open questions and the Answered lines, so an answered
-    number stays retired."""
+    number stays retired. e2 R3: a heading's or an Answered line's number is measured
+    before it is converted, as `questions.parse` measures it: one longer than
+    `migrate.MAX_DIGITS` is a refusal that names its line."""
+    from .migrate import MAX_DIGITS  # migrate imports this module's readers
     numbers = [e.number for e in ledger.entries if e.number is not None]
     numbers += legacy_numbers(ledger_text)
-    numbers += [int(m.group(1)) for m in map(QUESTION.match, questions_text.splitlines()) if m]
+    rows = [(n, m, "a question heading's")
+            for n, m in enumerate(map(QUESTION.match, questions_text.splitlines()), 1) if m]
     answered = questions_file.parse(questions_text).answered
-    numbers += [int(m.group(1)) for m in (ANSWERED_LINE.match(t) for _n, t in answered) if m]
+    rows += [(n, m, "an Answered line's")
+             for n, m in ((n, ANSWERED_LINE.match(t)) for n, t in answered) if m]
+    for n, m, what in rows:
+        if len(m.group(1)) > MAX_DIGITS:
+            raise Refusal("new: %s:%d: %s number has %d digits, more than the %d a number of "
+                          "the ledger can hold; nothing written"
+                          % (QUESTIONS, n, what, len(m.group(1)), MAX_DIGITS))
+    numbers += [int(m.group(1)) for _n, m, _what in rows]
     return max(numbers, default=0) + 1
 
 

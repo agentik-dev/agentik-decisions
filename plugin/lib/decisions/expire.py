@@ -46,7 +46,7 @@ import os
 import re
 import tempfile
 
-from . import backlog
+from . import backlog, common
 from .ask import LOCK, NEW_WAIT
 from .common import (Refusal, file_mode, git_top, held, read_text, records_of,
                      records_prime, records_repo)
@@ -297,7 +297,7 @@ def replaced(path, data):
     real = os.path.realpath(path)
     temp = None
     try:
-        fd, temp = tempfile.mkstemp(prefix=".decisions-", dir=os.path.dirname(real))
+        fd, temp = tempfile.mkstemp(prefix=common.TEMP_PREFIX, dir=os.path.dirname(real))
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
             handle.flush()

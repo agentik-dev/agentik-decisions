@@ -35,7 +35,7 @@ import re
 
 from . import answer, ask, questions, speak
 from .common import Refusal, commit_texts, held, read_text, records_of
-from .ledger import PROPOSED, TITLED, display, final_parenthetical, parse
+from .ledger import PROPOSED, TITLED, display, final_parenthetical, parse, refuse_format
 
 __all__ = ["cmd_ask", "payload", "question_of", "question_of_agy", "kept", "PER_CALL"]
 
@@ -170,7 +170,7 @@ def write_back(path, path_q, asked, rendered, err, ledger=True, tag=None):
     fresh = {b.number: b for b in questions.parse(rendered).blocks} if rendered else {}
     with held(os.path.join(os.path.dirname(path_q), ask.LOCK), ask.NEW_WAIT, err):
         q_text = read_text(path_q)
-        l_text = read_text(path) if ledger else None
+        l_read = l_text = read_text(path) if ledger else None
         changed = rewrote = False
         for old in asked:
             new = fresh.get(old.number)
@@ -196,6 +196,10 @@ def write_back(path, path_q, asked, rendered, err, ledger=True, tag=None):
             q_text = questions.replace_block(q_text, now, written)
             changed = True
         if changed:
+            if ledger and l_text != l_read:
+                # e2 r1 B2: a write-back that changes the format-1 ledger's bytes refuses a
+                # front matter a YAML reader reads as format 2, and writes neither file
+                refuse_format(path, l_read, os.getcwd(), write=True)
             try:
                 commit_texts([(path_q, q_text)] + ([(path, l_text)] if ledger else []))
             except Refusal as exc:
