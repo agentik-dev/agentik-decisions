@@ -733,7 +733,9 @@ def cmd_tree(args, ledger, path, out, err, ceiling):
         gate_said(out, "render", [(target, list_gate(target, err))])
         return 0
     was, crlf = disk_text(target), keeps_crlf(target)
-    write_text(target, text)
+    # s4f2 review r1 B2: by the module's `commit_texts`, which a format-2 `render` joins
+    # to the write of its ledger, so a failure at any replace leaves no file written
+    commit_texts([(target, text)])
     gates = list_gate(target, err)
     out.write("render: wrote %s: %s\n" % (display(target), growth(was, text, crlf)))
     gate_said(out, "render", [(target, gates)])

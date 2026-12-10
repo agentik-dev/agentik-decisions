@@ -1233,6 +1233,10 @@ def main(argv=None, out=None, err=None):
             words = args.verb in ("rows", "describe")
             if extra and words and not any(w.startswith("-") for w in extra):
                 args.words = list(args.words or []) + extra
+            elif extra and args.verb in PREFS2:
+                # s4f2 R6: the verb's own --help lists its forms; the top one lists neither
+                raise _UsageRefusal("unrecognized arguments: %s" % " ".join(extra),
+                                    "agentik decisions %s" % args.verb)
             elif extra:
                 parser.error("unrecognized arguments: %s" % " ".join(extra))
     except _HelpDone as exc:
@@ -1282,6 +1286,13 @@ def main(argv=None, out=None, err=None):
             # d37: `audit --edits` reads git's history, never a ledger
             return cmd_edits(args, out, err)
         named = getattr(args, "ledger", None)
+        if args.verb == "answer" and args.area is None and args.amends is None \
+                and not args.no_entry and not _format2_at(named):
+            # d53 R1: argparse's own refusal, made here as it made it before the format;
+            # s4f2 review r1: above `locate`, so it holds outside any ledger too
+            t.refusal_card(label="decisions", state="usage", why=LANDS_REQUIRED,
+                           fix="agentik decisions answer --help")
+            return 2
         try:
             path = locate(named, os.getcwd())
         except FormatRefusal:
@@ -1295,12 +1306,6 @@ def main(argv=None, out=None, err=None):
                 raise
             return dispatch2(args, path, out, err)
         format1_only(args, path)
-        if args.verb == "answer" and args.area is None and args.amends is None \
-                and not args.no_entry:
-            # d53 R1: argparse's own refusal, made here as it made it before the format
-            t.refusal_card(label="decisions", state="usage", why=LANDS_REQUIRED,
-                           fix="agentik decisions answer --help")
-            return 2
         return VERBS[args.verb](args, path, out, err)
     except Refusal as exc:
         msg = str(exc)
@@ -1358,6 +1363,15 @@ def dispatch2(args, path, out, err):
         raise Refusal("%s: %s is not built for a format-2 ledger in agentik-decisions %s"
                       % (display(path, os.getcwd()), args.verb, VERSION))
     return verb(args, path, out, err)
+
+
+def _format2_at(named):
+    """True when `named` from here is a format-2 ledger, whose `answer` takes no landing
+    flag; False where there is none, or it is another format."""
+    try:
+        return format2.located(named, os.getcwd()) is not None
+    except Refusal:
+        return False
 
 
 def format1_only(args, path):

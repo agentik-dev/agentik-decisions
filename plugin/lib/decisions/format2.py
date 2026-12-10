@@ -11,6 +11,7 @@ folder and lints it.
 import collections
 import datetime
 import difflib
+import io
 import os
 import re
 import subprocess
@@ -275,23 +276,46 @@ def _render(args, path, out, err):
         prefs = format2_prefs.stale(path, "render", err)
         texts = [] if text == view else [(path, view)]
         if prefs is not None and not prefs[2]:
-            texts.append(prefs[:2])
-        # review r1 F1: DECISIONS.md has no block, so its line states the file's own bytes
-        sizes = [file_bytes(name) for name, _text in texts]
+            texts.append(prefs[:2] + (True,))  # review r1 B1: in LF, as rendered
         if text == view:
             out.write("render: %s is fresh\n" % display(path))
-        if texts:
-            commit_texts(texts)
-        for (name, _text), before in zip(texts, sizes):
-            after = file_bytes(name)
-            out.write("render: wrote %s: %d B to %d B, %+d B\n"
-                      % (display(name), before, after, after - before))
-        if prefs is not None and prefs[2]:
-            out.write("render: %s is fresh\n" % display(prefs[0]))
+        return _written(args, View(text, state), path, texts, prefs, out, err)
     code = render.render_block(args, View(text, state), path, out, err)
-    if not (args.check or args.lint or getattr(args, "scope", None) == "tree"):
-        render.gate_said(out, "render", list_gates(path, err, "render"))  # d48 R8
     return 1 if stale or code else code
+
+
+def _written(args, ledger, path, texts, prefs, out, err):
+    """s4f2 R1: plain `render`'s writes, `texts` and the block, by one `commit_texts`, so
+    a refused or failed block leaves no file written. The block's lines are held until
+    then and follow the lines of `texts`, as they did when each had its own write."""
+    from . import render
+    sizes = [file_bytes(entry[0]) for entry in texts]  # review r1 F1: the file's bytes
+    pending, held_out = list(texts), io.StringIO()
+
+    def joined(writes):
+        commit_texts(pending + list(writes))
+        del pending[:]
+    real = render.commit_texts
+    render.commit_texts = joined
+    try:
+        code = render.render_block(args, ledger, path, held_out, err)
+        if pending:
+            commit_texts(pending)
+    except Exception:
+        out.write(held_out.getvalue())  # the lines printed before a refusal, as before
+        raise
+    finally:
+        render.commit_texts = real
+    for entry, before in zip(texts, sizes):
+        after = file_bytes(entry[0])
+        out.write("render: wrote %s: %d B to %d B, %+d B\n"
+                  % (display(entry[0]), before, after, after - before))
+    if prefs is not None and prefs[2]:
+        out.write("render: %s is fresh\n" % display(prefs[0]))
+    out.write(held_out.getvalue())
+    if getattr(args, "scope", None) != "tree":
+        render.gate_said(out, "render", list_gates(path, err, "render"))  # d48 R8
+    return code
 
 
 # R6: the bytes past which `render --lint` warns on an area of the live view
@@ -1034,7 +1058,8 @@ def preference_keys(args):
     not P<n>, user:P<n> or tree:P<n>."""
     pairs = []
     for (key, name) in adr.PREFERENCE_KEYS:
-        given = list(getattr(args, name, None) or ())
+        # s4f2 R8: each identifier once, in the order first given
+        given = list(dict.fromkeys(getattr(args, name, None) or ()))
         bad = [ident for ident in given if not adr.PREFERENCE_ID.match(ident)]
         if bad:
             raise Refusal("propose: --%s %s is not P<n>, user:P<n> or tree:P<n>; nothing "
@@ -1117,6 +1142,12 @@ def _renumber(number, path, out, err):
             raise Refusal("%s: draft ADR %d holds a `## %s` section, and a conversion draft "
                           "keeps the number of the ADR it converts; nothing written"
                           % (verb, number, adr.COVERAGE))
+        key = front_value(held, "adr")
+        if key is None or not adr.NUMBER.match(key) or int(key) != number:
+            # s4f2 R2: a key that does not parse, or names another ADR, is never rewritten
+            raise Refusal("%s: the draft %s holds `adr: %s`, and its name holds ADR %d; "
+                          "make them agree first; nothing written"
+                          % (verb, display(draft), key or "", number))
         new = next_number(path)
         text = renumbered(held, number, new)
         name = os.path.basename(draft)
@@ -1162,6 +1193,7 @@ def renumbered(text, old, new):
     heading = re.compile(r"^# ADR %d:" % old)
     added = re.compile(r"^- %d\.([1-9][0-9]*)(?=[ \t])" % old)
     fence, decision, titled = 0, False, False
+    hint = PLACEHOLDER % old  # s4f2 R2: propose's placeholder names the new number too
     for index, line in enumerate(lines):
         bare = line.rstrip("\r\n")
         if fence < 2:
@@ -1178,6 +1210,8 @@ def renumbered(text, old, new):
             decision = bare.strip() == "## Decision"
         elif decision and added.match(line):
             lines[index] = added.sub(lambda m: "- %d.%s" % (new, m.group(1)), line)
+        elif decision and bare == hint:
+            lines[index] = PLACEHOLDER % new + line[len(bare):]
     return "".join(lines)
 
 
@@ -1222,6 +1256,13 @@ class Batch:
     (d54 R3: a draft as `--except` cuts it)."""
 
     def __init__(self, path, numbers, verb, rules, date, texts=None):
+        numbers = list(numbers)
+        twice = [n for n in dict.fromkeys(numbers) if numbers.count(n) > 1]
+        if twice:
+            # s4f2 R3: a number named twice is refused before any other check
+            self.items, self.before, self.after = [], None, None
+            self.refusals = ["ADR %d is named twice in the batch." % n for n in twice]
+            return
         folder = folder_of(path)
         self.before = state = _state(folder, verb)
         adrs, events = dict(state.adrs), list(state.events)
@@ -1235,7 +1276,12 @@ class Batch:
                     if number in state.adrs else "No draft ADR %d is in %s/%s/." % (
                         number, FOLDER, DRAFTS))
                 continue
-            text = texts[number] if texts and number in texts else _bytes_text(draft)
+            try:
+                text = texts[number] if texts and number in texts else _bytes_text(draft)
+            except Refusal as exc:
+                # s4f2 R2: a draft that cannot be read is one refusal of the batch
+                self.refusals.append("ADR %d: %s." % (number, exc))
+                continue
             try:
                 parsed = adr.parse(text)
             except adr.Malformed as exc:
@@ -1309,8 +1355,7 @@ def cmd_accept(args, path, out, err):
         _sound(path, "accept")
         cut = Cut(path, args.numbers, excepted)
         batch = Batch(path, cut.numbers, "accept", rules, today(), cut.texts)
-        preview(path, batch, codes, out,
-                [(ident, sentence) for _n, ident, _raw, sentence in cut.left])
+        preview(path, batch, codes, out, cut.listed)
         cut.say(out)
         _warn(err, "accept", preference_warnings(path, _batch_adrs(batch), "accept"))
         return 0
@@ -1336,7 +1381,7 @@ def cmd_accept(args, path, out, err):
     recorded(out, batch)
     _warn(err, "accept", warnings)
     for _draft, _text, lines in drafts:
-        out.writelines("Left in draft ADR %s: %s (was %s) %s\n" % line for line in lines)
+        out.writelines(line + "\n" for line in lines)
     cut.say(out)
     from .render import gate_said
     gate_said(out, "accept", list_gates(path, err, "accept"))
@@ -1360,11 +1405,14 @@ LEFT_OUT = "%s %s %s left out of ADR %d at its acceptance on %s."
 class Cut:
     """d54 R3: the drafts `numbers` with each `--except N.K` line cut. `texts` {N: the cut
     text}; `numbers` the ADRs still accepted; `empty` the ADRs left with no added statement, whose
-    drafts stay as they are; `left` [(N, N.K, the line's text after `- N.K`, sentence)]."""
+    drafts stay as they are; `left` [(N, N.K, the line's text after `- N.K`, sentence)];
+    `retired` {N: [each `retires A.B` line the new draft takes]}; `listed` [(first, rest)]
+    of each `left in a draft:` line of the preview, in the batch's order."""
 
     def __init__(self, path, numbers, excepted):
         folder = folder_of(path)
         self.texts, self.empty, self.left, self.titles = {}, [], [], {}
+        self.retired, self.listed = {}, []
         named = []
         for raw in excepted:
             match = adr.IDENT.match(raw.strip())
@@ -1373,18 +1421,24 @@ class Cut:
                               "nothing written" % raw)
             if match.group(0) not in named:
                 named.append(match.group(0))
-        parsed = {}
+        parsed, faults = {}, {}
         for number in dict.fromkeys(numbers) if named else ():
             draft = _draft_of(folder, number, "accept")
             if draft is None:
                 continue
-            text = _bytes_text(draft)
             try:
+                text = _bytes_text(draft)
                 parsed[number] = (text, adr.parse(text))
-            except adr.Malformed:
-                continue
+            except Refusal as exc:
+                faults[number] = str(exc)
+            except adr.Malformed as exc:
+                faults[number] = exc.at(display(draft))
         for ident in named:
             number = int(ident.split(".")[0])
+            if number in faults:
+                # s4f2 R5: the draft's own fault, not a statement it lacks
+                raise Refusal("accept: --except %s: ADR %d: %s. Nothing written."
+                              % (ident, number, faults[number]))
             if number not in parsed or ident not in parsed[number][1].adds:
                 raise Refusal(EXCEPT_NONE % ident)
         for number, (text, adr_) in parsed.items():
@@ -1395,20 +1449,29 @@ class Cut:
             gone = {op.line - 1 for op in ops}
             if len(ops) == len(adr_.adds):      # d54 N1: removals alone are not accepted
                 self.empty.append(number)
+                self.listed += [(op.adds, op.sentence) for op in ops]  # s4f2 R5
                 continue
+            # s4f2 R5: a `retires A.B` line is no kept statement's, so it goes with the cut
+            # ones; a `(rewords A.B)` or `(replaces A.B)` stays with its own statement
+            retires = [op for op in adr_.operations if op.kind in ("retires", "unbuilt")]
+            gone |= {op.line - 1 for op in retires}
             self.texts[number] = "".join(l for i, l in enumerate(lines) if i not in gone)
             self.titles[number] = adr_
             self.left += [(number, op.adds, adr._bare(lines[op.line - 1]).rstrip()[
                 len("- %s" % op.adds):], op.sentence) for op in ops]
+            self.retired[number] = [adr._bare(lines[op.line - 1]).rstrip()[len("- "):]
+                                    for op in retires]
+            self.listed += [(op.adds, op.sentence) for op in ops] + [
+                tuple(line.split(" ", 1)) for line in self.retired[number]]
         self.numbers = [n for n in numbers if n not in self.empty]
         if not self.numbers:
             raise Refusal("accept: every ADR of the batch is left with no added statement; "
                           "nothing written")
 
     def drafts(self, path, batch, rules, date):
-        """[(path, text, [(M, M.K, N.K, sentence)])]: one new draft for each ADR a statement
-        was cut from, numbered from `next_number`, each one that `accept` takes on the state
-        `batch` leaves; a Refusal when one would not be."""
+        """[(path, text, [each `Left in draft ADR M:` line])]: one new draft for each ADR
+        a statement was cut from, numbered from `next_number`, each one that `accept` takes on
+        the state `batch` leaves; a Refusal when one would not be."""
         from .format2_questions import draft_text
         made, number = [], next_number(path)
         for adr_number in sorted(self.titles):
@@ -1422,7 +1485,8 @@ class Cut:
             context = source.sections.get("Context", "").strip()
             context = "%s\n\n%s" % (context, said) if context else said
             decision = ["- %d.%d%s" % (number, k, rest)
-                        for k, (_n, _ident, rest, _s) in enumerate(mine, 1)]
+                        for k, (_n, _ident, rest, _s) in enumerate(mine, 1)] + [
+                "- " + line for line in self.retired.get(adr_number, ())]
             text = draft_text(number, source.title, source.area, date, context, decision)
             # review r1 N3: the leftover draft names the preferences its source named
             text = with_after_source(text, [(key, ", ".join(getattr(source, name)))
@@ -1434,8 +1498,12 @@ class Cut:
                               "be refused: %s Nothing written." % (adr_number, " ".join(refused)))
             place = os.path.join(folder_of(path), DRAFTS, "%04d-%s.md" % (number,
                                                                          slug(source.title)))
-            made.append((place, text, [(number, "%d.%d" % (number, k), ident, sentence)
-                                       for k, (_n, ident, _r, sentence) in enumerate(mine, 1)]))
+            made.append((place, text, ["Left in draft ADR %d: %d.%d (was %s) %s"
+                                       % (number, number, k, ident, sentence)
+                                       for k, (_n, ident, _r, sentence) in enumerate(mine, 1)]
+                         + ["Left in draft ADR %d: %s (was in ADR %d)" % (number, line,
+                                                                          adr_number)
+                            for line in self.retired.get(adr_number, ())]))
             number += 1
         return made
 
@@ -1573,12 +1641,28 @@ def cmd_reject(args, path, out, err):
             raise Refusal("reject: %s Nothing written." % (
                 "ADR %d is in the log already." % number if number in state.logged else
                 "No draft ADR %d is in %s/%s/." % (number, FOLDER, DRAFTS)))
-        text = _bytes_text(draft)
+        try:
+            text = _bytes_text(draft)
+        except Refusal as exc:
+            # s4f2 review r1 N3: the verb and `Nothing written.`, as `accept` says them
+            raise Refusal("reject: ADR %d: %s. Nothing written." % (number, exc))
+        if _holds_coverage(text):
+            # s4f2 R7: as `accept` refuses it; only a conversion draft holds the section
+            raise Refusal("reject: ADR %d holds a `## %s` section, which only a conversion "
+                          "draft of an imported ADR holds. Nothing written."
+                          % (number, adr.COVERAGE))
         try:
             parsed = adr.parse(text)
         except adr.Malformed as exc:
-            raise Refusal("reject: ADR %d: %s. Nothing written." % (number,
-                                                                    exc.at(display(draft))))
+            # s4f2 R2: an unfilled skeleton is rejected with its placeholder line dropped
+            text = unfilled(text)
+            try:
+                parsed = adr.parse(text) if text is not None else None
+            except adr.Malformed:
+                parsed = None
+            if parsed is None:
+                raise Refusal("reject: ADR %d: %s. Nothing written." % (
+                    number, exc.at(display(draft))))
         if parsed.number != number or not os.path.basename(draft).startswith("%04d-" % number):
             raise Refusal("reject: the draft %s must hold ADR %d and be named %04d-<slug>.md. "
                           "Nothing written." % (display(draft), number, number))
@@ -1599,6 +1683,15 @@ def cmd_reject(args, path, out, err):
     from .render import gate_said
     gate_said(out, "reject", list_gates(path, err, "reject"))
     return 0
+
+
+def unfilled(text):
+    """s4f2 R2: `text` with each line that is propose's placeholder, for any number, left
+    out; None where it holds none."""
+    hint = re.compile(r"^%s$" % re.escape(PLACEHOLDER).replace(r"%d", r"[1-9][0-9]*"))
+    lines = adr._lines(text)
+    kept = [line for line in lines if not hint.match(adr._bare(line))]
+    return "".join(kept) if len(kept) < len(lines) else None
 
 
 def _with(adrs, number, parsed):
