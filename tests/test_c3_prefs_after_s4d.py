@@ -157,8 +157,10 @@ class R4(unittest.TestCase):
             axes.parse(d58.SMALL)[1]._replace(line=12, design_lines=[13, 14])])
 
 
-AHEAD = "The line ahead of it is dated 2099-01-20, after today, 2099-01-10, so the log " \
-        "holds this line out of date order."
+AHEAD = "The line ahead of it is dated 2099-01-20, after today, 2099-01-10; this line is " \
+        "dated 2099-01-20 to keep the log in date order."
+ORDER = "The date %s is before %s, the date of the line ahead of it; a line is dated on or " \
+        "after the line before it."
 
 
 def at(date, event):
@@ -172,7 +174,7 @@ class R5(unittest.TestCase):
     def test_r5_a_line_ahead_dated_after_today_is_one_warning(self):
         log = [at("2099-01-20", ADD1)]
         with mock.patch("decisions.ask.today", return_value="2099-01-10"):
-            refused, warned = preferences.check(log, at("2099-01-10", ADD2))
+            refused, warned = preferences.check(log, at("2099-01-20", ADD2))  # c3 r1 B1
         self.assertEqual(refused, [])
         self.assertEqual([w for w in warned if "date order" in w], [AHEAD])
 
@@ -186,7 +188,7 @@ class R5(unittest.TestCase):
                         "of it; a line is dated on or after the line before it."])
 
     def test_r5_the_log_stays_sound_once_the_date_passes(self):
-        events = [at("2099-01-20", ADD1), at("2099-01-10", ADD2)]
+        events = [at("2099-01-20", ADD1), at("2099-01-20", ADD2)]  # c3 r1 B1: as prefer dates it
         for today in ("2099-01-10", "2099-02-01"):
             with self.subTest(today=today):
                 with mock.patch("decisions.ask.today", return_value=today):
@@ -207,10 +209,77 @@ class R5Writes(Fixture):
             code, out, err = self.run_cli("prefer", "retire", "P1", "--source", "q")
             self.assertEqual(code, 0, out + err)
         self.assertEqual([e["date"] for e in self.events()],
-                         ["2099-01-20", "2099-01-10", "2099-01-10"])
+                         ["2099-01-20", "2099-01-20", "2099-01-20"])  # c3 r1 B1
         with mock.patch("decisions.ask.today", return_value="2099-02-01"):
             self.ok("prefs", "--lint")
 
+
+
+class B1(unittest.TestCase):
+    """Review 1 of c3, B1: `lint` names the first line dated before the line ahead of it,
+    whatever today is, as s4d R3 has it; `check` refuses that line, and warns where the line
+    ahead is dated after today."""
+
+    def test_b1_lint_names_a_line_dated_before_the_line_ahead(self):
+        log = [at("2026-05-01", ADD1), at("2026-05-10", SEQUENCE[0]), at("2026-05-03", SEQUENCE[3])]
+        with mock.patch("decisions.ask.today", return_value="2026-12-10"):
+            self.assertEqual(preferences.lint(preferences.render(log), log), [
+                "The log line 3 (P1, retire) would have been refused: "
+                + ORDER % ("2026-05-03", "2026-05-10")])
+
+    def test_b1_lint_names_it_where_the_line_ahead_is_after_today(self):
+        events = [at("2099-01-20", ADD1), at("2099-01-10", ADD2)]
+        for today in ("2099-01-10", "2099-02-01"):
+            with self.subTest(today=today):
+                with mock.patch("decisions.ask.today", return_value=today):
+                    self.assertEqual(preferences.lint(preferences.render(events), events), [
+                        "The log line 2 (P2, add) would have been refused: "
+                        + ORDER % ("2099-01-10", "2099-01-20")])
+
+    def test_b1_check_refuses_a_line_dated_before_a_line_ahead_after_today(self):
+        with mock.patch("decisions.ask.today", return_value="2099-01-10"):
+            self.assertEqual(refusals([at("2099-01-20", ADD1)], at("2099-01-10", ADD2)),
+                             [ORDER % ("2099-01-10", "2099-01-20")])
+
+    def test_b1_check_gives_no_warning_where_the_line_ahead_is_not_after_today(self):
+        for today in ("2099-01-20", "2099-02-01"):
+            with self.subTest(today=today):
+                with mock.patch("decisions.ask.today", return_value=today):
+                    warned = preferences.check([at("2099-01-20", ADD1)], at(today, ADD2))[1]
+                self.assertEqual([w for w in warned if "date order" in w], [])
+
+
+class B1Writes(Fixture):
+    """Review 1 of c3, B1 through the verbs: `prefer` dates a line no earlier than the line
+    ahead of it, so it never writes a line `prefs --lint` then refuses."""
+
+    def test_b1_prefer_dates_a_line_today_after_a_line_dated_earlier(self):
+        self.made()
+        with mock.patch("decisions.ask.today", return_value="2099-01-10"):
+            self.ok(*add_argv())
+        with mock.patch("decisions.ask.today", return_value="2099-01-20"):
+            self.ok(*P2_ADD)
+            self.ok("prefs", "--lint")
+        self.assertEqual([e["date"] for e in self.events()], ["2099-01-10", "2099-01-20"])
+
+    def test_b1_prefs_lint_refuses_a_log_whose_dates_run_backwards(self):
+        self.made()
+        with mock.patch("decisions.ask.today", return_value="2099-01-20"):
+            self.ok(*add_argv())
+            self.ok(*P2_ADD)
+        events = self.events()
+        events[1]["date"] = "2099-01-10"
+        with open(self.log_path, "w", encoding="utf-8") as log:
+            log.writelines(preferences.line(event) + "\n" for event in events)
+        with open(self.target, "w", encoding="utf-8") as target:
+            target.write(preferences.render(events))
+        with mock.patch("decisions.ask.today", return_value="2099-02-01"):
+            code, out, err = self.run_cli("prefs", "--lint")
+            self.assertNotEqual(code, 0, out + err)
+            self.assertIn(ORDER % ("2099-01-10", "2099-01-20"), out + err)
+            code, out, err = self.run_cli("prefer", "retire", "P1", "--source", "q")
+            self.assertNotEqual(code, 0, out + err)
+            self.assertIn("Fix the log first; nothing written", err)
 
 if __name__ == "__main__":
     unittest.main()
