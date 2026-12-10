@@ -46,8 +46,10 @@ STRAY = re.compile(r"\((?:rewords|replaces)\b", re.IGNORECASE)
 # R3: `MUST NOT` and `SHOULD NOT` are one keyword each, tried before `MUST` and `SHOULD`.
 KEYWORD = re.compile(r"\b(?:MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)\b")
 # s4a R2: `precise`'s keyword. `_MUST_` and `__MUST__` count, as `*MUST*` does; a keyword
-# joined by `-` to a word, as `MUST-NOT`, is not that keyword. `migrate` keeps `KEYWORD`
-PRECISE_KEYWORD = re.compile(r"(?<![\w-])_{0,2}(MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)_{0,2}"
+# joined by `-` to a word, as `MUST-NOT`, is not that keyword. `migrate` keeps `KEYWORD`.
+# r1 N2: underscores count in pairs alone, any number on each side, so `___MUST___` counts
+# and a one-sided `_MUST` or `MUST_` is no keyword
+PRECISE_KEYWORD = re.compile(r"(?<![\w-])(_*)(MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)\1"
                              r"(?![\w-])")
 # s4a R2: `verified-by` is the clause too
 VERIFIED = re.compile(r"\bverified(?:(?:\s+|-)by\b|\s*:)", re.IGNORECASE)
@@ -347,7 +349,8 @@ def precise(sentence, rules=None):
     `vocab.load_vocabulary`'s result. `parse` never runs it: a draft may be imprecise."""
     bare = vocab.in_order_aside(sentence)
     refusals, warnings = [], []
-    keywords = [" ".join(word.split()) for word in PRECISE_KEYWORD.findall(bare)]
+    keywords = [" ".join(match.group(2).split())
+                for match in PRECISE_KEYWORD.finditer(bare)]
     if not keywords:
         refusals.append("no RFC 2119 keyword (MUST, MUST NOT, SHOULD, SHOULD NOT or MAY, "
                         "in capitals)")

@@ -94,6 +94,22 @@ class N1(unittest.TestCase):
         self.assertEqual(refused('`spoold` MUST log "SHOULD" as text.'), [])
 
 
+class N2(unittest.TestCase):
+    """Review 1 N2: underscores count only in pairs, as `*` does."""
+
+    def test_n2_three_underscores_count(self):
+        self.assertEqual(refused("`spoold` ___MUST___ log each job."), [])
+        self.assertEqual(refused("`spoold` ___MUST___ log each job and MAY drop it."),
+                         ["2 RFC 2119 keywords (MUST, MAY), where one is allowed"])
+
+    def test_n2_one_sided_underscores_count_as_no_keyword(self):
+        none = refused("`spoold` _MUST log each job.")
+        for sentence in ("`spoold` _MUST log each job.", "`spoold` MUST_ log each job.",
+                         "`spoold` __MUST_ log each job."):
+            self.assertEqual(refused(sentence), none, sentence)
+        self.assertIn("no RFC 2119 keyword", none[0])
+
+
 class R3(Base):
     """R3: every `*.md` of `proposed/` is numbered; `with_status` takes bytes."""
 
