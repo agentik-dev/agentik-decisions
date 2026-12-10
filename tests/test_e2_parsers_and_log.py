@@ -293,8 +293,8 @@ class R3(D45Base):
 
     def test_r3_a_heading_of_4299_digits_counts(self):
         text = QUESTIONS.replace("## 8.", "## %s." % ("8" * 4299), 1)
-        self.assertEqual(ask.next_number(ledger.parse(EMPTY), text, EMPTY), int("8" * 4299) + 1
-                         if len("8" * 4299) <= migrate.MAX_DIGITS else None)
+        self.assertEqual(migrate.MAX_DIGITS, 4299)
+        self.assertEqual(ask.next_number(ledger.parse(EMPTY), text, EMPTY), int("8" * 4299) + 1)
 
     def test_r3_parse_takes_the_bound_of_migrate(self):
         with mock.patch.object(migrate, "MAX_DIGITS", 3):
