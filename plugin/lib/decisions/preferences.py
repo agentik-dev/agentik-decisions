@@ -459,7 +459,8 @@ def lint(file_text, events):
 def append(path, event):
     """Append `event`'s line and a newline to the log at `path`; onto a log whose last line
     lacks its newline, a newline first, so that line stays one event. s4d R2: a Refusal,
-    with nothing written, for a line UTF-8 cannot encode and for a folder that is missing."""
+    with nothing written, for a line UTF-8 cannot encode and for a folder that is missing;
+    c3 R3: for a file where a folder of the path is, and for a path that is a folder."""
     text = line(event)
     try:
         data = (text + "\n").encode("utf-8")
@@ -468,9 +469,19 @@ def append(path, event):
                       "written." % (text.encode("utf-8", "backslashreplace").decode("utf-8"),
                                     ord(exc.object[exc.start])))
     folder = os.path.dirname(os.path.abspath(path))
+    # c3 R3: the nearest part of the path that exists names a file parent as a file
+    found = folder
+    while not os.path.exists(found) and os.path.dirname(found) != found:
+        found = os.path.dirname(found)
+    if os.path.exists(found) and not os.path.isdir(found):
+        raise Refusal("The path %s is a file, not a folder, so the preferences log cannot "
+                      "be written; nothing is written." % found)
     if not os.path.isdir(folder):
         raise Refusal("The folder %s does not exist, so the preferences log cannot be "
                       "written; nothing is written." % folder)
+    if os.path.isdir(path):
+        raise Refusal("The path %s is a folder, not a file, so the preferences log cannot "
+                      "be written; nothing is written." % os.path.abspath(path))
     with open(path, "ab+") as handle:
         handle.seek(0, os.SEEK_END)
         if handle.tell():

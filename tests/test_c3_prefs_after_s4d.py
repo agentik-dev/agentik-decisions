@@ -84,5 +84,42 @@ class R2(unittest.TestCase):
             "or tree:P<n>."])
 
 
+class R3(unittest.TestCase):
+    """R3 (review 1, N7): `append` names a file parent as a file and refuses a folder path,
+    nothing written either way."""
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.home))
+        self.file = os.path.join(self.home, "f")
+        with open(self.file, "w") as handle:
+            handle.write("kept\n")
+
+    def refused(self, path):
+        with self.assertRaises(Refusal) as caught:
+            preferences.append(path, ADD1)
+        with open(self.file) as handle:
+            self.assertEqual(handle.read(), "kept\n")
+        return str(caught.exception)
+
+    def test_r3_a_file_parent_is_named_as_a_file(self):
+        said = ("The path %s is a file, not a folder, so the preferences log cannot be "
+                "written; nothing is written." % self.file)
+        self.assertEqual(self.refused(os.path.join(self.file, "log.jsonl")), said)
+        self.assertEqual(self.refused(os.path.join(self.file, "x", "log.jsonl")), said)
+
+    def test_r3_a_folder_path_is_refused(self):
+        self.assertEqual(self.refused(self.home),
+                         "The path %s is a folder, not a file, so the preferences log cannot "
+                         "be written; nothing is written." % self.home)
+        self.assertEqual(sorted(os.listdir(self.home)), ["f"])
+
+    def test_r3_a_missing_folder_is_still_named_missing(self):
+        missing = os.path.join(self.home, "gone")
+        self.assertEqual(self.refused(os.path.join(missing, "log.jsonl")),
+                         "The folder %s does not exist, so the preferences log cannot be "
+                         "written; nothing is written." % missing)
+
+
 if __name__ == "__main__":
     unittest.main()
