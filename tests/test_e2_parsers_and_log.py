@@ -50,7 +50,8 @@ class R1(D45Base):
         self.guarded("---\nFormat: 2\n---\n", 2, "Format: 2")
 
     def test_r1_an_indented_key(self):
-        self.guarded("---\nstatus: current\n  format: '2'\n---\n", 3, "format: '2'")
+        # r1 B1: indented under no less-indented line, so the key is the root mapping's
+        self.guarded("---\n  status: current\n  format: '2'\n---\n", 3, "format: '2'")
 
     def test_r1_a_flow_mapping(self):
         self.guarded("---\n{status: current, format: 2}\n---\n", 2,
@@ -65,6 +66,38 @@ class R1(D45Base):
             path = os.path.join(repo, "DECISIONS.md")
             with self.subTest(head=head):
                 self.assertEqual(ledger.format_guard(path, repo, write=True), path)
+
+
+class R1Nested(D45Base):
+    """r1 B1: a `format` key under a less-indented line, or inside a `|` or `>` block
+    scalar, is no key of the root mapping, so no YAML reader reads format 2 there: `new`
+    writes, as it did at 8028ad3."""
+
+    def wrote(self, head, name):
+        repo = self.repo(name, head + EMPTY)
+        path = os.path.join(repo, "DECISIONS.md")
+        self.assertEqual(ledger.format_guard(path, repo, write=True), path)
+        before = snapshot(repo)
+        code, out, err = self.run_cli(*NEW)
+        self.assertEqual(code, 0, out + err)
+        self.assertNotEqual(snapshot(repo)[path], before[path])
+
+    def test_r1_a_literal_block_scalar(self):
+        self.wrote("---\nnote: |\n  format: 2\n---\n", "spoold-literal")
+
+    def test_r1_a_nested_mapping(self):
+        self.wrote("---\nmeta:\n  format: 2\n---\n", "spoold-nested")
+
+    def test_r1_a_folded_description(self):
+        self.wrote("---\ndescription: >\n  The spool daemon keeps its queue on disk in its own\n"
+                   "  format: 2\n---\n", "spoold-folded")
+
+    def test_r1_a_block_scalar_at_the_root_indent(self):
+        # the lines of a block scalar are skipped, and a key after it counts again
+        self.wrote("---\n  note: >-\n    {format: 2}\n    format: 2\n---\n", "spoold-root")
+        repo = self.repo("spoold-after", "---\n  note: |\n    text\n  format: 2\n---\n" + EMPTY)
+        with self.assertRaises(ledger.FormatRefusal):
+            ledger.format_guard(os.path.join(repo, "DECISIONS.md"), repo, write=True)
 
 
 class R1b(D45Base):
@@ -90,7 +123,7 @@ class R1b(D45Base):
         self.refused("---\nFormat: 2\n---\n", 2, "Format: 2")
 
     def test_r1_new_an_indented_key(self):
-        self.refused("---\nstatus: current\n  format: '2'\n---\n", 3, "format: '2'")
+        self.refused("---\n  status: current\n  format: '2'\n---\n", 3, "format: '2'")
 
     def test_r1_new_a_flow_mapping(self):
         self.refused("---\n{status: current, format: 2}\n---\n", 2,

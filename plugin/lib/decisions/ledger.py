@@ -339,14 +339,40 @@ def scalar(raw):
 # not: the key in any case, indented or quoted, or a flow mapping `{...}` that holds it
 ANY_FORMAT_KEY = re.compile(r"[ \t]*([\"']?)format\1[ \t]*:(.*)$", re.IGNORECASE)
 FLOW = re.compile(r"[ \t]*\{(.*)\}[ \t]*(?:#.*)?$")
+# r1 B1: a line that opens a `|` or `>` block scalar, as a key's value or a list item
+BLOCK_SCALAR = re.compile(r"(?:[^#]*?:|[ \t]*-)[ \t]+[|>][-+0-9]*[ \t]*(?:#.*)?$")
+
+
+def root_lines(lines):
+    """(line number, line) of each line of a front matter that may hold a key of its root
+    mapping, `lines` starting at its opening `---` and read up to its closing one (r1 B1):
+    a blank or comment line, a line of a `|` or `>` block scalar, and a line below a less
+    indented one are left out."""
+    low = block = None
+    for n, line in enumerate(lines[1:], 2):
+        if line.strip() == "---":
+            return
+        indent = len(line) - len(line.lstrip(" \t"))
+        if block is not None:
+            if not line.strip() or indent > block:
+                continue
+            block = None
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if low is None or indent <= low:
+            yield n, line
+        low = indent if low is None else min(low, indent)
+        if BLOCK_SCALAR.match(line):
+            block = indent
 
 
 def refuse_format(path, text, cwd=None, write=False):
     """d45 R2: a FormatRefusal naming `path` when `text` is a format this version does not
     read; nothing otherwise. e2 R1: with `write`, also when `format_of` reads format 1 and
     a YAML reader would read format 2: a second `format` key, a key after an unclosed
-    front matter's `---`, the key in another case, indented or quoted, or a flow mapping
-    that holds it. The refusal names the file and the line."""
+    front matter's `---`, the key in another case, indented under no less indented line,
+    or quoted, or a flow mapping that holds it; a line of a block scalar is no key (r1 B1).
+    The refusal names the file and the line."""
     value = format_of(text)
     if value != READ_FORMAT:
         raise FormatRefusal("%s: format %s is not read by agentik-decisions %s; install a "
@@ -354,9 +380,7 @@ def refuse_format(path, text, cwd=None, write=False):
     lines = text.splitlines()
     if not write or not lines or lines[0].lstrip("\ufeff").strip() != "---":
         return
-    for n, line in enumerate(lines[1:], 2):
-        if line.strip() == "---":
-            return
+    for n, line in root_lines(lines):
         found, flow = ANY_FORMAT_KEY.match(line), FLOW.match(line)
         pairs = [found.group(2)] if found else [
             item.partition(":")[2] for item in (flow.group(1).split(",") if flow else ())
