@@ -58,9 +58,14 @@ hand-written lines. The block between the GENERATED markers is the ledger's text
    owner's answer. A rule's line leaves the file only once `agentik decisions show N`
    prints its entry. Then the new pages. Then the hand text: when an edit-gates list
    names the file, by `agentik session gates write <file> --from <draft> --preview`, its
-   diff shown, then `--expect <hash>`; when none names it, by an ordinary edit. If the
-   gate refuses and that command is not installed, print the diff for the owner to
-   apply.
+   diff shown, then `--expect <hash>`. When none names it, the list first, since auto
+   mode refuses an ordinary edit. With `<repo>` the repo's top level (`git rev-parse
+   --show-toplevel`), make its `.claude/` folder when it is missing (`mkdir -p
+   <repo>/.claude`), then run `agentik session gates write <repo>/.claude/edit-gates
+   --from <list draft> --preview`, the draft the list with the file's line added, its
+   diff shown, then `--expect <hash>`; then `agentik session gates write <file> --from
+   <draft> --preview` and `--expect <hash>` as above. If the gate refuses and that
+   command is not installed, print the diff for the owner to apply.
 7. **Check and say.** `agentik decisions render --check` is clean. Say the two figures,
    what moved where, and that sessions started from now on load the new text. Offer
    the commit by explicit path, its subject `instruct: audit: <file>`.
@@ -68,7 +73,7 @@ hand-written lines. The block between the GENERATED markers is the ledger's text
 ## What you never do
 
 - Write inside the generated block, edit a ledger by hand, or change an edit-gates
-  list.
+  list other than by step 6's lane.
 - Reword a line that keeps, or shorten a rule on its way to the ledger: a rule cut for
   size loses its reason.
 - Add a line. An audit moves and removes.
