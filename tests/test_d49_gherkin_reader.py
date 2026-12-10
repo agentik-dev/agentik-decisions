@@ -313,11 +313,13 @@ class Report(unittest.TestCase):
             with self.subTest(want=want):
                 self.assertEqual(results.status(table, found, ROOT), want)
 
-    def test_r5_tables_reported_at_the_outline_line_share_the_result(self):
+    def test_r5_an_outline_line_result_passes_no_table_and_its_failure_fails_each(self):
         first, second = gherkin.tests(URI, LIMITS)[:2]
         passed = [results.Result(URI, 5, "passed")] * 3
+        # s4b R3: a result at the outline's line passes no row
         self.assertEqual([results.status(t, passed, ROOT) for t in (first, second)],
-                         ["passed", "passed"])
+                         ["not run", "not run"])
+        # s4b review 1 N2: a failed one fails each row with no result of its own
         failed = passed[:2] + [results.Result(URI, 5, "failed")]
         self.assertEqual([results.status(t, failed, ROOT) for t in (first, second)],
                          ["failed", "failed"])
