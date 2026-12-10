@@ -7,7 +7,7 @@ import os
 import shutil
 from unittest import mock
 
-from decisions import adr, common, format2
+from decisions import adr, cli, common, format2
 from decisions.ask import today
 from tests.test_d64_migrate_plan import git
 from tests.test_d45_format_guard import snapshot
@@ -256,3 +256,35 @@ class Conversion(Base):
             said = self.refused("convert", "2", "--source", "the owner")
         self.assertIn("absent", said)
         self.assertTrue(os.path.exists(self.path("decisions", "proposed", D2_NAME)))
+
+
+class Surface(Base):
+    """R8: the help, the exits table and the README source name the verb and its flags."""
+
+    FLAGS = ("--draft", "--preview", "--source")
+
+    def test_r8_help_and_exits(self):
+        code, out, _ = self.run_cli("--help")
+        self.assertEqual(code, 0)
+        line = next(line for line in out.splitlines() if line.startswith("  convert "))
+        for flag in self.FLAGS:
+            self.assertIn(flag, line)
+        code, out, _ = self.run_cli("convert", "--help")
+        self.assertEqual(code, 0)
+        for flag in self.FLAGS:
+            self.assertIn(flag, out)
+        for form in ("convert N --draft", "convert N --preview", "convert N --source S"):
+            self.assertIn(form, out)
+            self.assertIn(form, cli.DETAIL["convert"])
+        exits = " ".join(case for _code, case in cli.EXITS["convert"])
+        for flag in self.FLAGS:
+            self.assertIn(flag, exits)
+
+    def test_r8_the_readme_source(self):
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "design", "readme", "source.md")
+        with open(source, encoding="utf-8") as handle:
+            part = handle.read().split("### Migration\n", 1)[1].split("\n### ", 1)[0]
+        self.assertNotIn("not built", part)
+        for form in ("convert N --preview", "convert N --source"):
+            self.assertIn(form, part)

@@ -148,7 +148,22 @@ convert N --draft
     line in ## Decision, and a ## Coverage section of one `- ?: <sentence>` row per
     sentence of N.0; in any checkout, under the write lock; refused, with nothing written,
     without --draft, on a format-1 ledger, with no ADR N, an ADR N that is not imported, or
-    a draft of N present; commits nothing""",
+    a draft of N present; commits nothing
+convert N --preview
+    checks the draft of imported ADR N and prints the conversion: the rows of N.0 and where
+    each goes, the dropped rows first, the preference rows, each statement with its
+    warnings, and the diff of DECISIONS.md and each block; writes nothing; refused, with
+    exit 2, for no draft, a draft that does not parse, another area, a ## Decision that is
+    not N.1 to N.k in order or that removes a statement, a statement the precision check
+    refuses, no ## Coverage section, a row with the target ?, rows that do not rebuild N.0
+    (the refusal names the first character that differs), a row naming a statement the
+    draft does not add, or with --source
+convert N --source S
+    the same checks, then one write in the main working tree on the ledger's branch, under
+    the write lock: the imported file with the draft's text, source S and its status, the
+    log's convert line, DECISIONS.md and each block; the draft is removed; a preference row
+    is printed for `agentik decisions prefer add` and not written; one ADR a run; refused
+    elsewhere, and without --source, --preview or --draft; commits nothing""",
     "init": """\
 init
     an empty ledger at the git top, or at --ledger, and its block in the CLAUDE.md beside
@@ -357,10 +372,13 @@ EXITS = {
                       "a decisions/ folder present, an entry numbered 0, a tail with no "
                       "date, an --into file with no block, a failed check, a failed write; "
                       "nothing written")),
-    "convert": (("0", "`convert N --draft`: the draft, written"),
-                ("2", "usage, `convert N` without --draft, a format-1 ledger, no ADR N, an "
-                      "ADR N that is not imported, a draft of N present, an unreadable "
-                      "ledger, a failed write; nothing written")),
+    "convert": (("0", "`convert N --draft`: the draft, written; `convert N --preview`: the "
+                      "conversion, printed; `convert N --source S`: the ADR, converted"),
+                ("2", "usage, `convert N` without --draft, --preview or --source, --preview "
+                      "with --source, --draft with either, a format-1 ledger, no ADR N, an "
+                      "ADR N that is not imported, a draft of N present (--draft) or absent, "
+                      "a check of the draft failed, a linked worktree or another branch "
+                      "(--source), an unreadable ledger, a failed write; nothing written")),
     "doctor": (("0", "the answer; a `warn` or `note` never changes the exit"),
                ("1", "a failed check (a `--ledger` naming an absent file fails)"),
                ("2", "usage"),
@@ -810,10 +828,10 @@ def build_parser(term_obj=None):
     migrate_p.add_argument("--preview", action="store_true",
                            help="with --import: what it would write; writes nothing")
 
-    # d67a R2, R2a: `convert N --draft` alone; d67c adds the conversion itself
+    # d67a R2, R2a: `convert N --draft`; d67c R8: `--preview` and `--source`
     convert_p = add_verb("convert", parents=[ledger],
-                         help="N --draft: the conversion draft of imported ADR N, one coverage "
-                         "row a sentence; format 2")
+                         help="N --draft | --preview | --source S: an imported ADR's "
+                         "conversion draft, its preview, or its rewrite; format 2")
     convert_p.add_argument("number", type=int, metavar="N")
     convert_p.add_argument("--draft", action="store_true",
                            help="write the conversion draft in decisions/proposed/")
