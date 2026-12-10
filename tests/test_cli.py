@@ -31,7 +31,10 @@ class Verbs(Hermetic):
         self.assertEqual(code, 0)
         listed = [line.split()[0] for line in out.split("verbs:\n", 1)[1].split("\n\n")[0]
                   .splitlines()]
-        self.assertEqual(listed, list(VERBS))
+        # e6 R1 (n285): the list is every verb the parser adds, format 1's among them
+        from decisions import cli, plug
+        self.assertEqual(listed, list(plug._subparsers(cli.build_parser()).choices))
+        self.assertLess(set(VERBS), set(listed))
         self.assertEqual(list(decisions.VERBS), list(VERBS))
 
     def test_each_dropped_verb_exits_2_as_unknown(self):

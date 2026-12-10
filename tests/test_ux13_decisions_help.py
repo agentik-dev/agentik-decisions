@@ -120,7 +120,8 @@ class Help(Hermetic):
             listed.append(line.split()[0])
         self.assertEqual(listed, names)
         self.assertIn("%d verbs" % len(names), out)
-        self.assertEqual(sorted(set(names)), sorted(decisions.VERBS))
+        # e6 R1 (n285): every verb the parser adds, format 1's among them
+        self.assertLess(set(decisions.VERBS), set(names))
         self.assertIn("<verb> --help", lines[-1])
         self.assertIn("detail", lines[-1])
 

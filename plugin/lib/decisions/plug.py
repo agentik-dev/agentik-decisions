@@ -33,6 +33,8 @@ REPO = "agentik-dev/agentik-decisions"
 SUMMARY = "Keeps each repo's ledger of decisions and the owner's open questions."
 # The suite's design reserves `agentik rows` for this tool (P2); every other verb is its own.
 TOP = ("rows",)
+# e6 R1: the width a summary fits after the top help's verb column (100 less 18)
+SUMMARY_WIDTH = 82
 USAGE = "describe takes `describe --json` or `describe config --json [KEY]`"
 # s4e r1 R7: the keys whose value is read from the ledger; over a format this version
 # does not read, `describe config --json KEY` refuses these alone
@@ -93,18 +95,30 @@ def _subparsers(parser):
     return next(a for a in parser._actions if a.__class__.__name__ == "_SubParsersAction")
 
 
-def verbs(parser, names):
-    """Each verb in help's order: the first clause of its help line, and whether it is top."""
-    helps = {a.dest: a.help or "" for a in _subparsers(parser)._choices_actions}
-    return [{"name": name, "summary": helps.get(name, "").split(";")[0].strip(),
-             "top": name in TOP} for name in names]
+def verbs(parser, names=None):
+    """Each verb the parser adds, in help's order: the first clause of its help line, and
+    whether it is top. e6 R1 (n285): the list is the parser's own, so a verb dispatched
+    outside format 1's table (`propose`, `accept`, `prefs`) is listed too; `names`, the
+    table cli's top help still passes, is not read."""
+    subs = _subparsers(parser)
+    helps = {a.dest: a.help or "" for a in subs._choices_actions}
+    return [{"name": name, "summary": _clause(helps.get(name, "")), "top": name in TOP}
+            for name in subs.choices]
+
+
+def _clause(help_line):
+    """The help line's first clause. e6 R1: a clause wider than the top help's column whose
+    forms precede a colon keeps what follows the colon; the verb's own help lists its forms."""
+    clause = help_line.split(";")[0].strip()
+    if len(clause) > SUMMARY_WIDTH and ": " in clause:
+        clause = clause.rsplit(": ", 1)[1].strip()
+    return clause
 
 
 def describe():
-    names, parser = _parser()
     return {"schema": "agentik.describe/1", "ok": True, "tool": TOOL, "version": VERSION,
             "summary": SUMMARY, "repo": REPO, "plugin": PLUGIN, "needs": NEEDS,
-            "verbs": verbs(parser, list(names)), "reads": READS}
+            "verbs": verbs(_parser()[1]), "reads": READS}
 
 
 def _setting(key, kind, value, default=None, layer="default", command=None, note=None,
