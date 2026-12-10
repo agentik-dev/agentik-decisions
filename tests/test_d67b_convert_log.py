@@ -6,8 +6,9 @@ through `adrlog.record`, then `render`. Rows r6 and r7 are the packet's."""
 
 import json
 import os
+from unittest import mock
 
-from decisions import adr, adrlog
+from decisions import adr, adrlog, format2
 from tests.test_d64_migrate_plan import git
 from tests.test_d67a_coverage_draft import D2, D2_NAME, OWN, SENTENCE1, SENTENCE2, \
     Base as D67aBase
@@ -124,8 +125,11 @@ class Log(Base):
         self.assertEqual((code, err), (0, ""))
         lines = out.splitlines()
         self.assertEqual(len(lines), 2, out)
-        self.assertTrue(lines[0].endswith(" import ADR 2 Three limits: adds 2.0"), out)
-        self.assertEqual(lines[1], convert)
+        # s4f1 R2: by date; the fixture's convert line is dated 2026-12-09, its import today
+        self.assertEqual(lines, sorted(lines, key=lambda line: line[:10]))
+        self.assertTrue(any(line.endswith(" import ADR 2 Three limits: adds 2.0")
+                            for line in lines), out)
+        self.assertIn(convert, lines)
         code, out, err = self.run_cli("log", "2.0")
         self.assertEqual((code, err), (0, ""))
         lines = out.splitlines()
@@ -361,15 +365,25 @@ class After(Base):
         self.write(os.path.join("decisions", "proposed", name),
                    OWN % "\n## Coverage\n- 9.1: The limits move to a file.\n")
         tail = "\n## Context\nThe limits move to a file.\n\n## Consequences\n\n"
-        for status in ("proposed", "rejected"):
-            if status == "rejected":
-                code, out, err = self.run_cli("reject", "9", "--reason", "not wanted")
-                self.assertEqual(code, 0, out + err)
-                self.assertIn("## Coverage", self.adr_file(9))
+        for status in ("proposed",):
             code, out, err = self.run_cli("show", "9", "--full")
             self.assertEqual((code, err), (0, ""))
             self.assertTrue(out.startswith("ADR 9: Limits as set (Build; %s)\n" % status), out)
             self.assertTrue(out.endswith(tail), out)
+        # s4f2 R7: `reject` refuses the draft as `accept` does
+        code, out, err = self.run_cli("reject", "9", "--reason", "not wanted")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("holds a `## Coverage` section", " ".join((out + err).split()))
+        # s4f2 review r1 N4: an ADR rejected before R7, the section in it, prints no coverage
+        with mock.patch.object(format2, "_holds_coverage", return_value=False):
+            code, out, err = self.run_cli("reject", "9", "--reason", "not wanted")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("## Coverage", self.adr_file(9))
+        code, out, err = self.run_cli("show", "9", "--full")
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue(out.startswith("ADR 9: Limits as set (Build; rejected)\n"), out)
+        self.assertTrue(out.endswith(tail), out)
+        self.assertNotIn("Coverage", out)
 
     def test_r7_a_milestone_opened_before_the_conversion_owes_nothing(self):
         self.converted_setup()

@@ -70,8 +70,9 @@ from .ledger import (DATE, IN_FORCE, READ_FORMAT, TREE_SESSION, amended, display
                      final_parenthetical, folded, format_of, is_every, is_tree, lint, load,
                      ordered, parse)
 from .tree import tilde as real_tilde
-from .tree import (REPO_VARIABLES, SCOPE_COMMAND, canonical, ceiling_for, is_tree_file, loaded_bytes,
-                   markers, named_ledger, rule_words, strip_comments, title_warnings, tree_text)
+from .tree import (REPO_VARIABLES, SCOPE_COMMAND, canonical, ceiling_for, first_line, is_tree_file,
+                   loaded_bytes, markers, named_ledger, rule_words, shell_word, strip_comments,
+                   title_warnings, tree_text)
 
 __all__ = ["cmd_render", "block", "apply", "tilde", "is_ledger", "block_bytes", "growth",
            "tail_note", "tree_file", "list_gate", "gate_said", "holds_markers", "invited",
@@ -478,14 +479,25 @@ def block(ledger, path, target, tails=False):
     source = os.path.basename(path) if beside else tilde(path)
     # ux4: the full forms, since the bare `decisions <verb>` alias ends (commons GUIDE §10)
     command, show = "agentik decisions render", "agentik decisions show N"
-    if not beside:
-        command += " --ledger %s --into %s" % (source, tilde(target))
-        show += " --ledger %s" % source
-    elif os.path.basename(target) != TARGET:
-        command += " --into %s" % os.path.basename(target)
-    pieces = ["Generated from `%s` by `%s`; edit the ledger and rerun it, never this block."
-              % (source, command)]
+    propose = "agentik decisions propose"
     lines = getattr(ledger, "block_lines", None)  # d47 R4: a format-2 ledger passes its own
+    # c2 R1: on format 2 each path in a command is one shell word; c2 r1 B1 (ADR 1.2): a
+    # format-1 block prints as at the pin
+    quoted = shell_word if lines is not None else str
+    if not beside:
+        word = quoted(source)
+        command += " --ledger %s --into %s" % (word, quoted(tilde(target)))
+        show += " --ledger %s" % word
+        propose += " --ledger %s" % word
+    elif os.path.basename(target) != TARGET:
+        command += " --into %s" % quoted(os.path.basename(target))
+    if lines is None:
+        pieces = ["Generated from `%s` by `%s`; edit the ledger and rerun it, never this "
+                  "block." % (source, command)]
+    else:  # d68 R1: the ADR folder is the source, and propose the act
+        folder = "decisions/" if beside else tilde(os.path.join(
+            os.path.dirname(os.path.abspath(path)), "decisions")) + "/"
+        pieces = [first_line(folder, command, propose, source)]
     if lines is not None:
         every, others, lead = lines
     else:
@@ -721,7 +733,9 @@ def cmd_tree(args, ledger, path, out, err, ceiling):
         gate_said(out, "render", [(target, list_gate(target, err))])
         return 0
     was, crlf = disk_text(target), keeps_crlf(target)
-    write_text(target, text)
+    # s4f2 review r1 B2: by the module's `commit_texts`, which a format-2 `render` joins
+    # to the write of its ledger, so a failure at any replace leaves no file written
+    commit_texts([(target, text)])
     gates = list_gate(target, err)
     out.write("render: wrote %s: %s\n" % (display(target), growth(was, text, crlf)))
     gate_said(out, "render", [(target, gates)])
@@ -803,9 +817,19 @@ def render_block(args, ledger, path, out, err):
             raise Refusal("render: %s is a tree's file, written by `%s`; the repo's block "
                           "never replaces it; nothing written" % (display(target),
                                                                   SCOPE_COMMAND))
-    if not holds_markers(old):
-        # dc2 R1 to R3: render rewrites a block that is there and never adds one
+    # c2 R2 (n203): the CLAUDE.md beside a format-2 ledger, absent, is written holding the
+    # block alone; c2 r1 B1 (ADR 1.2): a format-1 ledger's is refused as at the pin
+    alone = getattr(ledger, "block_lines", None) is not None and \
+        not os.path.lexists(target) and os.path.basename(target) == TARGET and \
+        os.path.realpath(os.path.dirname(target)) == \
+        os.path.realpath(os.path.dirname(os.path.abspath(path)))
+    if not holds_markers(old) and (args.check or not alone):
+        # dc2 R1 to R3: render rewrites a block that is there and adds one only where R2 says
         state, after = invited(target, path, getattr(args, "ledger", None))
+        if alone:
+            named = getattr(args, "ledger", None)
+            after = "`agentik decisions render%s` writes it holding the block alone" % (
+                " --ledger %s" % shell_word(named) if named else "")
         if args.check:
             out.write("render: %s %s; %s\n" % (display(target), state, after))
             measure(out, target, apply(old, block(ledger, path, target), display(target)),

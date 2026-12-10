@@ -460,10 +460,9 @@ LEDGER_NAME = ledger.NAME
 
 
 def temp_prefix():
-    """s4c r1 B1: the prefix `common.commit_texts` gives its temp files, read from its
-    source, so the two cannot drift apart."""
-    import inspect
-    return re.search(r'mkstemp\(prefix="([^"]+)"', inspect.getsource(commit_texts)).group(1)
+    """s4c r1 B1: the prefix `common.commit_texts` gives its temp files. n267: read from
+    `common.TEMP_PREFIX`, which `commit_texts` uses too, never from a source."""
+    return common.TEMP_PREFIX
 
 
 def held_files(folder):
@@ -722,7 +721,10 @@ class Import:
         if _checkout_top(os.path.abspath(path)) is not None:
             attributes = os.path.join(place, ".gitattributes")
             was = read_text(attributes) if os.path.exists(attributes) else ""
-            if format2.UNION not in (line.strip() for line in was.splitlines()):
+            from .init import union_held
+            # c4 R2: the union line spaced otherwise, or with a leading `/`, is held, as
+            # `init` reads it
+            if not union_held(was):
                 self.union = attributes
                 texts.append((attributes, was + ("\n" if was and not was.endswith("\n")
                                                  else "") + format2.UNION + "\n"))

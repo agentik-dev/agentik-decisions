@@ -17,6 +17,7 @@ from .ledger import (IN_FORCE, PROPOSED, SUPERSEDED, display, in_the_way, lint, 
 from .render import (AGENTS_TARGET, TARGET, _checkout_top, apply, block, gate_said, growth,
                      hand_said, holds_markers, is_ledger, list_gate, one_block,
                      refuse_another, seed_agents_text)
+from .tree import shell_word
 
 __all__ = ["cmd_init", "EMPTY"]
 
@@ -87,6 +88,14 @@ def scan_said(out, verb, path, files):
 FRONT2 = "---\nformat: 2\n---\n"
 
 
+def union_held(text):
+    """s4f1 R4: True when a line of the `.gitattributes` text `text` is the union line once
+    its blanks are made one space and a leading `/` is dropped."""
+    from . import format2
+    return any(" ".join(line.split()).lstrip("/") == format2.UNION
+               for line in text.splitlines())
+
+
 def init_format2(args, out, err):
     """d48 R1: where format 1's `init` writes its ledger, `DECISIONS.md` with `format: 2` and
     the empty live view, `decisions/proposed/`, an empty `decisions/log.jsonl` and the block
@@ -97,8 +106,17 @@ def init_format2(args, out, err):
     path = where(getattr(args, "ledger", None), os.getcwd())
     if os.path.lexists(path):
         way = in_the_way(path)
-        raise Refusal("init: %s; nothing written" % way if way else
-                      "init: a ledger is already at %s; nothing written" % path)
+        if way:
+            raise Refusal("init: %s; nothing written" % way)
+        # c2 R2 (n203): `render` writes the block where CLAUDE.md is absent or holds one;
+        # c2 r1 B2: a name on disk, a link to nothing among them, with no markers gets no hint
+        target = os.path.join(os.path.dirname(path), TARGET)
+        named = getattr(args, "ledger", None)
+        text = read_text(target) if os.path.exists(target) else ""
+        hint = "" if os.path.lexists(target) and not holds_markers(text) else \
+            "; `agentik decisions render%s` writes its block" % (
+                " --ledger %s" % shell_word(named) if named else "")
+        raise Refusal("init: a ledger is already at %s; nothing written%s" % (path, hint))
     folder = os.path.dirname(path)
     if not os.path.isdir(folder):
         raise Refusal("init: %s is no folder; nothing written" % folder)
@@ -138,7 +156,7 @@ def init_format2(args, out, err):
     union = None
     if _checkout_top(os.path.abspath(path)) is not None:
         old = read_text(attributes) if os.path.exists(attributes) else ""
-        if format2.UNION not in (line.strip() for line in old.splitlines()):
+        if not union_held(old):
             union = old + ("\n" if old and not old.endswith("\n") else "") + format2.UNION + "\n"
             texts.append((attributes, union))
     made = [p for p in (adrs, os.path.join(adrs, format2.DRAFTS)) if not os.path.isdir(p)]

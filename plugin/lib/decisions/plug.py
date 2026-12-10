@@ -14,11 +14,12 @@ object on stdout and exits 2, never a traceback.
 
 import json
 import os
+import re
 
 from agentik_term import term
 
 from . import format2
-from .common import VERSION, Refusal, git_top
+from .common import VERSION, Refusal, git_top, read_text
 from .doctor import PLUGIN
 from .ledger import IN_FORCE_CAP, FormatRefusal, locate
 from .rows import ROOT
@@ -72,6 +73,11 @@ VARIABLE = ("The variable holds for that one run and is saved nowhere; a RESPEAK
             "%s gives no renderer, and `ask` keeps its text." % RENDER)
 ENV = "RESPEAK_ROOT"
 PATHS = ("ledger", "respeak.root", "rows.root")
+# c4 R3 (n228): a format-2 ledger has no in-force cap, so the key's value and default are null
+# there, its type `integer` (the guide allows null under any type); the ledger's front matter
+# sets `format`, a line a person edits
+FORMAT_NOTE = ("An edit of the line converts no ADR; `agentik decisions migrate --import` "
+               "converts a format-1 ledger.")
 # The plug's other reads (READS' argvs), by verb: the schema each answers.
 SCHEMAS = {"doctor": "agentik.doctor/1", "backlog": "agentik.decisions.backlog/1",
            "rows": "agentik.rows/1", "questions": "agentik.questions/1"}
@@ -160,14 +166,35 @@ def settings(cwd, env, key=None):
             _setting("expire.days", "launch", days, days,
                      command="agentik decisions expire --days VALUE", note=FLAG),
             _setting("cap.in_force", "fixed", None if form or unread else IN_FORCE_CAP,
-                     IN_FORCE_CAP)]
+                     None if form else IN_FORCE_CAP)]
     for name in ("global", "tree", "hq", "repo"):
         figure = CEILINGS[name][0]
         rows.append(_setting("ceiling." + name, "fixed", figure, figure))
     if form:
         # d47 R10: a format-2 ledger says so; a format-1 ledger keeps the nine settings
-        rows.append(_setting("format", "fixed", int(format2.FORMAT), 1))
+        rows.append(_format_setting(form))
     return rows
+
+
+def _format_setting(path):
+    """c4 R3: `format` as the front matter of the ledger at `path` sets it: the repo layer,
+    the line it stands on, and an edit of that line as its change."""
+    value, line = int(format2.FORMAT), _front_line(path, "format")
+    row = _setting("format", "edit", value, 1, layer="repo", note=FORMAT_NOTE,
+                   values=[{"layer": "default", "value": 1},
+                           {"layer": "repo", "value": value, "path": path, "line": line}])
+    row["source"] = {"layer": "repo", "path": path, "line": line}
+    row["change"].update(path=path, block="format: %s" % format2.FORMAT)
+    return row
+
+
+def _front_line(path, key):
+    """The 1-based line of the first `key:` line of the front matter of the file at `path`,
+    as `format2.front_value` finds it; None when there is none."""
+    lines = read_text(path).splitlines()
+    close = format2._fence(lines) or 0
+    found = re.compile(r"%s[ \t]*:" % re.escape(key))
+    return next((i + 1 for i in range(1, close) if found.match(lines[i])), None)
 
 
 def config(key=None, cwd=None, env=None):
@@ -176,6 +203,10 @@ def config(key=None, cwd=None, env=None):
     layers = [{"name": "default", "path": None, "present": True, "travels": False},
               {"name": "env", "path": None, "present": bool(env.get(ENV)), "travels": False}]
     found = settings(cwd, env, key)
+    # c4 R3: the ledger's file is a layer where a setting stands in it
+    layers[1:1] = [{"name": "repo", "path": path, "present": True, "travels": False}
+                   for path in sorted({s["source"]["path"] for s in found
+                                       if s["source"]["layer"] == "repo"})]
     if key is not None:
         found = [s for s in found if s["key"] == key]
     return {"schema": "agentik.config/1", "ok": True, "tool": TOOL, "layers": layers,

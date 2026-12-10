@@ -9,10 +9,10 @@ allowed-tools: Bash(agentik-decisions *), AskUserQuestion
 # Ask
 
 The owner is asked once per session, in one batch: when the session blocks on the owner, or at close.
-Owner questions use plain domain and software-engineering terminology (`session`, `handoff`, `task`,
-`spec`, `status bar`, `test queue`), `metaphor_budget: 0` (never coined spatial or architectural
-metaphors like `window`, `door`, `seat`, `sitting`), zero bare internal row IDs without plain
-meaning first, and zero `U+2014` em-dashes.
+Owner questions keep the voice of a question, as the `decisions` skill states it, and use plain domain
+and software-engineering terminology (`session`, `handoff`, `task`, `spec`, `status bar`, `test queue`),
+`metaphor_budget: 0` (never coined spatial or architectural metaphors like `window`, `door`, `seat`,
+`sitting`), zero bare internal row IDs without plain meaning first, and zero `U+2014` em-dashes.
 
 1. Each block carries a base line under its heading, `<!-- decisions: base ... -->`, which `new` and `ask` write:
    a line whose digest it lacks is the owner's typing, committed or not, so a commit moves nothing; a block with
@@ -59,7 +59,7 @@ meaning first, and zero `U+2014` em-dashes.
    answer with `agentik-decisions answer`.
 6. On a format-2 ledger, whose `DECISIONS.md` opens with `format: 2`, steps 1, 2, 4 and 5 hold, with two changes to step 1: `ask` writes OPEN-QUESTIONS.md alone, so the commit holds that file alone, and an answer to a question with no draft N, `--other` included, names `--area A` or `--no-entry`, since `answer` refuses one with neither. The batch is `ask`'s output passed as it stands: the open questions, then one `Accept` question listing the drafts ready to accept.
    Enter a question's answer with `agentik-decisions answer N (--pick LABEL | --other TEXT) --source S [--area A | --no-entry]`; no other flag of step 3 applies. Then state to the owner, verbatim, the `Recorded:` lines it prints, or the draft it leaves.
-   Enter `Accept all` with `agentik-decisions accept N... --source S` for the drafts listed. Enter `Accept all but` with the same and one `--except N.K` for each statement the owner named in the answer's note or free text; with none named, record nothing. `Discuss first` records nothing.
+   Enter `Accept all` with `agentik-decisions accept N... --source S` for the drafts listed. Enter `Accept all but` with the same and one `--except N.K` for each statement the owner named in the answer's note or free text; with none named, record nothing. `Discuss first` records nothing. `accept` runs only in the main working tree, on the ledger's branch: run it there, never in a linked worktree, where it is refused.
    State the `Recorded:` and `Left in draft ADR M:` lines verbatim. A draft not recorded enters the next session's batch and is not asked again in this one.
 7. On a format-2 ledger, a `Preference` question asks whether P<n> still holds after two ADRs departed from it. Enter every pick with `agentik-decisions prefer confirm P<n> --source S`, so its count of departures starts again; `Keep P<n>` needs nothing more.
    For `Add the exceptions`, draft P<n>'s paragraph with the departures as cases where it yields, and file it with `agentik-decisions new`, its recommended option that paragraph. For `Reverse P<n>`, draft the reversed paragraph the same way, and name in the question's text the statements `agentik-decisions prefs --drawn P<n>` lists.

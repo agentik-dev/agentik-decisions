@@ -21,11 +21,12 @@ STATEMENT = "- 9.1 `spoold` MUST read `spoold.conf`."
 # what the pin (81ec21c) prints on fixture N; d66 keeps each byte for byte
 REFUSED = "\u2717 show        refused\n              %s\n"
 N_SHOW_99 = REFUSED % "show: no ADR 99 is in decisions or its proposed/"
-N_AREA = REFUSED % "show: no area 'nothing' is in force; the areas are Build"
+# s4f1 R5: refusals quote a name in backticks
+N_AREA = REFUSED % "show: no area `nothing` is in force; the areas are Build"
 N_FIND = "9.1 (Build) `spoold` MUST read `spoold.conf`.\n"
 N_DOCTOR = ("ok", "DECISIONS.md: format 2: 1 ADRs, 1 statements in force")
-N_LINT = ("render: the block for CLAUDE.md is 285 B; it is loaded on every turn\n"
-          "render: CLAUDE.md loads 215 B, comments aside and imports included; the ceiling "
+N_LINT = ("render: the block for CLAUDE.md is 324 B; it is loaded on every turn\n"
+          "render: CLAUDE.md loads 254 B, comments aside and imports included; the ceiling "
           "for a repo's file is 3,072 B\n")
 
 

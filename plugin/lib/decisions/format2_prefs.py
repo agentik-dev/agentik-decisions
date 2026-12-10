@@ -190,7 +190,8 @@ def _flag(name):
 
 
 def event_of(args, events):
-    """R2: the event of `prefer`'s arguments against the log `events`, dated today; a
+    """R2: the event of `prefer`'s arguments against the log `events`, dated today, or the
+    date of the line ahead where that is later (c3 r1 B1); a
     Refusal for a flag its kind does not take, an empty value or a missing identifier.
     What `preferences.check` refuses is left to it."""
     kind = args.kind
@@ -217,7 +218,11 @@ def event_of(args, events):
         raise Refusal("prefer %s names the preference it changes, P<n>; nothing written" % kind)
     else:
         ident = args.ident
-    event = {"event": "prefer", "id": ident, "kind": kind, "date": ask.today()}
+    # c3 r1 B1: dated no earlier than the line ahead, so `lint` never refuses the line
+    date, ahead = ask.today(), preferences.fold(events).revised if events else None
+    if isinstance(ahead, str) and preferences.DATE.match(ahead) and ahead > date:
+        date = ahead
+    event = {"event": "prefer", "id": ident, "kind": kind, "date": date}
     event.update(given)
     return event
 
@@ -284,10 +289,13 @@ def cmd_prefer(args, path, out, err):
     home, _asked = _records(path, "prefer")
     target, log = paths(home)
     if args.preview:
-        preview(out, target, *_built(args, log, path))
+        events, event, warnings = _built(args, log, path)
+        preview(out, target, events, event, _edited(target, events) + warnings)
         return _reversal(out, err, path, args)
     with held(os.path.join(home, ask.LOCK), ask.NEW_WAIT, err):
         events, event, warnings = _built(args, log, path)
+        # s4f2 R6: a hand edit is named before the write replaces it
+        err.writelines("prefer: warning: %s\n" % edit for edit in _edited(target, events))
         old = read_text(log) if os.path.exists(log) else ""
         if old and not old.endswith("\n"):
             old += "\n"
@@ -301,7 +309,8 @@ def cmd_prefer(args, path, out, err):
                 os.makedirs(folder, exist_ok=True)
             except OSError as exc:
                 raise Refusal("%s: unwritable: %s" % (folder, exc))
-            commit_texts([(log, old + preferences.line(event) + "\n"), (target, text)])
+            # review r1 B1: the file as rendered, in LF, even where it held CRLF
+            commit_texts([(log, old + preferences.line(event) + "\n"), (target, text, True)])
         except Refusal:
             if made and os.path.isdir(folder):
                 try:
@@ -315,6 +324,25 @@ def cmd_prefer(args, path, out, err):
                                                 _title(after, event["id"]), NAME,
                                                 os.path.getsize(target)))
     return _reversal(out, err, path, args)
+
+
+def as_rendered(target, text):
+    """Review r1 B1: True when the file at `target` holds `text` byte for byte, in UTF-8 with
+    its LF line ends; `read_text` would read a CRLF file as equal."""
+    try:
+        with open(target, "rb") as handle:
+            return handle.read() == text.encode("utf-8")
+    except OSError:
+        return False
+
+
+def _edited(target, events):
+    """s4f2 R6: one warning when PREFERENCES.md is there and differs from its render from
+    `events`, the log before this event; else none."""
+    if not os.path.exists(target) or as_rendered(target, preferences.render(events)):
+        return []
+    return ["%s differs from its render from the log; this write replaces the hand edit"
+            % display(target)]
 
 
 REVERSAL = "Statements in force drawn from %s, each stays in force:"
@@ -346,8 +374,24 @@ def problems(path, verb):
     target, log = paths(home)
     if not os.path.exists(log):
         return [NO_LOG] if os.path.exists(target) else []
-    events = events_of(log, verb, "")
-    return preferences.lint(read_text(target) if os.path.exists(target) else "", events)
+    try:
+        events = preferences.read(log)
+    except (Refusal, OSError) as exc:
+        # s4f2 R6, review r1 B3: a log that cannot be read for any reason, a denied read
+        # too, is one problem, exit 1, as a malformed ADR is
+        return [str(exc)]
+    name = display(target)
+    found = []
+    if os.path.exists(target):
+        with open(target, "rb") as handle:
+            if b"\r\n" in handle.read():
+                # s4f2 R6: the render writes LF; `read_text` would hide a CRLF file
+                found.append("%s differs from its render from the log: its lines end in "
+                             "CRLF, and the render's in LF." % name)
+    # s4f2 R6: the file named by its path, which may be in a records folder elsewhere
+    return found + [name + problem[len(NAME):] if problem.startswith(NAME + " differs")
+                    else problem for problem in preferences.lint(
+                        read_text(target) if os.path.exists(target) else "", events)]
 
 
 def in_order(state):
@@ -359,7 +403,8 @@ def in_order(state):
 
 
 def _one_line(text):
-    return " ".join((text or "").split())
+    """s4f2 R6: line breaks collapsed as the file collapses them, other blanks kept."""
+    return preferences._one_line(text)
 
 
 def entry(written, p):
@@ -450,17 +495,23 @@ def cmd_prefs(args, path, out, err):
             return _drawn(out, path, ident)
     home = home_of(path, "prefs")
     log = paths(home)[1] if home is not None else None
+    if args.lint and not args.idents:
+        # review r1 B3: a log that cannot be read is `problems`' one problem, exit 1
+        found = problems(path, "prefs")
+        try:
+            events = events_of(log, "prefs", "") if log is not None else []
+        except (Refusal, OSError):
+            events = None
+        out.writelines(problem + "\n" for problem in found)
+        if events is not None:
+            err.writelines("prefs: warning: %s\n" % w for w in preferences.warnings(events)
+                           + _unmatched(path, events))
+        return 1 if found else 0
     events = events_of(log, "prefs", "") if log is not None else []
     if views:
         return _departs(out, err, path, events, ident)
     if args.lint:
-        if args.idents:
-            raise Refusal("prefs: --lint checks the whole file and takes no P<n>")
-        found = problems(path, "prefs")
-        out.writelines(problem + "\n" for problem in found)
-        err.writelines("prefs: warning: %s\n" % w for w in preferences.warnings(events)
-                       + _unmatched(path, events))
-        return 1 if found else 0
+        raise Refusal("prefs: --lint checks the whole file and takes no P<n>")
     state = preferences.fold(events)
     shown = in_order(state)
     if not args.idents:
@@ -598,4 +649,4 @@ def stale(path, verb, err):
     if not events and not os.path.exists(target):
         return None
     text = preferences.render(events)
-    return target, text, os.path.exists(target) and read_text(target) == text
+    return target, text, as_rendered(target, text)
