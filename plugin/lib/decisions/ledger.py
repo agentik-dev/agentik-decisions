@@ -343,11 +343,12 @@ FLOW = re.compile(r"[ \t]*\{(.*)\}[ \t]*(?:#.*)?$")
 BLOCK_SCALAR = re.compile(r"(?:[^#]*?:|[ \t]*-)[ \t]+[|>][-+0-9]*[ \t]*(?:#.*)?$")
 
 
-def root_lines(lines):
+def root_lines(lines, every=False):
     """(line number, line) of each line of a front matter that may hold a key of its root
     mapping, `lines` starting at its opening `---` and read up to its closing one (r1 B1):
     a blank or comment line, a line of a `|` or `>` block scalar, and a line below a less
-    indented one are left out."""
+    indented one are left out. e5 R1: with `every`, a line below a less indented one is
+    kept."""
     low = block = None
     for n, line in enumerate(lines[1:], 2):
         if line.strip() == "---":
@@ -359,11 +360,68 @@ def root_lines(lines):
             block = None
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        if low is None or indent <= low:
+        if every or low is None or indent <= low:
             yield n, line
         low = indent if low is None else min(low, indent)
         if BLOCK_SCALAR.match(line):
             block = indent
+
+
+# e5 R1: a `format` value a YAML 1.1 reader takes as an integer (`0o`, as YAML 1.2 spells
+# octal, too), an explicit `? format` key and its `: value` line, and a merge key or alias
+YAML_INT = re.compile(r"[-+]?(?:0b[01_]+|0x[0-9a-fA-F_]+|0o[0-7_]+|0[0-7_]+|0|[1-9][0-9_]*)$")
+EXPLICIT = re.compile(r"[ \t]*\?[ \t]+([\"']?)format\1[ \t]*(?:#.*)?$", re.IGNORECASE)
+EXPLICIT_VALUE = re.compile(r"[ \t]*:(?:[ \t]+(.*))?$")
+# where a node starts: a line's start, after `[`, `{` or `,`, or after `:`, `-` or `?` and a
+# blank; a `*` inside a plain scalar is text
+ANCHORED = re.compile(r"(?:^|[\[{,]|[:?-][ \t])[ \t]*(?:<<[ \t]*:|\*[^\s,\[\]{}])")
+QUOTED = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'[^']*'")
+
+
+def bare(line):
+    """`line` with its quoted strings and its comment taken out (e5 R1)."""
+    text = QUOTED.sub("''", line)
+    cut = COMMENT.search(text)
+    return text[:cut.start()] if cut else text
+
+
+def reads_two(raw):
+    """True when a YAML reader takes the value `raw` as 2: the text "2", quoted or not, as
+    e2 R1 read it; e5 R1: or, unquoted, an integer YAML 1.1 reads as 2 (`02`, `+2`, `0x2`,
+    `0o2`, `0b10`, `2_`)."""
+    value = scalar(raw)
+    if value == "2":
+        return True
+    if raw.strip()[:1] in ("\"", "'") or len(value) > 64 or not YAML_INT.match(value):
+        return False
+    digits = value.replace("_", "")
+    sign, digits = (-1 if digits[:1] == "-" else 1), digits.lstrip("+-")
+    if digits[:2] in ("0b", "0x", "0o"):
+        base, digits = {"0b": 2, "0x": 16, "0o": 8}[digits[:2]], digits[2:]
+    else:
+        base = 8 if len(digits) > 1 and digits[0] == "0" else 10
+    return bool(digits) and sign * int(digits, base) == 2
+
+
+def flow_pairs(text):
+    """The raw values of the `format` keys of the flow mapping `text`, `{...}` on one line."""
+    flow = FLOW.match(text)
+    return [item.partition(":")[2] for item in (flow.group(1).split(",") if flow else ())
+            if item.partition(":")[1] and item.partition(":")[0].strip().strip("\"'").lower()
+            == "format"]
+
+
+def flow_span(lines, k):
+    """e5 R1: the flow mapping that opens at `lines[k]` and closes on a later line, its lines
+    joined by one space, else None."""
+    depth, joined = 0, []
+    for line in lines[k:]:
+        if line.strip() == "---" or (joined and depth <= 0):
+            break
+        text = bare(line)
+        depth += text.count("{") - text.count("}")
+        joined.append(text.strip())
+    return " ".join(joined) if len(joined) > 1 and depth == 0 else None
 
 
 def refuse_format(path, text, cwd=None, write=False):
@@ -372,7 +430,10 @@ def refuse_format(path, text, cwd=None, write=False):
     a YAML reader would read format 2: a second `format` key, a key after an unclosed
     front matter's `---`, the key in another case, indented under no less indented line,
     or quoted, or a flow mapping that holds it; a line of a block scalar is no key (r1 B1).
-    The refusal names the file and the line."""
+    e5 R1: also a flow mapping over several lines, an explicit `? format` key, a value YAML
+    1.1 reads as the integer 2, and, in a closed front matter that holds `format`, a merge
+    key or an alias, which this tool does not follow. The refusal names the file and the
+    line; a form over several lines is named by its first line and quoted on one."""
     value = format_of(text)
     if value != READ_FORMAT:
         raise FormatRefusal("%s: format %s is not read by agentik-decisions %s; install a "
@@ -380,18 +441,33 @@ def refuse_format(path, text, cwd=None, write=False):
     lines = text.splitlines()
     if not write or not lines or lines[0].lstrip("\ufeff").strip() != "---":
         return
-    for n, line in root_lines(lines):
-        found, flow = ANY_FORMAT_KEY.match(line), FLOW.match(line)
-        pairs = [found.group(2)] if found else [
-            item.partition(":")[2] for item in (flow.group(1).split(",") if flow else ())
-            if item.partition(":")[1] and item.partition(":")[0].strip().strip("\"'").lower()
-            == "format"]
-        if any(scalar(raw) == "2" for raw in pairs):
+    roots = list(root_lines(lines))
+    for k, (n, line) in enumerate(roots):
+        found, span = ANY_FORMAT_KEY.match(line), None
+        if found:
+            pairs = [found.group(2)]
+        elif EXPLICIT.match(line) and k + 1 < len(roots):
+            answer = EXPLICIT_VALUE.match(roots[k + 1][1])
+            pairs = [answer.group(1) or ""] if answer else []
+            span = "%s %s" % (line.strip(), roots[k + 1][1].strip())
+        else:
+            span = flow_span(lines, n - 1) if line.lstrip().startswith("{") else None
+            pairs = flow_pairs(span or line)
+        if any(reads_two(raw) for raw in pairs):
             raise FormatRefusal("%s:%d: a YAML reader takes `%s` as format 2, and this tool "
                                 "reads the ledger as format 1; write one lower-case `format:` "
                                 "key at the start of its line, inside a front matter closed "
                                 "by `---`; nothing written" % (display(path, cwd), n,
-                                                               line.strip()))
+                                                               span or line.strip()))
+    close = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+    if close is None or not any("format" in line.lower() for line in lines[1:close]):
+        return
+    for n, line in root_lines(lines, every=True):
+        if ANCHORED.search(bare(line)):
+            raise FormatRefusal("%s:%d: a YAML reader may take `%s` as format 2: this tool does "
+                                "not follow an alias or a merge key, and it reads the ledger "
+                                "as format 1; write the front matter with no alias or merge "
+                                "key; nothing written" % (display(path, cwd), n, line.strip()))
 
 
 def format_guard(path, cwd=None, write=False):
