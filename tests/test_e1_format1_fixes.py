@@ -132,7 +132,7 @@ class R2FormatOneNoClaude(Base):
         found = re.search(r"; `([^`]*)` writes it holding the block alone\n", out)
         self.assertIsNotNone(found, out)
         self.assertEqual(found.group(1), "agentik decisions render --ledger "
-                                         "~/'my work/spoold/DECISIONS.md'")
+                                         "'~/my work/spoold/DECISIONS.md'")  # r1 B2: as at the pin
         command = [os.path.expanduser(word) for word in shlex.split(found.group(1))]
         self.assertEqual(self.run_cli(*command[2:])[0], 0)
         self.assertTrue(self.read(os.path.join(repo, TARGET)).startswith(render.BEGIN))
@@ -199,6 +199,28 @@ class R3NoMarkers(Base):
                                 self.read(claude))
                 self.assertIn("render: ~/my work/spoold/CLAUDE.md is fresh\n",
                               self.ok("render", "--ledger", named))
+
+    def test_r3_format_one_tilde_as_at_the_pin(self):
+        # r1 B2 (ADR 8.1): a format-1 refusal and --check line quote a named `~/` ledger as at
+        # the pin, and the step they name runs, since `where` expands the `~`
+        one = self.home("my work", "spoold")
+        self.format_one(one)
+        claude = os.path.join(one, TARGET)
+        self.write(claude, HAND)
+        os.chdir(self.tmp)
+        named = "~/my work/spoold/DECISIONS.md"
+        step = "`agentik decisions init --ledger '~/my work/spoold/DECISIONS.md'` adds it"
+        code, out, err = self.run_cli("render", "--ledger", named)
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("render: ~/my work/spoold/CLAUDE.md holds no generated block, and render "
+                      "only rewrites a block that is there; nothing written; %s\n" % step, err)
+        code, out, err = self.run_cli("render", "--check", "--ledger", named)
+        self.assertEqual(code, 1, out + err)
+        self.assertTrue(out.startswith("render: ~/my work/spoold/CLAUDE.md holds no generated "
+                                       "block; %s\n" % step), out)
+        command = shlex.split(step.split("`")[1])
+        self.assertEqual(self.run_cli(*command[2:])[0], 0)
+        self.assertTrue(self.read(claude).startswith(HAND + "\n" + render.BEGIN))
 
     def test_r3_both_formats_and_the_refusals(self):
         # format 1: the named init adds the block, as at the pin

@@ -823,12 +823,14 @@ def render_block(args, ledger, path, out, err):
         os.path.realpath(os.path.dirname(os.path.abspath(path)))
     if not holds_markers(old) and (args.check or not alone):
         # dc2 R1 to R3: render rewrites a block that is there and adds one only where R2 says
-        # e1 R3 (c2 N5): the named `init` runs on both formats; a `~/` stays outside quotes
-        state, after = invited(target, path, getattr(args, "ledger", None), shell_word)
+        # c2 r1 N2: a format-2 hint keeps a named ledger's `~/` outside the quotes; e1 r1 B2
+        # (ADR 8.1): a format-1 hint quotes it as at the pin, where `~` expands all the same
+        word = shell_word if getattr(ledger, "block_lines", None) is not None else shlex.quote
+        state, after = invited(target, path, getattr(args, "ledger", None), word)
         if alone:
             named = getattr(args, "ledger", None)
             after = "`agentik decisions render%s` writes it holding the block alone" % (
-                " --ledger %s" % shell_word(named) if named else "")
+                " --ledger %s" % word(named) if named else "")
         if args.check:
             out.write("render: %s %s; %s\n" % (display(target), state, after))
             measure(out, target, apply(old, block(ledger, path, target), display(target)),

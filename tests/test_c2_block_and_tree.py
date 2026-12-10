@@ -228,7 +228,7 @@ class R2NoClaude(Base):
             "render: %s is absent; `agentik decisions render --ledger %s` writes it holding "
             "the block alone\n" % (
                 render.display(os.path.join(os.path.dirname(ledger), TARGET)),
-                tree.shell_word(ledger))), out)
+                shlex.quote(ledger))), out)
 
     def test_r2_init_names_render(self):
         repo = self.repo()
