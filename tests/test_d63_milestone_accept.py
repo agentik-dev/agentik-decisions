@@ -314,7 +314,10 @@ class Logged(Base):
         self.build_d()
         self.accepted("--results", self.report())
         accept = "%s milestone-accept 2 %s; log 6" % (TODAY, SOURCE)
-        self.assertEqual(self.lines("log")[-1], accept)
+        # s4f1 R2: `log` prints by date, and the fixture's other lines are dated 2027
+        logged = self.lines("log")
+        self.assertIn(accept, logged)
+        self.assertEqual(logged, sorted(logged, key=lambda line: line[:10]))
         self.assertEqual(self.lines("log", "--milestone", "2"), [
             "%s milestone-open 2 Diagnostics for operators" % TODAY, accept,
             "in force at its acceptance:", "4.1   in force", "9.1   proven"])

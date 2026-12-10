@@ -47,6 +47,9 @@ NEW = ["new", "--title", "Indent", "--stands", "Files mix both.", "--choice", "W
        "Tabs: all files move to tabs", "--recommend", "Spaces: most files use them."]
 TAIL = ": format 2 is not read by agentik-decisions %s; install a version that reads it" % VERSION
 SENTENCE = re.compile(r"\S*DECISIONS\.md" + re.escape(TAIL))
+# s4f1 R1: a verb on a format-2 file with no `decisions/` beside it names the missing folder
+FOLDERLESS = re.compile(r"\S*DECISIONS\.md: format 2 reads its ADRs from \S*decisions/, and "
+                        r"there is no such folder")
 
 
 def snapshot(*roots):
@@ -94,13 +97,13 @@ class Base(Hermetic):
         return code, out.getvalue(), err.getvalue()
 
     def refused(self, argv, roots):
-        """`argv` exits 2 with R2's sentence and every file under `roots` is unchanged."""
+        """`argv` exits 2 with s4f1 R1's sentence and every file under `roots` is unchanged."""
         before = snapshot(*roots)
         code, out, err = self.run_cli(*argv)
         said = " ".join((out + err).split())
         with self.subTest(argv=argv):
             self.assertEqual(code, 2, said)
-            self.assertRegex(said, SENTENCE)
+            self.assertRegex(said, FOLDERLESS)
             self.assertEqual(snapshot(*roots), before)
 
 

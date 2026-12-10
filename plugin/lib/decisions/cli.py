@@ -429,7 +429,7 @@ PLAIN = re.compile(r"[A-Za-z0-9._-]+\Z")
 NEAR = 0.6  # difflib's cutoff, as the suite's (row sc4 R4)
 
 GROUPS = (
-    ("ledger", ("show", "find", "new", "ask", "answer", "render", "init", "migrate",
+    ("ledger", ("show", "find", "log", "new", "ask", "answer", "render", "init", "migrate",
                 "convert"),
      "read, ask, answer, and render DECISIONS.md"),
     ("records", ("backlog", "questions", "reply", "expire", "analyze", "audit", "rows"),
@@ -1212,6 +1212,10 @@ def main(argv=None, out=None, err=None):
     )
     records_reset()  # rr4: each call resolves a repo's records afresh
     word = first_word(rest)
+    # s4f1 R4: `--title ---`; review r1 N1: only for a verb that takes --title, so every
+    # other verb's usage error names the words as given
+    if word in TITLED:
+        rest = dashed_titles(rest)
     if word == "help":
         return _handle_builtin_help(rest, t)
     if word == "version":
@@ -1286,7 +1290,7 @@ def main(argv=None, out=None, err=None):
                 # d64 R1: one line says the ledger is format 2 already
                 migrate.refuse_format2(named, os.getcwd(), "--import" if getattr(
                     args, "import_", False) else "--plan")
-            path = format2.located(named, os.getcwd())
+            path = format2.located(named, os.getcwd(), refuse=True)
             if path is None:
                 raise
             return dispatch2(args, path, out, err)
@@ -1313,6 +1317,27 @@ def main(argv=None, out=None, err=None):
 
 
 IDENT = re.compile(r"P[1-9][0-9]*\Z")
+# s4f1 R4: a title of dashes alone, which argparse would read as an option
+DASHES = re.compile(r"-{3,}\Z")
+# review r1 N1: the verbs that take --title
+TITLED = ("new", "answer", "propose", "prefer", "milestone")
+
+
+def dashed_titles(argv):
+    """s4f1 R4: `argv` with each `--title` followed by a word of three or more dashes joined
+    as `--title=<word>`, so `--title ---` names the title `---`, as `--title=---` does.
+    Review r1 B3: the words from `--` on are positional, and stay as they are."""
+    out, i = [], 0
+    while i < len(argv):
+        if argv[i] == "--":
+            return out + argv[i:]
+        if argv[i] == "--title" and i + 1 < len(argv) and DASHES.match(argv[i + 1]):
+            out.append("--title=" + argv[i + 1])
+            i += 2
+            continue
+        out.append(argv[i])
+        i += 1
+    return out
 
 
 def asked_arg(text):
@@ -1380,8 +1405,11 @@ VERBS = {"show": cmd_show, "find": cmd_find, "new": cmd_new, "ask": cmd_ask,
          "backlog": cmd_backlog, "questions": cmd_questions, "reply": cmd_reply,
          "expire": cmd_expire,
          "analyze": cmd_analyze, "audit": cmd_audit, "migrate": migrate.cmd_migrate,
-         "convert": convert.cmd_convert, "rows": cmd_rows, "describe": cmd_describe, "install-cli": cmd_install_cli}
-# d47 R1: the verbs of a format-2 ledger; `log` is theirs alone, so it is in no help list
+         "convert": convert.cmd_convert, "log": format2.cmd_log, "rows": cmd_rows,
+         "describe": cmd_describe, "install-cli": cmd_install_cli}
+# d47 R1: the verbs of a format-2 ledger. s4f1 R1: `log` reads a format-2 ledger alone, and
+# `format1_only` refuses it on format 1 before VERBS is read; it is in the help lists all
+# the same
 VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.cmd_render,
           "log": format2.cmd_log, "reply": cmd_reply, "propose": format2.cmd_propose,
           "accept": format2.cmd_accept, "reject": format2.cmd_reject,
