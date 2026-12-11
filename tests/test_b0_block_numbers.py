@@ -5,16 +5,12 @@ tree's file of a ledger with no prose ADR to the pin's; `check` runs `render` th
 `render --check`. The project is the made-up print daemon `spoold`; every folder is made under
 a temp dir."""
 
-import hashlib
 import os
-import shutil
-import tempfile
 import unittest
 
-from decisions import adrlog, format2
-from tests.test_a2_prose_views import P22, P25, PROSE, S61, S251, STATEMENTS, Ledger
+from decisions import format2
+from tests.test_a2_prose_views import P22, PROSE, STATEMENTS, Ledger
 from tests.test_d46_adr_log import prose
-from tests.hermetic import OWN
 from tests.test_d48_format2_writes import FRONT, Base, git
 
 AREAS = "---\nformat: 2\nblock: areas\n---\n"
@@ -38,20 +34,6 @@ class R1Numbers(Prose):
     between parts are kept."""
     # c2 R1: the prose tests, on the prose form of the shared fixture
     PROSE = ("test_r1_a_decision_stays_verbatim", "test_r1_by_areas_the_block_numbers_too")
-
-    def test_r1_the_block_numbers_each_decision(self):
-        every, _others, _lead = format2.block_lines(FRONT, self.state())
-        self.assertEqual(every, [
-            "- 6.1 " + S61, "",
-            "22. **Sessions read both config places.** " + P22, "",
-            "26. **Sessions log their jobs.** " + P26, "",
-            "27. **Sessions read two places?**\n\n" + P27])
-
-    def test_r1_the_tree_file_numbers_each_decision(self):
-        view = format2.View(FRONT, self.state())
-        self.assertEqual(view.tree_lines, ["- 15.1 " + S251, "",
-                                           "25. **No temp files.** " + P25, "",
-                                           "28. **Numbered files.** " + P28])
 
     def test_r1_by_areas_the_block_numbers_too(self):
         self.assertEqual(format2.block_lines(AREAS, self.state())[0],
@@ -88,26 +70,6 @@ PIN_DIGEST = "c04456f236a2f9297937c0a71bd37ba6edae502e122777bfe35c8d0de0811cfb"
 class Unchanged(Ledger):
     """On a ledger with no prose ADR, the block and the tree's file are the pin's."""
 
-    def test_unchanged_statements_of_every_kind(self):
-        found = hashlib.sha256(repr(outputs(self.state())).encode("utf-8")).hexdigest()
-        self.assertEqual(found, PIN_DIGEST)
-
-    def test_unchanged_on_a_copy_of_this_repos_decisions(self):
-        here = os.path.join(OWN, "decisions")
-        tmp = tempfile.mkdtemp(prefix="decisions-b0-")
-        self.addCleanup(shutil.rmtree, tmp)
-        copy = os.path.join(tmp, "decisions")
-        shutil.copytree(here, copy)
-        state = adrlog.fold(copy)
-        self.assertEqual(adrlog.in_prose(state), [], "the proof needs a ledger with no prose ADR")
-        found = format2.view_areas(state)
-        every, others, lead = format2.block_lines(FRONT, state)
-        self.assertEqual(every, pin_every(found, format2.EVERY_SESSION))
-        self.assertTrue(others and lead)
-        self.assertEqual(format2.View(FRONT, state).tree_lines,
-                         pin_every(found, format2.TREE_SESSION))
-
-
 class Check(Base):
     """Row 3: `render --check` after `render` exits 0 with an Every session prose ADR."""
 
@@ -119,7 +81,7 @@ class Check(Base):
         folder = os.path.join(self.decisions, "proposed")
         path = os.path.join(folder, sorted(os.listdir(folder))[-1])
         number = int(path.rsplit("/", 1)[1][:4])
-        self.write(path, self.read(path).replace(format2.PLACEHOLDER % number, P22))
+        self.write(path, self.read(path).replace(format2.PROSE_PLACEHOLDER, P22))
         self.ok("accept", str(number), "--source", "the owner")
         self.ok("render")
         return number, self.read(os.path.join(repo, "CLAUDE.md"))

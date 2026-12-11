@@ -33,19 +33,6 @@ HOLDS_OPERATIONS = "a conversion draft's decision holds operations"
 class F1Convert(ConvertBase):
     """B1: a conversion draft whose `## Decision` is prose is refused, nothing written."""
 
-    def test_f1_preview_refuses_a_prose_draft(self):
-        said = self.preview_refused(PROSE_DRAFT, HOLDS_OPERATIONS,
-                                    "proposed/0002-three-limits.md:")
-        self.assertNotIn("Traceback", said)
-
-    def test_f1_source_refuses_a_prose_draft(self):
-        self.converted_setup()
-        self.write_d2(PROSE_DRAFT)
-        said = self.refused("convert", "2", "--source", "the owner")
-        self.assertIn(HOLDS_OPERATIONS, said)
-        self.assertIn("nothing written", said)
-
-
 BODIES = (
     ("retires", "- retires the old cap. Each limit is a setting.", "`- retires `"),
     ("own", "- 2.5 `spoold` MUST keep three limits.", "`- 2.5 `"),

@@ -43,7 +43,7 @@ class R1AreaSize(Repo):
 
     def test_r1_a_long_adr_in_prose_is_warned(self):
         self.accepted(20, prose(20, LONG.strip(), area="Spool", title="Spool files are kept"))
-        size = len(format2.area_part("Spool", [], [(20, "Spool files are kept", LONG.strip())])
+        size = len(format2.area_part("Spool", [(20, "Spool files are kept", LONG.strip())])
                    .encode("utf-8"))
         self.assertGreater(size, format2.AREA_LIMIT)
         code, out, err = self.run_cli("render", "--lint")
@@ -81,26 +81,6 @@ class R2Marker(Repo):
 class R3Drafts(Repo):
     """R3: `render --lint` and `--check` read each draft with the text checks of `accept
     --preview`."""
-
-    def test_r3_two_keywords_fail_the_lint_and_the_check(self):
-        self.ok("render")
-        self.draft(20, TWO)
-        for flag in ("--lint", "--check"):
-            with self.subTest(flag=flag):
-                code, out, err = self.run_cli("render", flag)
-                self.assertEqual(code, 1, out + err)
-                self.assertIn("decisions/proposed/0020-draft.md: Statement 20.1 is refused: 2 "
-                              "RFC 2119 keywords (MUST, MAY), where one is allowed.", out)
-
-    def test_r3_a_precise_draft_passes(self):
-        self.ok("render")
-        self.draft(20, ONE)
-        for flag in ("--lint", "--check"):
-            with self.subTest(flag=flag):
-                code, out, err = self.run_cli("render", flag)
-                self.assertEqual(code, 0, out + err)
-                self.assertNotIn("0020-draft.md", out)
-
 
 class Imported(D65Base):
     """Fixture L, its Proposed entry numbered 7, before and after `migrate --import`."""

@@ -19,8 +19,7 @@ PIN = (
     ("new", "the four-part question and its Proposed line", False),
     ("ask", "the open questions as AskUserQuestion calls, in JSON", False),
     ("answer", "the owner's answer to question N, into the ledger", False),
-    ("render", "the lint (--lint counts imported ADRs), then the block rewritten in a "
-               "CLAUDE.md", False),
+    ("render", "the lint, then the block rewritten in a CLAUDE.md", False),
     ("init", "an empty ledger and its block in the CLAUDE.md beside it", False),
     ("doctor", "check this machine and this repo", False),
     ("backlog", "each repo's NICE_TO_HAVE.md against its build order", False),
@@ -31,8 +30,6 @@ PIN = (
     ("analyze", "what a repo's history says: churn, from git", False),
     ("audit", "the ledger's retire and rewrite candidates", False),
     ("migrate", "--plan [N]: what an import of this format-1 ledger would do", False),
-    ("convert", "N --draft, --preview or --source S: imported ADR N's draft, preview or "
-                "rewrite", False),
     ("log", "a format-2 ledger's events, oldest first", False),
     ("rows", "each build row's stage from its records and git", True),
     ("describe", "this tool and its settings here, as JSON for the suite", False),

@@ -10,7 +10,7 @@ import unittest
 
 from decisions import adr, adrlog
 from tests import test_d56_preferences_hierarchy as d56
-from tests.builders import CONVERT_SOURCE as SOURCE, D2, DATE, OWN, D67bBase as Base
+from tests.builders import D2, DATE, OWN, D67bBase as Base
 
 DOC = OWN % ""
 # c2 R1: DOC in prose
@@ -25,10 +25,6 @@ def fronted(text, *lines):
     return text.replace("\n---\n# ADR", "\n%s\n---\n# ADR" % "\n".join(lines), 1)
 
 
-def refused(sentence):
-    return adr.precise(sentence)[0]
-
-
 class R1(unittest.TestCase):
     """R1: a byte-order mark is `Malformed` at line 1, naming the mark."""
 
@@ -38,93 +34,10 @@ class R1(unittest.TestCase):
         self.assertEqual(caught.exception.line, 1)
         self.assertIn("byte-order mark", caught.exception.message)
 
-    def test_r1_retires_n0_still_parses(self):
-        parsed = adr.parse(DOC.replace("from `spoold.conf`.\n",
-                                       "from `spoold.conf`.\n- retires 2.0\n"))
-        self.assertEqual(parsed.removes, {"2.0": ("retires", None)})
-
-
-class R2(unittest.TestCase):
-    """R2: `precise` and note N5's cases."""
-
-    def test_r2_underscores_count_as_the_keyword(self):
-        for word in ("_MUST_", "__MUST__", "*MUST*"):
-            self.assertEqual(refused("`spoold` %s log each job." % word), [], word)
-
-    def test_r2_a_keyword_joined_by_a_hyphen_is_not_the_keyword(self):
-        self.assertEqual(refused("`spoold` MUST-NOT log a job, and MAY log a queue."), [])
-        self.assertEqual(refused("`spoold` MUST log a SHOULD-level job."), [])
-        self.assertIn("no RFC 2119 keyword", refused("`spoold` MUST-NOT log a job.")[0])
-
-    def test_r2_verified_by_is_refused(self):
-        self.assertIn("a `verified by` clause: the test names its statement, not the reverse",
-                      refused("`spoold` MUST log each job, verified-by the queue tests."))
-
-    def test_r2_an_inverted_pair_sets_aside_nothing(self):
-        many = "2 RFC 2119 keywords (MUST, SHOULD), where one is allowed"
-        self.assertEqual(refused('`spoold` MUST serve x" and SHOULD log "y.'), [many])
-        # s4a r1 N1: backticks pair as Markdown pairs them, so this pair is a code span
-        self.assertEqual(refused("spoold MUST serve x` and SHOULD log `y."), [])
-
-    def test_r2_spans_in_order_are_still_set_aside(self):
-        self.assertEqual(refused('`spoold` MUST log "SHOULD" as text, and `MAY` too.'), [])
-
-
-class N1(unittest.TestCase):
-    """Review 1 N1: a code span is set aside as Markdown pairs it; quotes keep R2's
-    flanking."""
-
-    def test_n1_a_word_character_beside_a_code_span(self):
-        self.assertEqual(refused("The `MAY`s field MUST hold `x`."), [])
-        self.assertEqual(refused("Each `spoold`'s queue MUST hold `x`."), [])
-        warnings = adr.precise("The tool MUST print `2026-01-01`x.")[1]
-        self.assertFalse([w for w in warnings if w.startswith("the date")], warnings)
-
-    def test_n1_a_blank_inside_a_code_span(self):
-        self.assertEqual(refused("The tool writes ` MUST ` and MUST print `x`."), [])
-
-    def test_n1_runs_of_backticks_pair_by_length(self):
-        self.assertEqual(refused("The tool MUST print `` `MAY` ``."), [])
-        self.assertEqual(refused("The tool MUST print ``MAY``."), [])
-        many = "2 RFC 2119 keywords (MUST, MAY), where one is allowed"
-        # a run with no closer of its length is literal text
-        self.assertEqual(refused("The tool MUST print `x MAY"), [many])
-        self.assertEqual(refused("The tool MUST print ``x` MAY"), [many])
-
-    def test_n1_quotes_keep_their_flanking(self):
-        many = "2 RFC 2119 keywords (MUST, SHOULD), where one is allowed"
-        self.assertEqual(refused('`spoold` MUST serve x" and SHOULD log "y.'), [many])
-        self.assertEqual(refused('`spoold` MUST log "SHOULD" as text.'), [])
-
-
-class N2(unittest.TestCase):
-    """Review 1 N2: underscores count only in pairs, as `*` does."""
-
-    def test_n2_three_underscores_count(self):
-        self.assertEqual(refused("`spoold` ___MUST___ log each job."), [])
-        self.assertEqual(refused("`spoold` ___MUST___ log each job and MAY drop it."),
-                         ["2 RFC 2119 keywords (MUST, MAY), where one is allowed"])
-
-    def test_n2_one_sided_underscores_count_as_no_keyword(self):
-        none = refused("`spoold` _MUST log each job.")
-        for sentence in ("`spoold` _MUST log each job.", "`spoold` MUST_ log each job.",
-                         "`spoold` __MUST_ log each job."):
-            self.assertEqual(refused(sentence), none, sentence)
-        self.assertIn("no RFC 2119 keyword", none[0])
-
-
 class R3(Base):
     """R3: every `*.md` of `proposed/` is numbered; `with_status` takes bytes."""
     # c2 R1: the prose tests, on the prose form of the shared fixture
     PROSE = ("test_r3_a_draft_with_no_number_anywhere",)
-
-    def test_r3_a_draft_of_any_name(self):
-        self.converted_setup()
-        self.write_d2()
-        os.rename(self.path("decisions", "proposed", self.D2_NAME),
-                  self.path("decisions", "proposed", "draft-two.md"))
-        self.assertEqual(self.one_problem(), "ADR 2: one number names %s, proposed/draft-two.md"
-                         % self.name_of(2))
 
     def test_r3_a_draft_with_no_number_anywhere(self):
         self.converted_setup()
@@ -190,63 +103,6 @@ class R6(Base):
             self.set_line(0, dict(self.log()[0], next=low))
             self.assertEqual(self.one_problem(), "log.jsonl:1: the migrate line's next %d is "
                              "not above 8, a number the archive holds" % low)
-
-    def test_r6_an_accept_line_for_a_file_that_adds_n0(self):
-        self.converted_setup()
-        text = adr.with_status(DOC.replace("9.1", "9.0"), "accepted")
-        self.write(os.path.join("decisions", TEN), text)
-        self.append(adrlog.record("accept", adr.parse(text), text, DATE, SOURCE))
-        self.assertIn("ADR 9: log.jsonl:7 accepts it, and its file adds 9.0, which an import "
-                      "line alone adds", adrlog.lint(self.path("decisions")))
-
-    def test_r6_a_draft_that_adds_n0_parses_as_at_the_pin(self):
-        self.assertEqual(adr.parse(DOC.replace("9.1", "9.0")).adds,
-                         {"9.0": "`spoold` MUST read its limits from `spoold.conf`."})
-
-
-class R7(unittest.TestCase):
-    """R7: a range's start is compared by its length first."""
-
-    def test_r7_a_start_of_5000_digits(self):
-        with self.assertRaises(adr.Malformed) as caught:
-            adr.parse(D2 + "- 2.%s to 2.3: x\n" % ("1" * 5000))
-        self.assertTrue(caught.exception.message.startswith("not a coverage row"))
-
-
-class R8(Base):
-    """R8: an ADR event with no `date` is `Unreadable`."""
-
-    def test_r8_read_refuses_each_event_with_no_date(self):
-        place = tempfile.mkdtemp(prefix="decisions-s4a-")
-        self.addCleanup(shutil.rmtree, place, True)
-        log = os.path.join(place, adrlog.LOG)
-        for kind in ("accept", "reject", "import", "convert"):
-            with open(log, "w", encoding="utf-8") as handle:
-                handle.write('{"event":"%s","adr":2,"digest":"sha256:0"}\n' % kind)
-            with self.assertRaises(adrlog.Unreadable) as caught:
-                adrlog.read(log)
-            self.assertEqual(str(caught.exception), "%s:1: a%s %s line needs a date"
-                             % (log, "n" if kind[0] in "ai" else "", kind))
-
-    def test_r8_log_refuses(self):
-        self.converted_2()
-        event = dict(self.log()[6])
-        del event["date"]
-        self.set_line(6, event)
-        self.assertEqual(self.check(1), ["log.jsonl:7: a convert line needs a date"])
-        for argv in (("log",), ("log", "2"), ("log", "2.0")):
-            self.assertIn("log.jsonl:7: a convert line needs a date", self.refused(*argv))
-
-
-class R9(Base):
-    """R9: one lint line for a second import line after a convert line."""
-
-    def test_r9_import_convert_import(self):
-        self.converted_2()
-        self.append(self.log()[2])
-        self.assertEqual(self.one_problem(),
-                         "log.jsonl:8: a second digest line for ADR 2, whose first is line 3")
-
 
 class R10(Base):
     """R10: an `archive/` with no `migrate` line; an archive file that cannot be read."""

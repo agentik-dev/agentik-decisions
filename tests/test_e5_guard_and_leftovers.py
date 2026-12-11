@@ -233,6 +233,8 @@ class R3Link(C2Base):
     """R3 (n281): on a format-2 ledger, a CLAUDE.md that is a link to nothing: `render` and
     `init` refuse alike, naming the link and its missing target, and neither names the
     other; nothing is written."""
+    # c3 R1: a decision is prose, so the fixture is the prose form
+    PROSE = True
 
     def linked(self, name="gone.md"):
         repo = self.repo()
@@ -280,6 +282,8 @@ class R3Link(C2Base):
 class R4InitFormat2(C2Base):
     """R4 (e1's leftover): `init --format 2` on a format-2 ledger refuses as 0.46.1 (82dff41)
     did, though `cmd_init` now calls `where()` before the `--format 2` branch."""
+    # c3 R1: a decision is prose, so the fixture is the prose form
+    PROSE = True
 
     def refused(self, argv, text):
         before = snapshot(self.tmp)

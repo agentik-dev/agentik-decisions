@@ -26,7 +26,7 @@ from .ledger import EVERY_SESSION, HEADING, TREE_SESSION, Area, display, format_
 from .ledger import NAME as LEDGER_NAME, parse as parse_ledger
 
 __all__ = ["FOLDER", "folder_of", "located", "front_matter", "front_value", "live_view",
-           "areas", "block_lines", "View", "problems_of", "cmd_render", "cmd_show",
+           "block_lines", "View", "problems_of", "cmd_render", "cmd_show",
            "cmd_find", "cmd_log", "doctor_line", "next_number", "gate_targets", "list_gates",
            "main_tree_only", "cmd_propose", "cmd_accept", "cmd_reject"]
 
@@ -106,11 +106,6 @@ RELEASED_HEAD = ("This ledger was released at `%s/%s:%d`; its statements are in 
                  "and `agentik spec statements` prints them.")
 
 
-def ident_key(ident):
-    """A statement identifier `N.K` as numbers, for ordering."""
-    return tuple(int(part) for part in ident.split("."))
-
-
 def area_key(name):
     """R3: `Every session` first, `Every session of the tree` second, the others by name,
     case folded."""
@@ -120,42 +115,26 @@ def area_key(name):
     return rank, folded, name
 
 
-def areas(state):
-    """[(area, [(N.K, sentence)])] of the statements in force of `state`, in R3's order."""
-    found = collections.defaultdict(list)
-    for ident, (sentence, _number, area) in state.live.items():
-        found[area].append((ident, sentence))
-    return [(area, sorted(found[area], key=lambda item: ident_key(item[0])))
-            for area in sorted(found, key=area_key)]
-
-
-def area_text(area, items):
-    """One area of the live view: its heading and its statements."""
-    return "### %s\n%s" % (area, "".join("- %s %s\n" % item for item in items))
-
-
 def view_areas(state):
-    """a2 R1: [(area, [(N.K, sentence)], [(N, title, decision)])] in R3's order: each area's
-    statements in force and its ADRs in prose in force, by number. An area that holds only
-    ADRs in prose is among them."""
-    found, prose = dict(areas(state)), collections.defaultdict(list)
+    """a2 R1: [(area, [(N, title, decision)])] in R3's order: each area's ADRs in prose in
+    force, by number. c3 R4: an area holds ADRs in prose alone."""
+    prose = collections.defaultdict(list)
     for number, parsed in adrlog.in_prose(state):
         prose[parsed.area].append((number, parsed.title, parsed.prose))
-    return [(area, found.get(area, []), prose.get(area, []))
-            for area in sorted(set(found) | set(prose), key=area_key)]
+    return [(area, prose[area]) for area in sorted(prose, key=area_key)]
 
 
-def area_part(area, items, prose):
-    """a2 R1: one area of the live view: `area_text`, then for each ADR in prose a heading
+def area_part(area, prose):
+    """a2 R1: one area of the live view: its heading, then for each ADR in prose a heading
     `#### ADR N: Title` and its decision, each after a blank line."""
-    return area_text(area, items) + "".join("\n#### ADR %d: %s\n\n%s\n" % each
-                                            for each in prose)
+    return "### %s\n" % area + "".join("\n#### ADR %d: %s\n\n%s\n" % each
+                                         for each in prose)
 
 
 def live_view(ledger_text, state):
     """R3: `DECISIONS.md` as rendered from `state`: the front matter of `ledger_text` byte
-    for byte, the title, the comment line, `## In force`, then each area with a statement
-    in force. a2 R1: or with an ADR in prose in force, after the area's statements. s4f6
+    for byte, the title, the comment line, `## In force`, then each area with an ADR in
+    prose in force (a2 R1). s4f6
     R2: in a released ledger, `RELEASED_HEAD` under the comment, with its first release
     line."""
     head = COMMENT + "\n"
@@ -168,7 +147,7 @@ def live_view(ledger_text, state):
 
 
 # R4: the lead line before the block's second part, with format 1's `show N` command; d68
-# R2: `other` only after one or more Every session statements
+# R2: `other` only after one or more Every session ADRs
 LEAD = "The other ADRs in force, one line each; `%s` reads one."
 LEAD_AREAS = "The other areas in force, one line each, with their ADRs; `%s` reads one ADR."
 LEAD_ALONE = "The ADRs in force, one line each; `%s` reads one."
@@ -177,15 +156,14 @@ Named = collections.namedtuple("Named", "name")
 
 
 def _every(found, area):
-    """The statements of `area` as lines; a2 R2: with `found` from `view_areas`, then each of
-    its ADRs in prose's decision verbatim, after a blank line where a line comes before.
+    """a2 R2: with `found` from `view_areas`, each of `area`'s ADRs in prose's decision
+    verbatim as lines, after a blank line where a line comes before.
     b0 R1: each decision after its number and title, as format 1's `N. **Title.** text`: on
     the title's line, or after a blank line when its first line opens a Markdown block (a
     list item, a quote, a table, a fence, HTML or an indent)."""
     lines = []
-    for name, items, prose in found:
+    for name, prose in found:
         if name.casefold() == area.casefold():
-            lines += ["- %s %s" % item for item in items]
             for number, title, decision in prose:
                 lines += [""] if lines else []
                 head = "%d. **%s%s**" % (number, title,
@@ -196,15 +174,14 @@ def _every(found, area):
 
 
 def block_lines(ledger_text, state):
-    """R4: (the Every session statements verbatim, one line per other ADR in force or, with
+    """R4: (the Every session decisions verbatim, one line per other ADR in force or, with
     `block: areas` in the front matter, per other area, the lead line) for `render.block`.
     The tree's area is the folder file's, never the block's. a2 R2: the decision of each
-    Every session ADR in prose verbatim, after the statements; each other ADR in prose in
-    force among the other ADRs, by number."""
+    Every session ADR in prose verbatim; each other ADR in prose in force among the other
+    ADRs, by number."""
     found = view_areas(state)
-    rest = [(name, sorted({state.live[ident][1] for ident, _ in items} |
-                          {number for number, _, _ in prose}))
-            for name, items, prose in found if area_key(name)[0] == 2]
+    rest = [(name, [number for number, _, _ in prose])
+            for name, prose in found if area_key(name)[0] == 2]
     every = _every(found, EVERY_SESSION)
     if front_value(ledger_text, "block") == "areas":
         others = ["- %s: ADRs %s" % (name, ", ".join(str(n) for n in numbers))
@@ -217,8 +194,8 @@ def block_lines(ledger_text, state):
 
 def tree_area(state):
     """The area name of the lowest accepted ADR of `Every session of the tree`, or None
-    when no ADR of that area was ever accepted (one with an accept line and no reject
-    line, its statements in force or not)."""
+    when no ADR of that area was ever accepted (one with an accept or import line and no
+    reject line, in force or not)."""
     for number in sorted(state.adrs):
         kinds = {event["event"] for _, event in state.logged.get(number, ())}
         area = state.adrs[number].area or ""
@@ -233,7 +210,7 @@ class View:
     live view's `areas` by name, no entries (so `title_warnings` finds nothing), and the
     lines of the block and of the tree's file (R4). The tree's area stays listed once an
     ADR of it was accepted, as format 1 keeps an emptied section's heading, so its file is
-    rewritten with no statement and an hq keeps its ceiling (review r1 F3)."""
+    rewritten with no ADR and an hq keeps its ceiling (review r1 F3)."""
 
     def __init__(self, ledger_text, state):
         found = view_areas(state)  # a2 R2: an area of ADRs in prose alone among them
@@ -253,7 +230,7 @@ def marker_lines(found):
     equals the block's BEGIN or END marker, blanks aside; `found` as `view_areas` gives it.
     `render.one_block` refuses the block on the first."""
     from . import render  # render imports nothing of this module; read late all the same
-    return [(number, line.strip()) for name, _items, prose in found
+    return [(number, line.strip()) for name, prose in found
             if name.casefold() == EVERY_SESSION.casefold()
             for number, _title, decision in prose for line in decision.splitlines()
             if line.strip() in (render.BEGIN, render.END)]
@@ -337,31 +314,6 @@ def cmd_render(args, path, out, err):
         return _render(args, path, out, err)
 
 
-def draft_problems(path, folder):
-    """s4f3 R3: `accept --preview`'s check of each statement's text, `adr.precise`, on each
-    draft of `proposed/` that parses, as `render --lint` and `--check` read it: one finding
-    per refused statement, the draft's file and the refusal's words. A draft that does not
-    parse is the folder lint's (I3), and nothing is written."""
-    rules = vocabulary(path)[0]
-    place = os.path.join(folder, DRAFTS)
-    found = []
-    for name in sorted(os.listdir(place)) if os.path.isdir(place) else ():
-        draft = os.path.join(place, name)
-        if not adrlog.ADR_FILE.match(name) or not os.path.isfile(draft):
-            continue
-        try:
-            with open(draft, "rb") as handle:
-                parsed = adr.parse(handle.read().decode("utf-8"))
-        except (OSError, UnicodeDecodeError, adr.Malformed):
-            continue
-        for ident, sentence in parsed.adds.items():
-            refused = adr.precise(sentence, rules)[0]
-            if refused:
-                found.append("%s: Statement %s is refused: %s." % (
-                    _named(folder, draft), ident, "; ".join(refused)))
-    return found
-
-
 def file_bytes(path):
     """The bytes of the file at `path` as it is on disk, 0 when there is none."""
     try:
@@ -378,7 +330,6 @@ def _render(args, path, out, err):
     if args.check or args.lint:
         # d55 R5: I6 and the preferences log's events, beside the ledger's own problems
         problems += format2_prefs.problems(path, "render")
-        problems += draft_problems(path, folder)  # s4f3 R3
     if problems:
         out.writelines(problem + "\n" for problem in problems)
         return 1
@@ -387,8 +338,6 @@ def _render(args, path, out, err):
     view = live_view(text, state)
     stale = 0
     if args.lint:
-        # d66 R5: how many imported ADRs remain, on stdout, since it is no warning
-        out.write(imported_line(state))
         # R6: an area past AREA_LIMIT bytes, a warning on stderr
         render.warn(err, ["the area %s of %s is %s B, past %s B" % (
             area, display(path), "{:,}".format(size), "{:,}".format(AREA_LIMIT))
@@ -452,29 +401,11 @@ def _written(args, ledger, path, texts, prefs, out, err):
 AREA_LIMIT = 4096
 
 
-def imported_numbers(state):
-    """d66 R5: the numbers of the ADRs whose status is `imported`, in order. Stage B fix 1:
-    a released one is not among them, since its decision is in prose and it converts no
-    more."""
-    return [number for number in sorted(state.logged) if state.status(number) == "imported"
-            and number not in state.released]
-
-
-def imported_line(state):
-    """d66 R5: `render --lint`'s count of the imported ADRs; empty with none."""
-    numbers = imported_numbers(state)
-    if not numbers:
-        return ""
-    return "render: %s not converted: %s\n" % (
-        "1 imported ADR is" if len(numbers) == 1 else "%d imported ADRs are" % len(numbers),
-        ", ".join(map(str, numbers)))
-
-
 def area_sizes(state):
     """[(area, bytes of its part of the live view, heading included)]. s4f3 R1: each ADR in
     prose in force counts as the live view prints it, title and decision."""
-    return [(area, len(area_part(area, items, prose).encode("utf-8")))
-            for area, items, prose in view_areas(state)]
+    return [(area, len(area_part(area, prose).encode("utf-8")))
+            for area, prose in view_areas(state)]
 
 
 def _state(folder, verb):
@@ -546,26 +477,9 @@ def _pick_areas(state, asked, verb):
     return found
 
 
-def statement_lines(ident, sentence, state):
-    """R7: statement `ident`'s lines in `show`: itself in force, or where it went."""
-    removal = state.removed.get(ident)
-    if ident in state.live or removal is None:
-        return ["%s %s" % (ident, sentence)]
-    kind, by, number = removal
-    if kind == "rewords":
-        found = sorted(adrlog.resolve(ident, state), key=ident_key)
-        if not found:
-            return ["%s reworded as %s, which is no longer in force" % (ident, by)]
-        return ["%s reworded as %s: %s" % (ident, new, state.live[new][0]) for new in found]
-    if kind == "replaces":
-        return ["%s replaced by %s" % (ident, by)]
-    return ["%s retired by ADR %d" % (ident, number)]
-
-
 def cmd_show(args, path, out, err):
-    """R7: ADR N's statements and where each went, `--full` its other sections; an area of
-    the live view; bare, every area. a2 R3: an ADR in prose's decision, and the ADR that
-    supersedes it."""
+    """R7: ADR N, `--full` its other sections; an area of the live view; bare, every area.
+    a2 R3: an ADR in prose's decision, and the ADR that supersedes it."""
     folder = folder_of(path)
     if getattr(args, "json", False):
         return _show_json(args, path, folder, out)
@@ -614,10 +528,6 @@ def cmd_show(args, path, out, err):
         lines.append("ADR %d: %s (%s; %s)" % (number, parsed.title, parsed.area, status))
         if parsed.prose:
             lines.append(parsed.prose)  # a2 R3: an ADR in prose's decision
-        for ident, sentence in parsed.adds.items():
-            # s4f1 R2: a rejected or unlogged ADR's statements never in the in-force form
-            lines += ["%s not in force: %s" % (ident, sentence)] if status in NEVER \
-                else statement_lines(ident, sentence, state)
         if args.full:
             lines += ["", "## Context", parsed.sections["Context"], "",
                       "## Consequences", parsed.sections["Consequences"]]
@@ -672,10 +582,8 @@ def _adr_entry(number, state):
             "superseded_by": state.superseded_by.get(number)}
 
 
-# s4f1 R2: `show N`'s status of an ADR file with no log line; the statements of such an ADR
-# and of a rejected one print as never in force
+# s4f1 R2: `show N`'s status of an ADR file with no log line
 UNLOGGED = "no log line"
-NEVER = ("rejected", UNLOGGED)
 
 
 def _no_adr(folder, number, verb="show"):
@@ -896,9 +804,8 @@ def _files(folder):
 
 
 def cmd_find(args, path, out, err):
-    """R8: each statement in force holding the word, or whose ADR's title does, as
-    `N.K (area) sentence`; `--log` every line of the folder's files that holds it. a2 R3:
-    each ADR in prose in force whose decision or title holds it, as `N (area) title`."""
+    """a2 R3: each ADR in prose in force whose decision or title holds the word, as `N
+    (area) title`; `--log` every line of the folder's files that holds it."""
     word = args.word.strip().lower()
     if not word:
         raise Refusal("find: name a word")
@@ -919,13 +826,7 @@ def cmd_find(args, path, out, err):
     state = _read(folder, "find")
     _archive_utf8(folder, "find", (LEDGER_NAME,))
     found = []
-    for ident in state.live:
-        sentence, number, area = state.live[ident]
-        if word in sentence.lower() or word in state.adrs[number].title.lower():
-            found.append((ident_key(ident), "%s (%s) %s\n" % (ident, area, sentence)))
     for number, parsed in adrlog.in_prose(state):
-        # a2 R3: an ADR in prose in force whose decision or title holds the word, `N (area)
-        # title`, before its number's statements
         if word in parsed.prose.lower() or word in parsed.title.lower():
             found.append(((number,), "%d (%s) %s\n" % (number, parsed.area, parsed.title)))
     out.writelines(line for _key, line in sorted(found))
@@ -1021,8 +922,9 @@ def _adr_numbers(numbers):
 
 
 def _names(event, number):
-    """True when `event` is ADR `number`'s or adds or removes one of its statements. a2 R4:
-    or supersedes ADR `number`."""
+    """True when `event` is ADR `number`'s, or names an id `N.K` of it in `adds` or
+    `retires`, as a log line written before 0.52.0 may. a2 R4: or supersedes ADR
+    `number`."""
     prefix = "%d." % number
     return event["adr"] == number or number in event.get(adrlog.SUPERSEDES, ()) or any(
         ident.startswith(prefix) for ident in event.get("adds", []) + event.get("retires", []))
@@ -1035,15 +937,14 @@ def _context(event, state):
 
 
 def cmd_log(args, path, out, err):
-    """R9: the log's events, oldest first; those naming ADR N or a statement of it; statement
-    N.K's adding and removing events, each with its ADR's context; an area's ADRs. d62 R7:
+    """R9: the log's events, oldest first; those naming ADR N; an area's ADRs. d62 R7:
     the milestone lines print in the first form alone; c1 R4: `--milestone` left."""
     folder = folder_of(path)
     state = _read(folder, "log")
     target, area = args.target, args.area
     if target is not None and area is not None:
-        raise Refusal("log: name N, N.K or --area, not two of them")
-    # d62 R2: `log N`, `log N.K` and `log --area` read the ADR events alone; s4f1 R2: by
+        raise Refusal("log: name N or --area, not both")
+    # d62 R2: `log N` and `log --area` read the ADR events alone; s4f1 R2: by
     # date, then in file order within a date
     events = by_date(event for _line, event in adrlog.adr_events(state.events))
     lines = []
@@ -1066,23 +967,8 @@ def cmd_log(args, path, out, err):
             _archived(folder, number)
             raise Refusal(_no_adr(folder, number, "log"))
         lines = [event_line(e, state) for e in events if _names(e, number)]
-    elif adr.IDENT.match(target.strip()):
-        ident = target.strip()
-        number = int(ident.split(".")[0])
-        parsed = state.adrs.get(number)
-        if parsed is None and number not in _drafts(folder):
-            _archived(folder, number)  # review r1 N1: as `log N` points at the archive
-        # d67b R6: a converted ADR's file no longer adds its N.0, which the log keeps
-        if parsed is None or (ident not in parsed.adds and not (
-                number in state.converted and ident == "%d.0" % number)):
-            raise Refusal("log: no ADR in %s adds the statement %s" % (_named(folder, folder),
-                                                                        ident))
-        for key in ("adds", "retires"):
-            for event in events:
-                if ident in event.get(key, []):
-                    lines += [event_line(event, state)] + _context(event, state)
     else:
-        raise Refusal("log: %s is neither an ADR number N nor a statement N.K" % quoted(target))
+        raise Refusal("log: %s is no ADR number N" % quoted(target))
     out.writelines(line + "\n" for line in lines)
     return 0
 
@@ -1108,8 +994,8 @@ def _archived(folder, number):
 
 
 def doctor_line(path, cwd=None):
-    """R10: doctor's ledger check on a format-2 ledger: ok with its counts, or fail with the
-    lint's first problem."""
+    """R10: doctor's ledger check on a format-2 ledger: ok with its count of ADRs, or fail
+    with the lint's first problem."""
     folder = folder_of(path)
     try:
         problems = problems_of(path, folder, cwd)
@@ -1118,10 +1004,7 @@ def doctor_line(path, cwd=None):
     if problems:
         return "fail", "%s: %s" % (display(path, cwd), problems[0])
     state = adrlog.fold(folder)
-    imported = imported_numbers(state)
-    return "ok", "%s: format 2: %d ADRs, %d statements in force%s" % (
-        display(path, cwd), len(state.adrs), len(state.live),
-        ", %d imported" % len(imported) if imported else "")
+    return "ok", "%s: format 2: %d ADRs" % (display(path, cwd), len(state.adrs))
 
 
 # d48: the verbs that write the decision log: `propose`, `accept` and `reject`; `init
@@ -1132,15 +1015,11 @@ UNION = "%s/%s merge=union" % (FOLDER, adrlog.LOG)
 LEADING = re.compile(r"^([0-9]+)")
 BRANCH = "main"
 SLUG_MAX = 40
-STATEMENTS_MAX = 12
 BYTES_MAX = 4096
 ROW_CODE = "bare row code"
-# R6: the short form of an `adr.precise` warning in the batch, as the design writes it
-SHORT_WARNINGS = {"no code span naming an identifier": "no identifier"}
-REVERSAL = "a reversal is owed at the next milestone"
 PLACEHOLDER = ("Replace this line with one line a statement, `- %d.1 sentence` holding one "
                "RFC 2119 keyword, or `- retires A.B`.")
-# s4f6 R1: propose's placeholder in a released ledger, which holds no statement
+# s4f6 R1: propose's placeholder; c3 R1: a draft that still holds either one is refused
 PROSE_PLACEHOLDER = ("Replace this line with the decision in prose, one paragraph that "
                      "holds no statement.")
 SKELETON = ("---\nadr: %d\ntitle: %s\nstatus: proposed\narea: %s\ndate: %s\n---\n"
@@ -1314,19 +1193,13 @@ def cmd_propose(args, path, out, err):
         number = next_number(path)
         draft = os.path.join(place, "%04d-%s.md" % (number, slug(title)))
         from .ask import today
-        from .release import released_at  # release imports this module
-        released = released_at(path)
-        hint = PLACEHOLDER % number if released is None else PROSE_PLACEHOLDER
+        # c3 R1: a decision is prose
         text = with_after_source(SKELETON % (number, title, area, today(), number, title,
-                                             hint), named)
+                                             PROSE_PLACEHOLDER), named)
         os.makedirs(place, exist_ok=True)
         commit_texts([(draft, text)])
-    # s4f6 R1: in a released ledger the line asks for the decision in prose
-    prose = "" if released is None else (
-        "; this ledger was released at %s/%s:%d, so write its decision in prose"
-        % (FOLDER, adrlog.LOG, released))
     out.write("propose: wrote %s, draft ADR %d; its number is provisional until `accept` or "
-              "`reject` logs it%s\n" % (display(draft), number, prose))
+              "`reject` logs it\n" % (display(draft), number))
     return 0
 
 
@@ -1464,12 +1337,11 @@ def _unlink(draft, verb, err):
 
 def renumbered(text, old, new):
     """`text` with `adr: old` as `adr: new`, the title line `# ADR old:` as `# ADR new:`,
-    and each `- old.K` of `## Decision` as `- new.K`; every other byte kept. The title line
+    and propose's old placeholder naming the new number; every other byte kept. The title line
     is the first non-blank line after the front matter, as `adr.parse` reads it."""
     lines = adr._lines(text)
     key = re.compile(r"^adr:[ \t]*%d[ \t]*(\r?\n)?$" % old)
     heading = re.compile(r"^# ADR %d:" % old)
-    added = re.compile(r"^- %d\.([1-9][0-9]*)(?=[ \t])" % old)
     fence, decision, titled = 0, False, False
     hint = PLACEHOLDER % old  # s4f2 R2: propose's placeholder names the new number too
     for index, line in enumerate(lines):
@@ -1486,8 +1358,6 @@ def renumbered(text, old, new):
                 continue
         if adr.HEADING.match(bare):
             decision = bare.strip() == "## Decision"
-        elif decision and added.match(line):
-            lines[index] = added.sub(lambda m: "- %d.%s" % (new, m.group(1)), line)
         elif decision and bare == hint:
             lines[index] = PLACEHOLDER % new + line[len(bare):]
     return "".join(lines)
@@ -1510,12 +1380,12 @@ def with_keys(text, pairs):
 
 
 def vocabulary(path):
-    """(rules for `adr.precise`, the session-code rules) of the repo's vocabulary file, as
-    `new` loads them; the session codes warn and never refuse (R6)."""
+    """The session-code rules of the repo's vocabulary file, as `new` loads them; they
+    warn and never refuse (R6)."""
     from . import vocab
     found = vocab.discover_vocabulary(os.path.dirname(os.path.abspath(path)))
     rules = vocab.load_vocabulary(found) if found else []
-    return [r for r in rules if r[1] != ROW_CODE], [r for r in rules if r[1] == ROW_CODE]
+    return [r for r in rules if r[1] == ROW_CODE]
 
 
 def session_codes(text, codes):
@@ -1534,21 +1404,13 @@ def named_twice(numbers):
             if numbers.count(n) > 1]
 
 
-def released_sentence(number, state):
-    """b2 R5: why draft `number`, which holds operations, cannot enter the released ledger
-    `state`: the sentence names its first release line and `agentik spec propose`."""
-    return ("ADR %d holds operations, and this ledger was released at %s:%d, so it holds no "
-            "statement; write the statement with `agentik spec propose`."
-            % (number, adrlog.LOG, min(at for at, _e in state.released.values())))
-
-
 class Batch:
     """R5: the drafts `numbers` checked in turn, each against the state the ones before it
     leave. `items` [(number, draft path, text, Adr)]; `before` and `after` the states;
     `refusals` one sentence each. `texts` {number: text} stands in for a draft's bytes
     (d54 R3: a draft as `--except` cuts it)."""
 
-    def __init__(self, path, numbers, verb, rules, date, texts=None):
+    def __init__(self, path, numbers, verb, date, texts=None):
         twice = named_twice(numbers)
         if twice:
             # s4f2 R3: a number named twice is refused before any other check
@@ -1584,12 +1446,8 @@ class Batch:
                 self.refusals.append("The draft %s must hold ADR %d and be named "
                                      "%04d-<slug>.md." % (display(draft), number, number))
                 continue
-            if state.released and parsed.prose is None:
-                # b2 R5: a released ledger holds no statement; agentik-spec takes them
-                self.refusals.append(released_sentence(number, state))
-                continue
             # stage A fix 1 (N2): an ADR of this batch is not in force yet
-            found = adrlog.check_accept(state, parsed, rules, batch=set(numbers))
+            found = adrlog.check_accept(state, parsed, batch=set(numbers))
             if found:
                 self.refusals += found
                 continue
@@ -1642,19 +1500,15 @@ def _log_text(folder, events):
 
 def cmd_accept(args, path, out, err):
     """R5, R6: the owner's acceptance of drafts `numbers`, all or none; `--preview` prints
-    the batch and writes nothing. d54 R3: each `--except N.K` is cut from its draft before
-    the check, and the statements cut from an ADR go to one new draft, in the same write."""
+    the batch and writes nothing."""
     from .ask import today
-    rules, codes = vocabulary(path)
-    excepted = list(getattr(args, "excepted", None) or ())
+    codes = vocabulary(path)
     if args.preview:
         if args.source is not None:
             raise Refusal("accept: --preview writes nothing, so it takes no --source")
         _sound(path, "accept")
-        cut = Cut(path, args.numbers, excepted)
-        batch = Batch(path, cut.numbers, "accept", rules, today(), cut.texts)
-        preview(path, batch, codes, out, cut.listed)
-        cut.say(out)
+        batch = Batch(path, args.numbers, "accept", today())
+        preview(path, batch, codes, out)
         _warn(err, "accept", preference_warnings(path, _batch_adrs(batch), "accept"))
         return 0
     if args.source is None:
@@ -1665,22 +1519,17 @@ def cmd_accept(args, path, out, err):
     with _lock(path, "accept", err):
         _sound(path, "accept")
         date = today()
-        cut = Cut(path, args.numbers, excepted)
-        batch = Batch(path, cut.numbers, "accept", rules, date, cut.texts)
+        batch = Batch(path, args.numbers, "accept", date)
         if batch.refusals:
             raise Refusal("accept: %s Nothing written." % " ".join(batch.refusals))
         warnings = preference_warnings(path, _batch_adrs(batch), "accept")
         texts, staged = accepted_texts(path, batch, source, date)
-        drafts = cut.drafts(path, batch, rules, date)
-        commit_texts(texts + [(draft, text) for draft, text, _lines in drafts])
+        commit_texts(texts)
         for _number, draft, _text, _parsed in batch.items:
             _unlink(draft, "accept", err)
     _said(out, "accept", path, staged)
     recorded(out, batch)
     _warn(err, "accept", warnings)
-    for _draft, _text, lines in drafts:
-        out.writelines(line + "\n" for line in lines)
-    cut.say(out)
     from .render import gate_said
     gate_said(out, "accept", list_gates(path, err, "accept", preferences=True))  # b3 R1
     return 0
@@ -1693,128 +1542,6 @@ def _batch_adrs(batch):
 
 def _warn(err, verb, warnings):
     err.writelines("%s: warning: %s\n" % (verb, warning) for warning in warnings)
-
-
-EXCEPT_NONE = ("accept: --except %s names no statement that a draft of the batch adds; "
-               "nothing written")
-LEFT_OUT = "%s %s %s left out of ADR %d at its acceptance on %s."
-
-
-class Cut:
-    """d54 R3: the drafts `numbers` with each `--except N.K` line cut. `texts` {N: the cut
-    text}; `numbers` the ADRs still accepted; `empty` the ADRs left with no added statement, whose
-    drafts stay as they are; `left` [(N, N.K, the line's text after `- N.K`, sentence)];
-    `retired` {N: [each `retires A.B` line the new draft takes]}; `listed` [(first, rest)]
-    of each `left in a draft:` line of the preview, in the batch's order."""
-
-    def __init__(self, path, numbers, excepted):
-        twice = named_twice(numbers)
-        if twice:
-            # c6 R1: a number named twice is refused before any fault of a cut
-            raise Refusal("accept: %s Nothing written." % " ".join(twice))
-        folder = folder_of(path)
-        self.texts, self.empty, self.left, self.titles = {}, [], [], {}
-        self.retired, self.listed = {}, []
-        named = []
-        for raw in excepted:
-            match = adr.IDENT.match(raw.strip())
-            if not match:
-                raise Refusal("accept: --except %r is not a statement identifier N.K; "
-                              "nothing written" % raw)
-            if match.group(0) not in named:
-                named.append(match.group(0))
-        parsed, faults = {}, {}
-        for number in dict.fromkeys(numbers) if named else ():
-            draft = _draft_of(folder, number, "accept")
-            if draft is None:
-                continue
-            try:
-                text = _bytes_text(draft)
-                parsed[number] = (text, adr.parse(text))
-            except Refusal as exc:
-                faults[number] = str(exc)
-            except adr.Malformed as exc:
-                faults[number] = exc.at(display(draft))
-        for ident in named:
-            number = int(ident.split(".")[0])
-            if number in faults:
-                # s4f2 R5: the draft's own fault, not a statement it lacks
-                raise Refusal("accept: --except %s: ADR %d: %s. Nothing written."
-                              % (ident, number, faults[number]))
-            if number not in parsed or ident not in parsed[number][1].adds:
-                raise Refusal(EXCEPT_NONE % ident)
-        for number, (text, adr_) in parsed.items():
-            ops = [op for op in adr_.operations if op.adds in named]
-            if not ops:
-                continue
-            lines = adr._lines(text)
-            gone = {op.line - 1 for op in ops}
-            # s4f2 R5: a `retires A.B` line is no kept statement's, so it goes with the cut
-            # ones; a `(rewords A.B)` or `(replaces A.B)` stays with its own statement
-            retires = [op for op in adr_.operations if op.kind in ("retires", "unbuilt")]
-            retired = [adr._bare(lines[op.line - 1]).rstrip()[len("- "):] for op in retires]
-            if len(ops) == len(adr_.adds):      # d54 N1: removals alone are not accepted
-                self.empty.append(number)
-                # s4f2 R5, c6 R2: its draft stays as it is, `retires` lines and all
-                self.listed += [(op.adds, op.sentence) for op in ops] + [
-                    tuple(line.split(" ", 1)) for line in retired]
-                continue
-            gone |= {op.line - 1 for op in retires}
-            self.texts[number] = "".join(l for i, l in enumerate(lines) if i not in gone)
-            self.titles[number] = adr_
-            self.left += [(number, op.adds, adr._bare(lines[op.line - 1]).rstrip()[
-                len("- %s" % op.adds):], op.sentence) for op in ops]
-            self.retired[number] = retired
-            self.listed += [(op.adds, op.sentence) for op in ops] + [
-                tuple(line.split(" ", 1)) for line in self.retired[number]]
-        self.numbers = [n for n in numbers if n not in self.empty]
-        if not self.numbers:
-            raise Refusal("accept: every ADR of the batch is left with no added statement; "
-                          "nothing written")
-
-    def drafts(self, path, batch, rules, date):
-        """[(path, text, [each `Left in draft ADR M:` line])]: one new draft for each ADR
-        a statement was cut from, numbered from `next_number`, each one that `accept` takes on
-        the state `batch` leaves; a Refusal when one would not be."""
-        from .format2_questions import draft_text
-        made, number = [], next_number(path)
-        for adr_number in sorted(self.titles):
-            source = self.titles[adr_number]
-            mine = [item for item in self.left if item[0] == adr_number]
-            idents = [ident for _n, ident, _rest, _s in mine]
-            said = LEFT_OUT % ("Statement" if len(idents) == 1 else "Statements",
-                               ", ".join(idents[:-1]) + " and " + idents[-1]
-                               if len(idents) > 1 else idents[0],
-                               "was" if len(idents) == 1 else "were", adr_number, date)
-            context = source.sections.get("Context", "").strip()
-            context = "%s\n\n%s" % (context, said) if context else said
-            decision = ["- %d.%d%s" % (number, k, rest)
-                        for k, (_n, _ident, rest, _s) in enumerate(mine, 1)] + [
-                "- " + line for line in self.retired.get(adr_number, ())]
-            text = draft_text(number, source.title, source.area, date, context, decision)
-            # review r1 N3: the leftover draft names the preferences its source named
-            text = with_after_source(text, [(key, ", ".join(getattr(source, name)))
-                                            for key, name in adr.PREFERENCE_KEYS
-                                            if getattr(source, name)])
-            refused = adrlog.check_accept(batch.after, adr.parse(text), rules)
-            if refused:
-                raise Refusal("accept: the draft for the statements left out of ADR %d would "
-                              "be refused: %s Nothing written." % (adr_number, " ".join(refused)))
-            place = os.path.join(folder_of(path), DRAFTS, "%04d-%s.md" % (number,
-                                                                         slug(source.title)))
-            made.append((place, text, ["Left in draft ADR %d: %d.%d (was %s) %s"
-                                       % (number, number, k, ident, sentence)
-                                       for k, (_n, ident, _r, sentence) in enumerate(mine, 1)]
-                         + ["Left in draft ADR %d: %s (was in ADR %d)" % (number, line,
-                                                                          adr_number)
-                            for line in self.retired.get(adr_number, ())]))
-            number += 1
-        return made
-
-    def say(self, out):
-        """One line for each ADR left with no added statement."""
-        out.writelines("Not accepted: ADR %d, every statement it adds left out; its draft "
-                       "stays as it is.\n" % number for number in self.empty)
 
 
 def accepted_texts(path, batch, source, date, verb="accept"):
@@ -1840,18 +1567,8 @@ def accepted_texts(path, batch, source, date, verb="accept"):
 
 
 def recorded(out, batch):
-    """The `Recorded:` line of an accepted `batch`, then each statement added and removed."""
+    """The `Recorded:` line of an accepted `batch`."""
     out.write("Recorded: %s.\n" % ", ".join("ADR %d" % item[0] for item in batch.items))
-    for _number, _draft, _text, parsed in batch.items:
-        out.writelines("  %s added: %s\n" % item for item in parsed.adds.items())
-        out.writelines("  %s removed: %s\n" % (old, _removal(kind, by, parsed.number))
-                       for old, (kind, by) in parsed.removes.items())
-
-
-def _removal(kind, by, number):
-    return {"rewords": "reworded as %s" % by, "replaces": "replaced by %s" % by,
-            "unbuilt": "retired by ADR %d, unbuilt" % number}.get(
-                kind, "retired by ADR %d" % number)
 
 
 def _said(out, verb, path, staged):
@@ -1867,48 +1584,31 @@ def _said(out, verb, path, staged):
 
 
 def batch_text(batch, codes):
-    """d54 R2: the batch as the design's section 7 shows it, from `Accept: <a> ADRs, <s>
-    statements.` to the last statement, removal or size line; `preview` prints it and `ask`
-    asks it."""
+    """d54 R2: the batch as the design's section 7 shows it, from `Accept: <a> ADRs.` to
+    the last size line; `preview` prints it and `ask` asks it."""
     items = batch.items
-    count = sum(len(parsed.adds) for _, _, _, parsed in items)
-    lines = ["Accept: %d ADR%s, %d statement%s.\n" % (len(items), "" if len(items) == 1
-                                                      else "s", count, "" if count == 1 else "s")]
+    lines = ["Accept: %d ADR%s.\n" % (len(items), "" if len(items) == 1 else "s")]
     width = max(len(str(item[0])) for item in items)
-    wide = max([len(ident) for item in items for ident in item[3].adds] or [0])
     for number, _draft, text, parsed in items:
         lines.append(_warned("ADR %-*d %s (%s)" % (width, number, parsed.title, parsed.area),
                              session_codes(parsed.title, codes)))
         if parsed.supersedes:
             # a2 R4: the key the accept line carries
             lines.append("  supersedes %s\n" % _adr_numbers(parsed.supersedes))
-        for ident, sentence in parsed.adds.items():
-            notes = [SHORT_WARNINGS.get(w, w) for w in adr.precise(sentence)[1]]
-            lines.append(_warned("  %-*s %s" % (wide, ident, sentence),
-                                 notes + session_codes(sentence, codes)))
-        removals = ["%s %s%s" % ("retires" if kind == "unbuilt" else kind, old,
-                                 " (unbuilt)" if kind == "unbuilt" else
-                                 "" if kind == "rewords" else " (%s)" % REVERSAL)
-                    for old, (kind, _by) in parsed.removes.items()]
-        if removals:
-            lines.append("  %s\n" % "; ".join(removals))
         size = len(text.encode("utf-8"))
-        if len(parsed.adds) > STATEMENTS_MAX or size > BYTES_MAX:
-            lines.append("  warning: ADR %d holds %d statements and %s B, past %d statements "
-                         "or %s B; split it if its statements answer more than one question\n"
-                         % (number, len(parsed.adds), "{:,}".format(size), STATEMENTS_MAX,
-                            "{:,}".format(BYTES_MAX)))
+        if size > BYTES_MAX:
+            lines.append("  warning: ADR %d is %s B, past %s B; split it if it answers more "
+                         "than one question\n" % (number, "{:,}".format(size),
+                                                   "{:,}".format(BYTES_MAX)))
     return "".join(lines)
 
 
-def preview(path, batch, codes, out, left=()):
-    """R6: the batch as the design's section 7 shows it, then one `left in a draft:` line
-    for each statement of `left` [(N.K, sentence)] (d54 R3), then the diff of
+def preview(path, batch, codes, out):
+    """R6: the batch as the design's section 7 shows it, then the diff of
     `DECISIONS.md` and of each block, and the block's bytes; writes nothing."""
     if batch.refusals:
         raise Refusal("accept: %s Nothing written." % " ".join(batch.refusals))
     out.write(batch_text(batch, codes))
-    out.writelines("left in a draft: %s %s\n" % pair for pair in left)
     return staged_diff(path, batch.after, "accept", out)
 
 
@@ -1935,7 +1635,7 @@ def _warned(line, notes):
 
 def cmd_reject(args, path, out, err):
     """R7: draft N frozen as rejected: `status: rejected`, the move, one `reject` line with
-    its digest and `source: R`; its statements never enter the live view."""
+    its digest and `source: R`; it never enters the live view."""
     from .ask import today
     reason = one_line(args.reason, "reject", "--reason")
     main_tree_only(path, "reject")
@@ -1976,10 +1676,6 @@ def cmd_reject(args, path, out, err):
         if number in state.adrs:
             raise Refusal("reject: ADR %d's number is held already by a file in the folder. "
                           "Nothing written." % number)
-        if state.released and parsed.prose is None:
-            # stage B fix 1 (N5): a rejected file is in the folder, which a released ledger
-            # keeps free of statements, as `accept` refuses one
-            raise Refusal("reject: %s Nothing written." % released_sentence(number, state))
         moved = adr.with_status(text, "rejected")
         event = adrlog.record("reject", parsed, moved, today(), source=reason)
         after = adrlog._fold(_with(state.adrs, number, adr.parse(moved)),

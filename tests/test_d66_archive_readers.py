@@ -11,8 +11,8 @@ from unittest import mock
 
 from decisions import doctor, migrate
 from tests.test_d46_adr_log import in_prose
-from tests.test_d64_migrate_plan import E1, E5, LEDGER, QUESTIONS
-from tests.test_d65_migrate_import import DRAFT, REWORDS, Base as D65Base
+from tests.test_d64_migrate_plan import E5, LEDGER, QUESTIONS
+from tests.test_d65_migrate_import import DRAFT, Base as D65Base
 
 OLD_RULE = "90. **Old rule.** The daemon printed at once."
 NOTES = "\n### Notes\n\nA job once waited a day.\n"
@@ -29,7 +29,7 @@ N_AREA = REFUSED % "show: no area `nothing` is in force; the areas are Build"
 # c2 R1: fixture N's ADR 9 is in prose: its find line names the ADR, and doctor counts no
 # statement
 N_FIND_PROSE = "9 (Build) Limits as set\n"
-N_DOCTOR_PROSE = ("ok", "DECISIONS.md: format 2: 1 ADRs, 0 statements in force")
+N_DOCTOR_PROSE = ("ok", "DECISIONS.md: format 2: 1 ADRs")
 N_LINT = ("render: the block for CLAUDE.md is 324 B; it is loaded on every turn\n"
           "render: CLAUDE.md loads 254 B, comments aside and imports included; the ceiling "
           "for a repo's file is 3,072 B\n")
@@ -116,17 +116,6 @@ class Show(Base):
             for rel, where_, text in ((ARCHIVED, "Proposed", E5), (ARCHIVED, "legacy", legacy),
                                       (ANSWERED, "Answered", answer))))
 
-    def test_r1_a_drafts_number_prints_the_draft(self):
-        """r1 N6: a draft wins over the archive."""
-        self.fixture()
-        os.makedirs(self.path("decisions", "proposed"), exist_ok=True)
-        with open(self.path("decisions", "proposed", "0090-limits-as-set.md"), "w",
-                  encoding="utf-8") as handle:
-            handle.write(DRAFT.replace("adr: 9\n", "adr: 90\n").replace("ADR 9:", "ADR 90:")
-                         % "- 90.1 `spoold` MUST read `spoold.conf`.")
-        self.assertEqual(self.ok("show", "90"), "ADR 90: Limits as set (Build; proposed)\n"
-                         "90.1 `spoold` MUST read `spoold.conf`.\n")
-
     def test_r1_a_missing_archive_file(self):
         self.fixture()
         os.remove(self.path("decisions", "archive", "DECISIONS.md"))
@@ -166,20 +155,6 @@ class Area(Base):
         self.assertEqual(self.ok("show", "--area", "02.1 Old"), text)
         self.assertEqual(self.ok("show", "--area", "02.1"), text)
 
-    def test_r3_other_headings(self):
-        self.fixture(NOTES, name="notes")
-        self.assertEqual(self.ok("show", "--area", "notes"),
-                         "### Notes\n\nA job once waited a day.\n")
-        self.fixture("\n### Build\n\nOld build text.\n", name="build")
-        self.assertTrue(self.ok("show", "--area", "Build").startswith("### Build\n- 2.0 "))
-        self.fixture(NOTES + "\n### Notebook\n\nA page.\n", name="notebook")
-        err = self.no("show", "--area", "note")
-        self.assertIn("Notes", err)
-        self.assertIn("Notebook", err)
-        err = self.no("show", "--area", "nothing")
-        self.assertLess(err.index("Every session, Build"), err.index("02.1 Old"))
-        self.assertLess(err.index("02.1 Old"), err.index("Notebook"))
-
     def test_r3_fixture_n_keeps_its_refusal(self):
         self.fixture_n()
         self.assertEqual(self.no("show", "--area", "nothing"), N_AREA)
@@ -214,41 +189,11 @@ class Count(Base):
 
     LINE = "render: %s are not converted: %s"
 
-    def test_r5_render_lint_counts(self):
-        self.fixture()
-        out = self.ok("render", "--lint").splitlines()
-        self.assertEqual(out[0], self.LINE % ("4 imported ADRs", "1, 2, 3, 4"))
-        self.assertEqual(sum("imported" in line for line in out), 1, out)
-        self.assertTrue(doctor.check_ledger(None, self.repo)[1].endswith(", 4 imported"))
-        for argv in (["render", "--check"], ["render"]):
-            self.assertNotIn("imported", self.ok(*argv), argv)
-        self.accept_draft(REWORDS)
-        self.assertIn(self.LINE % ("3 imported ADRs", "1, 3, 4"),
-                      self.ok("render", "--lint").splitlines())
-
-    def test_r5_one_imported_adr(self):
-        self.build("# Decisions for spoold\n\n## In force\n\n### Build\n\n%s\n" % E1,
-                   questions=None, name="one", claude=True)
-        self.imported()
-        self.assertIn("render: 1 imported ADR is not converted: 1",
-                      self.ok("render", "--lint").splitlines())
-
     def test_r5_fixture_n_prints_as_at_the_pin(self):
         self.fixture_n()
         # r1 N6: the pin's output byte for byte
         self.assertEqual(self.ok("render", "--lint"), N_LINT)
         self.assertEqual(doctor.check_ledger(None, self.repo), N_DOCTOR_PROSE)
-
-    def test_r5_no_line_once_no_adr_is_imported(self):
-        """r1 N6: the count's line is absent after the last imported ADR is converted."""
-        self.build("# Decisions for spoold\n\n## In force\n\n### Build\n\n%s\n" % E1,
-                   questions=None, name="one", claude=True)
-        self.imported()
-        self.accept_draft("- 9.1 `spoold` MUST queue each job before it prints. (rewords 1.0)")
-        out = self.ok("render", "--lint")
-        self.assertNotIn("imported", out)
-        self.assertTrue(out.startswith("render: the block for CLAUDE.md is "), out)
-
 
 class Help(Base):
     """R7: the help and the README source."""
@@ -259,8 +204,7 @@ class Help(Base):
                         "holds",
                 "find": "the title line of each entry holding a word, and the archive's legacy "
                         "text",
-                "render": "the lint (--lint counts imported ADRs), then the block rewritten in "
-                          "a CLAUDE.md"}
+                "render": "the lint, then the block rewritten in a CLAUDE.md"}
         helps = {
             "show": "show <n>... | --area NAME entries verbatim under their heading, or a whole "
                     "`###` subsection (a case-insensitive prefix; a leading \"The \" may be "
@@ -282,9 +226,7 @@ class Help(Base):
                       "of the tree` alone, the whole file, into the CLAUDE.md of the folder "
                       "that holds the repo; --check and --lint print the file's loaded bytes "
                       "beside its ceiling, and --ceiling fails a file over it; --fold-tails "
-                      "first writes each tail in force in form T2, once HEAD holds the ledger; "
-                      "on a format-2 ledger, --lint also prints the count of imported ADRs "
-                      "and their numbers"}
+                      "first writes each tail in force in form T2, once HEAD holds the ledger"}
         top = self.ok("--help")
         for verb, text in tops.items():
             self.assertIn("  %-18s%s\n" % (verb, text), top, verb)
@@ -296,7 +238,7 @@ class Help(Base):
             text = handle.read()
         part = text.split("### Migration\n", 1)[1].split("\n### ", 1)[0]
         for words in ("is no ADR; the archive holds it", "`legacy`",
-                      "imported ADRs are not converted"):
+                      "a `convert` line"):
             self.assertIn(words, part)
         # r1 N7: plain sentences, none joined by a semicolon outside a code span
         prose = "".join(piece for i, piece in enumerate(part.split("`")) if i % 2 == 0)

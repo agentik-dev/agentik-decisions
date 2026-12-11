@@ -224,17 +224,6 @@ class R2Audit(R2Base):
              "test_r2_the_owner_line_names_format_2_verbs",
              "test_r2_writes_nothing",)
 
-    def test_r2_the_refusal_goes(self):
-        self.build()
-        code, out, err = self.run_cli("audit")
-        self.assertEqual(code, 0, out + err)
-        self.assertNotIn("not built for a format-2 ledger", out + err)
-        self.assertTrue(out.startswith("audit: DECISIONS.md: 6 of 25 ADRs in force, 1 under "
-                                       "Every session, 1 under Every session of the tree; "),
-                        out)
-        self.assertIn("\nOther ADRs in force:\n6 Queue bound held  29 B  P2 6.1 amended 3 times\n",
-                      out)
-
     def test_r2_the_json_is_format_1s_shape(self):
         self.build()
         view = self.view()
@@ -247,40 +236,11 @@ class R2Audit(R2Base):
         # c2 R1: ADR 6 in prose has no statement amended 3 times (P2), so it is no candidate
         self.assertEqual(sorted(c["number"] for c in view["candidates"]), [7, 8])
 
-    def test_r2_p1_at_the_cap(self):
-        adrs = [(n, native(n, ["- %d.1 `spoold` MUST do thing %d." % (n, n)],
-                          "Thing %d" % n, "Queue")) for n in range(1, 26)]
-        self.build(adrs=adrs, imports=(), cites=False)
-        view = self.view()
-        self.assertEqual((view["in_force"], view["at_cap"]), (25, True))
-        self.assertIn("25 of 25 ADRs in force (P1, at the cap)", self.ok("audit"))
-
-    def test_r2_p2_a_statement_amended_three_times(self):
-        self.build()
-        view = self.view()
-        self.assertEqual(self.marks(view, 6)["P2"], "6.1 amended 3 times")
-        # an imported ADR counts its tail's amendments, as format 1 did
-        self.assertEqual(self.marks(view, 7)["P2"], "7.0 amended 3 times")
-
     def test_r2_p3_moved(self):
         self.build()
         view = self.view()
         self.assertEqual(self.marks(view, 7)["P3"], '"moved from hq entry 4"')
         self.assertEqual(self.marks(view, 8)["P3"], '"Moved here from the queue design."')
-
-    def test_r2_p4_an_imported_tail(self):
-        self.build()
-        view = self.view()
-        self.assertEqual(self.marks(view, 7)["P4"], "tail %d B, paragraph %d B"
-                         % (len(TAIL7.encode()), len(S70.encode())))
-        self.assertEqual(view["not_detected"], ["P7"])
-
-    def test_r2_p4_not_run_with_no_import(self):
-        self.build(imports=())
-        view = self.view()
-        self.assertEqual(view["not_detected"], ["P4", "P7"])
-        self.assertIn("\nnot run: P4 (a tail longer than its paragraph): no imported ADR is in "
-                      "force, and an ADR accepted in format 2 has no tail\n", self.ok("audit"))
 
     def test_r2_p5_nothing_cites_it(self):
         self.build()
@@ -289,11 +249,6 @@ class R2Audit(R2Base):
               if any(m["mark"] == "P5" for m in r["marks"])]
         self.assertEqual(p5, [8])
         self.assertEqual(self.marks(view, 8)["P5"], "nothing in the tree cites it")
-
-    def test_r2_b2_the_default_block_cites_nothing(self):
-        """r1 B2: ADR 7 alone is cited, by statement 8.1; the block's lines cite nothing."""
-        self.rendered()
-        self.assertEqual(self.p5(self.view()), [1, 6, 8, 9, 10])
 
     def test_r2_b2_an_areas_block_cites_nothing(self):
         """r1 B2: under `block: areas` the block's `- Transport: ADRs 7, 8, 9` cites none."""
@@ -308,17 +263,6 @@ class R2Audit(R2Base):
                    "Feature: diag\n  %s\n  Scenario: a dump\n" % tag)
         subprocess.run(["git", "-C", repo, "add", "."], check=True)
         return repo
-
-    def test_r2_b3_a_renamed_tag_cites(self):
-        """r1 B3: with `tag-adr: req`, `@req-9.1` cites 9.1 for P5; c1 R1: no `trace` reads
-        it here."""
-        self.tagged("tag-adr: req\n", "@req-9.1")
-        self.assertEqual(self.p5(self.view()), [1, 6, 8, 10])
-
-    def test_r2_b3_the_default_tag_no_longer_cites(self):
-        """r1 B3: with `tag-adr: req`, `@adr-9.1` is no citing tag, and cites nothing."""
-        self.tagged("tag-adr: req\n", "@adr-9.1")
-        self.assertEqual(self.p5(self.view()), [1, 6, 8, 9, 10])
 
     def cited_by(self, line):
         repo = self.rendered()
@@ -345,10 +289,6 @@ class R2Audit(R2Base):
         self.assertIn("\nnot run: P5 (an ADR nothing cites): no repo of the tree was read\n",
                       self.ok("audit", plain))
 
-    def test_r2_p6_gone(self):
-        self.build()
-        self.assertEqual(self.marks(self.view(), 8)["P6"], "gone: docs/gone.md, decisions nosuch")
-
     def test_r2_p7_not_run(self):
         self.build()
         self.assertIn("P7", self.view()["not_detected"])
@@ -360,15 +300,6 @@ class R2Audit(R2Base):
         leads = self.view()["leads"]
         self.assertEqual([(lead["numbers"], lead["shared"]) for lead in leads],
                          [([8, 9], ["admin", "diagnostics", "socket"])])
-
-    def test_r2_bytes_are_the_block_lines(self):
-        self.build()
-        view = self.view()
-        self.assertEqual(self.row(view, 1)["bytes"],
-                         len(("- 1.1 %s\n- 1.2 %s\n" % (S11, S12)).encode()))
-        self.assertEqual(self.row(view, 6)["bytes"], len(b"- 6 Queue bound held (Queue)\n"))
-        self.assertEqual(self.row(view, 10)["bytes"], len(("- 10.1 %s\n" % S101).encode()))
-        self.assertGreater(view["block_bytes"], 0)
 
     def test_r2_writes_nothing(self):
         repo = self.build()
@@ -387,7 +318,7 @@ class R2Audit(R2Base):
         """r1 N3: `/decisions:audit` names the format-2 verbs and the checks not run."""
         flat = " ".join(read(COMMAND).split())
         self.assertIn("On a format-2 ledger, P7 is not run", flat)
-        self.assertIn("`propose` drafts the ADR that rewords or retires a statement", flat)
+        self.assertIn("`propose` drafts the ADR that rewords or supersedes an ADR", flat)
         self.assertIn("`accept N --preview` shows it before the owner's yes", flat)
 
     def test_r2_the_guide_lists_audit(self):

@@ -5,13 +5,12 @@ case imports a ledger of three entries and one Superseded line, then reads it wi
 `show` and the lint. The project is the made-up spool daemon `spoold`; every folder is made
 under a temp dir."""
 
-import os
 from unittest import mock
 
 from decisions import adr, adrlog, cli, migrate
-from tests.test_d46_adr_log import Folder, make, name, prose
+from tests.test_d46_adr_log import Folder, make, prose
 from tests.test_d64_migrate_plan import E1, E2, E3, E6
-from tests.test_d65_migrate_import import Base, as_n0
+from tests.test_d65_migrate_import import Base
 
 LEDGER = "\n".join(["# Decisions for spoold", "", "## In force", "", "### Every session", "",
                     E1, "", "### Build", "", E2, "", E3, "", "## Superseded", "", E6, ""])
@@ -51,13 +50,12 @@ class R1Import(Imported):
             self.assertIn("\n## Decision\n%s\n\n## Consequences\n" % text, built)
             self.assertNotIn("%d.0" % number, built)
             parsed = adr.parse(built)
-            self.assertEqual((parsed.prose, parsed.adds), (text, {}))
+            self.assertEqual(parsed.prose, text)
 
     def test_r1_a_superseded_line_has_no_decision_text(self):
         self.run_import()
         parsed = adr.parse(self.adr_file(6))
-        self.assertEqual((parsed.status, parsed.prose.strip(), parsed.adds),
-                         ("superseded", "", {}))
+        self.assertEqual((parsed.status, parsed.prose.strip()), ("superseded", ""))
 
     def test_r1_the_import_lines_carry_no_adds(self):
         self.run_import()
@@ -82,13 +80,6 @@ class R2Status(Imported):
                          ["accepted", "accepted", "accepted", "superseded"])
         self.assertEqual(adrlog.lint(self.folder), [])
 
-    def test_r2_convert_refuses_an_adr_imported_in_prose(self):
-        self.run_import()
-        said = self.refused("convert", "1", "--draft")
-        self.assertIn("convert: ADR 1 is accepted, and only an imported ADR converts; nothing "
-                      "written", said)
-
-
 class R2Folder(Folder):
     """R2 on a hand-built folder: an import with `N.0`, one in prose, one superseded."""
 
@@ -99,38 +90,8 @@ class R2Folder(Folder):
     LATER = prose(7, "`spoold` names each spool file by its owner.", title="Owners",
                   supersedes="5")
 
-    def test_r2_each_import_kind(self):
-        for number, text in ((4, self.N0), (5, self.PROSE), (6, self.EMPTY)):
-            self.put(name(number), text)
-            self.log(number, text, "import")
-        state = adrlog.fold(self.folder)
-        self.assertEqual([state.status(n) for n in (4, 5, 6)],
-                         ["imported", "accepted", "superseded"])
-        self.assertEqual([n for n, _p in adrlog.in_prose(state)], [5])
-        self.put(name(7), self.LATER)
-        self.log(7, self.LATER)
-        state = adrlog.fold(self.folder)
-        self.assertEqual([state.status(n) for n in (4, 5, 6, 7)],
-                         ["imported", "superseded", "superseded", "accepted"])
-
-
 class R2Earlier(Imported):
     """R2: an ADR imported with `N.0` before a3 reads as before, and `convert` takes it."""
-
-    def test_r2_an_n0_import_reads_imported_and_converts(self):
-        self.run_import()
-        as_n0(self.folder)
-        code, said, err = self.run_cli("render")
-        self.assertEqual(code, 0, said + err)
-        state = adrlog.fold(self.folder)
-        self.assertEqual([state.status(n) for n in (1, 2, 3, 6)],
-                         ["imported", "imported", "imported", "superseded"])
-        self.assertEqual(sorted(state.live), ["1.0", "2.0", "3.0"])
-        self.assertEqual(adrlog.lint(self.folder), [])
-        code, said, err = self.run_cli("convert", "2", "--draft")
-        self.assertEqual((code, err), (0, ""), said)
-        self.assertTrue(os.path.isfile(self.path("decisions", "proposed", "0002-three-limits.md")))
-
 
 class R3Plan(Imported):
     """R3: `--plan` says each entry becomes an ADR in prose, and so does the help."""

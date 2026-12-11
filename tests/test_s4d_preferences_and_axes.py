@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from decisions import adr, axes, cli, preferences, vocab
+from decisions import axes, cli, preferences, vocab
 from decisions.common import Refusal
 from tests import test_d58_preferences_axes as d58
 from tests.test_d50_preferences_log import ADD1, P1_TEXT, SEQUENCE, add
@@ -30,13 +30,6 @@ def words(n):
 class R1(unittest.TestCase):
     """R1 (n221): the spans `check` sets aside, and the word count's and the phrase's
     reach."""
-
-    def test_r1_typographic_quotes_are_set_aside(self):
-        self.assertEqual(vocab.in_order_aside("x “MUST” y"), "x   y")
-        self.assertEqual(preferences.check([], dict(ADD1, text="x “MUST” y, even "
-                                                               "over z")), ([], []))
-        self.assertEqual(refusals([], dict(ADD1, title="Use “MAY” here")), [])
-        self.assertEqual(adr.precise("The tool MUST print “MAY”.")[0], [])
 
     def test_r1_a_double_backtick_span_holding_a_backtick(self):
         self.assertEqual(preferences.check([], dict(ADD1, text="``a`MUST`` stays, even over "
@@ -362,14 +355,6 @@ class N3(unittest.TestCase):
             with self.subTest(text=typographic):
                 self.assertEqual(refusals([], dict(ADD1, text=typographic + ", even over z")),
                                  refusals([], dict(ADD1, text=straight + ", even over z")))
-
-    def test_n3_precise_treats_both_forms_alike(self):
-        for typographic, straight in QUOTE_FORMS:
-            with self.subTest(text=typographic):
-                self.assertEqual(adr.precise("The tool %s." % typographic)[0],
-                                 adr.precise("The tool %s." % straight)[0])
-
-
 
 class N8(unittest.TestCase):
     """Review 1, N8: this module writes U+2028 and U+2029 as escapes."""

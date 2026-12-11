@@ -48,18 +48,6 @@ class R1(D66Base):
                     "%s is no ADR; the archive holds it:" % number))
         self.assertEqual(snapshot(self.repo), before)
 
-    def test_r1_log_n_k_of_a_number_the_archive_holds(self):
-        """review r1 N1: `log N.K` points at the archive as `log N` does."""
-        self.fixture()
-        for ident, number in (("5.0", "5"), ("90.1", "90")):
-            with self.subTest(ident=ident):
-                self.assertIn("log: no ADR %s is in decisions or its proposed/; "
-                              "decisions/archive/ holds it, and `agentik decisions show %s` "
-                              "prints its lines" % (number, number),
-                              self.refused("log", ident))
-        self.assertIn("log: no ADR in decisions adds the statement 99.1",
-                      self.refused("log", "99.1"))
-
     def test_r1_log_n_of_a_number_nothing_holds(self):
         self.fixture()
         for number in ("7", "99"):
@@ -117,15 +105,6 @@ class R2(D47Base):
         self.assertIn("log: no ADR in decisions has the area `Printing`", said)
         self.assertNotIn("` Printing", said)
 
-    def test_r2_log_target_quotes_in_backticks(self):
-        self.repo()
-        for target in ("abc", "it's", "9.x"):
-            with self.subTest(target=target):
-                said = self.refused("log", target)
-                self.assertIn("log: `%s` is neither an ADR number N nor a statement N.K"
-                              % target, said)
-                self.assertNotIn("'abc'", said)
-
     def test_r2_a_backtick_or_control_character_keeps_python_quotes(self):
         """review r1 N2: such a value is shown as `%r` shows it, on one line."""
         self.repo()
@@ -138,7 +117,7 @@ class R2(D47Base):
                 self.assertNotIn("\x1b", err)
                 code, out, err = self.run_cli("log", value)
                 self.assertEqual((code, out), (2, ""), err)
-                self.assertIn("log: %s is neither" % shown, flat(err))
+                self.assertIn("log: %s is no ADR number N" % shown, flat(err))
                 self.assertNotIn("\x1b", err)
 
 

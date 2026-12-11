@@ -26,7 +26,7 @@ exits 2 and ends the session the same way.
 
 Read, in order of how deliberate each is:
 
-1. The ADR files in `decisions/`, those whose statements are no longer in force too, that
+1. The ADR files in `decisions/`, those no longer in force too, that
    name a rejected alternative.
 2. The answers in `decisions/answered.md` that did not take the recommended option, and
    each draft such an answer left in `decisions/proposed/`.

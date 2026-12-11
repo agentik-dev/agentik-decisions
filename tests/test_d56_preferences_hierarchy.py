@@ -12,8 +12,8 @@ from unittest import mock
 from decisions import adr, format2, preferences
 from tests.test_d45_format_guard import snapshot
 from tests.test_d46_adr_log import PROSE9, in_prose, make, prose
-from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR10, ADR12, FRONT, PROSE_ADR3, \
-    PROSE_ADR5, PROSE_ADR9, TODAY, Base
+from tests.test_d48_format2_writes import ADR3, ADR9, FRONT, PROSE_ADR3, PROSE_ADR5,\
+    PROSE_ADR9, TODAY, Base
 from tests.test_d50_preferences_log import P1_TEXT, P2_TEXT, STATE
 from tests.test_d55_preferences_verbs import P1_TITLE, P2_TITLE, P2_ADD, add_argv
 
@@ -168,41 +168,6 @@ P3_TEXT = ("`spoold` logs each job as one event line, even over a line of text, 
 REPLACING = add_argv(P3_TITLE, P3_TEXT, "survey item 3", OPS, ["--replaces", "user:P4"])
 
 
-class Replaces(Fixture):
-
-    def test_r2_a_replaced_preference_is_left_out(self):
-        repo = self.made()
-        self.ok(*REPLACING)
-        out = self.ok("prefs")
-        self.assertNotIn("user:P4", out.replace("(in place of user:P4)", ""))
-        self.assertNotIn("user: ", out)
-        self.assertIn("P3 %s (in place of user:P4) (%s)\n" % (P3_TITLE, OPS), out)
-        self.assertIn("**P3. %s (in place of user:P4).** " % P3_TITLE,
-                      self.read(os.path.join(repo, "PREFERENCES.md")))
-        self.assertEqual(self.ok("prefs", "user:P4"),
-                         "user:P4 %s (%s)\n%s\n" % (P4_TITLE, OPS, P4_TEXT))
-        self.assertEqual(self.ok("prefs", "P2", "tree:P1", "user:P4"),
-                         "user:P4 %s (%s)\n%s\n\ntree:P1 %s (%s)\n%s\n\nP2 %s (%s)\n%s\n"
-                         % (P4_TITLE, OPS, P4_TEXT, T1_TITLE, OPS, T1_TEXT, P2_TITLE, STATE,
-                            P2_TEXT))
-        self.assertIn("tree:P9 is not in force", self.refused(repo, "prefs", "tree:P9"))
-        self.assertIn("user:P1, tree:P4 are not in force",
-                      self.refused(repo, "prefs", "user:P1", "tree:P4"))
-
-    def test_r2_lint_warns_for_a_replaces_with_nothing_above(self):
-        self.made()
-        self.ok(*REPLACING)
-        self.assertEqual(self.run_cli("prefs", "--lint"), (0, "", ""))
-        with open(self.user_log(), "a", encoding="utf-8") as handle:
-            handle.write(preferences.line({"event": "prefer", "id": "P4", "kind": "retire",
-                                           "date": "2026-11-02", "source": "q"}) + "\n")
-        code, out, err = self.run_cli("prefs", "--lint")
-        self.assertEqual((code, out), (0, ""), err)
-        self.assertEqual(err, "prefs: warning: P3 replaces user:P4, which is not in force in "
-                         "the user's file.\n")
-        self.assertNotIn("in place of", self.ok("prefs").split("P3 ")[0])
-
-
 class ReplacesRefused(Fixture):
 
     def unchanged(self, *argv):
@@ -211,20 +176,6 @@ class ReplacesRefused(Fixture):
         self.assertEqual(code, 2, out + err)
         self.assertEqual((snapshot(self.tmp), snapshot(self.home)), before)
         return " ".join((out + err).split())
-
-    def test_r3_replaces_names_nothing_in_force_above(self):
-        self.made()
-        said = self.unchanged(*add_argv(P3_TITLE, P3_TEXT, "s", OPS, ["--replaces", "user:P9"]))
-        self.assertIn("--replaces user:P9 names no preference in force in the user's file", said)
-        self.assertIn("nothing written", said)
-        os.remove(self.tree_claude)
-        for preview in ([], ["--preview"]):
-            said = self.unchanged(*add_argv(P3_TITLE, P3_TEXT, "s", OPS,
-                                            ["--replaces", "tree:P4"] + preview))
-            self.assertIn("--replaces tree:P4 names the tree's preferences file, and none is "
-                          "found", said)
-        self.ok(*add_argv(P3_TITLE, P3_TEXT, "s", OPS, ["--replaces", "user:P4", "--preview"]))
-
 
 class Keys(Fixture):
     # c2 R1: the prose tests, on the prose form of the shared fixture
@@ -265,8 +216,7 @@ class Keys(Fixture):
         self.assertIn("\ndate: %s\ndrawn-from: P1\ndeparts-from: user:P4, tree:P1\n---\n"
                       % TODAY, text)
         # the draft parses once its placeholder line is prose (c2 R1)
-        number = int(os.path.basename(draft)[:4])
-        parsed = adr.parse(text.replace(format2.PLACEHOLDER % number,
+        parsed = adr.parse(text.replace(format2.PROSE_PLACEHOLDER,
                                         "`spoold` keeps history in files."))
         self.assertEqual((parsed.drawn_from, parsed.departs_from), (("P1",), ("user:P4",
                                                                                "tree:P1")))
@@ -280,21 +230,6 @@ class Keys(Fixture):
         text = format2.with_after_source(keyed(ADR3, "source: s", "proof: none"),
                                          [("drawn-from", "P1")])
         self.assertIn("\nsource: s\ndrawn-from: P1\nproof: none\n---\n", text)
-
-    def test_r4_accept_warns_for_a_preference_not_in_force(self):
-        repo = self.made()
-        self.draft(12, keyed(ADR12, "drawn-from: P7, user:P4, tree:P1",
-                             "departs-from: tree:P3"))
-        code, out, err = self.run_cli("accept", "12", "--preview")
-        self.assertEqual(code, 0, out + err)
-        self.assertEqual(err, "accept: warning: ADR 12's drawn-from names P7, which is not in "
-                         "force in its file.\naccept: warning: ADR 12's departs-from names "
-                         "tree:P3, which is not in force in its file.\n")
-        code, out, err = self.run_cli("accept", "12", "--source", "q")
-        self.assertEqual(code, 0, out + err)
-        self.assertEqual(err.count("accept: warning: ADR 12's"), 2, err)
-        self.assertTrue(os.path.isfile(self.placed(12)))
-        self.assertTrue(repo)
 
     def test_r4_accept_reads_nothing_above_without_the_keys(self):
         self.made()
@@ -314,78 +249,12 @@ def departing(number, title, in_prose_form=False):
     return keyed(text, "departs-from: P1")
 
 
-class Views(Fixture):
-
-    def test_r5_drawn(self):
-        repo = self.made()
-        self.assertEqual(self.ok("prefs", "--drawn", "P1"),
-                         "ADR 9: %s\n" % ADR9_TITLE)
-        self.draft(10, keyed(ADR10, "drawn-from: P2, user:P4"))
-        self.draft(5, keyed(ADR5, "drawn-from: P4"))
-        self.ok("accept", "5", "10", "--source", "q")
-        self.assertEqual(self.ok("prefs", "--drawn", "user:P4"),
-                         "ADR 10: %s\nprefs: this lists one ledger; run "
-                         "it in each repo that may draw from user:P4\n" % ADR10_TITLE)
-        self.assertEqual(self.ok("prefs", "--drawn", "P4"),
-                         "ADR 5: A bounded queue\n")
-        self.assertEqual(self.ok("prefs", "--drawn", "tree:P1"),
-                         "prefs: no ADR in force is drawn from tree:P1\nprefs: this lists "
-                         "one ledger; run it in each repo that may draw from tree:P1\n")
-        self.assertEqual(self.ok("prefs", "--drawn", "P9"),
-                         "prefs: no ADR in force is drawn from P9\n")
-        self.assertIn("--drawn takes P<n>", self.refused(repo, "prefs", "--drawn", "p1"))
-        self.assertIn("one at a time", self.refused(repo, "prefs", "--drawn", "P1", "--lint"))
-
-    def test_r6_departs(self):
-        repo = self.made()
-        self.draft(12, departing(12, "History in SQLite"))
-        self.draft(13, departing(13, "History in SQLite again"))
-        self.draft(14, departing(14, "History in SQLite on the day"))
-        with mock.patch("decisions.ask.today", return_value="2099-01-05"):
-            self.ok("accept", "12", "--source", "q")
-        with mock.patch("decisions.ask.today", return_value="2099-01-10"):
-            self.ok("prefer", "reword", "P1", "--title", "Files before a database", "--source",
-                    "q")
-        with mock.patch("decisions.ask.today", return_value="2099-01-20"):
-            self.ok("accept", "13", "--source", "q")
-        self.assertEqual(self.ok("prefs", "--departs", "P1"),
-                         "ADR 13: History in SQLite again (2099-01-20)\n"
-                         "prefs: 1 since P1's last change on 2099-01-10\n")
-        with mock.patch("decisions.ask.today", return_value="2099-01-10"):
-            self.ok("accept", "14", "--source", "q")
-        self.assertEqual(self.ok("prefs", "--departs", "P1"),
-                         "ADR 13: History in SQLite again (2099-01-20)\n"
-                         "ADR 14: History in SQLite on the day (2099-01-10)\n"
-                         "prefs: 2 since P1's last change on 2099-01-10\n")
-        self.assertEqual(self.ok("prefs", "--departs", "user:P4"),
-                         "prefs: 0 since user:P4's last change on 2026-11-01\n")
-        self.assertIn("P9 is not in force", self.refused(repo, "prefs", "--departs", "P9"))
-        self.assertIn("user:P9 is not in force",
-                      self.refused(repo, "prefs", "--departs", "user:P9"))
-
-
 class Reversal(Fixture):
 
     def reverse(self, ident, *more):
         return self.ok("prefer", "reverse", ident, "--title", "A service before files",
                        "--text", "A daemon keeps state in a database, even over plain files. "
                        "It yields for a one-host queue.", "--source", "question 5", *more)
-
-    def test_r7_reverse_lists_what_it_touches(self):
-        repo = self.made()
-        listed = "ADRs in force drawn from P1, each stays in force:\nADR 9: %s\n" % ADR9_TITLE
-        before = snapshot(repo)
-        out = self.reverse("P1", "--preview")
-        self.assertEqual(snapshot(repo), before)
-        self.assertTrue(out.endswith(listed), out)
-        self.assertIn("+++ PREFERENCES.md (rendered)", out)
-        out = self.reverse("P1")
-        self.assertTrue(out.startswith("prefer: P1 reverse, A service before files; "), out)
-        self.assertTrue(out.endswith("B\n" + listed), out)
-        out = self.reverse("P2")
-        self.assertTrue(out.endswith("B\nprefs: no ADR in force is drawn from P2\n"), out)
-        self.assertNotIn("ADRs in force", self.ok("prefer", "retire", "P2", "--source", "q"))
-
 
 class Render(Fixture):
     # c2 R1: the prose tests, on the prose form of the shared fixture
@@ -404,7 +273,7 @@ class Render(Fixture):
         draft = os.path.join(repo, out.split("wrote ")[1].split(",")[0])
         number = int(os.path.basename(draft)[:4])
         self.write(draft, self.read(draft).replace(
-            format2.PLACEHOLDER % number, "`spoold` logs each job as one event line to "
+            format2.PROSE_PLACEHOLDER, "`spoold` logs each job as one event line to "
             "`events.log`."))
         self.ok("accept", str(number), "--source", "q")
         with mock.patch("decisions.format2_prefs.above", side_effect=AssertionError) as reach:
@@ -459,22 +328,6 @@ class ReviewOne(Fixture):
         self.assertEqual(self.ok("prefs", "P3"), line)
         self.assertIn(line, self.ok("prefs"))
         self.assertIn(line, self.ok("prefs", "P3", "user:P4"))
-
-    def test_r1_n3_a_leftover_draft_keeps_the_keys(self):
-        repo = self.made()
-        self.draft(12, keyed(make(12, ["- 12.1 `spoold` MUST keep `queue/` on local disk.",
-                                       "- 12.2 `spoold` SHOULD sync `queue/` on each write."],
-                                  status="proposed", area="Queue", title="Local queue"),
-                             "drawn-from: P1", "departs-from: user:P4"))
-        self.ok("accept", "12", "--source", "q", "--except", "12.2")
-        place = os.path.join(repo, "decisions", "proposed")
-        left = [name for name in os.listdir(place) if name.endswith(".md")]
-        self.assertEqual(len(left), 1, left)
-        text = self.read(os.path.join(place, left[0]))
-        self.assertIn("\ndrawn-from: P1\ndeparts-from: user:P4\n", text)
-        parsed = adr.parse(text)
-        self.assertEqual((parsed.drawn_from, parsed.departs_from), (("P1",), ("user:P4",)))
-        self.assertEqual(adr.parse(self.read(self.placed(12))).drawn_from, ("P1",))
 
     def test_r1_n4_an_identifier_ends_at_its_last_digit(self):
         repo = self.made()

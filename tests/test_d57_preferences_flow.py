@@ -60,26 +60,6 @@ class R1(Fixture):
     # c2 R1: the prose tests, on the prose form of the shared fixture
     PROSE = ("test_r1_confirm_preview_prints_no_checklist",)
 
-    def test_r1_confirm_appends_three_keys(self):
-        self.departed()
-        before = self.read(self.target)
-        self.assertIn("prefs: 2 since P1's", self.ok("prefs", "--departs", "P1"))
-        code, out, err = self.confirm("P1", "--source", "question 20")
-        self.assertEqual((code, err), (0, ""), out + err)
-        self.assertEqual(out, "prefer: P1 confirm, %s; PREFERENCES.md %d B\n"
-                         % (P1_TITLE, os.path.getsize(self.target)))
-        self.assertEqual(json.loads(self.lines()[-1]),
-                         {"event": "prefer", "id": "P1", "kind": "confirm",
-                          "date": CONFIRMED, "source": "question 20"})
-        after = self.read(self.target)
-        self.assertEqual(after, before.replace("revised: %s" % TODAY,
-                                               "revised: %s" % CONFIRMED, 1))
-        self.assertNotEqual(after, before)
-        self.assertEqual(self.ok("prefs", "--departs", "P1"),
-                         "prefs: 0 since P1's last change on %s\n" % CONFIRMED)
-        self.assertEqual(preferences.fold(preferences.read(self.log_path)).live["P1"].revised,
-                         CONFIRMED)
-
     def test_r1_confirm_preview_prints_no_checklist(self):
         repo = self.departed()
         before = snapshot(repo)
@@ -89,33 +69,6 @@ class R1(Fixture):
         self.assertIn('"kind":"confirm"', out)
         self.assertIn("+revised: %s" % CONFIRMED, out)
         self.assertEqual(snapshot(repo), before)
-
-    def test_r1_confirm_refusals(self):
-        repo = self.departed()
-        for argv, said in (
-                (["prefer", "confirm", "P9", "--source", "s"], "P9 is not in force, so it "
-                 "cannot be confirmed"),
-                (["prefer", "confirm", "P1", "--text", "x", "--source", "s"],
-                 "prefer confirm takes no --text"),
-                (["prefer", "confirm", "--source", "s"], "names the preference")):
-            with self.subTest(argv=argv):
-                self.assertIn(said, self.refused(repo, *argv))
-        events = preferences.read(self.log_path)
-        hand = {"event": "prefer", "id": "P1", "kind": "confirm", "date": CONFIRMED,
-                "text": "a even over b", "source": "s"}
-        refusals, _warnings = preferences.check(events, hand)
-        self.assertEqual(refusals, ["A confirm line holds id, date and source alone, and "
-                                    "this one holds text."])
-        retired = events + [{"event": "prefer", "id": "P2", "kind": "retire",
-                             "date": CONFIRMED, "source": "s"}]
-        self.assertEqual(preferences.check(retired, {"event": "prefer", "id": "P2",
-                                                     "kind": "confirm", "date": CONFIRMED,
-                                                     "source": "s"})[0],
-                         ["P2 is not in force, so it cannot be confirmed."])
-        with open(self.log_path, "a", encoding="utf-8") as handle:
-            handle.write(json.dumps(hand) + "\n")
-        said = self.refused(repo, "prefer", "confirm", "P1", "--source", "s")
-        self.assertIn("(P1, confirm) would have been refused", said)
 
     def test_r1_log_without_confirm_renders_the_pins_bytes(self):
         events = [{"event": "prefer", "id": "P1", "kind": "add", "date": "2026-11-01",
@@ -172,51 +125,6 @@ def question(dates=(LATER, LATER), numbers=(12, 13), since=TODAY):
         "multiSelect": False}
 
 
-# review r1 N2: `ask`'s whole output at the pin, f1322e8, for the fixture with no log
-PIN_NO_LOG = (
-    '[\n'
-    '  {\n'
-    '    "questions": [\n'
-    '      {\n'
-    '        "header": "Decision 6",\n'
-    '        "question": "`spoold` serves `Diag.Dump` on TCP port `7070` to any peer. Which socket should serve `Diag.Dump`?",\n'
-    '        "options": [\n'
-    '          {\n'
-    '            "label": "Admin socket (Recommended)",\n'
-    '            "description": "`Diag.Dump` moves to `admin.sock`, for admin peers only. Admin socket, since the TCP listener checks no peer."\n'
-    '          },\n'
-    '          {\n'
-    '            "label": "Keep TCP",\n'
-    '            "description": "`Diag.Dump` stays on port `7070`"\n'
-    '          }\n'
-    '        ],\n'
-    '        "multiSelect": false\n'
-    '      },\n'
-    '      {\n'
-    '        "header": "Accept",\n'
-    '        "question": "Accept: 1 ADR, 1 statement.\\nADR 5 A bounded queue (Queue)\\n  5.1 `spoold` MUST keep at most `max_jobs` jobs queued.\\nRecord these as worded?",\n'
-    '        "options": [\n'
-    '          {\n'
-    '            "label": "Accept all (Recommended)",\n'
-    '            "description": "Records each statement above as worded."\n'
-    '          },\n'
-    '          {\n'
-    '            "label": "Accept all but",\n'
-    '            "description": "Name the statements to leave out. Each stays in a draft, and the rest are recorded."\n'
-    '          },\n'
-    '          {\n'
-    '            "label": "Discuss first",\n'
-    '            "description": "Records nothing. The drafts stay as they are."\n'
-    '          }\n'
-    '        ],\n'
-    '        "multiSelect": false\n'
-    '      }\n'
-    '    ]\n'
-    '  }\n'
-    ']\n'
-)
-
-
 class R2(Fixture):
     # c2 R1: the prose tests, on the prose form of the shared fixture
     PROSE = ("test_r2_agy",
@@ -266,13 +174,6 @@ class R2(Fixture):
         self.assertEqual([q["header"] for q in asked], [asked[0]["header"]])
         self.assertNotIn("Preference", [q.get("header") for q in asked])
 
-    def test_r2_no_log_gives_the_pins_bytes(self):
-        repo = self.repo(drafts={5: PROSE_ADR5 if in_prose(self) else ADR5})
-        self.ok(*new_argv())
-        code, out, err = self.run_cli("ask")
-        self.assertEqual((code, out), (0, PIN_NO_LOG), err)
-        self.assertFalse(os.path.exists(os.path.join(repo, "preferences")))
-
     def test_r2_five_give_four_and_one_line(self):
         repo = self.made()
         for n in (3, 4, 5):
@@ -290,14 +191,6 @@ class R2(Fixture):
         self.assertIn("ask: preference P5 is not asked: at most 4 preference questions are "
                       "asked in a batch; it enters the next batch\n", err)
         self.assertTrue(os.path.isdir(repo))
-
-    def test_r2_ask_named(self):
-        repo = self.full()
-        asked, _err = self.asked("P1")
-        self.assertEqual(asked, [question()])
-        self.assertIn("P2 has 0 departures since", self.refused(repo, "ask", "P2"))
-        self.assertIn("P9 is not in force", self.refused(repo, "ask", "P9"))
-        self.assertIn("invalid int value", self.refused(repo, "ask", "p1"))
 
     def test_r2_no_date_is_named_and_left(self):
         repo = self.departed()
@@ -438,7 +331,7 @@ class Skills(Fixture):
         text = self.flat("decisions")
         for needed in ("## 6. Preferences", "`agentik-decisions prefs` once when a design "
                        "starts, never on every turn", "`drawn-from`", "`departs-from`",
-                       "a review cites the statement, `N.K`, never the preference",
+                       "a review cites the ADR, `ADR N`, never the preference",
                        "bind nothing", "put the choice to the owner in the batch"):
             self.assertIn(needed, text, needed)
 

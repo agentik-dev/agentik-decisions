@@ -43,12 +43,15 @@ def import_time_reads(path):
 
 class R1Answer(d53.Fixture):
     """R1: one patch of `common.today` dates the line `answer` writes."""
+    # c3 R1: a decision is prose, so the fixture is the prose form
+    PROSE = True
 
     def test_r1_answer_writes_the_patched_day(self):
         with mock.patch.object(common, "today", return_value=DAY):
             self.made(accept=(3,))
-            self.ok(*d53.new_argv(extra=d53.DRAFTED))
-            self.ok("answer", "4", "--pick", "Keep TCP", "--source", "2027-01-02")
+            self.ok(*d53.new_argv())
+            self.ok("answer", "4", "--pick", "Keep TCP", "--area", "Transport", "--source",
+                    "2027-01-02")
         self.assertEqual(self.read(os.path.join(self.decisions, "answered.md")),
                          "- 4. Diagnostics socket: Keep TCP (2031-03-04; 2027-01-02)\n")
 

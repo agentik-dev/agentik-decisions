@@ -10,9 +10,9 @@ import subprocess
 
 from decisions import adr, adrlog
 from tests.test_d45_format_guard import snapshot
-from tests.test_d46_adr_log import S91, make, prose
+from tests.test_d46_adr_log import make, prose
 from tests.test_d47_format2_reads import Base as D47Base
-from tests.test_d48_format2_writes import S101, S102, Base as D48Base
+from tests.test_d48_format2_writes import Base as D48Base
 from tests.test_d66_archive_readers import OLD_RULE, Base as D66Base
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -82,35 +82,6 @@ class R2(D47Base):
     PROSE = ("test_r2_log_a_date_no_calendar_reads",
              "test_r2_refusal_paths_relative_to_the_ledger_folder",)
 
-    def test_r2_show_a_rejected_adr(self):
-        self.repo()
-        self.add(12, make(12, ["- 12.1 " + S121, "- retires 9.1"], status="rejected"),
-                 event="reject")
-        lines = self.ok("show", "12").splitlines()
-        self.assertEqual(lines, ["ADR 12: Decision 12 (Transport; rejected)",
-                                 "12.1 not in force: " + S121])
-
-    def test_r2_show_an_unlogged_adr(self):
-        self.repo()
-        self.write(os.path.join(self.decisions, "0021-decision.md"),
-                   make(21, ["- 21.1 " + S211], title="Rotation"))
-        lines = self.ok("show", "21").splitlines()
-        self.assertEqual(lines, ["ADR 21: Rotation (Transport; no log line)",
-                                 "21.1 not in force: " + S211])
-
-    def test_r2_log_by_date_then_file_order(self):
-        self.repo()
-        # two events of one date, appended 23 before 22
-        self.add(23, dated(23, "2027-01-02", ["- 23.1 `spoold` MAY log `x`."]))
-        self.add(22, dated(22, "2027-01-02", ["- 22.1 `spoold` MAY log `y`."]))
-        lines = self.ok("log").splitlines()
-        dates = [line.split()[0] for line in lines]
-        self.assertEqual(dates, sorted(dates))
-        said = [line.split()[3] for line in lines]
-        self.assertLess(said.index("11"), said.index("9"))
-        self.assertLess(said.index("23"), said.index("22"))
-        self.assertEqual(said[:3], ["1", "23", "22"])
-
     def test_r2_log_a_date_no_calendar_reads(self):
         """review r1 N2: by the calendar date; a line whose date is no calendar date prints
         after the dated lines, in file order."""
@@ -128,17 +99,6 @@ class R2(D47Base):
         self.assertEqual(dated_lines, sorted(dated_lines))
         self.assertEqual([line.split()[3] for line in self.ok("log", "24").splitlines()],
                          ["24"])
-
-    def test_r2_log_n_of_a_file_gone(self):
-        repo = self.repo()
-        self.add(24, make(24, ["- 24.1 `spoold` MAY rotate `dumps.log`."]))
-        os.remove(os.path.join(self.decisions, "0024-decision.md"))
-        before = snapshot(repo)
-        for verb in ("show", "log"):
-            code, out, err = self.run_cli(verb, "24")
-            self.assertEqual(code, 2, out + err)
-            self.assertIn("%s: no ADR 24 is in decisions" % verb, flat(err))
-        self.assertEqual(snapshot(repo), before)
 
     def test_r2_refusal_paths_relative_to_the_ledger_folder(self):
         repo = self.repo()
@@ -187,44 +147,6 @@ class R3(D47Base):
         self.assertTrue(any(line.startswith("decisions/proposed/0032-inside.md:")
                             for line in found), found)
 
-    def test_r3_render_into_an_adr_file(self):
-        self.repo()
-        text = make(13, ["- 13.1 `spoold` MAY print `x`."]).replace(
-            "Why 13.", "Why 13.\n\n%s\n%s" % (BEGIN, END))
-        adr.parse(text)
-        self.add(13, text)
-        target = os.path.join(self.decisions, "0013-decision.md")
-        code, out, err = self.run_cli("render", "--into", target)
-        self.assertNotEqual(code, 0, out + err)
-        with open(target, "rb") as handle:
-            self.assertEqual(handle.read(), text.encode("utf-8"))
-
-    def test_r3_render_into_by_identity(self):
-        """review r1 B1: the folder is known by (st_dev, st_ino), not by its spelling: another
-        letter case, a `..` after a link, a hard link."""
-        self.repo()
-        text = make(13, ["- 13.1 `spoold` MAY print `x`."]).replace(
-            "Why 13.", "Why 13.\n\n%s\n%s" % (BEGIN, END))
-        self.add(13, text)
-        target = os.path.join(self.decisions, "0013-decision.md")
-        top, base = os.path.split(self.decisions)
-        upper = os.path.join(top, base.upper())
-        elsewhere = os.path.join(self.tmp, "elsewhere")
-        os.makedirs(elsewhere)
-        os.symlink(os.path.join(self.decisions, "proposed"), os.path.join(elsewhere, "up"))
-        hard = os.path.join(top, "hard.md")
-        os.link(target, hard)
-        for into, refused in ((os.path.join(upper, "0013-decision.md"), os.path.isdir(upper)),
-                              (os.path.join(elsewhere, "up", "..", "0013-decision.md"), True),
-                              (hard, False)):
-            code, out, err = self.run_cli("render", "--into", into)
-            if refused:
-                self.assertEqual(code, 2, into + out + err)
-                self.assertIn("render writes no file there; nothing written", flat(err))
-            with open(target, "rb") as handle:
-                self.assertEqual(handle.read(), text.encode("utf-8"), into)
-
-
 class R4(D48Base):
     """n230: the union line matched after spaces and a leading `/`; `--title ---`; the README
     source's preview example as the tool prints it."""
@@ -270,21 +192,6 @@ class R4(D48Base):
             self.assertEqual(code, 2, argv)
             self.assertIn("unrecognized arguments: --title ---", flat(err), argv)
 
-    def test_r4_readme_preview_as_printed(self):
-        self.repo()
-        self.ok("accept", "3", "5", "--source", "s")
-        printed = self.ok("accept", "9", "10", "--preview").splitlines()
-        with open(os.path.join(REPO, "design", "readme", "source.md"), encoding="utf-8") as h:
-            source = h.read()
-        block = source.split("`accept 9 10 --preview` on another ledger prints:\n\n```\n",
-                             1)[1].split("```", 1)[0].splitlines()
-        self.assertEqual(block, printed[:len(block)])
-        self.assertIn("  9.1  " + S91, block)
-        self.assertIn("  10.1 " + S101, block)
-        self.assertIn("  10.2 " + S102 + "  [no identifier]", block)
-        self.assertNotIn("…", "\n".join(block))
-
-
 class R5(D66Base):
     """n257: the archive's readers and fences, the area in force first, `07.`, the printed
     form of a legacy heading, one quote style."""
@@ -305,22 +212,6 @@ class R5(D66Base):
         found = self.ok("find", "open").splitlines()
         self.assertFalse([line for line in found if "Open (legacy)" in line], found)
 
-    def test_r5_the_area_in_force_first(self):
-        self.fixture("\n### Build\n\nOld build text.\n", name="build")
-        self.assertTrue(self.ok("show", "--area", "The Build").startswith("### Build\n- 2.0 "))
-        self.assertTrue(self.ok("show", "--area", "Build").startswith("### Build\n- 2.0 "))
-
-    def test_r5_a_prefix_of_the_area_in_force(self):
-        """review r1 B2: an area in force wins over a legacy heading only by its exact name;
-        a prefix of it picks among the legacy headings, as at the pin."""
-        self.fixture("\n### Bu\n\nThe legacy Bu text.\n", name="shadow")
-        self.assertEqual(self.ok("show", "--area", "Bu"), "### Bu\n\nThe legacy Bu text.\n")
-        self.fixture("\n### Notes\n\nA.\n", name="prefix")
-        self.assertIn("show: no area `Bui` is in force or in the archive's legacy text",
-                      flat(self.no("show", "--area", "Bui")))
-        self.fixture_n()
-        self.assertIn("show: no area `Bui` is in force", flat(self.no("show", "--area", "Bui")))
-
     def test_r5_zero_seven_and_a_fenced_seven(self):
         self.fixture("\n07. a zero seven\n\n```\n7. a fenced seven\n```\n", name="seven")
         err = self.no("show", "7")
@@ -332,13 +223,3 @@ class R5(D66Base):
         text = "### legacy 02.1 Old\n\nThe daemon once printed at once.\n\n%s\n" % OLD_RULE
         self.assertEqual(self.ok("show", "--area", "legacy 02.1 Old"), text)
         self.assertEqual(self.ok("show", "--area", "02.1 Old"), text)
-
-    def test_r5_one_quote_style(self):
-        self.fixture("\n### Notes\n\nA.\n\n### Notebook\n\nB.\n", name="quotes")
-        for asked in ("nothing", "note"):
-            err = flat(self.no("show", "--area", asked))
-            self.assertIn("`%s`" % asked, err)
-            self.assertNotIn("'%s'" % asked, err)
-        self.fixture_n()
-        err = flat(self.no("show", "--area", "nothing"))
-        self.assertIn("show: no area `nothing` is in force; the areas are Build", err)

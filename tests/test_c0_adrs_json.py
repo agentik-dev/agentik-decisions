@@ -31,11 +31,11 @@ def entry(number, title, area, status, date, supersedes=(), by=None):
 
 
 D47 = [entry(1, "Working rules", "Every session", "accepted", "2027-01-01"),
-       entry(3, "Dumps over TCP", "Transport", "superseded", "2027-01-03"),
-       entry(5, "A bounded queue", "Queue", "superseded", "2027-01-05"),
+       entry(3, "Dumps over TCP", "Transport", "superseded", "2027-01-03", by=9),
+       entry(5, "A bounded queue", "Queue", "superseded", "2027-01-05", by=11),
        entry(9, "Diagnostics go through the admin socket", "Transport", "accepted",
-             "2027-02-14"),
-       entry(11, "Queue bound reworded", "Queue", "accepted", "2027-01-11")]
+             "2027-02-14", supersedes=[3]),
+       entry(11, "Queue bound reworded", "Queue", "accepted", "2027-01-11", supersedes=[5])]
 
 
 class Json:
@@ -56,6 +56,8 @@ class Json:
 class R1Read(Json, Base):
     """R1: one JSON object of the ADRs outside `proposed/`, or a refusal and nothing on
     stdout."""
+    # c3 R1: a decision is prose, so the fixture is the prose form
+    PROSE = True
 
     def test_r1_every_adr_in_number_order(self):
         repo = self.repo()
@@ -110,6 +112,8 @@ class R1Read(Json, Base):
 
 class R1Archive(Json, ArchiveBase):
     """R1: a number the archive alone holds is no ADR file: exit 2."""
+    # c3 R1: a decision is prose, so the fixture is the prose form
+    PROSE = True
 
     def test_r1_a_number_only_the_archive_holds(self):
         self.fixture()
@@ -190,7 +194,7 @@ accepted in format 2 has no tail
 not run: P7 (a subject that is process, not product; hq entry 7): a reader confirms it
 tree: spoold
 audit edits nothing. The owner acts in one batch: `agentik decisions propose --title T --area \
-A` drafts the ADR that rewords or retires a statement, and `agentik decisions accept N \
+A` drafts the ADR that rewords or supersedes an ADR, and `agentik decisions accept N \
 --preview` shows it before the owner's yes.
 """
 S91 = ("`spoold` MUST serve `Diag.Dump` only on the Unix socket `admin.sock`, to a peer whose "
@@ -225,25 +229,8 @@ AREAS = """\
 class Unchanged(Base):
     """Acceptance line 3 and R3: on d47's ledger with statements, `show` without `--json`
     and `audit` print as at the pin, and `prefs --drawn` lists the ADRs it listed."""
-
-    def test_unchanged_show(self):
-        self.repo()
-        self.assertEqual(self.ok("show", "1", "3", "5", "9", "11"), SHOWN)
-        self.assertEqual(self.ok("show"), AREAS)
-        self.assertEqual(self.ok("show", "--area", "Queue"),
-                         "### Queue\n- 11.1 `spoold` MUST hold no more than `max_jobs` "
-                         "queued jobs.\n")
-        self.assertTrue(self.ok("show", "9", "--full").startswith(
-            "ADR 9: Diagnostics go through the admin socket (Transport; accepted)\n9.1 %s\n\n"
-            "## Context\n" % S91))
-
-    def test_r3_unchanged_audit(self):
-        self.repo()
-        self.assertEqual(self.ok("audit"), AUDIT)
-        data = json.loads(self.ok("audit", "--json"))
-        self.assertEqual((data["in_force"], data["block_bytes"]), (3, 507))
-        self.assertEqual([(r["number"], r["bytes"]) for r in data["candidates"]],
-                         [(1, 112), (9, 56), (11, 34)])
+    # c3 R1: a decision is prose, so the fixture is the prose form
+    PROSE = True
 
     def test_unchanged_drawn_lists_the_same_adrs(self):
         self.repo()
@@ -254,6 +241,8 @@ class Unchanged(Base):
 class R4Drawn(Fixture):
     """R4: `prefs --drawn` and the view after `prefer reverse` list the ADRs in force, a
     released ledger's among them, with no statement lines."""
+    # c3 R1: a decision is prose, so the fixture is the prose form
+    PROSE = True
 
     def release(self, repo):
         folder = os.path.join(repo, "decisions")
@@ -269,20 +258,23 @@ class R4Drawn(Fixture):
 
     def test_r4_drawn_with_statements(self):
         self.made()
-        self.assertEqual(self.ok("prefs", "--drawn", "P1"), "ADR 9: %s\n" % ADR9_TITLE)
+        self.assertEqual(self.ok("prefs", "--drawn", "P1"),
+                         "ADR 3: Dumps over TCP\nADR 9: %s\n" % ADR9_TITLE)
         self.assertEqual(self.ok("prefs", "--drawn", "P2"),
                          "prefs: no ADR in force is drawn from P2\n")
 
     def test_r4_drawn_on_a_released_ledger(self):
         self.release(self.made())
-        self.assertEqual(self.ok("prefs", "--drawn", "P1"), "ADR 9: %s\n" % ADR9_TITLE)
+        self.assertEqual(self.ok("prefs", "--drawn", "P1"),
+                         "ADR 3: Dumps over TCP\nADR 9: %s\n" % ADR9_TITLE)
         self.assertEqual(self.ok("prefs", "--drawn", "tree:P1"),
                          "prefs: no ADR in force is drawn from tree:P1\nprefs: this lists one "
                          "ledger; run it in each repo that may draw from tree:P1\n")
 
     def test_r4_reverse_on_a_released_ledger(self):
         self.release(self.made())
-        listed = "ADRs in force drawn from P1, each stays in force:\nADR 9: %s\n" % ADR9_TITLE
+        listed = ("ADRs in force drawn from P1, each stays in force:\nADR 3: Dumps over TCP\n"
+                  "ADR 9: %s\n" % ADR9_TITLE)
         out = self.reverse("P1", "--preview")
         self.assertTrue(out.endswith(listed), out)
         out = self.reverse("P1")

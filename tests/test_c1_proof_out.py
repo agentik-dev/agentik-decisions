@@ -30,6 +30,8 @@ def run_cli(*argv):
 
 class R1Verbs(Base):
     """R1: `trace`, `milestone` and `log --milestone` leave the parser and the help."""
+    # c3 R1: a decision is prose, so the fixture is the prose form
+    PROSE = True
 
     def ledgers(self):
         """A format-2 ledger, then a format-1 ledger."""
@@ -132,6 +134,8 @@ class R3Tag(Base):
 
 class R4Log(Base):
     """R4: the fold and the lint read past a milestone line; its own lint and views leave."""
+    # c3 R1: a decision is prose, so the fixture is the prose form
+    PROSE = True
 
     def milestones(self):
         """The fixture with cli-base's two milestone lines after its first ADR line,

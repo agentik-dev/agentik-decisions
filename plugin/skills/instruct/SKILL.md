@@ -56,7 +56,7 @@ then pass it to every `agentik decisions` command with `--ledger`:
    these steps in order. A remark that goes against a preference in force always takes
    the last step, and **It is new** covers only a remark that agrees with, refines and
    contradicts no preference:
-   - **Make it precise.** Draft it as a statement of a draft ADR for the batch. Where the
+   - **Make it precise.** Draft it as the decision of a draft ADR for the batch. Where the
      owner's messages do not agree, put two or three concrete readings to the owner in the
      batch instead. A remark that cannot be made precise goes on to the next steps.
    - **It agrees with a preference.** Cite the preference, `P<n>`, and write nothing. A
@@ -67,7 +67,7 @@ then pass it to every `agentik decisions` command with `--ledger`:
      question with `new`. One inferred from a single choice is one line in
      `preferences/candidates.md`, beside the question file, with a pointer to where it
      occurred; put it to the owner at its second occurrence, in another session.
-   - **It contradicts one.** Name `P<n>` and the statements `agentik decisions prefs
+   - **It contradicts one.** Name `P<n>` and the ADRs `agentik decisions prefs
      --drawn P<n>` lists. Then file one question with three options: this case only, a
      draft ADR from `agentik decisions propose --title T --area A --departs-from P<n>`
      whose context gives the reason; an exception, a rewording of `P<n>`; or the other
@@ -103,7 +103,7 @@ then pass it to every `agentik decisions` command with `--ledger`:
    `render` would change and each file's loaded bytes beside its ceiling, and writes
    nothing.
    On a format-2 ledger, write the draft with `agentik decisions propose --title T --area A`
-   and put its statements in its `## Decision`, then run `agentik decisions accept N
+   and write its decision in prose in its `## Decision`, then run `agentik decisions accept N
    --preview`: it prints the entry as the batch shows it, the diffs and each file's loaded
    bytes, and writes nothing.
 6. **Show the owner** the layer and why, in a sentence; the preview's entry and diffs;

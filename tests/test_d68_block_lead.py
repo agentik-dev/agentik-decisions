@@ -14,7 +14,7 @@ import unittest
 
 from decisions import render, speak, tree
 from tests.hermetic import SAMPLE
-from tests.test_d47_format2_reads import ADR1, ADR3, ADR9, FRONT, PROSE3, PROSE9
+from tests.test_d47_format2_reads import PROSE3, PROSE9
 from tests.test_d47_format2_reads import Base as D47Base
 from tests.test_d66_archive_readers import Base as D66Base
 from tests.test_tree_scope import SAMPLE_BLOCK, TREE_FILE, Tree
@@ -79,32 +79,6 @@ class Block(D66Base):
                                            other, render.BEGIN, render.END),
                          os.path.realpath(ledger))
 
-    def test_r2_no_every_session(self):
-        self.fixture_n()
-        self.assertIn("The ADRs in force, one line each; %s reads one." % SHOW, self.block())
-
-    def test_r2_every_session_before(self):
-        self.fixture_e()
-        lines = self.block()
-        self.assertIn("- 10.1 Every session MUST use plain words.", lines)
-        self.assertIn("The other ADRs in force, one line each; %s reads one." % SHOW, lines)
-
-    def test_r4_a_block_as_the_pin_wrote_it_is_stale(self):
-        self.fixture_n()
-        text = self.read(TARGET).decode("utf-8")
-        old = text.replace(self.block()[0], "Generated from `DECISIONS.md` by `agentik "
-                           "decisions render`; edit the ledger and rerun it, never this block.")
-        old = old.replace("The ADRs in force", "The other ADRs in force")
-        self.assertNotEqual(old, text)
-        with open(self.path(TARGET), "w", encoding="utf-8") as handle:
-            handle.write(old)
-        code, out, err = self.run_cli("render", "--check")
-        self.assertEqual(code, 1, out + err)
-        self.ok("render")
-        self.assertEqual(self.read(TARGET).decode("utf-8"), text)
-        self.assertEqual(self.run_cli("render", "--check")[0], 0)
-
-
 class ThisRepo(unittest.TestCase):
     """R4: this repo's own block, rendered by the worktree's tool."""
 
@@ -120,17 +94,6 @@ class ThisRepo(unittest.TestCase):
 
 class Areas(D47Base):
     """R2 with `block: areas`."""
-
-    def test_r2_areas(self):
-        front = FRONT.replace("status: current\n", "status: current\nblock: areas\n")
-        lead = "areas in force, one line each, with their ADRs; %s reads one ADR." % SHOW
-        repo = self.repo("plain", front=front, adrs=[(3, ADR3), (9, ADR9)])
-        self.ok("render")
-        self.assertIn("The " + lead, self.block(repo).splitlines())
-        repo = self.repo("every", front=front, adrs=[(1, ADR1), (3, ADR3), (9, ADR9)])
-        self.ok("render")
-        self.assertIn("The other " + lead, self.block(repo).splitlines())
-
 
 class TreeFile(D47Base):
     """R3: a tree's file from a format-2 ledger with the tree's area."""

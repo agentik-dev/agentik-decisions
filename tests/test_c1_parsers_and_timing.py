@@ -19,7 +19,7 @@ from decisions import common, migrate, questions
 from tests import test_ak6_plug
 from tests import test_d65_migrate_import as d65
 from tests.test_d65_migrate_import import QUESTIONS
-from tests.builders import ROWS, SENTENCE1, SENTENCE2, D67cBase, with_rows
+from tests.builders import D67cBase
 
 DRAFT = "decisions/proposed/0002-three-limits.md"
 Usage = collections.namedtuple("Usage", "ru_utime ru_stime")
@@ -63,18 +63,6 @@ class R1(unittest.TestCase):
 
 class R3(D67cBase):
     """R3 (n265): an extra coverage row at a row's end is named, not the row before it."""
-
-    def test_r3_an_extra_row_names_its_own_line(self):
-        said = self.preview_refused(with_rows(ROWS + "- dropped (an extra row): One more.\n"),
-                                    "in the row at %s:24" % DRAFT)
-        self.assertNotIn("%s:23" % DRAFT, said)
-        self.assertIn("character %d," % (len(SENTENCE1) + 1 + len(SENTENCE2) + 1), said)
-
-    def test_r3_extra_text_in_the_last_row_names_that_row(self):
-        said = self.preview_refused(with_rows(ROWS[:-1] + " One more.\n"),
-                                    "in the row at %s:23" % DRAFT)
-        self.assertIn("character %d," % (len(SENTENCE1) + 1 + len(SENTENCE2) + 1), said)
-
 
 class R4(unittest.TestCase):
     """R4 (n267): one constant prefix, and no source read with `inspect`."""

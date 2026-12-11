@@ -472,7 +472,7 @@ class R7FormatTwo(d45.Base):
         said = line[line.index("Any other but `1`"):]
         self.assertIn("exit 2 and write nothing", said)
         for verb in ("show", "find", "new", "ask", "answer", "reply", "render", "init",
-                     "migrate", "convert", "audit"):
+                     "migrate", "audit"):
             self.assertIn("`%s`" % verb, said)
         self.assertIn("cannot be opened or decoded makes `reply` exit 2 and write nothing",
                       said)

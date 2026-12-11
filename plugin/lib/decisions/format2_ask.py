@@ -9,9 +9,8 @@ byte of it changes and no Proposed line is looked for.
 
 Then the acceptance part: the drafts in `decisions/proposed/` whose number is no open
 question's, checked in number order by `format2.Batch`, each against the state the ones
-before it leave: the first ready draft whatever its size, then drafts up to `LIMIT`
-statements. A draft the check refuses, and each draft from the first that would take the
-part past `LIMIT` on, gets one stderr line naming it and why; a draft whose question
+before it leave. A draft the check refuses gets one stderr line naming it and why; a
+draft whose question
 is open gets none. With one draft or more ready, the payload's last question asks them, its
 text the batch as `accept --preview` prints it. Each N goes to its part, an open
 question's or a draft's; an N that is neither exits 2. With no N, both parts are whole.
@@ -32,14 +31,13 @@ from . import ask, format2, format2_prefs, preferences, questions, selector
 from .common import Refusal, read_text, records_of
 from .ledger import display
 
-__all__ = ["cmd_ask", "ready", "accept_question", "preference_question", "LIMIT"]
+__all__ = ["cmd_ask", "ready", "accept_question", "preference_question"]
 
-LIMIT = 30
 HEADER = "Accept"
 CLOSE = "Record these as worded?"
-OPTIONS = (("Accept all", "Records each statement above as worded."),
-           ("Accept all but", "Name the statements to leave out. Each stays in a draft, and "
-                              "the rest are recorded."),
+OPTIONS = (("Accept all", "Records each ADR above as worded."),
+           ("Accept all but", "Name the ADRs to leave out. Each stays a draft, and the rest "
+                              "are recorded."),
            ("Discuss first", "Records nothing. The drafts stay as they are."))
 # d57 R2: the preference question; %s is the preference's identifier
 PREFERENCES = 4
@@ -65,18 +63,16 @@ def draft_numbers(folder):
 
 def ready(path, numbers, err):
     """The `format2.Batch` of drafts `numbers` that are ready, or None when none is: each
-    checked in number order against the state the ones before it leave; the first ready one
-    is taken whatever its size, and the part closes before a draft that would take it past
-    `LIMIT` statements. Every draft left out gets one line on `err`."""
+    checked in number order against the state the ones before it leave. Every draft left
+    out gets one line on `err`."""
     problems = format2.problems_of(path, format2.folder_of(path))
     if problems:
         if numbers:
             err.write("ask: no draft is asked, since the folder fails the lint: %s; "
                       "`agentik decisions render --check` lists every problem\n" % problems[0])
         return None
-    rules, _codes = format2.vocabulary(path)
     date = ask.today()
-    taken, count, full, batch = [], 0, False, None
+    taken, batch = [], None
     # d67a r1 N4: a conversion draft, of an ADR whose status is imported, is asked by
     # `convert N --preview` in d67c, so it is passed over with no line
     imported = {parsed.number for _name, _text, parsed
@@ -86,7 +82,7 @@ def ready(path, numbers, err):
         if number in imported:
             continue
         try:
-            trial = format2.Batch(path, taken + [number], "ask", rules, date)
+            trial = format2.Batch(path, taken + [number], "ask", date)
         except Refusal as exc:
             err.write("ask: draft ADR %d is not asked: %s\n" % (number, exc))
             continue
@@ -94,15 +90,7 @@ def ready(path, numbers, err):
             err.write("ask: draft ADR %d is not asked: %s\n" % (number, " ".join(
                 trial.refusals)))
             continue
-        adds = len(trial.items[-1][3].adds)
-        if full or (taken and count + adds > LIMIT):    # d54 F3: the first is taken whole
-            full = True
-            err.write("ask: draft ADR %d is not asked: its %d statement%s would take the "
-                      "acceptance part past %d; it enters the next batch\n"
-                      % (number, adds, "" if adds == 1 else "s", LIMIT))
-            continue
         taken.append(number)
-        count += adds
         batch = trial
     return batch
 
@@ -212,7 +200,7 @@ def cmd_ask(args, path, out, err):
     calls = [fn(b) for b in asked] + [preference_question(one, fmt) for one in prefs]
     batch = ready(path, [n for n in drafts if not some or n in named], err)
     if batch is not None:
-        _rules, codes = format2.vocabulary(path)
+        codes = format2.vocabulary(path)
         calls.append(accept_question(format2.batch_text(batch, codes), fmt))
     per = selector.PER_CALL
     payload = [{"questions": calls[i:i + per]} for i in range(0, len(calls), per)]

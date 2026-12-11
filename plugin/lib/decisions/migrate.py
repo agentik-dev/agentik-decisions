@@ -6,14 +6,14 @@ for writing, takes no lock and starts no process of its own, so it runs in a lin
 worktree, on any branch and outside git, and every file is byte-identical after it.
 
 d65 (design/packets/d65-migrate-import.md): `migrate --import` makes the format-1 ledger a
-format-2 one in one write (design d44 section 9, step 2): each entry in force an ADR with
-one statement `N.0`, each numbered Superseded line an ADR with none, the old file and its
+format-2 one in one write (design d44 section 9, step 2): each entry in force and each
+numbered Superseded line an ADR, the old file and its
 answered lines in `decisions/archive/`, and the log's `migrate` and `import` lines. It
 builds every text in memory, checks them, and writes them with one `commit_texts`; it
 commits nothing.
 
 a3 (design/packets/a3-prose-import.md): each entry in force is an ADR in prose instead, its
-paragraph verbatim as its `## Decision`, and no statement is written.
+paragraph verbatim as its `## Decision`.
 """
 
 import hashlib
@@ -802,16 +802,16 @@ class Import:
                     ("title", "\ntitle: %s\n" % entry.title in built
                      and parsed.title == entry.title),
                     ("paragraph", "\n## Decision\n%s\n\n" % text in built
-                     and parsed.prose == text and not parsed.adds),
+                     and parsed.prose == text),
                     ("tail", "\n(%s)\n" % tail in built
                      and parsed.sections["Context"] == "(%s)" % tail),
                     ("area", parsed.area == entry.area)):
                 if not found:
                     fail("entry %d's %s is not found byte for byte in its ADR" % (number, part))
             want[number] = text
-        # a3 R1: one ADR in prose in force per entry in force, and no statement
+        # a3 R1: one ADR in prose in force per entry in force
         held = {n: parsed.prose for n, parsed in adrlog.in_prose(self.state)}
-        if held != want or self.state.live:
+        if held != want:
             extra = sorted(set(held) ^ set(want))
             fail("the ADRs in prose in force are not one per entry in force%s"
                  % (" (%s)" % ", ".join(map(str, extra)) if extra else ""))
