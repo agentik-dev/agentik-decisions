@@ -681,14 +681,15 @@ def legacy_area(folder, state, asked, refusal):
         raise refusal
     parsed, shaped, _on = found
     # s4f1 R5: an area in force wins over a legacy heading; review r1 B2: only by its exact
-    # name, a leading "The " left out, so a prefix picks among the legacy headings alone
-    live = dict(areas(state))
+    # name, a leading "The " left out, so a prefix picks among the legacy headings alone;
+    # a3 F2: an area of ADRs in prose is in force too, as `view_areas` lists it
+    live = {each[0]: each for each in view_areas(state)}
     want = " ".join(asked.split()).lower()
     wants = (want, want[4:]) if want.startswith("the ") and want[4:] else (want,)
     own = [name for name in live
            if any(w in lookup.area_keys(Area(name, (), 0)) for w in wants)]
     if own:
-        return area_text(own[0], live[own[0]])
+        return area_part(*live[own[0]])
     pool = parsed._replace(areas=[heading for heading, _level in headings])
     area = lookup.pick_area(pool, asked, "show", legacy=False, absent=True)
     rest = asked.strip()[len(LEGACY):].strip()

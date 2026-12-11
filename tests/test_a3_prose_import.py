@@ -174,3 +174,27 @@ class Flow(Imported):
             code, said, err = self.run_cli("show", str(number))
             self.assertEqual((code, err), (0, ""), said)
             self.assertIn(text, said)
+
+
+class F2Areas(Base):
+    """a3 F2: `show --area` on a prose import whose archive holds legacy text: an area in
+    force wins over a legacy heading, and the refusal lists the areas in force."""
+
+    def setUp(self):
+        super().setUp()
+        self.build(LEDGER + "\n<!-- decisions: legacy below -->\n\n### Build\n\nOld build "
+                   "text.\n\n### Notes\n\nA job once waited a day.\n", questions=None,
+                   claude=True)
+        self.imported_prose()
+
+    def test_f2_an_area_in_force_wins_over_a_legacy_heading(self):
+        for asked in ("Build", "The Build"):
+            code, said, err = self.run_cli("show", "--area", asked)
+            self.assertEqual((code, err), (0, ""), said)
+            self.assertTrue(said.startswith("### Build\n\n#### ADR 2: Three limits\n\n%s\n"
+                                            % P2), (asked, said))
+
+    def test_f2_the_refusal_lists_the_areas_in_force(self):
+        said = self.refused("show", "--area", "nothing")
+        self.assertIn("the areas are Every session, Build; the legacy headings are Build, "
+                      "Notes", said)
