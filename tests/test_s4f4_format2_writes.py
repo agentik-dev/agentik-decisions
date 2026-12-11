@@ -144,3 +144,12 @@ class R2Release(Cli, Full):
                 self.assertEqual(event["digest"], adr.digest(new))
         self.assertTrue(self.adr_file(2).endswith("## Consequences\n"))
         self.assertEqual(self.lint()[0], 0)
+
+
+class R3Readme(Base):
+
+    def test_r3_the_readme_source_names_prose_supersedes_and_release(self):
+        source = self.read(os.path.join(REPO, "design", "readme", "source.md"))
+        for word in ("`supersedes`", "`release FILE`", "design/release.md",
+                     "in prose", "`migrate`"):
+            self.assertIn(word, source)
