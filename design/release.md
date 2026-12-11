@@ -43,4 +43,4 @@ Each refusal writes nothing. The verb refuses a format-1 ledger; a ledger whose 
 
 ## After the release
 
-In a released ledger, `accept`, `answer` and `reject` refuse a draft with operations, `new` refuses `--statement` and `--retires`, and `convert` refuses; each names `agentik spec propose`. `trace` and `milestone` refuse and name `agentik spec trace` and `agentik spec milestone`. The tree's file is rendered by `agentik decisions render --scope tree`.
+In a released ledger, `accept`, `answer` and `reject` refuse a draft with operations, `new` refuses `--statement` and `--retires`, and `convert` refuses; each names `agentik spec propose`. `trace` and `milestone` refuse and name `agentik spec trace` and `agentik spec milestone`. `propose` writes a placeholder line that asks for the decision in prose, and `accept` refuses that line left in place. The tree's file is rendered by `agentik decisions render --scope tree`.

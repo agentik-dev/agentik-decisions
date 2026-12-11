@@ -1114,6 +1114,9 @@ SHORT_WARNINGS = {"no code span naming an identifier": "no identifier"}
 REVERSAL = "a reversal is owed at the next milestone"
 PLACEHOLDER = ("Replace this line with one line a statement, `- %d.1 sentence` holding one "
                "RFC 2119 keyword, or `- retires A.B`.")
+# s4f6 R1: propose's placeholder in a released ledger, which holds no statement
+PROSE_PLACEHOLDER = ("Replace this line with the decision in prose, one paragraph that "
+                     "holds no statement.")
 SKELETON = ("---\nadr: %d\ntitle: %s\nstatus: proposed\narea: %s\ndate: %s\n---\n"
             "# ADR %d: %s\n\n## Context\n\n## Decision\n%s\n\n## Consequences\n")
 
@@ -1285,12 +1288,19 @@ def cmd_propose(args, path, out, err):
         number = next_number(path)
         draft = os.path.join(place, "%04d-%s.md" % (number, slug(title)))
         from .ask import today
+        from .release import released_at  # release imports this module
+        released = released_at(path)
+        hint = PLACEHOLDER % number if released is None else PROSE_PLACEHOLDER
         text = with_after_source(SKELETON % (number, title, area, today(), number, title,
-                                             PLACEHOLDER % number), named)
+                                             hint), named)
         os.makedirs(place, exist_ok=True)
         commit_texts([(draft, text)])
+    # s4f6 R1: in a released ledger the line asks for the decision in prose
+    prose = "" if released is None else (
+        "; this ledger was released at %s/%s:%d, so write its decision in prose"
+        % (FOLDER, adrlog.LOG, released))
     out.write("propose: wrote %s, draft ADR %d; its number is provisional until `accept` or "
-              "`reject` logs it\n" % (display(draft), number))
+              "`reject` logs it%s\n" % (display(draft), number, prose))
     return 0
 
 

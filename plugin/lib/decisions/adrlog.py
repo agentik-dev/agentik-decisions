@@ -550,12 +550,12 @@ def prose_text_refusals(number, text):
 def _text_refusals(number, text):
     """([sentence], whether it stands alone) of `prose_text_refusals`: an empty text and the
     placeholder line are the one refusal `accept` gives."""
-    from .format2 import PLACEHOLDER
+    from .format2 import PLACEHOLDER, PROSE_PLACEHOLDER
     text = text.strip()
     if not text:
         return ["ADR %d's `## Decision` is empty." % number], True
     hint = re.compile(r"^%s\Z" % re.escape(PLACEHOLDER).replace(r"%d", r"[1-9][0-9]*"))
-    if hint.match(text):
+    if hint.match(text) or text == PROSE_PLACEHOLDER:  # s4f6 R1: either placeholder
         return ["ADR %d's `## Decision` is still propose's placeholder line; write the "
                 "decision in its place." % number], True
     # stage A fix 1 (N1): a line starting `#` would render as a heading of `DECISIONS.md`
