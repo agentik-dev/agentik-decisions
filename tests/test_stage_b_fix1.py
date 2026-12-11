@@ -306,8 +306,10 @@ class F6Unchanged(Fixture):
     `render` and `statements --export` on a copy give the outputs the code at the pin, aeca6b6, gives: byte for byte, by the
     sha256 of their text, recorded from a copy of the pin's code."""
 
-    # sha256 of `outputs(...)` at the pin, on `Full`
-    PIN_FULL = "64b7261441da70c126c1449f89fdafafe5fe7d84329271a67ed3ccaf8d28dbbd"
+    # sha256 of `outputs(...)` at the pin, on `Full`; s4f3 R4: `questions` there counts the
+    # 2 answered lines the import kept in `decisions/archive/answered.md`, where the pin
+    # printed 0, and no other output differs
+    PIN_FULL = "32d41483d1431b52748f7dc566d5b01baac18f86adbf4253a0e2c13342a2e597"
 
     def full(self):
         # the log's lines `Full` writes today take one fixed day, so that `log`'s order and
