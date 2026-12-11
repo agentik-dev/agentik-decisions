@@ -159,7 +159,7 @@ I6: `PREFERENCES.md`, where it exists, equals its render from the log; `render` 
 
 Three files may hold preferences. The user's file sits beside the ledger that the generated block of `~/.claude/CLAUDE.md` names. The tree's file sits beside the ledger that the block of the `CLAUDE.md` in the folder above the repo's checkout names. The third is the repo's own file. `prefs` prints the set in force, the user's file first, each preference as `user:P<n>`, `tree:P<n>` or `P<n>`. A repo's `add --replaces user:P4` leaves `user:P4` out of that set. `render` reads no file above.
 
-An ADR names preferences in two front-matter keys, which `propose --drawn-from ID` and `--departs-from ID` write; the design's ADR 9 carries `drawn-from: P1`. `prefs --drawn P1` lists this ledger's accepted ADRs drawn from `P1` and their statements in force, and `prefer reverse P1` prints the same list. `prefs --departs P1` counts the accepted ADRs that depart from `P1` since its last change.
+An ADR names preferences in two front-matter keys, which `propose --drawn-from ID` and `--departs-from ID` write; the design's ADR 9 carries `drawn-from: P1`. `prefs --drawn P1` lists this ledger's ADRs in force drawn from `P1`, and `prefer reverse P1` prints the same list. `prefs --departs P1` counts the accepted ADRs that depart from `P1` since its last change.
 
 At a count of two, `ask` puts a `Preference` question on `P1` between the open questions and `Accept`: `Add the exceptions` (recommended), `Keep P1` or `Reverse P1`. A batch holds at most four, and `ask P1` asks one alone. The `ask` skill enters each pick with `prefer confirm P1`, and files a drafted rewording or reversal as a new question.
 
