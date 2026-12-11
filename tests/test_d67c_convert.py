@@ -57,8 +57,8 @@ class Checks(Base):
         self.preview_refused(False, "no draft of ADR 2", "convert 2 --draft")
 
     def test_r3_the_skeleton_as_written(self):
-        said = self.preview_refused(SKELETON, "proposed/0002-three-limits.md:15",
-                                    "not an operation")
+        # a1 R1: the placeholder is prose, so the first fault is the `?` row
+        said = self.preview_refused(SKELETON, "proposed/0002-three-limits.md:20", "`?`")
         self.assertNotIn("Traceback", said)
 
     def test_r3_a_question_mark_row(self):

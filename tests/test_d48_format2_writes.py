@@ -215,8 +215,9 @@ class Propose(Base):
             "socket!\n" % TODAY), text)
         for section in ("## Context", "## Decision", "## Consequences"):
             self.assertIn("\n%s\n" % section, text)
-        self.assertRaises(adr.Malformed, adr.parse, text)
         decision = text.split("## Decision\n")[1].split("\n## ")[0].strip()
+        # a1 R1: the placeholder is a decision in prose, which accept refuses (a1 R3)
+        self.assertEqual(adr.parse(text).prose, decision)
         self.assertEqual(len(decision.splitlines()), 1)
         parsed = adr.parse(text.replace(decision, "- 1.1 " + S91))
         self.assertEqual((parsed.number, parsed.status, parsed.area, list(parsed.adds)),

@@ -41,6 +41,8 @@ ADD = re.compile(r"^- ([0-9]+\.[0-9]+) (.+?)(?: \((rewords|replaces) ([^()]+)\))
 RETIRE = re.compile(r"^- retires ([^ ()]+)( \(unbuilt\))?$")
 # d65 R3: an imported statement `N.0`, its sentence every byte after `- N.0 `
 IMPORTED = re.compile(r"^- ([0-9]+\.0) (.+)$")
+# a1 R1: a line in the form of an operation; a `## Decision` with none is prose
+OPERATION_FORM = re.compile(r"^- (?:[0-9]+\.[0-9]+ |retires )")
 # N3: a `(rewords` or `(replaces` parenthetical, any case, left in a sentence by `ADD`.
 STRAY = re.compile(r"\((?:rewords|replaces)\b", re.IGNORECASE)
 # R3: `MUST NOT` and `SHOULD NOT` are one keyword each, tried before `MUST` and `SHOULD`.
@@ -93,10 +95,13 @@ Row = collections.namedtuple("Row", "target kind statements reason text line")
 class Adr:
     """A parsed ADR: its front matter in file order (`keys`), the sections' text
     (`sections`, outer blank lines dropped; `Coverage` where the file has one), its
-    `operations` and d67a's `coverage` rows in order, empty when the section is absent."""
+    `operations` and d67a's `coverage` rows in order, empty when the section is absent.
+    a1 R1: `prose`, the text of an ADR in prose's `## Decision`, None for an ADR with
+    operations."""
 
-    def __init__(self, keys, sections, operations, coverage=()):
+    def __init__(self, keys, sections, operations, coverage=(), prose=None):
         self.keys = keys
+        self.prose = prose
         self.sections = sections
         self.operations = tuple(operations)
         self.coverage = tuple(coverage)
@@ -138,9 +143,28 @@ def parse(text):
         raise Malformed(at + 1 if at is not None else len(lines),
                         "the heading must read %r, as the front matter says" % expected)
     sections, starts = _sections(lines, at + 1)
-    operations = _operations(int(keys["adr"]), lines, starts["Decision"])
+    if _is_prose(lines, starts["Decision"]):
+        operations, prose = (), sections["Decision"]
+    else:
+        operations, prose = _operations(int(keys["adr"]), lines, starts["Decision"]), None
     coverage = _coverage(lines, starts[COVERAGE]) if COVERAGE in starts else ()
-    return Adr(keys, sections, operations, coverage)
+    return Adr(keys, sections, operations, coverage, prose)
+
+
+def _is_prose(lines, span):
+    """a1 R1: True when no line of `## Decision`, its lines `span`, is in the form of an
+    operation; `Malformed` at the first such line when another non-blank line is not."""
+    first, other = None, False
+    for index in range(*span):
+        raw = lines[index].rstrip()
+        if OPERATION_FORM.match(raw):
+            first = index if first is None else first
+        elif raw.strip():
+            other = True
+    if first is not None and other:
+        raise Malformed(first + 1, "an ADR's decision is all operations or all prose, and "
+                        "this `## Decision` holds both")
+    return first is None
 
 
 def _front_matter(lines):

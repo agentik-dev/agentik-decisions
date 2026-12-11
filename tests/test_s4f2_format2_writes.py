@@ -228,7 +228,7 @@ class R5Cut(Base):
                                                        "* not an operation"],
                                                   status="proposed")})
         said = self.refused(repo, "accept", "3", "5", "--except", "5.1", "--source", "s")
-        self.assertIn("not an operation", said)
+        self.assertIn("all operations or all prose", said)  # a1 R1
         self.assertIn("0005-draft.md", said)
         self.assertNotIn("names no statement", said)
 

@@ -172,7 +172,8 @@ class Parse(Hermetic):
 
     def test_r2_lines_that_are_no_operation(self):
         first = 14  # the first line of make()'s Decision
-        for lines, line in ((["We chose the socket."], first),
+        # a1 R1: a decision of prose alone parses; prose beside an operation does not
+        for lines, line in ((["We chose the socket.", "- 7.1 `a` MUST b."], first + 1),
                             (["- 7.1 `a` MUST b.", "- 8.1 `a` MUST c."], first + 1),
                             (["- 7.1 `a` MUST b.", "- 7.1 `a` MUST c."], first + 1)):
             with self.subTest(lines=lines):
