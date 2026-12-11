@@ -7,7 +7,6 @@ line of milestone 1 with `log` 3. The project is the made-up print daemon `spool
 r1 to r8 are the packet's."""
 
 import ast
-import datetime
 import os
 import subprocess
 import tempfile
@@ -17,7 +16,7 @@ from tests.test_d45_format_guard import snapshot
 from tests.test_d46_adr_log import S91, make
 from tests.test_d60_trace import ADR3, ADR4, ADR9, DIAG, DUMPS, Base as TraceBase
 
-TODAY = datetime.date.today().isoformat()
+from tests.test_d48_format2_writes import TODAY, on_day   # s4f5 R2: one fixed day
 OPEN1 = '{"event":"milestone-open","milestone":1,"date":"2027-03-01","title":"Dumps and tags"}'
 ACCEPT1 = ('{"event":"milestone-accept","milestone":1,"date":"2027-03-02","digest":"sha256:'
            + "0" * 64 + '","source":"the owner at the review","commits":{"features":'
@@ -44,6 +43,10 @@ def git(repo, *argv):
 
 
 class Base(TraceBase):
+
+    def setUp(self):
+        super().setUp()
+        on_day(self)
 
     def build(self, b=False):
         """Fixture A, or B with `b`, in a fresh temp folder, rendered so the lint is clean."""

@@ -12,6 +12,7 @@ from decisions import ask, rows as rows_module
 from decisions.rows import KEYS
 from tests.test_d39_backlog_check import DATE, commit, git
 from tests.test_rw2_rows import Rows
+from tests.test_d48_format2_writes import on_day
 
 GO = "go with close"
 
@@ -273,6 +274,10 @@ class DoneFile(Depot):
 
 class Withdrawn(Depot):
     """Acceptance 5: `--withdrawn WHY` on any open row; the read then skips the folder."""
+
+    def setUp(self):
+        super().setUp()
+        on_day(self)               # s4f5 R2: the cell's date is one fixed day
 
     def test_withdrawn_on_a_building_row_that_owes(self):
         self.on_branch("p2-crate", "p2-1.txt")

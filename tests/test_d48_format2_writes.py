@@ -13,13 +13,14 @@ import tempfile
 from unittest import mock
 
 import decisions
-from decisions import adr, adrlog, format2, init
+from decisions import adr, adrlog, common, format2, init
 from decisions.common import Refusal
 from tests.hermetic import Hermetic
 from tests.test_d45_format_guard import snapshot
 from tests.test_d46_adr_log import S91, make
 
-TODAY = datetime.date.today().isoformat()
+# s4f5 R2: the one day the tool reads in each test, so a run that crosses midnight passes.
+TODAY = "2026-12-10"
 GIT = ["git", "-c", "user.name=f", "-c", "user.email=f", "-c", "commit.gpgsign=false"]
 ADR3 = make(3, ["- 3.1 `spoold` MUST serve `Diag.Dump` on TCP port `7070`.",
                 "- 3.2 `spoold` SHOULD log each dump to `dumps.log`."],
@@ -60,10 +61,18 @@ def gated(lines, path):
         fnmatch.fnmatchcase(p, g) for p, g in zip(parts, line.split("/"))) for line in lines)
 
 
+def on_day(case, day=TODAY):
+    """s4f5 R2: the tool's today is `day` (YYYY-MM-DD) for the whole of `case`."""
+    patch = mock.patch.object(common, "today", return_value=datetime.date.fromisoformat(day))
+    patch.start()                  # enterContext is 3.11; the floor is 3.9
+    case.addCleanup(patch.stop)
+
+
 class Base(Hermetic):
 
     def setUp(self):
         super().setUp()
+        on_day(self)
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="decisions-d48-"))
         self.addCleanup(subprocess.run, ["rm", "-rf", self.tmp])
         self.addCleanup(os.chdir, os.getcwd())

@@ -10,6 +10,7 @@ from unittest import mock
 from decisions import adr, cli, common, format2
 from decisions.ask import today
 from tests.test_d64_migrate_plan import git
+from tests.test_d48_format2_writes import on_day
 from tests.test_d45_format_guard import snapshot
 from tests.test_d67a_coverage_draft import D2, D2_NAME, SKELETON, Base as D67aBase
 from tests.test_d67a_coverage_draft import SENTENCE1, SENTENCE2
@@ -31,6 +32,10 @@ def with_rows(rows):
 
 class Base(D67aBase):
     """Fixture L imported and committed; `convert` and its refusals."""
+
+    def setUp(self):
+        on_day(self)               # s4f5 R2: the log's dates are one fixed day
+        super().setUp()
 
     def preview_refused(self, text=None, *names):
         """`convert 2 --preview` on draft `text` (none written when `text` is False): exit
