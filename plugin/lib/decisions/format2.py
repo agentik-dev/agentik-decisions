@@ -13,6 +13,7 @@ import collections
 import datetime
 import difflib
 import io
+import json
 import os
 import re
 import subprocess
@@ -566,6 +567,8 @@ def cmd_show(args, path, out, err):
     the live view; bare, every area. a2 R3: an ADR in prose's decision, and the ADR that
     supersedes it."""
     folder = folder_of(path)
+    if getattr(args, "json", False):
+        return _show_json(args, path, folder, out)
     state = _read(folder, "show")
     if args.numbers and args.area is not None:
         raise Refusal("show: name ADR numbers or --area, not both")
@@ -624,6 +627,49 @@ def cmd_show(args, path, out, err):
                 lines += ["", "## %s" % adr.COVERAGE, parsed.sections[adr.COVERAGE]]
     out.write("\n".join(lines) + "\n")
     return 0
+
+
+# c0 R1: `show --json`'s first key's value; a new key keeps version 1, a renamed or removed
+# key or a changed meaning takes version 2 (design/adrs-json.md)
+ADRS_SCHEMA = "agentik.decisions.adrs/1"
+# c0 R1: the statuses of an ADR in force
+IN_FORCE = ("accepted", "imported")
+
+
+def _show_json(args, path, folder, out):
+    """c0 R1: `show [N...] --json`: one JSON object of the ADR files in `folder`, or of
+    those named, in number order: each one's front matter, its status as the fold reads it
+    and whether it is in force; a refusal, with nothing on stdout, for a ledger whose lint
+    fails, a number with no ADR file there, or `--area` or `--full` beside it."""
+    for flag, given in (("--area", args.area is not None), ("--full", args.full)):
+        if given:
+            raise Refusal("show: --json goes with ADR numbers or none, not with %s" % flag)
+    problems = problems_of(path, folder)
+    if problems:
+        raise Refusal("show: the ledger's lint reports %d problem%s; the first: %s; "
+                      "`agentik decisions render --check` lists them"
+                      % (len(problems), "" if len(problems) == 1 else "s", problems[0]))
+    state = _read(folder, "show")
+    for number in args.numbers:
+        if number not in state.adrs:
+            raise Refusal("show: no ADR %d is in %s/; --json reads the ADR files there, "
+                          "never %s/ or %s/" % (number, FOLDER, DRAFTS, ARCHIVE))
+    numbers = sorted(set(args.numbers)) if args.numbers else sorted(state.adrs)
+    first = min((line for line, _event in state.released.values()), default=None)
+    data = {"schema": ADRS_SCHEMA, "ok": True, "ledger": os.path.abspath(path),
+            "released": None if first is None else "%s/%s:%d" % (FOLDER, adrlog.LOG, first),
+            "adrs": [_adr_entry(number, state) for number in numbers]}
+    out.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    return 0
+
+
+def _adr_entry(number, state):
+    """c0 R1: ADR `number`'s entry in `show --json`; the lint holds a log line for it."""
+    parsed, status = state.adrs[number], state.status(number)
+    return {"adr": number, "title": parsed.title, "area": parsed.area, "status": status,
+            "in_force": status in IN_FORCE, "date": parsed.date,
+            "supersedes": list(parsed.supersedes),
+            "superseded_by": state.superseded_by.get(number)}
 
 
 # s4f1 R2: `show N`'s status of an ADR file with no log line; the statements of such an ADR

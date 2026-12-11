@@ -76,7 +76,9 @@ show <n>... | --area NAME
     entries verbatim under their heading, or a whole `###` subsection (a case-insensitive
     prefix; a leading "The " may be left out); on a format-2 ledger, a number only the
     archive holds prints its lines in decisions/archive/, and --area also reads the
-    archive's legacy text, its numbered headings marked `legacy`""",
+    archive's legacy text, its numbered headings marked `legacy`; --json, on a format-2
+    ledger whose lint is clean, prints one JSON object of the ADR files in decisions/, or
+    of those named: each one's status and whether it is in force (design/adrs-json.md)""",
     "find": """\
 find WORD
     `N Title (area or section)` for each entry whose title or body holds WORD, ignoring
@@ -382,7 +384,8 @@ SUMMARY = {
 # applies to; every verb also exits 2 on usage, as argparse refuses it
 EXITS = {
     "show": (("0", "the answer"),
-             ("2", "usage, an unknown entry or area, an unreadable ledger")),
+             ("2", "usage, an unknown entry or area, an unreadable ledger; with --json, a "
+                   "ledger whose lint fails or a number with no ADR file")),
     "find": (("0", "the answer; no match too"), ("2", "usage, an unreadable ledger")),
     "new": (("0", "the answer"), ("2", "usage, an unreadable ledger, a refusal")),
     "ask": (("0", "the answer"),
@@ -787,6 +790,9 @@ def build_parser(term_obj=None):
     show.add_argument("--area", default=None)
     show.add_argument("--full", action="store_true",
                       help="format 2: also ADR N's `## Context` and `## Consequences`")
+    show.add_argument("--json", action="store_true",
+                      help="format 2: one JSON object of the ADRs, or of those named, each "
+                      "one's status and whether it is in force")
 
     find = add_verb("find", parents=[ledger],
                            help="the title line of each entry holding a word, and the "
@@ -1508,6 +1514,7 @@ def format1_only(args, path):
         raise Refusal("%s: milestone open reads a format-2 ledger; this one is format 1"
                       % display(path, os.getcwd()))
     asked = args.verb if args.verb in ("log", "trace", "statements") else "show --full" if getattr(args, "full", False) \
+        else "show --json" if args.verb == "show" and getattr(args, "json", False) \
         else "find --log" if getattr(args, "in_log", False) else None
     if asked:
         raise Refusal("%s: %s reads a format-2 ledger; this one is format 1"
