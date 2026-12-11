@@ -1,10 +1,11 @@
 ---
 adr: 10
 title: Statements and their proof belong to agentik-spec
-status: proposed
+status: accepted
 area: Ledger format
 date: 2026-12-11
 supersedes: 2, 4
+source: the owner's word, given in agentik-hq session 2026-12-11-5 and recorded in agentik-hq decisions/answered.md, questions 126 to 128
 ---
 # ADR 10: Statements and their proof belong to agentik-spec
 

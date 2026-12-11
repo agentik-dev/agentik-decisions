@@ -16,3 +16,6 @@
 {"event":"release","adr":7,"date":"2026-12-11","digest":"sha256:096b04da5111aa661805927202aa75b87395d3fba58b81a9d399dbb55fda73cf","status":"accepted","source":"the owner's batch, hq question 122 (abe390b3)"}
 {"event":"release","adr":8,"date":"2026-12-11","digest":"sha256:5b7c993b5b05885401272e360e9a6cf084f2c067fd0546856daac9392b8e92d0","status":"superseded","source":"the owner's batch, hq question 122 (abe390b3)"}
 {"event":"release","adr":9,"date":"2026-12-11","digest":"sha256:026059d1ccfb83dd288bd5c9d1dbd376f514141b75e9f91e92e8d5af71cda009","status":"accepted","source":"the owner's batch, hq question 122 (abe390b3)"}
+{"event":"accept","adr":10,"date":"2026-12-11","digest":"sha256:c8f85d0f46d59bbf9d9d44c2b2ce4f0395ebe5687125b9a5a2e10e95882bed2e","adds":[],"retires":[],"supersedes":[2,4]}
+{"event":"accept","adr":11,"date":"2026-12-11","digest":"sha256:c72658364d7c05e2a35813e4e7e3e94168cd15c0129516c3e4242ab32a09a8e6","adds":[],"retires":[],"supersedes":[7]}
+{"event":"accept","adr":12,"date":"2026-12-11","digest":"sha256:4ade706e4476f7a3676a0b9f67ff473f3e2a88991426c4eb0fefba651948c6f3","adds":[],"retires":[],"supersedes":[9]}
