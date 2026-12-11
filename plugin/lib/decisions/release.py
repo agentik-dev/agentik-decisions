@@ -375,8 +375,10 @@ def cmd_release(args, path, out, err):
     with its decision in prose and no coverage section, one release line per ADR in number
     order, then `DECISIONS.md` and the block rendered. `--preview` prints each ADR's number,
     status and the source of its text, and each block's bytes before and after beside its
-    ceiling, and writes nothing."""
+    ceiling, and writes nothing. s4f8 R1: `--preview` resolves the records folder as the
+    write's lock does, and refuses alike where it cannot, without taking the lock."""
     if args.preview:
+        common.records_of(os.path.dirname(os.path.abspath(path)), VERB, write=True)
         return _release(args, path, out, err)
     format2.main_tree_only(path, VERB)
     with format2._lock(path, VERB, err):
