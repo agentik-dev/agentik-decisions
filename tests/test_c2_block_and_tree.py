@@ -64,6 +64,13 @@ class Base(D47Base):
 class R1Block(Base):
     """R1: on a format-2 ledger each path in the block's commands is one shell word; c2 r1
     B1 (ADR 1.2): a format-1 block prints as at the pin."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_a_metacharacter",
+             "test_r1_a_tilde_inside_a_word",
+             "test_r1_an_into_beside",
+             "test_r1_format_two",
+             "test_r1_outside_home",
+             "test_r1_the_command_runs",)
 
     def rendered(self, folder):
         ledger = self.format_one(folder)
@@ -158,6 +165,13 @@ class R1Block(Base):
 class R2NoClaude(Base):
     """R2: `render` writes a CLAUDE.md that holds the block alone where a format-2 repo has
     none; c2 r1 B1: a format-1 repo's is refused as at the pin."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r2_a_ledger_named_with_a_tilde",
+             "test_r2_check_names_render",
+             "test_r2_check_with_a_ledger_named",
+             "test_r2_format_two_writes_it",
+             "test_r2_init_names_render",
+             "test_r2_init_on_a_dangling_link",)
 
     def said(self, out, err):
         self.assertNotIn("init", out + err)
@@ -259,6 +273,10 @@ class R2NoClaude(Base):
 
 class R3TreeFile(Base):
     """R3: a tree's file from a format-2 ledger names that ledger in its propose command."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r3_a_space",
+             "test_r3_from_a_worktree_the_main_checkout",
+             "test_r3_names_the_ledger",)
 
     def tree_repo(self, suite):
         folder = self.home(suite)

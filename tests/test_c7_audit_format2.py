@@ -167,6 +167,19 @@ class R1Skill(Base):
 
 class R2Audit(R2Base):
     """R2 (n272): `audit` on a format-2 ledger."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r2_b2_an_areas_block_cites_nothing",
+             "test_r2_n1_another_ledgers_entries_cite_nothing",
+             "test_r2_n1_this_repos_entries_cite",
+             "test_r2_p3_moved",
+             "test_r2_p5_not_run_when_no_repo_is_read",
+             "test_r2_p5_nothing_cites_it",
+             "test_r2_p6_gone",
+             "test_r2_p7_not_run",
+             "test_r2_p8_a_lead",
+             "test_r2_the_json_is_format_1s_shape",
+             "test_r2_the_owner_line_names_format_2_verbs",
+             "test_r2_writes_nothing",)
 
     def test_r2_the_refusal_goes(self):
         self.build()

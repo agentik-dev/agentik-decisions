@@ -25,6 +25,10 @@ ADR15 = make(15, ["- 15.1 " + X15, "- 15.2 %s (rewords 3.2)" % Y15, "- retires 3
 
 
 class R1Render(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_failed_block_write_leaves_no_file",
+             "test_r1_lines_in_their_order",
+             "test_r1_refused_block_leaves_no_file",)
 
     def stale(self):
         """Draft 3 accepted, then `DECISIONS.md` and the block both stale."""
@@ -72,6 +76,8 @@ class R1Render(Base):
 
 
 class R2Renumber(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r2_non_utf8_draft", "test_r2_reject_of_a_non_utf8_draft")
 
     def test_r2_renumber_rewrites_the_hint(self):
         self.repo(drafts={3: ADR3})
@@ -142,6 +148,10 @@ class R3Twice(Base):
 
 
 class R4Answer(d53.Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_colon_title_quoted",
+             "test_r4_preview_shows_the_question_file",
+             "test_r4_unlinked_draft_warns_as_accept",)
 
     def asked4(self, extra=d53.DRAFTED, title="Diagnostics socket"):
         repo = self.made(accept=(3,))
@@ -204,6 +214,8 @@ class R4Answer(d53.Fixture):
 class ReviewOneR4(d53.Fixture):
     """Review 1, R4 note 1: outside any ledger, `answer` with no landing flag keeps
     argparse's required-argument error."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_outside_any_ledger_answer_needs_a_landing_flag",)
 
     def test_r4_outside_any_ledger_answer_needs_a_landing_flag(self):
         empty = os.path.join(self.tmp, "empty")
@@ -435,6 +447,8 @@ class ReviewOneB1(d55.Fixture):
 
 class ReviewOneB2(d47.Base):
     """Review 1 B2: `render --scope tree` writes the tree file in the ledger's one write."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_b2_failed_ledger_write_leaves_the_tree_file",)
 
     tree_repo = d47.ReviewR1.tree_repo
 

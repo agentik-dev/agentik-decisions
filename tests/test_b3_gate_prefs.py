@@ -61,6 +61,8 @@ class Fixture(Base):
 class R1Seven(Fixture):
     """R1: the five and the two preference files, each once, with the records beside the
     ledger and in another checkout."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_records_beside_the_ledger", "test_r1_records_in_another_checkout")
 
     def test_r1_records_beside_the_ledger(self):
         for verb in ("render", "accept", "prefer"):

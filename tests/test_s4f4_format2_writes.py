@@ -157,6 +157,9 @@ class R3Readme(Base):
 class P1Union(Base):
     """P1, a probe: two branches each append a different event and the same event to
     `decisions/log.jsonl`, merged with the `.gitattributes` line `init` writes."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_p1_the_same_event_at_another_place_is_written_twice",
+             "test_p1_the_same_event_last_on_both_branches_is_written_once",)
 
     def merged(self, ours, theirs):
         """The log after branch `a` accepts `ours` and branch `b` accepts `theirs`, each in

@@ -16,6 +16,9 @@ P21 = "Each session of the tree reads `spool.conf` before it starts a job."
 
 class TreeScope(Base):
     """The tree's file, written by the verb, as a session of the tree loads it."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_tree_scope_check_after_render",
+             "test_tree_scope_numbers_each_decision_in_number_order",)
 
     def target(self):
         folder = os.path.join(self.tmp, "suite")

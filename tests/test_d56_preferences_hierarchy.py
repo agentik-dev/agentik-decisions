@@ -83,6 +83,13 @@ REPO_PART = ("P1 %s (%s)\n%s\n\nP2 %s (%s)\n%s\n"
 
 
 class Effective(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_a_log_above_that_cannot_be_read",
+             "test_r1_none_above_prints_the_repo_line",
+             "test_r1_the_repo_is_the_tree",
+             "test_r1_the_user_is_the_tree",
+             "test_r1_three_files_in_order",
+             "test_r1_user_file_missing_format1_or_no_log",)
 
     def user_part(self):
         return "user: %s\nuser:P4 %s (%s)\n%s\n" % (self.tilde(self.user_ledger), P4_TITLE,
@@ -215,6 +222,10 @@ class ReplacesRefused(Fixture):
 
 
 class Keys(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_accept_reads_nothing_above_without_the_keys",
+             "test_r4_parse",
+             "test_r4_propose_writes_both_keys",)
 
     def malformed_at(self, text, line):
         with self.assertRaises(adr.Malformed) as caught:
@@ -368,6 +379,8 @@ class Reversal(Fixture):
 
 
 class Render(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_render_reads_no_file_above",)
 
     def runs(self, repo):
         found = [self.run_cli(*argv) for argv in (["render"], ["render", "--check"],
@@ -398,6 +411,11 @@ class Render(Fixture):
 
 
 class ReviewOne(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_b1_departs_from_an_undated_last_line",
+             "test_r1_n1_a_named_bare_identifier_shows_what_it_replaces",
+             "test_r1_n4_an_identifier_ends_at_its_last_digit",
+             "test_r1_n5_an_empty_view_identifier_is_malformed",)
 
     def undated(self, log, ident):
         with open(log, "a", encoding="utf-8") as handle:

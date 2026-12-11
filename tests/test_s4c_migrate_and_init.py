@@ -214,6 +214,8 @@ SCAN = "%s: a repo's secret or hygiene scan may flag these written files: %s"
 
 class R4(Base):
     """R4 (n251, n256): the line on the files a repo's scan may flag."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_the_import_names_its_files_last",)
 
     def test_r4_the_import_names_its_files_last(self):
         self.build()
@@ -346,6 +348,8 @@ def holds_files(folder):
 class R5(Base):
     """R5 (n252), r1 B1: an interrupt inside a real `commit_texts` removes nothing; the next
     run passes over its temp files and empty folders, and refuses on a written file."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r5_b1_an_import_interrupted_after_its_first_temp_file_runs_again",)
 
     def interrupt(self, *argv, at="file_mode", after=1):
         """`argv` run with `common.commit_texts` interrupted: at its `after`th call of

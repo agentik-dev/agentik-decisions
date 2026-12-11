@@ -53,6 +53,8 @@ class Fixture(D56):
 
 
 class R1(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_confirm_preview_prints_no_checklist",)
 
     def test_r1_confirm_appends_three_keys(self):
         self.departed()
@@ -125,6 +127,8 @@ class R1(Fixture):
 
 
 class R1Atomic(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_atomic",)
 
     def failing_at(self, step):
         real, calls = os.replace, []
@@ -210,6 +214,14 @@ PIN_NO_LOG = (
 
 
 class R2(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r2_agy",
+             "test_r2_files",
+             "test_r2_five_give_four_and_one_line",
+             "test_r2_no_date_is_named_and_left",
+             "test_r2_no_log_gives_the_pins_bytes",
+             "test_r2_one_departure_none",
+             "test_r2_order_header_text_options",)
 
     def asked(self, *argv):
         code, out, err = self.run_cli("ask", *argv)
@@ -360,6 +372,11 @@ COMMANDS = {
 
 
 class Skills(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r3_ask_commands_run",
+             "test_r4_instruct_commands_run",
+             "test_r5_decisions_commands_run",
+             "test_r6_candidates_read_by_no_verb",)
 
     def flat(self, name):
         return " ".join(skill(name).split())
@@ -439,6 +456,10 @@ class Skills(Fixture):
 
 
 class ReviewOne(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_b1_confirm_on_the_departures_day_clears_them",
+             "test_r1_b1_reword_on_the_departures_day_still_counts",
+             "test_r1_n3_confirm_prints_no_paragraph_warning",)
 
     def test_r1_b1_confirm_on_the_departures_day_clears_them(self):
         # review r1 B1: after a confirm, a departure counts only when dated after it

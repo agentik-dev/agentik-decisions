@@ -118,6 +118,8 @@ class R1(Ask):
 
 
 class R2(Ask):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r2_no_draft_ready_no_question",)
 
     def preview_head(self, *numbers):
         out = self.ok("accept", *map(str, numbers), "--preview")

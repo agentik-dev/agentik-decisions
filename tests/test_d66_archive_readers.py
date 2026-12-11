@@ -71,6 +71,11 @@ class Base(D65Base):
 
 class Show(Base):
     """R1: `show N` for a number only the archive holds."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_a_missing_archive_file",
+             "test_r1_fixture_n_keeps_its_refusal",
+             "test_r1_one_number_in_three_places",
+             "test_r1_the_archive_lines",)
 
     def test_r1_the_archive_lines(self):
         self.fixture()
@@ -129,6 +134,8 @@ class Show(Base):
 
 class FindLog(Base):
     """R2: `find --log` reads the archive's two files; pinned, green at the pin."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r2_the_archive_is_read",)
 
     def test_r2_the_archive_is_read(self):
         self.fixture()
@@ -145,6 +152,8 @@ class FindLog(Base):
 
 class Area(Base):
     """R3: `show --area A` and the legacy text."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r3_a_heading_shaped_like_n_k", "test_r3_fixture_n_keeps_its_refusal")
 
     def test_r3_a_heading_shaped_like_n_k(self):
         self.fixture()
@@ -173,6 +182,8 @@ class Area(Base):
 
 class Find(Base):
     """R4: `find WORD` and the legacy text."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_fixture_n_prints_as_at_the_pin", "test_r4_the_legacy_lines")
 
     def test_r4_the_legacy_lines(self):
         self.fixture(NOTES)
@@ -193,6 +204,8 @@ class Find(Base):
 
 class Count(Base):
     """R5: the count of imported ADRs."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r5_fixture_n_prints_as_at_the_pin",)
 
     LINE = "render: %s are not converted: %s"
 
@@ -288,6 +301,10 @@ class Help(Base):
 class Lines(Base):
     """r1 B1: an archive line's number and text are the file's, split at LF alone, as
     `find --log` counts them."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_b1_a_bare_cr_and_crlf",
+             "test_b1_a_form_feed_inside_the_line",
+             "test_b1_a_line_separator_above_the_entry",)
 
     def file_line(self, rel, start):
         """(line, text) of the first line of `rel`, split at LF, that starts with `start`."""
@@ -339,6 +356,8 @@ class Lines(Base):
 class DotFiles(Base):
     """r1 N1: `find --log` passes over a name in `archive/` that starts with `.`, as the
     lint does."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_n1_a_dot_file_in_the_archive",)
 
     def test_n1_a_dot_file_in_the_archive(self):
         self.fixture()
@@ -353,6 +372,8 @@ class DotFiles(Base):
 
 class Unreadable(Base):
     """r1 N8: an archive file that cannot be read is one problem of the lint."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_n8_an_archive_file_that_cannot_be_read",)
 
     def test_n8_an_archive_file_that_cannot_be_read(self):
         self.fixture()

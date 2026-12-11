@@ -36,6 +36,8 @@ class Prose(Ledger):
 class R1Numbers(Prose):
     """R1: the number and title precede each decision; number order and one blank line
     between parts are kept."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_a_decision_stays_verbatim", "test_r1_by_areas_the_block_numbers_too")
 
     def test_r1_the_block_numbers_each_decision(self):
         every, _others, _lead = format2.block_lines(FRONT, self.state())

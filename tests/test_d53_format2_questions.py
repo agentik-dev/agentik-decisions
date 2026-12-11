@@ -98,6 +98,8 @@ class Dispatch(Fixture):
 
 
 class New(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r2_block_and_ledger",)
 
     def test_r2_block_and_ledger(self):
         repo = self.made()
@@ -152,6 +154,8 @@ class New(Fixture):
 
 
 class Draft(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r3_linked_worktree",)
 
     def test_r3_draft(self):
         repo = self.made(accept=(3,))
@@ -216,6 +220,17 @@ FORMAT1 = [["--amends", "3"], ["--text", "T."], ["--add", "S."], ["--shorter"],
 
 
 class Answer(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_answer_runs",
+             "test_r4_atomic",
+             "test_r4_left_first_without_draft",
+             "test_r4_left_skeleton_must_parse",
+             "test_r4_left_under_a_decided_number",
+             "test_r4_no_entry",
+             "test_r4_no_entry_beside_a_draft",
+             "test_r4_owner_line_above",
+             "test_r4_owner_names_another_option",
+             "test_r4_refuse",)
 
     def asked4(self, extra=DRAFTED):
         repo = self.made(accept=(3,))

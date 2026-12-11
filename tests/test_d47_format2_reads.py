@@ -20,7 +20,7 @@ from decisions import adr, adrlog, cli, doctor
 from decisions.common import VERSION
 from tests.hermetic import Hermetic
 from tests.test_d45_format_guard import BLOCK, snapshot
-from tests.test_d46_adr_log import ADR9, PROSE9, S91, make, prose
+from tests.test_d46_adr_log import ADR9, PROSE9, S91, in_prose, make, prose
 
 S11 = "Every change MUST pass `make check` before it lands."
 S12 = "A commit SHOULD name its paths with `git add`."
@@ -67,7 +67,8 @@ def name(number):
 
 
 class Base(Hermetic):
-    # c2 R3: True in a prose class: `repo` writes `PROSE_FIXTURE` and `PROSE_DRAFT`
+    # c2 R3: True, or the tuple of the tests in prose: `repo` writes `PROSE_FIXTURE` and
+    # `PROSE_DRAFT` for them (`in_prose`)
     PROSE = False
 
     def setUp(self):
@@ -86,13 +87,13 @@ class Base(Hermetic):
 
     def fixture(self):
         """c2 R3: the fixture's ADRs, in prose where the class is."""
-        return PROSE_FIXTURE if self.PROSE else FIXTURE
+        return PROSE_FIXTURE if in_prose(self) else FIXTURE
 
     # e2 R3 calls `repo` on a class of its own, so `repo` reads `PROSE` with a default
     def repo(self, name="spoold", front=FRONT, folder=None, adrs=None):
         """A git repo holding the format-2 fixture; cwd moves in. c2 R3: `adrs` defaults to
         `fixture()`, and the draft is in prose where the class is."""
-        prose_form = getattr(self, "PROSE", False)
+        prose_form = in_prose(self)
         adrs = (PROSE_FIXTURE if prose_form else FIXTURE) if adrs is None else adrs
         repo = os.path.join(folder or self.tmp, name)
         os.makedirs(os.path.join(repo, "decisions", "proposed"))
@@ -131,6 +132,11 @@ class Base(Hermetic):
 
 
 class Dispatch(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_format_3_keeps_d45",
+             "test_r1_other_verbs_are_refused",
+             "test_r1_render_flags_refused",
+             "test_r1_the_read_verbs_run",)
 
     def test_r1_the_read_verbs_run(self):
         repo = self.repo()
@@ -244,6 +250,8 @@ class Block(Base):
 
 
 class RenderWrites(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r5_a_held_lock_refuses", "test_r5_an_edited_adr")
 
     def test_r5_an_edited_adr(self):
         repo = self.repo()
@@ -296,6 +304,8 @@ class RenderWrites(Base):
 
 
 class Check(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r6_a_deleted_adr", "test_r6_fresh", "test_r6_lint_warns_on_a_large_area")
 
     def check(self, repo, want):
         before = snapshot(repo, os.environ["HOME"])
@@ -423,6 +433,8 @@ class Log(Base):
 
 
 class Doctor(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r10_describe_config",)
 
     def test_r10_doctor(self):
         repo = self.repo()
@@ -451,6 +463,8 @@ class ReviewR1(Base):
     """The findings of the round-1 review: F1 the size `render` states for DECISIONS.md, F2
     `show --area` on two areas that fold alike, F3 a tree area whose statements all left
     force."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_f1_render_states_the_files_real_size",)
 
     def test_f1_render_states_the_files_real_size(self):
         repo = self.repo()

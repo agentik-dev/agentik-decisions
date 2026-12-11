@@ -104,6 +104,8 @@ class Ledger(Folder):
 
 class R3Accept(Ledger):
     """R3: what `check_accept` refuses of a prose ADR."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r3_a_placeholder_of_another_number", "test_r3_a_prose_adr_is_accepted")
 
     def test_r3_a_prose_adr_is_accepted(self):
         for text in (prose(20, P20), prose(20, P20, supersedes="13")):
@@ -139,6 +141,13 @@ class R3Accept(Ledger):
 
 class R4InForce(Ledger):
     """R4: a prose ADR is superseded when an accepted ADR's accept line names it."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_a_rejected_adr_supersedes_nothing",
+             "test_r4_a_supersedes_that_is_no_list_is_unreadable",
+             "test_r4_an_adr_with_operations_keeps_todays_rule",
+             "test_r4_an_imported_adr_with_no_statement_stays_superseded",
+             "test_r4_lint_compares_the_file_and_its_accept_line",
+             "test_r4_status",)
 
     def test_r4_status(self):
         state = adrlog.fold(self.folder)

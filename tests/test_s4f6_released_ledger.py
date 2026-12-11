@@ -99,6 +99,8 @@ class R3Export(Released):
 
 class Unchanged(Proposed, Rendered):
     """Acceptance line 4: a ledger with no release line, as at the pin."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_unchanged_propose",)
 
     def test_unchanged_propose(self):
         _code, out, text, number = self.proposed()

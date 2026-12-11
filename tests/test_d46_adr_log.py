@@ -100,6 +100,13 @@ def name(number):
     return "%04d-decision.md" % number
 
 
+def in_prose(case):
+    """c2 R1: True when the shared builders give `case` the prose form of their fixture: its
+    class's `PROSE` is True, or a tuple that names the test."""
+    flag = getattr(case, "PROSE", False)
+    return flag is True or case._testMethodName in (flag or ())
+
+
 class Folder(Hermetic):
 
     def setUp(self):
@@ -118,7 +125,10 @@ class Folder(Hermetic):
         adrlog.append(os.path.join(self.folder, adrlog.LOG),
                       adrlog.record(event, adr.parse(text), text, "2027-03-01"))
 
-    def build(self, entries=SOUND):
+    def build(self, entries=None):
+        if in_prose(self):
+            return self.build_prose(SOUND_PROSE if entries is None else entries)
+        entries = SOUND if entries is None else entries
         for number, text, event in entries:
             self.put(name(number), text)
             self.log(number, text, event)
@@ -271,6 +281,8 @@ class Digest(Hermetic):
 
 class Log(Folder):
     """Row 5."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r5_append_then_read", "test_r5_unreadable_lines")
 
     def test_r5_the_design_line(self):
         event = {"source": "the owner's answer to question 9", "retires": ["3.1", "3.2"],
@@ -378,6 +390,14 @@ class Accept(Folder):
 
 class Lint(Folder):
     """Row 9 (K3)."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r9_a_deleted_adr",
+             "test_r9_a_misnamed_file",
+             "test_r9_a_sound_folder",
+             "test_r9_a_stale_status_line",
+             "test_r9_an_edit_covered_by_a_second_line",
+             "test_r9_an_edited_adr",
+             "test_r9_proposed_outside_proposed",)
 
     def one(self):
         problems = adrlog.lint(self.folder)
@@ -390,12 +410,12 @@ class Lint(Folder):
 
     def test_r9_an_edited_adr(self):
         self.build()
-        self.put(name(5), ADR5.replace("Why 5.", "Why 5!"))
+        self.put(name(5), PROSE5.replace("Why 5.", "Why 5!"))
         self.assertTrue(self.one().startswith("ADR 5: "))
 
     def test_r9_an_edit_covered_by_a_second_line(self):
         self.build()
-        edited = ADR5.replace("Why 5.", "Why 5!")
+        edited = PROSE5.replace("Why 5.", "Why 5!")
         self.put(name(5), edited)
         self.log(5, edited)
         self.assertIn("ADR 5", self.one())
@@ -431,12 +451,12 @@ class Lint(Folder):
 
     def test_r9_a_stale_status_line(self):
         self.build()
-        self.put(name(3), adr.with_status(ADR3, "accepted"))
+        self.put(name(3), adr.with_status(PROSE3, "accepted"))
         self.assertTrue(self.one().startswith("ADR 3: "))
 
     def test_r9_proposed_outside_proposed(self):
         self.build()
-        self.put(name(11), adr.with_status(ADR11, "proposed"))
+        self.put(name(11), adr.with_status(PROSE11, "proposed"))
         self.assertTrue(self.one().startswith("ADR 11: "))
 
 
@@ -451,6 +471,10 @@ def hidden(sep, area, decision):
 
 class ReviewOne(Folder):
     """Fix round 1: F1 to F3 and the notes ruled in (N1 to N3, N6, N7, N9, N11)."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_f1_a_status_key_given_twice",
+             "test_n1_an_undecodable_file",
+             "test_n7_a_duplicate_json_key",)
 
     def malformed_at(self, text, line):
         with self.assertRaises(adr.Malformed) as caught:

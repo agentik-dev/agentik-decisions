@@ -35,6 +35,8 @@ def dated(number, date, decision, title=None):
 class R1(D47Base):
     """n224: `log` in the help lists and `describe --json`; the block's first line on
     format 2; a format-2 ledger with no `decisions/`."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_the_block_names_the_adr_folder",)
 
     def test_r1_log_in_the_help_lists(self):
         code, out, err = self.run_cli("help")
@@ -76,6 +78,9 @@ class R1(D47Base):
 class R2(D47Base):
     """n227: `show N` of a rejected or unlogged ADR; `log` by date; `log N` of a number whose
     file is gone; the paths in refusals."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r2_log_a_date_no_calendar_reads",
+             "test_r2_refusal_paths_relative_to_the_ledger_folder",)
 
     def test_r2_show_a_rejected_adr(self):
         self.repo()
@@ -165,6 +170,8 @@ class R2(D47Base):
 
 class R3(D47Base):
     """n228: `find --log` reads no link out of `decisions/`; `render --into` an ADR file."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r3_find_log_reads_no_link_out",)
 
     def test_r3_find_log_reads_no_link_out(self):
         self.repo()
@@ -281,6 +288,10 @@ class R4(D48Base):
 class R5(D66Base):
     """n257: the archive's readers and fences, the area in force first, `07.`, the printed
     form of a legacy heading, one quote style."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r5_a_fenced_heading_is_not_read",
+             "test_r5_the_printed_form",
+             "test_r5_zero_seven_and_a_fenced_seven",)
 
     def test_r5_a_fenced_heading_is_not_read(self):
         self.fixture("\n```\n### Fenced\n\nA fenced job.\n```\n", name="fenced")

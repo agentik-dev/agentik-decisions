@@ -42,6 +42,8 @@ def beside():
 
 class Block(D66Base):
     """R1, R2, R4 on fixture N and E."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_beside_the_ledger", "test_r1_elsewhere")
 
     def block(self):
         return inside(self.read(TARGET).decode("utf-8"))
@@ -132,6 +134,8 @@ class Areas(D47Base):
 
 class TreeFile(D47Base):
     """R3: a tree's file from a format-2 ledger with the tree's area."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r3_format_two",)
 
     def test_r3_format_two(self):
         folder = os.path.join(self.tmp, "suite")

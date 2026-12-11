@@ -12,7 +12,7 @@ import os
 import decisions
 from decisions import adrlog, format2
 from tests.test_d46_adr_log import ADR3, ADR5, ADR9, ADR11, ADR12, P11, P12, P3, P5, P9, S91,\
-    Folder, make, name, prose
+    Folder, in_prose, make, name, prose
 from tests.test_d48_format2_writes import FRONT, Base, git
 
 S61 = "Every session MUST read `spool.conf` before it starts a job."
@@ -52,9 +52,17 @@ class Ledger(Folder):
 
     ENTRIES = STATEMENTS
 
+    def entries(self):
+        """c2 R1: `ENTRIES`, each of `STATEMENTS` in its prose form where `in_prose`."""
+        if not in_prose(self):
+            return self.ENTRIES
+        twin = {entry[0]: entry for entry in STATEMENTS_PROSE}
+        return [twin.get(number, (number, text, event)) if (number, text, event) in STATEMENTS
+                else (number, text, event) for number, text, event in self.ENTRIES]
+
     def setUp(self):
         super().setUp()
-        for number, text, event in self.ENTRIES:
+        for number, text, event in self.entries():
             self.put(name(number), text)
             self.log(number, text, event)
         self.ledger = os.path.join(self.tmp, "DECISIONS.md")
@@ -103,6 +111,8 @@ class AllProse(Ledger):
 
 class R1LiveView(Mixed):
     """R1: each prose ADR in force under its area's heading, after the statements."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_the_order_of_areas_is_kept",)
 
     def test_r1_the_live_view(self):
         view = format2.live_view(FRONT, self.state())
@@ -148,6 +158,8 @@ class R2Block(Mixed):
 
 class R3ShowFind(Mixed):
     """R3: `show N`, `show --area`, bare `show` and `find` read prose ADRs."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r3_show_area", "test_r3_show_n")
 
     def test_r3_show_n(self):
         self.assertEqual(self.cli("show", "20"),
@@ -174,6 +186,8 @@ class R3ShowFind(Mixed):
 
 class R4Log(Mixed):
     """R4: the accept line's `supersedes` in `log`, `log N` and `accept --preview`."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_log", "test_r4_log_n")
 
     def test_r4_log(self):
         lines = self.cli("log").splitlines()

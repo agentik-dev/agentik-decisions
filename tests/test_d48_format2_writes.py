@@ -17,7 +17,7 @@ from decisions import adr, adrlog, common, format2, init
 from decisions.common import Refusal
 from tests.hermetic import Hermetic
 from tests.test_d45_format_guard import snapshot
-from tests.test_d46_adr_log import P9, S91, make, prose
+from tests.test_d46_adr_log import P9, S91, in_prose, make, prose
 
 # s4f5 R2: the one day the tool reads in each test, so a run that crosses midnight passes.
 TODAY = "2026-12-10"
@@ -125,11 +125,11 @@ class Base(Hermetic):
         self.assertEqual(snapshot(repo), before)
         return " ".join((out + err).split())
 
-    # c2 R3: True in a prose class: `repo` writes `DRAFTS_PROSE`
+    # c2 R3: True, or the tuple of the tests in prose: `repo` writes `DRAFTS_PROSE` for them
     PROSE = False
 
     def repo(self, name="spoold", drafts=None):
-        drafts = (DRAFTS_PROSE if self.PROSE else DRAFTS) if drafts is None else drafts
+        drafts = (DRAFTS_PROSE if in_prose(self) else DRAFTS) if drafts is None else drafts
         repo = os.path.join(self.tmp, name)
         os.makedirs(repo)
         subprocess.run(["git", "-C", repo, "init", "-q", "-b", "main"], check=True)
@@ -288,6 +288,8 @@ class Propose(Base):
 
 
 class Where(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_branch_named", "test_r4_outside_git")
 
     def committed(self):
         repo = self.repo(drafts={})
@@ -344,6 +346,8 @@ class Where(Base):
 
 
 class Accept(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r5_atomic",)
 
     def test_r5_accept(self):
         repo = self.repo()
@@ -482,6 +486,8 @@ class Reject(Base):
 
 
 class Gates(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r8_checkout",)
 
     def lines(self, gates):
         return [l.strip() for l in self.read(gates).splitlines()
@@ -516,6 +522,8 @@ class Gates(Base):
 
 class ReviewR1(Base):
     """Review round 1 of d48: F1, F2, F4, N1 and N2, each with its reproduction."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_f1_superseded_keeps_line_ends", "test_f2_tag_named_like_the_branch")
 
     def test_f1_superseded_keeps_line_ends(self):
         mixed = ADR3.replace("\n", "\r\n", 1)
