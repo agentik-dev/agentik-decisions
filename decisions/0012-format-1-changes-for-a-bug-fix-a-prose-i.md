@@ -1,10 +1,11 @@
 ---
 adr: 12
 title: Format 1 changes for fixes, imports and removals
-status: proposed
+status: accepted
 area: Ledger format
 date: 2026-12-11
 supersedes: 9
+source: the owner's word, given in agentik-hq session 2026-12-11-5 and recorded in agentik-hq decisions/answered.md, questions 126 to 128
 ---
 # ADR 12: Format 1 changes for fixes, imports and removals
 

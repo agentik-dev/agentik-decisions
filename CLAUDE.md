@@ -21,10 +21,9 @@ Generated from `decisions/` by `agentik decisions render`; change a rule with `a
 The ADRs in force, one line each; `agentik decisions show N` reads one.
 
 - 1 A format-2 ledger is a generated live view (Ledger format)
-- 2 What accept refuses (Acceptance)
-- 4 The tool reads acceptance tests and never runs them (Acceptance tests)
 - 5 A pick of the first option accepts its draft (Questions)
 - 6 A preference guides a design and binds nothing (Preferences)
-- 7 The lint proves each ADR against the digest in force (Lint)
-- 9 Format 1 changes for a bug fix or a prose import (Ledger format)
+- 10 Statements and their proof belong to agentik-spec (Ledger format)
+- 11 The digest lint after the move (Lint)
+- 12 Format 1 changes for fixes, imports and removals (Ledger format)
 <!-- END GENERATED: decisions -->
