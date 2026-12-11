@@ -51,15 +51,6 @@ def _records(path, verb):
     return home, os.path.join(home, ask.QUESTIONS)
 
 
-def warn(err, verb, parsed, codes):
-    """R3: the session codes of the draft's title, on `err`, worded as `accept --preview`
-    words them."""
-    title = format2.session_codes(parsed.title, codes)
-    if title:
-        err.write("%s: warning: %s" % (verb, format2._warned(
-            "ADR %d %s (%s)" % (parsed.number, parsed.title, parsed.area), title)))
-
-
 def cmd_new(args, path, out, err):
     """R2: question N in the question file. c3 R2: `new` drafts no ADR."""
     title, parts, options, report = ask.question_parts(args, path)

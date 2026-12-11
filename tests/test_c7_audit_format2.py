@@ -318,7 +318,7 @@ class R2Audit(R2Base):
         """r1 N3: `/decisions:audit` names the format-2 verbs and the checks not run."""
         flat = " ".join(read(COMMAND).split())
         self.assertIn("On a format-2 ledger, P7 is not run", flat)
-        self.assertIn("`propose` drafts the ADR that rewords or retires a statement", flat)
+        self.assertIn("`propose` drafts the ADR that rewords or supersedes an ADR", flat)
         self.assertIn("`accept N --preview` shows it before the owner's yes", flat)
 
     def test_r2_the_guide_lists_audit(self):

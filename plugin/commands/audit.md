@@ -13,7 +13,7 @@ a lead for a reader to confirm. On a format-1 ledger, P7 is not detected, and th
 owner acts in one batch with `new`, `ask` and `answer`; a retire moves the entry's
 line under `## Superseded` by hand. On a format-2 ledger, P7 is not run, nor is P4
 with no imported ADR in force or P5 with no repo read; `propose` drafts the ADR that
-rewords or retires a statement, and `accept N --preview` shows it before the owner's
+rewords or supersedes an ADR, and `accept N --preview` shows it before the owner's
 yes.
 `--edits C` lists each commit after C that touches instruction text without an
 `instruct:` subject: a list for the owner, exit 0 either way.
