@@ -395,7 +395,8 @@ class R2Tree(Cli, Full):
         self.assertEqual((code, err), (0, ""), out)
         new = self.adr_file(2)
         self.assertNotIn("## Coverage", new)
-        self.assertTrue(new.endswith("## Consequences\n\n"), new)
+        self.assertTrue(new.endswith("## Consequences\n"), new)  # s4f4 R2: one newline
+        self.assertFalse(new.endswith("\n\n"), new)
         self.assertEqual(self.lint()[0], 0)
 
 
