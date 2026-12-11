@@ -253,7 +253,8 @@ class Help(Base):
                     "holds WORD, ignoring case: the area for an entry in force, else its "
                     "section; `L<line> <heading> (legacy)` for a block below the legacy "
                     "marker that holds it; on a format-2 ledger, also each block of the "
-                    "archive's legacy text that holds it",
+                    "archive's legacy text, and each line with no number of the archived "
+                    "ledger, a superseded line among them, that holds it",
             "render": "render [--scope tree] [--into PATH] [--check | --lint | --fold-tails] "
                       "[--ceiling] the lint, then the generated block in the CLAUDE.md beside "
                       "the ledger, or in PATH; --scope tree writes the ledger's `Every session "

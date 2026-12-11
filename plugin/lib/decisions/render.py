@@ -61,6 +61,7 @@ import os
 import shlex
 import subprocess
 import sys
+import tempfile
 
 from . import questions
 from .ask import LOCK, NEW_WAIT
@@ -183,6 +184,11 @@ def _gate_line(target, base=None):
             return os.path.join(anchor, ".claude", GATES), "/".join(
                 os.path.relpath(target, anchor).split(os.sep))
         return os.path.join(folder, ".claude", GATES), os.path.basename(target)
+    if not _owners(target) and not _below(target, home) \
+            and _below(real, tempfile.gettempdir()):
+        # s4f4 R1: a file in the system's temp folder, outside the home folder and any
+        # checkout, goes on no list, so a temp ledger leaves no line in the owner's list
+        return None
     return os.path.join(_owner_folder(), GATES), (
         "~/" + target[len(home) + 1:] if target.startswith(home + os.sep) else target)
 
@@ -205,7 +211,8 @@ def list_gate(target, err=None, verb="render", base=None):
     checkout's `.claude/edit-gates`, relative to its top level; else a file under the owner's
     config folder (or `~/.claude`) in the owner's list, as `~/` under the home folder; else
     a file whose folder is below the home folder (a tree folder's) in that folder's
-    `.claude/edit-gates`, by its name; else the owner's list, absolute. Never a file under a
+    `.claude/edit-gates`, by its name; else the owner's list, absolute, except a file in the
+    system's temp folder (s4f4 R1), which goes on no list. Never a file under a
     `tests`, `testdata` or `fixtures` folder. d48 R8: with `base`, the folder layer's file
     is listed in `base`'s list, relative to `base`; `target` may be a glob, written as
     spelled. Never raises: a list it cannot write is one warning on `err` (r1 F2). Returns
@@ -581,9 +588,15 @@ def refuse_link_to_nothing(target, verb):
                       % (verb, display(target), display(os.path.realpath(target))))
 
 
-def one_block(text, target, verb):
+def one_block(text, target, verb, ledger=None):
     """The backstop (dc1 r3 F1): `text`, about to be written to `target`, must hold exactly
-    one BEGIN and one END in order by `markers`, or `verb` refuses and writes nothing."""
+    one BEGIN and one END in order by `markers`, or `verb` refuses and writes nothing.
+    s4f3 R2: where `ledger`, a format-2 ledger's view, holds an ADR in prose whose decision
+    holds a marker line, the refusal names that ADR and that line."""
+    for number, line in getattr(ledger, "marked", None) or ():
+        raise Refusal("%s: %s: the decision of ADR %d holds the line `%s`, the block's %s "
+                      "marker, so the block could not be placed; nothing written"
+                      % (verb, target, number, line, "BEGIN" if line == BEGIN else "END"))
     begins, ends = markers(text.splitlines(), BEGIN, END)
     if len(begins) != 1 or len(ends) != 1 or ends[0] < begins[0]:
         raise Refusal("%s: %s: its block could not be placed; nothing written; check for a "
@@ -880,7 +893,7 @@ def render_block(args, ledger, path, out, err):
         notes.append((target, None, None, False))
     else:
         crlf = keeps_crlf(target)
-        one_block(new, display(target), "render")
+        one_block(new, display(target), "render", ledger)
         writes.append((target, new))
         notes.append((target, was, new, crlf))
     want_agents = getattr(args, "agents_md", False) and not args.into
@@ -894,7 +907,7 @@ def render_block(args, ledger, path, out, err):
             refuse_another(base_a, comp, path, "render")
             was_a, crlf_a = disk_text(comp), keeps_crlf(comp)
             new_a = apply(base_a, block(ledger, path, comp), display(comp))
-            one_block(new_a, display(comp), "render")
+            one_block(new_a, display(comp), "render", ledger)
             writes.append((comp, new_a))
             notes.append((comp, was_a, new_a, crlf_a))
         elif holds_markers(old_a):
@@ -907,7 +920,7 @@ def render_block(args, ledger, path, out, err):
             if new_a == old_a:
                 notes.append((comp, None, None, False))
             else:
-                one_block(new_a, display(comp), "render")
+                one_block(new_a, display(comp), "render", ledger)
                 writes.append((comp, new_a))
                 notes.append((comp, was_a, new_a, crlf_a))
     if writes:

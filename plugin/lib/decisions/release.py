@@ -119,7 +119,10 @@ def rewritten(old, text):
             heads.setdefault(match.group(1), index)
     decision, after = heads["Decision"], heads["Consequences"]
     tail = lines[after:heads.get(adr.COVERAGE, len(lines))]
-    return "".join(lines[:decision + 1]) + text + "\n\n" + "".join(tail)
+    # s4f4 R2: the file ends with one newline, also where the coverage section it drops
+    # followed a blank line
+    return ("".join(lines[:decision + 1]) + text + "\n\n" + "".join(tail)).rstrip(
+        "\r\n") + "\n"
 
 
 def plan(folder, state, given, target):

@@ -94,12 +94,12 @@ class UserList(Base):
         self.assertEqual(lines(os.path.join(moved, GATES)), ["~/.claude/CLAUDE.md"])
         self.assertFalse(os.path.exists(os.path.join(home, ".claude", GATES)))
 
-    def test_a_tree_folders_file_outside_home_is_absolute(self):
+    def test_a_tree_folders_file_in_the_temp_folder_is_not_listed(self):
         self.marked()
         code, _, err = self.run_cli()
         self.assertEqual(code, 0, err)
-        self.assertEqual(lines(os.path.join(os.environ["HOME"], ".claude", GATES)),
-                         [os.path.abspath(self.target)])
+        # s4f4 R1: the target is in the temp folder, so the owner's list is not written
+        self.assertFalse(os.path.exists(os.path.join(os.environ["HOME"], ".claude", GATES)))
 
 
 class AnswerLists(Repo, NewBase):

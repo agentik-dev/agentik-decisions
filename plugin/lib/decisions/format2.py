@@ -235,6 +235,18 @@ class View:
         self.entries = []
         self.block_lines = block_lines(ledger_text, state)
         self.tree_lines = _every(found, TREE_SESSION)
+        self.marked = marker_lines(found)
+
+
+def marker_lines(found):
+    """s4f3 R2: [(N, line)] of each line of an Every session ADR in prose's decision that
+    equals the block's BEGIN or END marker, blanks aside; `found` as `view_areas` gives it.
+    `render.one_block` refuses the block on the first."""
+    from . import render  # render imports nothing of this module; read late all the same
+    return [(number, line.strip()) for name, _items, prose in found
+            if name.casefold() == EVERY_SESSION.casefold()
+            for number, _title, decision in prose for line in decision.splitlines()
+            if line.strip() in (render.BEGIN, render.END)]
 
 
 def problems_of(path, folder, cwd=None):
@@ -315,6 +327,31 @@ def cmd_render(args, path, out, err):
         return _render(args, path, out, err)
 
 
+def draft_problems(path, folder):
+    """s4f3 R3: `accept --preview`'s check of each statement's text, `adr.precise`, on each
+    draft of `proposed/` that parses, as `render --lint` and `--check` read it: one finding
+    per refused statement, the draft's file and the refusal's words. A draft that does not
+    parse is the folder lint's (I3), and nothing is written."""
+    rules = vocabulary(path)[0]
+    place = os.path.join(folder, DRAFTS)
+    found = []
+    for name in sorted(os.listdir(place)) if os.path.isdir(place) else ():
+        draft = os.path.join(place, name)
+        if not adrlog.ADR_FILE.match(name) or not os.path.isfile(draft):
+            continue
+        try:
+            with open(draft, "rb") as handle:
+                parsed = adr.parse(handle.read().decode("utf-8"))
+        except (OSError, UnicodeDecodeError, adr.Malformed):
+            continue
+        for ident, sentence in parsed.adds.items():
+            refused = adr.precise(sentence, rules)[0]
+            if refused:
+                found.append("%s: Statement %s is refused: %s." % (
+                    _named(folder, draft), ident, "; ".join(refused)))
+    return found
+
+
 def file_bytes(path):
     """The bytes of the file at `path` as it is on disk, 0 when there is none."""
     try:
@@ -331,6 +368,7 @@ def _render(args, path, out, err):
     if args.check or args.lint:
         # d55 R5: I6 and the preferences log's events, beside the ledger's own problems
         problems += format2_prefs.problems(path, "render")
+        problems += draft_problems(path, folder)  # s4f3 R3
     if problems:
         out.writelines(problem + "\n" for problem in problems)
         return 1
@@ -423,8 +461,10 @@ def imported_line(state):
 
 
 def area_sizes(state):
-    """[(area, bytes of its part of the live view, heading included)]."""
-    return [(area, len(area_text(area, items).encode("utf-8"))) for area, items in areas(state)]
+    """[(area, bytes of its part of the live view, heading included)]. s4f3 R1: each ADR in
+    prose in force counts as the live view prints it, title and decision."""
+    return [(area, len(area_part(area, items, prose).encode("utf-8")))
+            for area, items, prose in view_areas(state)]
 
 
 def _state(folder, verb):
@@ -842,15 +882,18 @@ def legacy_found(folder, word):
     """d66 R4: `L<line> <heading> (legacy)` for each block of the archive's legacy text that
     holds `word`, as format 1's `find` prints it, the line the archive file's; a heading
     shaped like `N.K` with `legacy` and a blank before it. r1 B1: the line split at LF
-    alone, as `find --log` counts it."""
+    alone, as `find --log` counts it. s4f3 R5: first, `L<line> <title> (legacy)` for each
+    line of the archived ledger with no number that holds `word`, a superseded line among
+    them, as format 1's `find` read it before the import."""
+    said = unnumbered_found(folder, word)
     found = legacy_of(folder)
     if found is None:
-        return []
+        return said
     parsed, shaped, on = found
     marker = parsed.legacy[0]
     parsed = unfenced(parsed)  # s4f1 R5: a heading inside a code fence is text
     heads = {heading.line for heading, _level in lookup.legacy_areas(parsed)}
-    said, under = [], None
+    under = None
     for line, heading, text in lookup.legacy_blocks(parsed):
         under = line if line in heads else under
         if word in text.lower():
@@ -858,6 +901,18 @@ def legacy_found(folder, word):
                 under - marker - 1 in shaped else heading
             said.append("L%d %s (legacy)\n" % (on[line - 1] + 1, name))
     return said
+
+
+def unnumbered_found(folder, word):
+    """s4f3 R5: `L<line> <title> (legacy)` for each entry with no number of the archived
+    ledger whose text holds `word`, the line the archive file's, as `archive_lines` counts
+    it."""
+    archived = archived_ledger(folder)
+    if archived is None:
+        return []
+    _name, parsed, _lines, on = archived
+    return ["L%d %s (legacy)\n" % (on[entry.line - 1] + 1, entry.title)
+            for entry in parsed.entries if entry.number is None and word in entry.body.lower()]
 
 
 def event_line(event, state):
@@ -1526,8 +1581,9 @@ def _stage(path, text, state, verb, into=None):
         old = read_text(dest)
         if not render.holds_markers(old):
             continue
-        new = render.apply(old, render.block(View(text, state), path, dest), display(dest))
-        render.one_block(new, display(dest), verb)
+        view = View(text, state)
+        new = render.apply(old, render.block(view, path, dest), display(dest))
+        render.one_block(new, display(dest), verb, view)  # s4f3 R2: it names a marker line
         if new != old:
             staged.append((dest, old, new))
     return staged

@@ -30,9 +30,11 @@ PIN_UNCHANGED = {
 }
 # The verb pages and `help all` are argparse's text, which differs between Python 3.9 and
 # 3.12; so the pin is held on their sources: sha256 of the repr of each table at e73ff34.
-# b1 R1: each table without the verb `statements`, which holds the others unchanged
+# b1 R1: each table without the verb `statements`, which holds the others unchanged.
+# s4f3, the coordinator's read: DETAIL moves with `find`'s help, which names the archived
+# ledger's lines with no number
 PIN_SOURCES = {
-    "DETAIL": "8db7d464644e357c4718a5d1e1c2aed6861643678024be26a0e351e648490875",
+    "DETAIL": "23f8c20bb32500221ee7ea900d4b4eca23454654cf8963f709ea064935488117",
     "EXITS": "a52cfb702352910f2ea7497c6cac419b8a5536b974377089eb15479b7bd4ec52",
     "GROUPS": "45f033a300b04d08c4b71636dacdbd60f74394505d4d7a9271d2502dc1d19521",
 }

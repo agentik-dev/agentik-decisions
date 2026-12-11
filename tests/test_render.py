@@ -637,8 +637,10 @@ class TurnRender(Base):
         self.assertEqual(out.replace(self.tmp + os.sep, "").splitlines(keepends=True)[0],
                          "render: wrote CLAUDE.md: %d B to %d B, +%d B; %s\n"
                          % (marked, size, size - marked, LOADED))
-        self.assertIn("/decisions:instruct", out.splitlines()[1])
-        self.assertEqual(len(out.splitlines()), 2, out)
+        # s4f4 R1: a file in the temp folder, outside the home folder and any checkout, goes
+        # on no list, so no line follows
+        self.assertNotIn("/decisions:instruct", out)
+        self.assertEqual(len(out.splitlines()), 1, out)
         line = self.line("1. ")
         with open(self.ledger, encoding="utf-8") as handle:
             text = handle.read()
