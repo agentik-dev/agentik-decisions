@@ -14,7 +14,8 @@ from . import adr
 
 __all__ = ["Unreadable", "State", "LOG", "EVENTS", "MILESTONE_EVENTS", "MIGRATE", "CONVERT",
            "ORDER", "read", "line", "append", "record", "fold", "resolve", "check_accept",
-           "lint", "adr_events", "converted", "rebuilt", "before", "superseded_by"]
+           "lint", "adr_events", "converted", "rebuilt", "before", "superseded_by",
+           "in_prose"]
 
 LOG = "log.jsonl"
 # The events of an ADR; d62 R1: a milestone's two events, which no ADR's fold reads
@@ -252,6 +253,14 @@ def superseded_by(adrs, events):
             for old in event.get(SUPERSEDES, ()):
                 found.setdefault(old, event["adr"])
     return found
+
+
+def in_prose(state):
+    """a2 R1: [(N, Adr)] of each ADR in prose in force in `state`, by number: one with a log
+    line whose status is `accepted`. An imported ADR, superseded or not, is not among them."""
+    return [(number, parsed) for number, parsed in sorted(state.adrs.items())
+            if parsed.prose is not None and number in state.logged
+            and state.status(number) == "accepted"]
 
 
 def adr_events(events):

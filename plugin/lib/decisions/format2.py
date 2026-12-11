@@ -129,12 +129,30 @@ def area_text(area, items):
     return "### %s\n%s" % (area, "".join("- %s %s\n" % item for item in items))
 
 
+def view_areas(state):
+    """a2 R1: [(area, [(N.K, sentence)], [(N, title, decision)])] in R3's order: each area's
+    statements in force and its ADRs in prose in force, by number. An area that holds only
+    ADRs in prose is among them."""
+    found, prose = dict(areas(state)), collections.defaultdict(list)
+    for number, parsed in adrlog.in_prose(state):
+        prose[parsed.area].append((number, parsed.title, parsed.prose))
+    return [(area, found.get(area, []), prose.get(area, []))
+            for area in sorted(set(found) | set(prose), key=area_key)]
+
+
+def area_part(area, items, prose):
+    """a2 R1: one area of the live view: `area_text`, then for each ADR in prose a heading
+    `#### ADR N: Title` and its decision, each after a blank line."""
+    return area_text(area, items) + "".join("\n#### ADR %d: %s\n\n%s\n" % each
+                                            for each in prose)
+
+
 def live_view(ledger_text, state):
     """R3: `DECISIONS.md` as rendered from `state`: the front matter of `ledger_text` byte
     for byte, the title, the comment line, `## In force`, then each area with a statement
-    in force."""
+    in force. a2 R1: or with an ADR in prose in force, after the area's statements."""
     parts = [front_matter(ledger_text) + "# Decisions\n", COMMENT + "\n", "## In force\n"]
-    parts += [area_text(area, items) for area, items in areas(state)]
+    parts += [area_part(*each) for each in view_areas(state)]
     return "\n".join(parts)
 
 
