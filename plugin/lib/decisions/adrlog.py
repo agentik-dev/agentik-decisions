@@ -357,8 +357,7 @@ def fold(folder):
     `proposed/` or `archive/`. Only an ADR with an accept line and no reject line counts.
     `Unreadable` for the log or a file that cannot be read or decoded, and `adr.Malformed`
     for a file, are raised; a folder that does not exist is empty; two files of one number
-    keep the first by name, and a statement removed twice keeps the removal of the
-    lowest ADR number, so the result never depends on the order of files or lines; `lint`
+    keep the first by name, so the result never depends on the order of files; `lint`
     names each of these faults."""
     events = read(os.path.join(folder, LOG))
     adrs = {}
@@ -402,8 +401,7 @@ def _fold(adrs, events):
 def check_accept(state, parsed, rules=None, batch=()):
     """Why ADR `parsed` cannot be accepted onto `state` (R8), one sentence each, empty when
     it can. An ADR the log names already, or whose number a file in the folder holds, logged
-    or not, gets that refusal alone. c3 R3: `rules` is unused, as a decision holds
-    no statement.
+    or not, gets that refusal alone. c3 R3: `rules` is unused, as a decision is prose.
     Stage A fix 1 (N2): `batch` the numbers `accept` takes at once with it."""
     number = parsed.number
     if number in state.logged:
