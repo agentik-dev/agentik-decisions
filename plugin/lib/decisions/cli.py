@@ -433,7 +433,8 @@ EXITS = {
                    ("2", "usage, a format-1 ledger, a released ledger, a lint problem, "
                          "FILE that exists, FILE inside decisions/, a FILE that cannot be "
                          "written; nothing written")),
-    "release": (("0", "the ADRs released, or with --preview printed"),
+    "release": (("0", "the ADRs released, or with --preview printed; no ADR with "
+                      "operations, nothing written"),
                 ("2", "usage, a format-1 ledger, a lint problem, a FILE that cannot be read "
                       "or holds an unknown schema, an ADR with no text or a text accept "
                       "refuses, a ledger released already, a block past its ceiling, a "

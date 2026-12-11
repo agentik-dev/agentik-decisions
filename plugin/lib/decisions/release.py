@@ -393,6 +393,11 @@ def _release(args, path, out, err):
     source, given = load(args.file)
     state = format2._read(folder, VERB)
     items = plan(folder, state, given, args.file)
+    if not items:
+        # s4f8 R4: one line, no write, and no command of the store check
+        out.write("%s: no ADR holds operations, so there is nothing to release; nothing "
+                  "written\n" % VERB)
+        return 0
     date, adrs, events = today(), dict(state.adrs), []
     # s4f8 R3: the text of an ADR from the archive names the archive file as its source,
     # relative to the ledger's folder
