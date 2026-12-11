@@ -153,6 +153,13 @@ class R4InForce(Ledger):
         adrlog.append(os.path.join(self.folder, adrlog.LOG), event)
         self.assertEqual(adrlog.fold(self.folder).status(3), "accepted")
 
+    def test_r4_an_imported_adr_with_no_statement_stays_superseded(self):
+        # the file `migrate` writes for a superseded entry: an empty decision, an import line
+        text = make(18, [], status="superseded")
+        self.put(name(18), text)
+        self.log(18, text, "import")
+        self.assertEqual(adrlog.fold(self.folder).status(18), "superseded")
+
     def test_r4_a_rejected_adr_supersedes_nothing(self):
         text = prose(20, P20, supersedes="13", status="rejected")
         self.put(name(20), text)

@@ -312,13 +312,11 @@ class State:
         """`rejected` from a reject line; `superseded` when ADR `number` added a statement
         and none is in force; else `accepted`. A number with no log line, an unlogged
         file's among them, raises KeyError: no event decides its status. a1 R4: an ADR in
-        prose is `superseded` once an accepted ADR's accept line names it in `supersedes`."""
+        prose that is not imported is `superseded` once an accepted ADR's accept line names
+        it in `supersedes`, else `accepted`."""
         kinds = {event["event"] for _, event in self.logged[number]}
         if "reject" in kinds:
             return "rejected"
-        prose = self.adrs.get(number)
-        if prose is not None and prose.prose is not None:
-            return "superseded" if number in self.superseded_by else "accepted"
         if number in self.converted:
             # d67b R6: accepted while one of its statements is in force, one with none
             # superseded
@@ -329,6 +327,10 @@ class State:
             # d65 R5: imported while its N.0 is in force
             return "imported" if "%d.0" % number in self.live else "superseded"
         parsed = self.adrs.get(number)
+        if parsed is not None and parsed.prose is not None:
+            # a1 R4: after the import rule, so an imported ADR with no statement, which
+            # `migrate` writes superseded with an empty decision, stays superseded
+            return "superseded" if number in self.superseded_by else "accepted"
         if parsed is not None and parsed.adds and not any(i in self.live for i in parsed.adds):
             return "superseded"
         return "accepted"
