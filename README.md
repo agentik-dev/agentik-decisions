@@ -18,13 +18,13 @@ Part of [agentik](https://github.com/agentik-dev): the other tools, and how to l
 ## Why it exists
 
 One owner runs several Claude Code plugins in unattended relay runs, where one session hands its work to the next.
-An agent reads the ledger by number or by area, and a packet carries the entries it touches verbatim.
+An agent reads the ledger by number or by area, and a packet includes the entries it touches verbatim.
 Agents draft questions; only the owner moves an entry into force.
 
 ## The ledger
 
-`DECISIONS.md` sits at the repository root.
-`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; `propose`, `accept`, `reject`, `new`, `answer` write them; `ask` asks; `audit` reads them; `init` adds the block to a `CLAUDE.md` beside it that holds no markers; other verbs exit 2. Any other but `1` makes each verb that reads the ledger (`show`, `find`, `log`, `new`, `ask`, `answer`, `reply`, `render`, `init`, `migrate`, `convert`, `audit`, `propose`, `accept`, `reject`, `prefer`, `prefs`, `trace`, `milestone`) exit 2 and write nothing, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`. A ledger that cannot be opened or decoded makes `reply` exit 2 and write nothing too, and `render --into` refuses a `DECISIONS.md` of another format.
+`DECISIONS.md` is at the repository root.
+`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; `statements --export FILE` writes them to a new JSON file that another tool reads, its keys in `design/statements-export.md`; `propose`, `accept`, `reject`, `new`, `answer` write them; `ask` asks; `audit` reads them; `init` adds the block to a `CLAUDE.md` beside it that holds no markers; other verbs exit 2. Any other but `1` makes each verb that reads the ledger (`show`, `find`, `log`, `new`, `ask`, `answer`, `reply`, `render`, `init`, `migrate`, `convert`, `audit`, `propose`, `accept`, `reject`, `prefer`, `prefs`, `trace`, `milestone`) exit 2 and write nothing, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`. A ledger that cannot be opened or decoded makes `reply` exit 2 and write nothing too, and `render --into` refuses a `DECISIONS.md` of another format.
 Front matter, a title and prose may come first; then three sections, in this order:
 
 ```
@@ -90,7 +90,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.47.1`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.48.0`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -157,9 +157,9 @@ prefer: P1 add, Files before a service; PREFERENCES.md 594 B
 
 I6: `PREFERENCES.md`, where it exists, equals its render from the log; `render` writes it, and `render --check` names a hand edit's line.
 
-Three files may hold preferences. The user's file sits beside the ledger that the generated block of `~/.claude/CLAUDE.md` names. The tree's file sits beside the ledger that the block of the `CLAUDE.md` in the folder above the repo's checkout names. The third is the repo's own file. `prefs` prints the set in force, the user's file first, each preference as `user:P<n>`, `tree:P<n>` or `P<n>`. A repo's `add --replaces user:P4` leaves `user:P4` out of that set. `render` reads no file above.
+Three files may hold preferences. The user's file is beside the ledger that the generated block of `~/.claude/CLAUDE.md` names. The tree's file is beside the ledger that the block of the `CLAUDE.md` in the folder above the repo's checkout names. The third is the repo's own file. `prefs` prints the set in force, the user's file first, each preference as `user:P<n>`, `tree:P<n>` or `P<n>`. A repo's `add --replaces user:P4` leaves `user:P4` out of that set. `render` reads no file above.
 
-An ADR names preferences in two front-matter keys, which `propose --drawn-from ID` and `--departs-from ID` write; the design's ADR 9 carries `drawn-from: P1`. `prefs --drawn P1` lists this ledger's accepted ADRs drawn from `P1` and their statements in force, and `prefer reverse P1` prints the same list. `prefs --departs P1` counts the accepted ADRs that depart from `P1` since its last change.
+An ADR names preferences in two front-matter keys, which `propose --drawn-from ID` and `--departs-from ID` write; the design's ADR 9 has `drawn-from: P1`. `prefs --drawn P1` lists this ledger's accepted ADRs drawn from `P1` and their statements in force, and `prefer reverse P1` prints the same list. `prefs --departs P1` counts the accepted ADRs that depart from `P1` since its last change.
 
 At a count of two, `ask` puts a `Preference` question on `P1` between the open questions and `Accept`: `Add the exceptions` (recommended), `Keep P1` or `Reverse P1`. A batch holds at most four, and `ask P1` asks one alone. The `ask` skill enters each pick with `prefer confirm P1`, and files a drafted rewording or reversal as a new question.
 
@@ -259,7 +259,7 @@ Once both files are written the answer stands: when the block cannot be written,
 `render` lints first in every mode: the section shape, the entry shape, unique numbers and the cap.
 An entry's tail opens with its date and names a source after it, where `amended DATE` and `amended K times, A to B` name none; its body is more than its tail; its bold title and its tail each appear once; a Proposed line's tail names `OPEN-QUESTIONS.md`; and a Superseded line holds a date and names its fate.
 After an unknown `## ` heading no entry belongs to the section or the area before it.
-When an `OPEN-QUESTIONS.md` sits beside the ledger, its first heading starts `# Decisions for the owner`, at most five questions are open, each block holds the four labels in order, 2 to 4 options with the first alone recommended and no two labels equal ignoring case, and an answer line, no two blocks share a number, and each question has its Proposed line; front matter and a `## ` line inside a code fence are skipped.
+When an `OPEN-QUESTIONS.md` is beside the ledger, its first heading starts `# Decisions for the owner`, at most five questions are open, each block holds the four labels in order, 2 to 4 options with the first alone recommended and no two labels equal ignoring case, and an answer line, no two blocks share a number, and each question has its Proposed line; front matter and a `## ` line inside a code fence are skipped.
 Lines under `## Decided without asking` are `- ` bullets after an optional paragraph, and each line under `## Answered` ends in `(DATE; source)`.
 Each problem prints `file:line: message`, and the exit is 1.
 Otherwise it rewrites the block between `<!-- BEGIN GENERATED: decisions -->` and `<!-- END GENERATED: decisions -->` in place; a file without them gets nothing, exit 2, and where that file is the `CLAUDE.md` beside the ledger, `init` adds it on either format; where the `CLAUDE.md` beside the ledger is absent, `render` writes it holding the block alone, on either format.
@@ -270,7 +270,7 @@ The block holds a line naming its source and the command that regenerates it, th
 Proposed, Superseded and tree entries stay out.
 `render --scope tree` writes `### Every session of the tree` alone, the whole file, into the `CLAUDE.md` of the folder that holds the repo's main checkout; `--check` fails when it is absent or stale.
 `render` refuses a target whose block came from another ledger, and `--scope tree` a file it did not write.
-Away from a ledger, as in `~/.claude/CLAUDE.md`, the block names the ledger whole and carries `--ledger`.
+Away from a ledger, as in `~/.claude/CLAUDE.md`, the block names the ledger whole and includes `--ledger`.
 A target that is the ledger itself (path, link, hard link or case) exits 2 and writes nothing.
 Writes keep CRLF or LF and follow symlinks; a broken target directory exits 2.
 
@@ -289,7 +289,7 @@ The plugin has conventions and no data; a repository owns its ledger. Only the o
 A question put to the owner leaves no doubt about who acts.
 The question, each option and the recommendation are written in the third person, and the two parties are `the owner` and `the session`.
 Each option's label names an outcome, what happens when the owner picks it.
-The `decisions` skill holds this rule, and the contract `ask` gives respeak keeps it.
+The `decisions` skill holds this rule, and the contract that `ask` gives respeak keeps it.
 Before: `--option "Let me review it first: you wait until I have read it"`.
 After: `--option "Owner review before merge: the session waits until the owner has read the diff"`.
 
@@ -387,7 +387,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.47.1`, rendered `2026-12-10`, `2354` unittest cases.
+Status: version `0.48.0`, rendered `2026-12-10`, `2374` unittest cases.
 
 | Surface | State |
 |---|---|
