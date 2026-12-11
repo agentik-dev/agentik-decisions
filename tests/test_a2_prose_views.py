@@ -147,6 +147,31 @@ class R3ShowFind(Mixed):
                          "both config places\n" % S61)
 
 
+class R4Log(Mixed):
+    """R4: the accept line's `supersedes` in `log`, `log N` and `accept --preview`."""
+
+    def test_r4_log(self):
+        lines = self.cli("log").splitlines()
+        self.assertIn("2027-03-01 accept ADR 22 Sessions read both config places: "
+                      "supersedes 21", lines)
+        self.assertIn("2027-03-01 accept ADR 20 Spool files are kept", lines)
+
+    def test_r4_log_n(self):
+        self.assertEqual(self.cli("log", "21"), "2027-03-01 accept ADR 21 Sessions read the "
+                         "config file\n2027-03-01 accept ADR 22 Sessions read both config "
+                         "places: supersedes 21\n")
+        self.assertEqual(self.cli("log", "22"), "2027-03-01 accept ADR 22 Sessions read both "
+                         "config places: supersedes 21\n")
+
+    def test_r4_preview(self):
+        self.put("proposed/0026-draft.md",
+                 prose(26, P24, area="Spool", title="Spool files are named", status="proposed",
+                       supersedes="23"))
+        batch = format2.Batch(self.ledger, [26], "accept", None, "2027-03-02")
+        self.assertEqual(batch.refusals, [])
+        self.assertEqual(format2.batch_text(batch, ()), "Accept: 1 ADR, 0 statements.\n"
+                         "ADR 26 Spool files are named (Spool)\n  supersedes 23\n")
+
 
 class Flow(Base):
     """Row 2: two prose ADRs, the second superseding the first, then `render`."""
@@ -169,6 +194,8 @@ class Flow(Base):
         first = self.proposed("Sessions read the config file", P21)
         self.ok("accept", str(first), "--source", "the owner")
         second = self.proposed("Sessions read both config places", P22, supersedes=first)
+        # R4: `accept --preview` prints the key
+        self.assertIn("\n  supersedes %d\n" % first, self.ok("accept", str(second), "--preview"))
         self.ok("accept", str(second), "--source", "the owner")
         self.ok("render")
         view = self.read(os.path.join(repo, "DECISIONS.md"))

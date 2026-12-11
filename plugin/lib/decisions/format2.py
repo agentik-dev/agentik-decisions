@@ -808,7 +808,8 @@ def legacy_found(folder, word):
 
 def event_line(event, state):
     """R9: `<date> <event> ADR N Title: adds 9.1; removes 3.1, 3.2`; d62 R7: `<date>
-    milestone-open M <title>` and `<date> milestone-accept M <source>; log <N>`."""
+    milestone-open M <title>` and `<date> milestone-accept M <source>; log <N>`. a2 R4:
+    `supersedes 12, 7` after them, where the line has the key."""
     if event["event"] == "milestone-open":
         return "%s milestone-open %d %s" % (event["date"], event["milestone"], event["title"])
     if event["event"] == "milestone-accept":
@@ -821,7 +822,9 @@ def event_line(event, state):
     number = event["adr"]
     parsed = state.adrs.get(number)
     parts = (["adds " + ", ".join(event["adds"])] if event.get("adds") else []) + \
-        (["removes " + ", ".join(event["retires"])] if event.get("retires") else [])
+        (["removes " + ", ".join(event["retires"])] if event.get("retires") else []) + \
+        (["supersedes " + _adr_numbers(event[adrlog.SUPERSEDES])]
+         if event.get(adrlog.SUPERSEDES) else [])
     line = "%s %s ADR %d %s" % (event["date"], event["event"], number,
                                 parsed.title if parsed is not None else "(no file)")
     return line + (": " + "; ".join(parts) if parts else "")
@@ -848,10 +851,16 @@ def calendar_key(event):
     return (1,)
 
 
+def _adr_numbers(numbers):
+    """a2 R4: ADR numbers as `12, 7`, in the order given."""
+    return ", ".join(str(number) for number in numbers)
+
+
 def _names(event, number):
-    """True when `event` is ADR `number`'s or adds or removes one of its statements."""
+    """True when `event` is ADR `number`'s or adds or removes one of its statements. a2 R4:
+    or supersedes ADR `number`."""
     prefix = "%d." % number
-    return event["adr"] == number or any(
+    return event["adr"] == number or number in event.get(adrlog.SUPERSEDES, ()) or any(
         ident.startswith(prefix) for ident in event.get("adds", []) + event.get("retires", []))
 
 
@@ -1686,6 +1695,9 @@ def batch_text(batch, codes):
     for number, _draft, text, parsed in items:
         lines.append(_warned("ADR %-*d %s (%s)" % (width, number, parsed.title, parsed.area),
                              session_codes(parsed.title, codes)))
+        if parsed.supersedes:
+            # a2 R4: the key the accept line carries
+            lines.append("  supersedes %s\n" % _adr_numbers(parsed.supersedes))
         for ident, sentence in parsed.adds.items():
             notes = [SHORT_WARNINGS.get(w, w) for w in adr.precise(sentence)[1]]
             lines.append(_warned("  %-*s %s" % (wide, ident, sentence),
