@@ -3,6 +3,7 @@ review's findings B1 to B4 and N1 to N5 against b1-statements-export and b2-rele
 b2's leftover in `format2.imported_line`. Rows f1 to f7 are the fix round's items. The
 project is the made-up print daemon `spoold`; every folder is made under a temp dir."""
 
+import os
 from unittest import mock
 
 from decisions import adr, adrlog, format2
@@ -127,3 +128,57 @@ class F3LineEnds(Fixture):
         data = self.released(self.ends(mixed))
         self.assertTrue(data.startswith(b"---\n"))
         self.assertIn(b"\r\n", data)
+
+
+class F4Released(Fixture):
+    """B4, N5: on a released ledger `convert` refuses and names `agentik spec propose`; so
+    do `reject` and `answer` where they would bring an ADR with operations in."""
+
+    NEW = ["new", "--title", "Refused jobs", "--stands", "Jobs are refused.", "--choice",
+           "Log them?", "--option", "Log: each is logged", "--option", "Skip: none is",
+           "--recommend", "Log", "--area", "Queue"]
+
+    def setUp(self):
+        super().setUp()
+        self.asked = format2.next_number(self.ledger)
+        code, out, err = self.run_verb(*(self.NEW + ["--statement",
+                                                     "`spoold` MUST log each refused job."]))
+        self.assertEqual(code, 0, out + err)
+        code, out, err = self.release(self.file(released_texts(self)))
+        self.assertEqual((code, err), (0, ""), out)
+        self.at = min(at for at, _e in adrlog.fold(self.path("decisions")).released.values())
+
+    def test_f4_convert_refuses(self):
+        for argv in (["--draft"], ["--preview"], ["--source", "the owner"]):
+            err = self.refused("convert", "1", *argv)
+            self.assertIn("convert: a conversion writes statements, and this ledger was "
+                          "released at log.jsonl:%d, so it holds no statement; write the "
+                          "statement with `agentik spec propose`; nothing written" % self.at,
+                          err)
+        self.assertEqual(self.lint()[0], 0)
+
+    def test_f4_reject_refuses_a_draft_with_operations(self):
+        err = self.refused("reject", str(self.asked), "--reason", "not now")
+        self.assertIn("reject: ADR %d holds operations, and this ledger was released at "
+                      "log.jsonl:%d, so it holds no statement; write the statement with "
+                      "`agentik spec propose`. Nothing written." % (self.asked, self.at), err)
+
+    def test_f4_reject_takes_a_draft_in_prose(self):
+        draft = self.path("decisions", "proposed",
+                          next(n for n in os.listdir(self.path("decisions", "proposed"))
+                               if n.startswith("%04d-" % self.asked)))
+        with open(draft, encoding="utf-8") as handle:
+            text = handle.read()
+        head, rest = text.split("\n## Decision\n", 1)
+        with open(draft, "w", encoding="utf-8") as handle:
+            handle.write(head + "\n## Decision\nEach refused job is logged.\n"
+                         + rest[rest.index("\n## Consequences\n"):])
+        code, out, err = self.run_verb("reject", str(self.asked), "--reason", "not now")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.lint()[0], 0)
+
+    def test_f4_answer_refuses_a_draft_with_operations(self):
+        err = self.refused("answer", str(self.asked), "--pick", "Log", "--source", "the owner")
+        self.assertIn("ADR %d holds operations, and this ledger was released at "
+                      "log.jsonl:%d, so it holds no statement; write the statement with "
+                      "`agentik spec propose`." % (self.asked, self.at), err)

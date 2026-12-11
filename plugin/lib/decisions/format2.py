@@ -1440,6 +1440,14 @@ def named_twice(numbers):
             if numbers.count(n) > 1]
 
 
+def released_sentence(number, state):
+    """b2 R5: why draft `number`, which holds operations, cannot enter the released ledger
+    `state`: the sentence names its first release line and `agentik spec propose`."""
+    return ("ADR %d holds operations, and this ledger was released at %s:%d, so it holds no "
+            "statement; write the statement with `agentik spec propose`."
+            % (number, adrlog.LOG, min(at for at, _e in state.released.values())))
+
+
 class Batch:
     """R5: the drafts `numbers` checked in turn, each against the state the ones before it
     leave. `items` [(number, draft path, text, Adr)]; `before` and `after` the states;
@@ -1484,10 +1492,7 @@ class Batch:
                 continue
             if state.released and parsed.prose is None:
                 # b2 R5: a released ledger holds no statement; agentik-spec takes them
-                self.refusals.append(
-                    "ADR %d holds operations, and this ledger was released at %s:%d, so it "
-                    "holds no statement; write the statement with `agentik spec propose`."
-                    % (number, adrlog.LOG, min(at for at, _e in state.released.values())))
+                self.refusals.append(released_sentence(number, state))
                 continue
             # stage A fix 1 (N2): an ADR of this batch is not in force yet
             found = adrlog.check_accept(state, parsed, rules, batch=set(numbers))
@@ -1876,6 +1881,10 @@ def cmd_reject(args, path, out, err):
         if number in state.adrs:
             raise Refusal("reject: ADR %d's number is held already by a file in the folder. "
                           "Nothing written." % number)
+        if state.released and parsed.prose is None:
+            # stage B fix 1 (N5): a rejected file is in the folder, which a released ledger
+            # keeps free of statements, as `accept` refuses one
+            raise Refusal("reject: %s Nothing written." % released_sentence(number, state))
         moved = adr.with_status(text, "rejected")
         event = adrlog.record("reject", parsed, moved, today(), source=reason)
         after = adrlog._fold(_with(state.adrs, number, adr.parse(moved)),
