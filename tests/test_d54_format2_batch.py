@@ -14,7 +14,7 @@ from unittest import mock
 from decisions import adr, adrlog, common, format2_ask, questions, selector
 from tests.test_d45_format_guard import snapshot
 from tests.test_d46_adr_log import make
-from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR10, S101, S102, Base
+from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR10, PROSE_ADR3, S101, S102, Base
 from tests.test_d53_format2_questions import DRAFTED, new_argv
 
 DESIGN = {3: ADR3, 5: ADR5, 9: ADR9, 10: ADR10}
@@ -155,7 +155,7 @@ class R2(Ask):
         self.assertFalse(last["is_multi_select"])
 
     def test_r2_no_draft_ready_no_question(self):
-        self.made(drafts={3: ADR3}, accept=(3,))
+        self.made(drafts={3: PROSE_ADR3}, accept=(3,))
         asked, err = self.ask()
         self.assertEqual([q["header"] for q in asked], ["Decision 4"])
         self.assertNotIn("draft", err)

@@ -280,7 +280,7 @@ class R2(Fixture):
                     "a even over b %d" % n, "--source", "s")
         for number in (12, 13):
             self.draft(number, departing(number, "History in SQLite %d" % number,
-                                         "P1, P2, P3, P4, P5"))
+                                         "P1, P2, P3, P4, P5", in_prose(self)))
         with mock.patch("decisions.ask.today", return_value=LATER):
             self.ok("accept", "12", "13", "--source", "q")
         asked, err = self.asked()
@@ -474,7 +474,7 @@ class ReviewOne(Fixture):
         self.ok(*new_argv())
         self.assertNotIn("Preference", self.ok("ask"))
         self.assertIn("P1 has 0 departures since", self.refused(repo, "ask", "P1"))
-        self.draft(14, departing(14, "History in SQLite 14"))
+        self.draft(14, departing(14, "History in SQLite 14", in_prose_form=in_prose(self)))
         with mock.patch("decisions.ask.today", return_value="2099-01-06"):
             self.ok("accept", "14", "--source", "q")
         self.assertEqual(self.ok("prefs", "--departs", "P1"),
