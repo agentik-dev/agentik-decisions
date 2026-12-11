@@ -79,11 +79,14 @@ def _milestone(number, held):
 def _removed(ident, state):
     """R2: how statement `ident` left, the ADR whose file removed it, and the statements
     that took its place: the one that rewords or replaces it, or every statement a
-    converted ADR adds for its `N.0`; none for a retired one."""
+    converted ADR adds for its `N.0`; none for a retired one. s4f8 R2: an `N.0` whose
+    converted ADR adds no statement left as retired."""
     kind, by, number = state.removed[ident]
     if kind in ("rewords", "replaces"):
         into = [by] if by is not None else sorted(state.adrs[number].adds,
                                                   key=format2.ident_key)
+        if not into:
+            kind = "retires"
     else:
         into = []
     return {"id": ident, "how": kind, "by": number, "into": into}
