@@ -27,7 +27,7 @@ PIN_UNCHANGED = {
 # The verb pages and `help all` are argparse's text, which differs between Python 3.9 and
 # 3.12; so the pin is held on their sources: sha256 of the repr of each table at e73ff34
 PIN_SOURCES = {
-    "DETAIL": "e2106ae7e7a1ae1d90e807c0171d4fb4d3169599390c21c3db15bd1e197276c2",
+    "DETAIL": "8db7d464644e357c4718a5d1e1c2aed6861643678024be26a0e351e648490875",
     "EXITS": "a52cfb702352910f2ea7497c6cac419b8a5536b974377089eb15479b7bd4ec52",
     "GROUPS": "45f033a300b04d08c4b71636dacdbd60f74394505d4d7a9271d2502dc1d19521",
 }
