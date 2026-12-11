@@ -20,9 +20,9 @@ from tests.hermetic import Hermetic
 
 GIT = shutil.which("git") or "/usr/bin/git"
 DATE = datetime.date
-# s4e R5: each test reads today again in Fixture.setUp, and its fixture and the tool's
-# clock both take that one day, so a run that crosses local midnight passes.
-TODAY = DATE.today()
+# s4e R5, s4f5 R2: the fixture and the tool's today both take this one day, so a run
+# that crosses local midnight passes.
+TODAY = DATE(2026, 12, 10)
 
 
 def ago(days):
@@ -97,10 +97,7 @@ def snapshot(top):
 class Fixture(Hermetic):
 
     def setUp(self):
-        global TODAY, NICE
         super().setUp()
-        TODAY = DATE.today()       # s4e R5: once a test
-        NICE = nice()
         patch = mock.patch("decisions.common.today", return_value=TODAY)   # s4f5 R1
         patch.start()                  # enterContext is 3.11; the floor is 3.9
         self.addCleanup(patch.stop)
@@ -728,7 +725,7 @@ class R5Midnight(Fixture):
         self.addCleanup(setattr, Midnight, "crossed", False)
         super().setUp()
         Midnight.crossed = True
-        self.assertEqual(datetime.date.today(), TODAY + datetime.timedelta(days=1))
+        self.assertEqual(datetime.date.today(), DATE.today() + datetime.timedelta(days=1))
 
     def test_r5_ages_stay_on_the_fixtures_day(self):
         v = self.view()

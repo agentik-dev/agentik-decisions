@@ -3,7 +3,6 @@ review's findings B1 to B4 and N1 to N5 against b1-statements-export and b2-rele
 b2's leftover in `format2.imported_line`. Rows f1 to f7 are the fix round's items. The
 project is the made-up print daemon `spoold`; every folder is made under a temp dir."""
 
-import datetime
 import hashlib
 import json
 import os
@@ -17,6 +16,7 @@ from decisions import adr, adrlog, format2
 from tests.test_b1_statements_export import Full, tree
 from tests.test_b2_release import Cli, released_texts, text_of
 from tests.hermetic import REPO
+from tests.test_d48_format2_writes import on_day
 
 
 class Fixture(Cli, Full):
@@ -311,15 +311,13 @@ class F6Unchanged(Fixture):
     # printed 0, and no other output differs
     PIN_FULL = "32d41483d1431b52748f7dc566d5b01baac18f86adbf4253a0e2c13342a2e597"
 
+    def setUp(self):
+        # s4f5 R2: the log's lines `Full` writes take one fixed day, so that `log`'s order
+        # and text are the same on every day
+        on_day(self, DAY)
+        super().setUp()
+
     def full(self):
-        # the log's lines `Full` writes today take one fixed day, so that `log`'s order and
-        # text are the same on every day
-        log = self.path("decisions", adrlog.LOG)
-        with open(log, encoding="utf-8") as handle:
-            text = handle.read()
-        with open(log, "w", encoding="utf-8") as handle:
-            handle.write(text.replace('"date":"%s"' % datetime.date.today().isoformat(),
-                                      '"date":"%s"' % DAY))
         self.assertEqual(self.lint()[0], 0)
         reads = [["show", str(n)] for n in (1, 2, self.a, self.b, self.c, self.d, self.e)]
         reads += [["find", "jobs"], ["find", "queue"], ["log"], ["log", "1"], ["log", "2"],
