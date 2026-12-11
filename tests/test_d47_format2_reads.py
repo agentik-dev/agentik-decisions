@@ -20,7 +20,7 @@ from decisions import adr, adrlog, cli, doctor
 from decisions.common import VERSION
 from tests.hermetic import Hermetic
 from tests.test_d45_format_guard import BLOCK, snapshot
-from tests.test_d46_adr_log import ADR9, S91, make
+from tests.test_d46_adr_log import ADR9, PROSE9, S91, make, prose
 
 S11 = "Every change MUST pass `make check` before it lands."
 S12 = "A commit SHOULD name its paths with `git add`."
@@ -35,6 +35,22 @@ ADR11 = make(11, ["- 11.1 %s (rewords 5.1)" % S111], area="Queue", title="Queue 
 DRAFT = make(14, ["- 14.1 `spoold` MUST drop dumps.", "- retires 9.1"], status="proposed",
              title="Drop dumps")
 FIXTURE = [(1, ADR1), (3, ADR3), (5, ADR5), (9, ADR9), (11, ADR11)]
+# c2 R3: the operation form under its explicit name; `FIXTURE` stays the default of
+# `Base.repo` while a statement test reads it
+FIXTURE_OPS = FIXTURE
+# c2 R3: the prose form of the fixture: each ADR's number, title, status and area, its
+# sentences in prose, and `supersedes` where its operations removed a statement
+P1 = "Every change passes `make check` before it lands.\n\nA commit names its paths with `git add`."
+PROSE1 = prose(1, P1, area="Every session", title="Working rules")
+PROSE3 = prose(3, "`spoold` serves `Diag.Dump` on TCP port `7070` and logs each dump to "
+               "`dumps.log`.", status="superseded", title="Dumps over TCP")
+PROSE5 = prose(5, "`spoold` keeps at most `max_jobs` jobs queued.", status="superseded",
+               area="Queue", title="A bounded queue")
+P111 = "`spoold` holds no more than `max_jobs` queued jobs."
+PROSE11 = prose(11, P111, area="Queue", title="Queue bound reworded", supersedes="5")
+PROSE_DRAFT = prose(14, "`spoold` drops dumps.", status="proposed", title="Drop dumps",
+                    supersedes="9")
+PROSE_FIXTURE = [(1, PROSE1), (3, PROSE3), (5, PROSE5), (9, PROSE9), (11, PROSE11)]
 FRONT = "---\nformat: 2\nstatus: current\n---\n"
 VIEW = (FRONT + "# Decisions\n\n"
         "<!-- Generated from decisions/ by `agentik decisions render`; never edit this file. -->"
@@ -51,6 +67,8 @@ def name(number):
 
 
 class Base(Hermetic):
+    # c2 R3: True in a prose class: `repo` writes `PROSE_FIXTURE` and `PROSE_DRAFT`
+    PROSE = False
 
     def setUp(self):
         super().setUp()
@@ -66,8 +84,16 @@ class Base(Hermetic):
         with open(path, encoding="utf-8", newline="") as handle:
             return handle.read()
 
-    def repo(self, name="spoold", front=FRONT, folder=None, adrs=FIXTURE):
-        """A git repo holding the format-2 fixture; cwd moves in."""
+    def fixture(self):
+        """c2 R3: the fixture's ADRs, in prose where the class is."""
+        return PROSE_FIXTURE if self.PROSE else FIXTURE
+
+    # e2 R3 calls `repo` on a class of its own, so `repo` reads `PROSE` with a default
+    def repo(self, name="spoold", front=FRONT, folder=None, adrs=None):
+        """A git repo holding the format-2 fixture; cwd moves in. c2 R3: `adrs` defaults to
+        `fixture()`, and the draft is in prose where the class is."""
+        prose_form = getattr(self, "PROSE", False)
+        adrs = (PROSE_FIXTURE if prose_form else FIXTURE) if adrs is None else adrs
         repo = os.path.join(folder or self.tmp, name)
         os.makedirs(os.path.join(repo, "decisions", "proposed"))
         os.makedirs(os.path.join(repo, "decisions", "archive"))
@@ -77,7 +103,8 @@ class Base(Hermetic):
         self.decisions = os.path.join(repo, "decisions")
         for number, text in adrs:
             self.add(number, text)
-        self.write(os.path.join(self.decisions, "proposed", "0014-draft.md"), DRAFT)
+        self.write(os.path.join(self.decisions, "proposed", "0014-draft.md"),
+                   PROSE_DRAFT if prose_form else DRAFT)
         os.chdir(repo)
         return repo
 

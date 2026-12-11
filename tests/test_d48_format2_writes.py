@@ -17,7 +17,7 @@ from decisions import adr, adrlog, common, format2, init
 from decisions.common import Refusal
 from tests.hermetic import Hermetic
 from tests.test_d45_format_guard import snapshot
-from tests.test_d46_adr_log import S91, make
+from tests.test_d46_adr_log import P9, S91, make, prose
 
 # s4f5 R2: the one day the tool reads in each test, so a run that crosses midnight passes.
 TODAY = "2026-12-10"
@@ -40,6 +40,28 @@ ADR11 = make(11, ["- 11.1 %s (rewords 5.1)" % S111], status="proposed", area="Qu
 ADR12 = make(12, ["- 12.1 `spoldd` MAY serve `Diag.Dump` on TCP port `7070`.",
                   "- retires 9.1"], status="proposed", title="Dumps over TCP again")
 DRAFTS = {3: ADR3, 5: ADR5, 9: ADR9, 10: ADR10, 11: ADR11}
+# c2 R3: the operation form under its explicit name; `DRAFTS` stays the default of
+# `Base.repo` while a statement test reads it
+DRAFTS_OPS = DRAFTS
+# c2 R3: the prose form of each draft: its number, title, status and area, its sentences in
+# prose, and `supersedes` where its operations removed a statement
+P10 = ("`spool submit` exits 3 when `spoold` answers `queue_full`.\n\nThe client prints the "
+       "queue's length on that exit.")
+PROSE_ADR3 = prose(3, "`spoold` serves `Diag.Dump` on TCP port `7070` and logs each dump to "
+                   "`dumps.log`.", status="proposed", title="Dumps over TCP")
+PROSE_ADR5 = prose(5, "`spoold` keeps at most `max_jobs` jobs queued.", status="proposed",
+                   area="Queue", title="A bounded queue")
+PROSE_ADR9 = prose(9, P9, status="proposed", title="Diagnostics go through the admin socket",
+                   supersedes="3")
+PROSE_ADR10 = prose(10, P10, status="proposed", area="CLI",
+                    title="A full queue has its own exit status")
+PROSE_ADR11 = prose(11, "`spoold` holds no more than `max_jobs` queued jobs.",
+                    status="proposed", area="Queue", title="Queue bound reworded",
+                    supersedes="5")
+PROSE_ADR12 = prose(12, "`spoldd` may serve `Diag.Dump` on TCP port `7070`.",
+                    status="proposed", title="Dumps over TCP again", supersedes="9")
+DRAFTS_PROSE = {3: PROSE_ADR3, 5: PROSE_ADR5, 9: PROSE_ADR9, 10: PROSE_ADR10,
+                11: PROSE_ADR11}
 FRONT = "---\nformat: 2\n---\n"
 EMPTY_VIEW = (FRONT + "# Decisions\n\n<!-- Generated from decisions/ by `agentik decisions "
               "render`; never edit this file. -->\n\n## In force\n")
@@ -103,7 +125,11 @@ class Base(Hermetic):
         self.assertEqual(snapshot(repo), before)
         return " ".join((out + err).split())
 
-    def repo(self, name="spoold", drafts=DRAFTS):
+    # c2 R3: True in a prose class: `repo` writes `DRAFTS_PROSE`
+    PROSE = False
+
+    def repo(self, name="spoold", drafts=None):
+        drafts = (DRAFTS_PROSE if self.PROSE else DRAFTS) if drafts is None else drafts
         repo = os.path.join(self.tmp, name)
         os.makedirs(repo)
         subprocess.run(["git", "-C", repo, "init", "-q", "-b", "main"], check=True)

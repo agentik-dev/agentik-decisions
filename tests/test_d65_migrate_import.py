@@ -98,6 +98,10 @@ class Base(D64Base):
             self.assertEqual(code, 0, said + err)
         return out
 
+    # c2 R3: the operation form under its explicit name; `imported_prose` is the prose form,
+    # and `imported` keeps the `N.0` form while a statement test reads it
+    imported_n0 = imported
+
     def adr_file(self, number):
         folder = self.path("decisions")
         name = next(n for n in sorted(os.listdir(folder)) if n.startswith("%04d-" % number))

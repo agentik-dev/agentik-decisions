@@ -74,6 +74,26 @@ ADR12 = make(12, ["- 12.1 `spoold` MAY serve `Diag.Dump` on TCP port `7070`.",
                   "- retires 9.1"], status="rejected")
 SOUND = [(3, ADR3, "accept"), (5, ADR5, "accept"), (9, ADR9, "accept"),
          (11, ADR11, "accept"), (12, ADR12, "reject")]
+# c2 R3: the operation form under its explicit name; `SOUND` stays its default while a
+# statement test reads it
+SOUND_OPS = SOUND
+
+# c2 R3: the prose form of each fixture ADR above: its number, title, status and area, its
+# sentences in prose, and `supersedes` where its operations removed a statement
+P3 = "`spoold` serves `Diag.Dump` on TCP port `7070` and logs each dump to `dumps.log`."
+P5 = "`spoold` keeps at most `max_jobs` jobs queued."
+P9 = ("`spoold` serves `Diag.Dump` only on the Unix socket `admin.sock`, to a peer whose UID "
+      "is in `admin_uids`, and refuses any other peer with `not_admin`.")
+P11 = "`spoold` holds no more than `max_jobs` queued jobs."
+P12 = "`spoold` may serve `Diag.Dump` on TCP port `7070`."
+PROSE3 = prose(3, P3, status="superseded")
+PROSE5 = prose(5, P5, status="superseded", area="Queue")
+PROSE9 = ADR9.replace("date: 2027-02-14\n", "date: 2027-02-14\nsupersedes: 3\n").replace(
+    ADR9[ADR9.index("- 9.1 "):ADR9.index("\n\n## Consequences")], P9)
+PROSE11 = prose(11, P11, area="Queue", supersedes="5")
+PROSE12 = prose(12, P12, status="rejected", supersedes="9")
+SOUND_PROSE = [(3, PROSE3, "accept"), (5, PROSE5, "accept"), (9, PROSE9, "accept"),
+               (11, PROSE11, "accept"), (12, PROSE12, "reject")]
 
 
 def name(number):
@@ -106,6 +126,16 @@ class Folder(Hermetic):
                  make(14, ["- 14.1 `spoold` MUST drop dumps.", "- retires 9.1"],
                       status="proposed"))
         self.put("archive/0002-old.md", make(2, ["- 2.1 `spoold` MUST log."]))
+
+    def build_prose(self, entries=SOUND_PROSE):
+        """c2 R3: `build` in prose: `SOUND_PROSE`, a draft 14 that supersedes 9, and an
+        archived ADR 2 in prose."""
+        for number, text, event in entries:
+            self.put(name(number), text)
+            self.log(number, text, event)
+        self.put("proposed/0014-draft.md",
+                 prose(14, "`spoold` drops dumps.", status="proposed", supersedes="9"))
+        self.put("archive/0002-old.md", prose(2, "`spoold` logs."))
 
 
 class Parse(Hermetic):

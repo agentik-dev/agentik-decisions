@@ -11,8 +11,8 @@ import os
 
 import decisions
 from decisions import adrlog, format2
-from tests.test_d46_adr_log import ADR3, ADR5, ADR9, ADR11, ADR12, S91, Folder, make, name,\
-    prose
+from tests.test_d46_adr_log import ADR3, ADR5, ADR9, ADR11, ADR12, P11, P12, P3, P5, P9, S91,\
+    Folder, make, name, prose
 from tests.test_d48_format2_writes import FRONT, Base, git
 
 S61 = "Every session MUST read `spool.conf` before it starts a job."
@@ -75,6 +75,30 @@ class Ledger(Folder):
 class Mixed(Ledger):
 
     ENTRIES = STATEMENTS + PROSE
+
+
+# c2 R3: `STATEMENTS` in prose: each ADR's number, title, status and area, and its sentences
+# in prose. Only 11 supersedes 5, since the statuses stay those of the operation form: 3 and
+# 11 stay accepted there. `STATEMENTS_OPS` is the operation form under its explicit name, and
+# `Ledger` keeps it while a statement test reads it
+STATEMENTS_OPS = STATEMENTS
+STATEMENTS_PROSE = [
+    (3, prose(3, P3), "accept"),
+    (5, prose(5, P5, status="superseded", area="Queue"), "accept"),
+    (6, prose(6, "Every session reads `spool.conf` before it starts a job.",
+              area="Every session", title="Sessions read the config"), "accept"),
+    (9, prose(9, P9, title="Diagnostics go through the admin socket"), "accept"),
+    (11, prose(11, P11, area="Queue", supersedes="5"), "accept"),
+    (12, prose(12, P12, status="rejected", supersedes="9"), "reject"),
+    (14, prose(14, "`spoold` holds at most `max_jobs` jobs, queued or running.", area="Queue",
+               title="Running jobs count"), "accept"),
+    (15, prose(15, "Each session of the tree keeps `spool.d/` sorted.",
+               area="Every session of the tree", title="Sorted"), "accept")]
+
+
+class AllProse(Ledger):
+    """c2 R3: `Mixed` in prose."""
+    ENTRIES = STATEMENTS_PROSE + PROSE
 
 
 class R1LiveView(Mixed):
