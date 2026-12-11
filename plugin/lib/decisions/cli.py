@@ -30,7 +30,7 @@ from .selector import cmd_ask
 from .common import VERSION, Refusal, records_reset
 from .doctor import cmd_doctor
 from .init import cmd_init
-from . import convert, format2, format2_ask, format2_prefs, format2_questions, migrate, milestone, trace
+from . import convert, export, format2, format2_ask, format2_prefs, format2_questions, migrate, milestone, trace
 from .ledger import FormatRefusal, display, format_guard, locate
 from .lookup import cmd_find, cmd_show
 from .plug import answer_failure, cmd_describe
@@ -249,6 +249,12 @@ accept N... (--source S | --preview) [--except N.K]...
 reject N --reason R
     a format-2 ledger's draft N frozen as rejected, moved to decisions/ and logged; its
     number stays taken; in the main working tree on the ledger's branch""",
+    "statements": """\
+statements --export FILE
+    a format-2 ledger's ADRs, log lines, milestones and statements, in force and removed,
+    written to FILE as one JSON object, its keys in design/statements-export.md; FILE is
+    new and outside decisions/; it refuses a ledger whose lint reports a problem; it runs
+    in any checkout and writes nothing else""",
     "doctor": """\
 doctor [--json]
     the interpreter, the tool, the plugin, the provider, the ledger and respeak""",
@@ -359,6 +365,7 @@ SUMMARY = {
     "trace": "a format-2 ledger's statements beside the .feature tests that cite them",
     "milestone": "a format-2 ledger's milestone: its opening, what it owes, and its "
                  "acceptance",
+    "statements": "a format-2 ledger's ADRs, log and statements written to one JSON file",
 }
 
 # ux13 R2: each verb's exit codes, the top help's at 7ca7b76, each code under a verb it
@@ -412,6 +419,10 @@ EXITS = {
     "reject": (("0", "the answer"),
                ("2", "usage, a format-1 ledger, no such draft, a linked worktree or another "
                      "branch; nothing written")),
+    "statements": (("0", "FILE written"),
+                   ("2", "usage, a format-1 ledger, a lint problem, FILE that exists, FILE "
+                         "inside decisions/, a FILE that cannot be written; nothing "
+                         "written")),
     "init": (("0", "the answer"), ("2", "usage, a refusal")),
     "migrate": (("0", "`migrate --plan`: the plan; `migrate --import`: the import, written, "
                       "or with --preview printed"),
@@ -483,7 +494,8 @@ GROUPS = (
     ("system", ("doctor", "describe", "install-cli"),
      "environment checks, suite metadata, and launcher install"),
     # e7 R1 (n286): format 2's verbs, so the groups hold every verb the parser adds
-    ("adr", ("propose", "accept", "reject", "prefer", "prefs", "trace", "milestone"),
+    ("adr", ("propose", "accept", "reject", "prefer", "prefs", "trace", "milestone",
+             "statements"),
      "propose, accept and trace a format-2 ledger's ADRs and preferences"),
 )
 
@@ -978,6 +990,13 @@ def build_parser(term_obj=None):
                          help="Cucumber JSON reports of one run, read so that a statement "
                          "reads proven or contradicted; not with --lint")
 
+    # b1 R1: the export of a format-2 ledger's statements
+    stat = add_verb("statements", parents=[ledger],
+                    help="statements --export FILE: a format-2 ledger's ADRs, log and "
+                    "statements written to one new JSON file; writes nothing else")
+    stat.add_argument("--export", required=True, metavar="FILE",
+                      help="the new file to write, outside decisions/")
+
     mile = add_verb("milestone", parents=[ledger],
                     help="milestone open M [--title T | --skeleton] | milestone accept M "
                     "--source S (--results FILE... | --no-results) [--manual WHO]: a "
@@ -1457,7 +1476,7 @@ def format1_only(args, path):
     if args.verb == "milestone":
         raise Refusal("%s: milestone open reads a format-2 ledger; this one is format 1"
                       % display(path, os.getcwd()))
-    asked = args.verb if args.verb in ("log", "trace") else "show --full" if getattr(args, "full", False) \
+    asked = args.verb if args.verb in ("log", "trace", "statements") else "show --full" if getattr(args, "full", False) \
         else "find --log" if getattr(args, "in_log", False) else None
     if asked:
         raise Refusal("%s: %s reads a format-2 ledger; this one is format 1"
@@ -1477,7 +1496,8 @@ VERBS = {"show": cmd_show, "find": cmd_find, "new": cmd_new, "ask": cmd_ask,
          "expire": cmd_expire,
          "analyze": cmd_analyze, "audit": cmd_audit, "migrate": migrate.cmd_migrate,
          "convert": convert.cmd_convert, "log": format2.cmd_log, "rows": cmd_rows,
-         "describe": cmd_describe, "install-cli": cmd_install_cli}
+         "describe": cmd_describe, "install-cli": cmd_install_cli,
+         "statements": export.cmd_statements}
 # d47 R1: the verbs of a format-2 ledger. s4f1 R1: `log` reads a format-2 ledger alone, and
 # `format1_only` refuses it on format 1 before VERBS is read; it is in the help lists all
 # the same
@@ -1488,6 +1508,7 @@ VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.
           "ask": format2_ask.cmd_ask, "prefer": format2_prefs.cmd_prefer,
           "prefs": format2_prefs.cmd_prefs, "trace": trace.cmd_trace,
           "milestone": milestone.cmd_milestone, "convert": convert.cmd_convert,
+          "statements": export.cmd_statements,  # b1 R1
           "audit": cmd_audit}  # c7 R2: `audit` reads a format-2 ledger too
 # d53 R1: format 1's `answer` names where its entry lands, as argparse once required
 LANDS_REQUIRED = "one of the arguments --area --amends --no-entry is required"
