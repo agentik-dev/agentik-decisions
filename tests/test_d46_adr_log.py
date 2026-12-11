@@ -333,7 +333,7 @@ class Accept(Folder):
                 (make(14, ["- 14.1 `spoold` MUST drain.", "- retires 14.1"]), "its own"),
                 (make(14, ["- retires 3.1"]), "not in force"),
                 (make(14, ["- 14.1 `spoold` drains."]), "14.1"),
-                (make(14, []), "adds no statement")):
+                (make(14, []), "is empty")):  # a1 R3: an empty decision is prose
             with self.subTest(word=word):
                 refusals = adrlog.check_accept(state, adr.parse(text))
                 self.assertEqual(len(refusals), 1, refusals)

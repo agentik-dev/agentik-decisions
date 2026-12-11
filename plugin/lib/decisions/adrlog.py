@@ -14,7 +14,7 @@ from . import adr
 
 __all__ = ["Unreadable", "State", "LOG", "EVENTS", "MILESTONE_EVENTS", "MIGRATE", "CONVERT",
            "ORDER", "read", "line", "append", "record", "fold", "resolve", "check_accept",
-           "lint", "adr_events", "converted", "rebuilt", "before"]
+           "lint", "adr_events", "converted", "rebuilt", "before", "superseded_by"]
 
 LOG = "log.jsonl"
 # The events of an ADR; d62 R1: a milestone's two events, which no ADR's fold reads
@@ -35,8 +35,10 @@ CONTROL = re.compile("[\x00-\x1f\x7f\x85\u2028\u2029]")
 # R5: a line's keys in this order; s4a R5: any other key follows them in the order the
 # event holds it. d62 R1: a milestone
 # line's keys among them, which no ADR line holds
-ORDER = ("event", "adr", "milestone", "date", "digest", "title", "adds", "retires", "source",
-         "commits", "log")
+ORDER = ("event", "adr", "milestone", "date", "digest", "title", "adds", "retires",
+         "supersedes", "source", "commits", "log")
+# a1 R3: the accept line's key that names the ADRs in prose an ADR in prose supersedes
+SUPERSEDES = adr.SUPERSEDES
 # R6: the ADR files of a folder, `[0-9]*.md` directly in it.
 ADR_FILE = re.compile(r"^[0-9][^/]*\.md$")
 WHOLE_ADR = re.compile(r"^[1-9][0-9]*$")
@@ -217,7 +219,7 @@ def record(kind, parsed, text, date, source=None):
     line lists the statements it adds and, under `retires`, every statement it removes,
     whatever the kind: the kind is read from the file. A reject line lists neither. d67b
     R6, r1 B2b: a convert line retires the ADR's own `N.0` alone, since a converted file
-    removes nothing."""
+    removes nothing. a1 R3: an accept line carries `supersedes` where the file has the key."""
     if kind not in EVENTS:
         raise ValueError("the event %r is not one of %s" % (kind, ", ".join(EVENTS)))
     event = {"event": kind, "adr": parsed.number, "date": date, "digest": adr.digest(text)}
@@ -225,9 +227,26 @@ def record(kind, parsed, text, date, source=None):
         event["adds"] = list(parsed.adds)
         event["retires"] = ["%d.0" % parsed.number] if kind == CONVERT \
             else list(parsed.removes)
+    if kind == "accept" and parsed.supersedes:
+        event[SUPERSEDES] = list(parsed.supersedes)
     if source is not None:
         event["source"] = source
     return event
+
+
+def superseded_by(adrs, events):
+    """a1 R3: {N: M} of each ADR N that the accept line of an accepted ADR M names in
+    `supersedes`, the first such line's M where two do. An ADR is accepted, as `_fold` counts
+    it, when `adrs` holds it and the log has an accept line and no reject line for it."""
+    kinds, found = {}, {}
+    for _line, event in adr_events(events):
+        kinds.setdefault(event["adr"], set()).add(event["event"])
+    for _line, event in adr_events(events):
+        if event["event"] == "accept" and event["adr"] in adrs \
+                and "reject" not in kinds[event["adr"]]:
+            for old in event.get(SUPERSEDES, ()):
+                found.setdefault(old, event["adr"])
+    return found
 
 
 def adr_events(events):
@@ -455,8 +474,38 @@ def check_accept(state, parsed, rules=None):
         refused = adr.precise(sentence, rules)[0]
         if refused:
             refusals.append("Statement %s is refused: %s." % (ident, "; ".join(refused)))
-    if not parsed.adds and not parsed.removes:
+    if parsed.prose is not None:
+        refusals += _prose_refusals(state, parsed)
+    elif not parsed.adds and not parsed.removes:
         refusals.append("ADR %d adds no statement and removes none." % number)
+    return refusals
+
+
+def _prose_refusals(state, parsed):
+    """a1 R3: why the ADR in prose `parsed` cannot be accepted onto `state`: an empty
+    `## Decision`, or one that is still propose's placeholder line; each ADR its `supersedes`
+    names that no file holds, that holds operations, that an accepted ADR, one of the same
+    batch among them, supersedes already, or that is not in force."""
+    from .format2 import PLACEHOLDER
+    number, text = parsed.number, parsed.prose.strip()
+    if not text:
+        return ["ADR %d's `## Decision` is empty." % number]
+    hint = re.compile(r"^%s\Z" % re.escape(PLACEHOLDER).replace(r"%d", r"[1-9][0-9]*"))
+    if hint.match(text):
+        return ["ADR %d's `## Decision` is still propose's placeholder line; write the "
+                "decision in its place." % number]
+    refusals, by = [], superseded_by(state.adrs, state.events)
+    for old in parsed.supersedes:
+        said = "ADR %d supersedes ADR %d, which" % (number, old)
+        if old not in state.adrs:
+            refusals.append("%s no file of the folder holds." % said)
+        elif state.adrs[old].prose is None:
+            refusals.append("%s holds operations; an ADR in prose supersedes an ADR in prose "
+                            "alone." % said)
+        elif old in by:
+            refusals.append("%s ADR %d supersedes already." % (said, by[old]))
+        elif old not in state.logged or state.status(old) != "accepted":
+            refusals.append("%s is not in force." % said)
     return refusals
 
 
