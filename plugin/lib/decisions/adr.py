@@ -65,6 +65,9 @@ PREFERENCES = re.compile(r"^%s(?:, %s)*\Z" % (PREFERENCE, PREFERENCE))
 # d60 R6: an ADR whose statements have no executable form says `proof: none`
 PROOF = "proof"
 PROOFS = ("none",)
+# a1 R2: the ADRs in prose an ADR in prose supersedes, `N` or `N, M`
+SUPERSEDES = "supersedes"
+NUMBERS = re.compile(r"^[1-9][0-9]*(?:, [1-9][0-9]*)*\Z")
 # d67a R1: a coverage row `- <target>: <text>`, the text every byte after the `: `
 ROW = re.compile(r"^- (\?|context|preference|dropped \(([^)]+)\)|([0-9]+\.[0-9]+)"
                  r"(?: to ([0-9]+\.[0-9]+))?): (.+)$")
@@ -113,6 +116,9 @@ class Adr:
             setattr(self, name, tuple(keys[key].split(", ")) if keys.get(key) else ())
         # d60 R6: "none", or None where the key is absent
         self.proof = keys.get(PROOF)
+        # a1 R2: the numbers `supersedes` names, in file order; empty where it is absent
+        self.supersedes = tuple(int(n) for n in keys[SUPERSEDES].split(", ")) \
+            if SUPERSEDES in keys else ()
 
     @property
     def adds(self):
@@ -136,7 +142,7 @@ def parse(text):
         raise Malformed(1, "the file starts with a UTF-8 byte-order mark, and an ADR file "
                         "holds none")
     lines = [_bare(line) for line in _lines(text)]
-    keys, body = _front_matter(lines)
+    keys, body, lines_of = _front_matter(lines)
     expected = "# ADR %s: %s" % (keys["adr"], keys["title"])
     at = _next_text(lines, body)
     if at is None or lines[at].rstrip() != expected:
@@ -145,6 +151,9 @@ def parse(text):
     sections, starts = _sections(lines, at + 1)
     if _is_prose(lines, starts["Decision"]):
         operations, prose = (), sections["Decision"]
+    elif SUPERSEDES in keys:
+        raise Malformed(lines_of[SUPERSEDES], "an ADR with operations holds no supersedes "
+                        "key; an ADR in prose supersedes an ADR in prose")
     else:
         operations, prose = _operations(int(keys["adr"]), lines, starts["Decision"]), None
     coverage = _coverage(lines, starts[COVERAGE]) if COVERAGE in starts else ()
@@ -168,7 +177,7 @@ def _is_prose(lines, span):
 
 
 def _front_matter(lines):
-    """(keys, index of the first line after the closing `---`)."""
+    """(keys, index of the first line after the closing `---`, {key: its 1-based line})."""
     if not lines or lines[0] != FENCE:
         raise Malformed(1, "the file must open with a `---` line of front matter")
     keys, lines_of = {}, {}
@@ -215,7 +224,14 @@ def _front_matter(lines):
     if PROOF in keys and keys[PROOF] not in PROOFS:
         raise Malformed(lines_of[PROOF], "proof holds none, or the key is absent, not %r"
                         % keys[PROOF])
-    return keys, close
+    if SUPERSEDES in keys:
+        named = keys[SUPERSEDES].split(", ")
+        if not NUMBERS.match(keys[SUPERSEDES]) or len(set(named)) < len(named) \
+                or keys["adr"] in named:
+            # a1 R2: ADR numbers, each once, none the ADR's own
+            raise Malformed(lines_of[SUPERSEDES], "supersedes holds ADR numbers N or N, M, "
+                            "each once and none the ADR's own, not %r" % keys[SUPERSEDES])
+    return keys, close, lines_of
 
 
 def _is_date(value):
