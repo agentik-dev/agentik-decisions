@@ -3,6 +3,7 @@ review's findings B1 to B4 and N1 to N5 against b1-statements-export and b2-rele
 b2's leftover in `format2.imported_line`. Rows f1 to f7 are the fix round's items. The
 project is the made-up print daemon `spoold`; every folder is made under a temp dir."""
 
+import json
 import os
 from unittest import mock
 
@@ -182,3 +183,65 @@ class F4Released(Fixture):
         self.assertIn("ADR %d holds operations, and this ledger was released at "
                       "log.jsonl:%d, so it holds no statement; write the statement with "
                       "`agentik spec propose`." % (self.asked, self.at), err)
+
+
+class F5Lint(Fixture):
+    """N3: the lint refuses a release line whose `status` differs from the fold's status of
+    that ADR just before it. N4: `release` refuses a FILE `source` holding a C0 control
+    character or DEL."""
+
+    def carry(self, number, status):
+        """ADR `number`'s release line and its file's `status:` line made `status`, the
+        digest to match, so that the line's status is the one fault."""
+        folder = self.path("decisions")
+        name = next(n for n in os.listdir(folder) if n.startswith("%04d-" % number))
+        with open(os.path.join(folder, name), encoding="utf-8") as handle:
+            old = handle.read()
+        new = adr.with_status(old, status)
+        with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
+            handle.write(new)
+        log = os.path.join(folder, adrlog.LOG)
+        with open(log, encoding="utf-8") as handle:
+            lines = handle.read().split("\n")
+        at = adrlog.fold(folder).released[number][0]
+        event = json.loads(lines[at - 1])
+        event.update(status=status, digest=adr.digest(new))
+        lines[at - 1] = adrlog.line(event)
+        with open(log, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(lines))
+        return at
+
+    def released(self):
+        code, out, err = self.release(self.file(released_texts(self)))
+        self.assertEqual((code, err), (0, ""), out)
+
+    def test_f5_the_carried_status_is_the_folds(self):
+        self.released()
+        self.assertEqual(self.lint()[0], 0)
+        for number, status, was in ((self.c, "superseded", "accepted"),
+                                    (self.a, "accepted", "superseded"),
+                                    (self.e, "accepted", "rejected"),
+                                    (1, "accepted", "imported")):
+            at = self.carry(number, status)
+            code, out, _err = self.lint()
+            self.assertEqual((code, out),
+                             (1, "log.jsonl:%d: the release line of ADR %d carries the status "
+                                 "%s, and the fold reads %s just before it\n"
+                                 % (at, number, status, was)))
+            self.carry(number, was)
+            self.assertEqual(self.lint()[0], 0)
+
+    def test_f5_a_source_with_a_control_character_is_refused(self):
+        for source in ("the owner\x01", "the owner\x7f", "the\x00owner", "the owner\x1f"):
+            err = self.refused("release", self.file(released_texts(self), source=source))
+            self.assertIn("release: the source of %s holds a control character; nothing "
+                          "written" % self.file(released_texts(self)), err)
+
+    def test_f5_blanks_in_a_source_are_one_space(self):
+        self.released_with("the\towner's\n batch")
+        self.assertEqual({e["source"] for _a, e in adrlog.fold(
+            self.path("decisions")).released.values()}, {"the owner's batch"})
+
+    def released_with(self, source):
+        code, out, err = self.release(self.file(released_texts(self), source=source))
+        self.assertEqual((code, err), (0, ""), out)

@@ -25,6 +25,9 @@ NUMBER = re.compile(r"^[1-9][0-9]*\Z")
 # R1: the characters a text holds besides a line feed and a tab: none of C0, DEL, NEL or a
 # Unicode line or paragraph separator
 CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f\x85  ]")
+# stage B fix 1 (N4): the characters FILE's `source` holds none of: C0 and DEL, but a tab,
+# a line feed and a carriage return, blanks that join into one space
+SOURCE_CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 FROM_FILE, FROM_ARCHIVE = "file", "archive"
 
 
@@ -47,6 +50,10 @@ def load(target):
         raise Refusal("%s: %s has the schema %s, and release reads %s; nothing written"
                       % (VERB, name, json.dumps(data.get("schema")), SCHEMA))
     source = data.get("source")
+    if isinstance(source, str) and SOURCE_CONTROL.search(source):
+        # stage B fix 1 (N4): the source is written to each release line as it is given
+        raise Refusal("%s: the source of %s holds a control character; nothing written"
+                      % (VERB, name))
     source = " ".join(source.split()) if isinstance(source, str) else ""
     if not source:
         raise Refusal("%s: %s names no source, who accepted its texts; nothing written"

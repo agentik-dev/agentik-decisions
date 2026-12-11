@@ -676,6 +676,12 @@ def _against_the_log(adrs, texts, events, broken):
             else ([], None)
         if freed:
             more = _release_lines(number, rest, freed)
+            carried, was = events[freed[0] - 1].get("status"), status_before(events, freed[0])
+            if was is not None and carried != was:
+                # stage B fix 1 (N3): the line carries the status the fold read before it
+                more.append("%s:%d: the release line of ADR %d carries the status %s, and "
+                            "the fold reads %s just before it" % (LOG, freed[0], number,
+                                                                  carried, was))
             found, in_force = found + more, None if more else freed[0]
         problems += found
         # s4a R9: each of these problems opens `log.jsonl:L:`, L the line it names
@@ -733,6 +739,45 @@ def _against_the_log(adrs, texts, events, broken):
 
 def _numbered(numbers):
     return ", ".join("ADR %d" % n for n in sorted(numbers)) if numbers else "none"
+
+
+def status_before(events, at):
+    """Stage B fix 1 (N3): the status of the ADR of release line `at` (1-based) as the fold
+    read it just before the release, from the log's lines before `at` alone, since the
+    file holds the release's text now; release lines are passed over, as the verb reads
+    every status before it writes the first. None where the lines cannot tell: an ADR
+    imported with no statement, whose file decides it."""
+    number, lines = events[at - 1]["adr"], []
+    for line_at, event in adr_events(events[:at - 1]):
+        if event["event"] != RELEASE:
+            lines.append((line_at, event))
+    own = [event for _at, event in lines if event["adr"] == number]
+    kinds = {event["event"] for event in own}
+    if "reject" in kinds:
+        return "rejected"
+    if not own:
+        return None
+    rejected = {event["adr"] for _at, event in lines if event["event"] == "reject"}
+    added, gone = set(), set()
+    for _at, event in lines:
+        if event["adr"] not in rejected and event["event"] in ("accept", "import", CONVERT):
+            added.update(event.get("adds", ()))
+            gone.update(event.get("retires", ()))
+    live = added - gone
+    adds = set(own[-1].get("adds", ()))
+    if number in converted(events[:at - 1]):
+        # d67b R6: accepted while one of its statements is in force
+        return "accepted" if adds & live else "superseded"
+    if "import" in kinds:
+        if adds != {"%d.0" % number}:
+            return None
+        return "imported" if adds & live else "superseded"
+    if not adds:
+        # a1 R4: an ADR in prose is superseded once an accept line names it
+        named = {old for _at, event in lines if event["event"] == "accept"
+                 and event["adr"] not in rejected for old in event.get(SUPERSEDES, ())}
+        return "superseded" if number in named else "accepted"
+    return "accepted" if adds & live else "superseded"
 
 
 def _release_lines(number, rest, freed):
