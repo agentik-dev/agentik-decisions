@@ -7,6 +7,7 @@ the made-up print daemon `spoold`; every folder is made under a temp dir."""
 import os
 
 from decisions import format2
+from tests.test_b1_statements_export import tree
 from tests.test_b2_release import SOURCE, Released, Rendered
 
 TITLE, AREA = "Refused jobs", "Queue"
@@ -80,6 +81,21 @@ class R2Head(Released):
         self.assertIn("`agentik spec statements`", self.line())
         self.assertNotIn("agentik spec statements", read(self.block))
         self.assertEqual(self.lint()[0], 0)
+
+
+class R3Export(Released):
+    """R3: `statements --export` on a released ledger refuses, names `agentik spec
+    statements` and the release line, and writes nothing."""
+
+    def test_r3_export_refuses(self):
+        target = os.path.join(self.tmp, "export.json")
+        before = tree(self.tmp)
+        code, out, err = self.run_verb("statements", "--export", target)
+        self.assertEqual((code, out, tree(self.tmp)), (2, "", before), err)
+        self.assertFalse(os.path.lexists(target))
+        self.assertIn("statements: this ledger was released at log.jsonl:%d, so it holds no "
+                      "statement; `agentik spec statements` reads its statements and "
+                      "milestones; nothing written" % self.at, " ".join(err.split()))
 
 
 class Unchanged(Proposed, Rendered):
