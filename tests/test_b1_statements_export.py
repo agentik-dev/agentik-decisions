@@ -323,3 +323,45 @@ class Own(Runs, Hermetic):
         ids = [each["id"] for each in data["in_force"]]
         self.assertEqual(ids, sorted(view, key=format2.ident_key))
         self.assertEqual({each["id"]: each["text"] for each in data["in_force"]}, view)
+
+
+PAGE = os.path.join(REPO, "design", "statements-export.md")
+
+
+def keys_of(value):
+    """Every key of every object in `value`, the event objects of the log lines aside."""
+    found = []
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            found.append(key)
+            if key != "event":
+                found += keys_of(inner)
+    elif isinstance(value, list):
+        for inner in value:
+            found += keys_of(inner)
+    return found
+
+
+class R3Page(Full):
+    """R3: the schema page names every key of an export, its example parses, and it states
+    the version rule."""
+
+    def page(self):
+        with open(PAGE, encoding="utf-8") as handle:
+            return handle.read()
+
+    def test_r3_every_key_is_on_the_page(self):
+        data, page = self.data(), self.page()
+        for key in KEYS + keys_of(data):
+            self.assertIn("`%s`" % key, page, key)
+
+    def test_r3_the_example_parses_with_the_keys_in_order(self):
+        block = self.page().split("```json\n", 1)[1].split("```\n", 1)[0]
+        example = json.loads(block)
+        self.assertEqual(list(example), KEYS)
+        self.assertEqual(example["schema"], "agentik.decisions.statements-export/1")
+
+    def test_r3_the_version_rule(self):
+        page = self.page()
+        self.assertIn("A new key keeps version 1", page)
+        self.assertIn("takes version 2", page)
