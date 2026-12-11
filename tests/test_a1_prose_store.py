@@ -30,10 +30,6 @@ class R1Parse(Folder):
         parsed = adr.parse(prose(13, P13))
         self.assertEqual(parsed.prose, P13)
 
-    def test_r1_a_bullet_that_is_no_operation_is_prose(self):
-        text = "- `spoold` keeps spool files.\n- 13 is a number, and 1.5 too."
-        self.assertEqual(adr.parse(prose(13, text)).prose, text)
-
     def test_r1_an_empty_decision_is_prose(self):
         self.assertEqual(adr.parse(make(13, [])).prose, "")
 

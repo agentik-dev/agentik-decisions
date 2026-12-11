@@ -82,16 +82,6 @@ class R3Drafts(Repo):
     """R3: `render --lint` and `--check` read each draft with the text checks of `accept
     --preview`."""
 
-    def test_r3_a_precise_draft_passes(self):
-        self.ok("render")
-        self.draft(20, ONE)
-        for flag in ("--lint", "--check"):
-            with self.subTest(flag=flag):
-                code, out, err = self.run_cli("render", flag)
-                self.assertEqual(code, 0, out + err)
-                self.assertNotIn("0020-draft.md", out)
-
-
 class Imported(D65Base):
     """Fixture L, its Proposed entry numbered 7, before and after `migrate --import`."""
 

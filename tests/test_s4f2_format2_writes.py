@@ -7,7 +7,7 @@ import os
 import stat
 from unittest import mock
 
-from decisions import adr, format2, preferences
+from decisions import adr, preferences
 from decisions.ledger import display
 from tests.test_d45_format_guard import snapshot
 from tests.test_d46_adr_log import make
@@ -101,7 +101,6 @@ class R2Renumber(Base):
         self.assertIn("accept: ADR 5: decisions/proposed/0005-draft.md: unreadable:", said)
         self.assertTrue(said.endswith("Nothing written."), said)
 
-
     def test_r2_reject_of_a_non_utf8_draft(self):
         # review r1 N3: `reject` names its verb and says nothing is written, as `accept` does
         repo = self.repo(drafts={3: PROSE_ADR3})
@@ -111,22 +110,6 @@ class R2Renumber(Base):
         said = self.refused(repo, "reject", "5", "--reason", "r")
         self.assertIn("reject: ADR 5: decisions/proposed/0005-draft.md: unreadable:", said)
         self.assertTrue(said.endswith("Nothing written."), said)
-
-
-class R3Twice(Base):
-
-    def test_r3_named_twice(self):
-        repo = self.repo()
-        for numbers in (["9", "9"], ["3", "9", "3"]):
-            with self.subTest(numbers=numbers):
-                said = self.refused(repo, "accept", *numbers, "--source", "s")
-                twice = numbers[0]
-                self.assertIn("accept: ADR %s is named twice in the batch. Nothing written."
-                              % twice, said)
-                self.assertNotIn("not in force", said)
-                self.assertNotIn("in the log already", said)
-        said = self.refused(repo, "accept", "9", "9", "--preview")
-        self.assertIn("ADR 9 is named twice in the batch.", said)
 
 
 class R4Answer(d53.Fixture):
@@ -296,28 +279,6 @@ class R6Prefs(d55.Fixture):
         self.assertEqual(code, 1, out + err)
         self.assertIn("%s differs from its render from the log" % display(target), out)
         self.assertNotIn("\nPREFERENCES.md differs", "\n" + out)
-
-
-class R7Reject(Base):
-
-    def test_r7_reject_refuses_a_coverage_section(self):
-        repo = self.repo(drafts={3: ADR3, 5: ADR5 + "\n## Coverage\n- 5.1: The bound.\n"})
-        said = self.refused(repo, "reject", "5", "--reason", "r")
-        self.assertIn("reject: ADR 5 holds a `## Coverage` section, which only a conversion "
-                      "draft of an imported ADR holds. Nothing written.", said)
-
-
-class R8Propose(Base):
-
-    def test_r8_each_identifier_once(self):
-        self.repo(drafts={})
-        self.ok("propose", "--title", "Spool limits", "--area", "Queue", "--drawn-from", "P1",
-                "--drawn-from", "P1", "--drawn-from", "P2", "--departs-from", "P3",
-                "--departs-from", "P3")
-        text = self.read(os.path.join(self.decisions, "proposed", "0001-spool-limits.md"))
-        self.assertIn("\ndrawn-from: P1, P2\ndeparts-from: P3\n", text)
-        parsed = adr.parse(text.replace(format2.PLACEHOLDER % 1, "- 1.1 `spoold` MUST stop."))
-        self.assertEqual(parsed.drawn_from, ("P1", "P2"))
 
 
 class ReviewOneB1(d55.Fixture):

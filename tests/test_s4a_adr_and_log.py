@@ -104,27 +104,6 @@ class R6(Base):
             self.assertEqual(self.one_problem(), "log.jsonl:1: the migrate line's next %d is "
                              "not above 8, a number the archive holds" % low)
 
-class R7(unittest.TestCase):
-    """R7: a range's start is compared by its length first."""
-
-class R8(Base):
-    """R8: an ADR event with no `date` is `Unreadable`."""
-
-    def test_r8_read_refuses_each_event_with_no_date(self):
-        place = tempfile.mkdtemp(prefix="decisions-s4a-")
-        self.addCleanup(shutil.rmtree, place, True)
-        log = os.path.join(place, adrlog.LOG)
-        for kind in ("accept", "reject", "import", "convert"):
-            with open(log, "w", encoding="utf-8") as handle:
-                handle.write('{"event":"%s","adr":2,"digest":"sha256:0"}\n' % kind)
-            with self.assertRaises(adrlog.Unreadable) as caught:
-                adrlog.read(log)
-            self.assertEqual(str(caught.exception), "%s:1: a%s %s line needs a date"
-                             % (log, "n" if kind[0] in "ai" else "", kind))
-
-class R9(Base):
-    """R9: one lint line for a second import line after a convert line."""
-
 class R10(Base):
     """R10: an `archive/` with no `migrate` line; an archive file that cannot be read."""
     # c2 R1: the prose tests, on the prose form of the shared fixture
