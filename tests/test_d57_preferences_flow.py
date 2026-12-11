@@ -125,51 +125,6 @@ def question(dates=(LATER, LATER), numbers=(12, 13), since=TODAY):
         "multiSelect": False}
 
 
-# review r1 N2: `ask`'s whole output at the pin, f1322e8, for the fixture with no log
-PIN_NO_LOG = (
-    '[\n'
-    '  {\n'
-    '    "questions": [\n'
-    '      {\n'
-    '        "header": "Decision 6",\n'
-    '        "question": "`spoold` serves `Diag.Dump` on TCP port `7070` to any peer. Which socket should serve `Diag.Dump`?",\n'
-    '        "options": [\n'
-    '          {\n'
-    '            "label": "Admin socket (Recommended)",\n'
-    '            "description": "`Diag.Dump` moves to `admin.sock`, for admin peers only. Admin socket, since the TCP listener checks no peer."\n'
-    '          },\n'
-    '          {\n'
-    '            "label": "Keep TCP",\n'
-    '            "description": "`Diag.Dump` stays on port `7070`"\n'
-    '          }\n'
-    '        ],\n'
-    '        "multiSelect": false\n'
-    '      },\n'
-    '      {\n'
-    '        "header": "Accept",\n'
-    '        "question": "Accept: 1 ADR, 1 statement.\\nADR 5 A bounded queue (Queue)\\n  5.1 `spoold` MUST keep at most `max_jobs` jobs queued.\\nRecord these as worded?",\n'
-    '        "options": [\n'
-    '          {\n'
-    '            "label": "Accept all (Recommended)",\n'
-    '            "description": "Records each statement above as worded."\n'
-    '          },\n'
-    '          {\n'
-    '            "label": "Accept all but",\n'
-    '            "description": "Name the statements to leave out. Each stays in a draft, and the rest are recorded."\n'
-    '          },\n'
-    '          {\n'
-    '            "label": "Discuss first",\n'
-    '            "description": "Records nothing. The drafts stay as they are."\n'
-    '          }\n'
-    '        ],\n'
-    '        "multiSelect": false\n'
-    '      }\n'
-    '    ]\n'
-    '  }\n'
-    ']\n'
-)
-
-
 class R2(Fixture):
     # c2 R1: the prose tests, on the prose form of the shared fixture
     PROSE = ("test_r2_agy",

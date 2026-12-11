@@ -117,9 +117,7 @@ render [--scope tree] [--into PATH] [--check | --lint | --fold-tails] [--ceiling
     --scope tree writes the ledger's `Every session of the tree` alone, the whole file,
     into the CLAUDE.md of the folder that holds the repo; --check and --lint print the
     file's loaded bytes beside its ceiling, and --ceiling fails a file over it;
-    --fold-tails first writes each tail in force in form T2, once HEAD holds the ledger;
-    on a format-2 ledger, --lint also prints the count of imported ADRs and their
-    numbers""",
+    --fold-tails first writes each tail in force in form T2, once HEAD holds the ledger""",
     "log": """\
 log [N | --area A]
     a format-2 ledger's events from decisions/log.jsonl, oldest first, one line each: all,
@@ -749,8 +747,7 @@ def build_parser(term_obj=None):
                         "render would change and its bytes beside the ceiling; write nothing")
 
     render = add_verb("render", parents=[ledger],
-                             help="the lint (--lint counts imported ADRs), then the block "
-                             "rewritten in a CLAUDE.md")
+                             help="the lint, then the block rewritten in a CLAUDE.md")
     render.add_argument("--into", default=None,
                         help="the target; the default is the CLAUDE.md beside the ledger, "
                         "or under --scope tree the folder's")

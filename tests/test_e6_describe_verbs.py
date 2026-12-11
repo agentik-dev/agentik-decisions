@@ -19,8 +19,7 @@ PIN = (
     ("new", "the four-part question and its Proposed line", False),
     ("ask", "the open questions as AskUserQuestion calls, in JSON", False),
     ("answer", "the owner's answer to question N, into the ledger", False),
-    ("render", "the lint (--lint counts imported ADRs), then the block rewritten in a "
-               "CLAUDE.md", False),
+    ("render", "the lint, then the block rewritten in a CLAUDE.md", False),
     ("init", "an empty ledger and its block in the CLAUDE.md beside it", False),
     ("doctor", "check this machine and this repo", False),
     ("backlog", "each repo's NICE_TO_HAVE.md against its build order", False),

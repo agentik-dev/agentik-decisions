@@ -35,9 +35,9 @@ __all__ = ["cmd_ask", "ready", "accept_question", "preference_question"]
 
 HEADER = "Accept"
 CLOSE = "Record these as worded?"
-OPTIONS = (("Accept all", "Records each statement above as worded."),
-           ("Accept all but", "Name the statements to leave out. Each stays in a draft, and "
-                              "the rest are recorded."),
+OPTIONS = (("Accept all", "Records each ADR above as worded."),
+           ("Accept all but", "Name the ADRs to leave out. Each stays a draft, and the rest "
+                              "are recorded."),
            ("Discuss first", "Records nothing. The drafts stay as they are."))
 # d57 R2: the preference question; %s is the preference's identifier
 PREFERENCES = 4

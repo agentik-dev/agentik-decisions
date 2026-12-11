@@ -204,8 +204,7 @@ class Help(Base):
                         "holds",
                 "find": "the title line of each entry holding a word, and the archive's legacy "
                         "text",
-                "render": "the lint (--lint counts imported ADRs), then the block rewritten in "
-                          "a CLAUDE.md"}
+                "render": "the lint, then the block rewritten in a CLAUDE.md"}
         helps = {
             "show": "show <n>... | --area NAME entries verbatim under their heading, or a whole "
                     "`###` subsection (a case-insensitive prefix; a leading \"The \" may be "
@@ -227,9 +226,7 @@ class Help(Base):
                       "of the tree` alone, the whole file, into the CLAUDE.md of the folder "
                       "that holds the repo; --check and --lint print the file's loaded bytes "
                       "beside its ceiling, and --ceiling fails a file over it; --fold-tails "
-                      "first writes each tail in force in form T2, once HEAD holds the ledger; "
-                      "on a format-2 ledger, --lint also prints the count of imported ADRs "
-                      "and their numbers"}
+                      "first writes each tail in force in form T2, once HEAD holds the ledger"}
         top = self.ok("--help")
         for verb, text in tops.items():
             self.assertIn("  %-18s%s\n" % (verb, text), top, verb)

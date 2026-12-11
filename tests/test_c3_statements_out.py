@@ -567,3 +567,21 @@ class R4Views(Base):
             with self.subTest(name=name):
                 self.assertFalse(hasattr(parsed, name))
         self.assertEqual(parsed.sections[adr.COVERAGE], COVERAGE.strip())
+
+
+class Text(Base):
+    """c3 text: the help and the ask options that the removal made false."""
+
+    def test_text_render_help_names_no_imported_count(self):
+        code, out, err = verb(self.ledger, "render", "--help")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("imported", out)
+        code, out, err = verb(self.ledger, "--help")
+        self.assertIn("the lint, then the block rewritten in a ", out)
+
+    def test_text_ask_options_name_no_statement(self):
+        from decisions import format2_ask
+        said = " ".join(label + " " + words for label, words in format2_ask.OPTIONS)
+        self.assertNotIn("statement", said)
+        self.assertEqual(format2_ask.OPTIONS[1][1], "Name the ADRs to leave out. Each stays a "
+                         "draft, and the rest are recorded.")
