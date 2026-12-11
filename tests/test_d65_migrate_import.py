@@ -38,6 +38,31 @@ def sha(data):
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
+def as_n0(folder):
+    """The folder `migrate --import` wrote, rewritten as the import before a3 wrote it (a3 F1): each
+    ADR imported in prose holds one statement `N.0`, `status: imported`, and its import line
+    adds `N.0`. `render` then writes the views."""
+    path = os.path.join(folder, adrlog.LOG)
+    events = adrlog.read(path)
+    for event in events:
+        if event["event"] != "import":
+            continue
+        number = event["adr"]
+        name = next(n for n in sorted(os.listdir(folder)) if n.startswith("%04d-" % number))
+        with open(os.path.join(folder, name), encoding="utf-8") as handle:
+            text = handle.read()
+        parsed = adr.parse(text)
+        if not parsed.prose:
+            continue
+        text = text.replace("\nstatus: accepted\n", "\nstatus: imported\n", 1).replace(
+            "\n## Decision\n%s\n" % parsed.prose,
+            "\n## Decision\n- %d.0 %s\n" % (number, parsed.prose), 1)
+        with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
+            handle.write(text)
+        event["digest"], event["adds"] = adr.digest(text), ["%d.0" % number]
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("".join(adrlog.line(e) + "\n" for e in events))
+
 class Base(D64Base):
 
     def build(self, text=LEDGER, questions=QUESTIONS, name="spoold", claude=False):
@@ -55,9 +80,22 @@ class Base(D64Base):
         with open(self.path(*parts), "rb") as handle:
             return handle.read()
 
-    def imported(self, *argv):
+    def imported_prose(self, *argv):
+        """`migrate --import` as it writes the folder: each entry in force an ADR in prose."""
         code, out, err = self.run_cli("migrate", "--import", *argv)
         self.assertEqual(code, 0, out + err)
+        return out
+
+    def imported(self, *argv):
+        """a3 F1: the import as written before a3, each entry in force an ADR with one
+        statement `N.0`, for the modules that read such an import; `render` then writes the
+        views, as the import did."""
+        out = self.imported_prose(*argv)
+        if "--preview" not in argv:
+            as_n0(self.path("decisions"))
+            into = list(argv[argv.index("--into"):][:2]) if "--into" in argv else []
+            code, said, err = self.run_cli("render", *into)
+            self.assertEqual(code, 0, said + err)
         return out
 
     def adr_file(self, number):
@@ -107,7 +145,7 @@ class Verb(Base):
         git(self.repo, "worktree", "add", "-q", "-b", "other", linked)
         copy = os.path.join(self.tmp, "outside", "spoold")
         shutil.copytree(self.repo, copy, ignore=shutil.ignore_patterns(".git"))
-        out = self.imported()
+        out = self.imported_prose()
         self.assertTrue(out.splitlines()[0].startswith("Imported 4 entries"))
         for where in (linked, copy):
             os.chdir(where)
@@ -168,7 +206,7 @@ class Files(Base):
 
     def test_r2_entry_2(self):
         self.build()
-        self.imported()
+        self.imported_prose()
         text = self.adr_file(2)
         parsed = adr.parse(text)
         self.assertEqual((parsed.status, parsed.area, parsed.date, parsed.keys["source"]),
@@ -186,7 +224,7 @@ class Files(Base):
                "9. **Odd two.** The daemon keeps this (replaces 3.1) (2026-01-10; the owner)")
         self.build(LEDGER.replace(E3, E3 + "\n\n" + odd[1]).replace(
             "\n" + E1 + "\n", "\n" + E1 + "\n\n" + odd[0].replace("5.", "10.", 1) + "\n"))
-        self.imported()
+        self.imported_prose()
         self.assertEqual(adr.parse(self.adr_file(10)).prose,
                          "The daemon keeps a **bold** word.")
         nine = adr.parse(self.adr_file(9))
@@ -208,7 +246,7 @@ class Superseded(Base):
 
     def test_r4_adr_6_and_what_has_no_file(self):
         self.build()
-        self.imported()
+        self.imported_prose()
         six = adr.parse(self.adr_file(6))
         self.assertEqual((six.status, six.area, six.title, six.date, six.adds,
                           six.sections["Context"], six.sections["Decision"]),
@@ -223,7 +261,7 @@ class Superseded(Base):
     def test_r4_the_archive_keeps_crlf_and_a_byte_order_mark(self):
         for name, text in (("crlf", LEDGER.replace("\n", "\r\n")), ("bom", "﻿" + LEDGER)):
             self.build(text, name=name, claude=True)
-            self.imported()
+            self.imported_prose()
             data = self.read("decisions", "archive", "DECISIONS.md")
             self.assertEqual(data, text.encode("utf-8"))
             self.assertEqual(self.log()[0]["archive"]["DECISIONS.md"], sha(data))
@@ -235,7 +273,7 @@ class Log(Base):
 
     def test_r5_the_log(self):
         self.build(claude=True)
-        self.imported()
+        self.imported_prose()
         events = self.log()
         archive = {"DECISIONS.md": sha(LEDGER.encode("utf-8")),
                    "answered.md": sha(("\n".join(ANSWERED) + "\n").encode("utf-8"))}
@@ -252,7 +290,7 @@ class Log(Base):
 
     def test_r5_a_numbered_line_of_the_legacy_text(self):
         self.build(LEDGER + "\n90. **Old rule.** Kept below the marker.\n")
-        self.imported()
+        self.imported_prose()
         self.assertEqual(self.log()[0]["next"], 91)
         code, out, err = self.run_cli(
             "new", "--title", "Purge age", "--stands", "Jobs stay.", "--choice", "How old?",
@@ -272,7 +310,7 @@ class Log(Base):
         }
         for name, edit in edits.items():
             self.build(name=name, claude=True)
-            self.imported()
+            self.imported_prose()
             self.check()
             edit()
             lines = self.check(1)
@@ -317,7 +355,7 @@ class Archive(Base):
 
     def test_r6_the_answered_lines_move(self):
         self.build()
-        out = self.imported()
+        out = self.imported_prose()
         self.assertEqual(self.read("decisions", "archive", "answered.md").decode("utf-8"),
                          "\n".join(ANSWERED) + "\n")
         left = self.read("OPEN-QUESTIONS.md").decode("utf-8")
@@ -336,7 +374,7 @@ class Archive(Base):
             handle.write(QUESTIONS)
         git(self.repo, "config", "agentik.records", records)
         before = snapshot(records)
-        out = self.imported()
+        out = self.imported_prose()
         self.assertEqual(snapshot(records), before)
         self.assertIn("not touched", out)
         self.assertFalse(os.path.exists(self.path("decisions", "archive", "answered.md")))
@@ -344,7 +382,7 @@ class Archive(Base):
 
     def test_r6_the_live_view(self):
         self.build(claude=True)
-        self.imported()
+        self.imported_prose()
         view = self.read("DECISIONS.md").decode("utf-8")
         self.assertTrue(view.startswith("---\nformat: 2\n---\n# Decisions\n"))
         self.assertIn("## In force\n\n### Every session\n\n#### ADR 1: Queue first\n\n%s\n"
@@ -353,7 +391,7 @@ class Archive(Base):
 
     def test_r6_fixture_m(self):
         self.build("---\nbranch: trunk\n---\n" + LEDGER, claude=True)
-        self.imported()
+        self.imported_prose()
         view = self.read("DECISIONS.md").decode("utf-8")
         self.assertTrue(view.startswith("---\nbranch: trunk\nformat: 2\n---\n"))
         claude = self.read("CLAUDE.md").decode("utf-8")
@@ -366,7 +404,7 @@ class Archive(Base):
             self.build(name=name)
             if before is not None:
                 self.write(".gitattributes", before)
-            self.imported()
+            self.imported_prose()
             lines = self.read(".gitattributes").decode("utf-8").splitlines()
             self.assertEqual(lines.count(format2.UNION), 1, name)
 
@@ -405,7 +443,7 @@ class After(Base):
 
     def test_r8_the_verbs_on_the_result(self):
         self.build()
-        self.imported()
+        self.imported_prose()
         for argv in (("show", "2"), ("show", "--area", "Build"), ("log", "2"),
                      ("find", "principles"), ("trace",), ("milestone", "open", "0",
                                                           "--title", "T")):
@@ -504,7 +542,7 @@ class Review1(Base):
             handle.write(QUESTIONS)
         os.symlink(target, self.path("OPEN-QUESTIONS.md"))
         before = snapshot(away)
-        out = self.imported()
+        out = self.imported_prose()
         self.assertEqual(snapshot(away), before)
         self.assertFalse(os.path.exists(self.path("decisions", "archive", "answered.md")))
         self.assertIn("migrate: OPEN-QUESTIONS.md is a link to a file outside the ledger's "
@@ -523,7 +561,7 @@ class Review1(Base):
                               "there; nothing written; " % (name, state), said)
         self.assertFalse(os.path.exists(self.path("decisions")))
         self.write("NOTES.md", "# notes\n\n%s\n%s\n" % (render.BEGIN, render.END))
-        out = self.imported("--into", "NOTES.md")
+        out = self.imported_prose("--into", "NOTES.md")
         self.assertIn(E1[len("1. **Queue first.** "):E1.rindex(" (")],
                       self.read("NOTES.md").decode("utf-8"))
         self.assertIn("NOTES.md", out.splitlines()[-2])
@@ -534,7 +572,7 @@ class Review1(Base):
     def test_n4_the_last_line_names_every_path_written(self):
         import subprocess
         self.build("---\nbranch: trunk\n---\n" + LEDGER, claude=True)
-        out = self.imported()
+        out = self.imported_prose()
         found = subprocess.run(["git", "-C", self.repo, "status", "--porcelain", "-uall"],
                                capture_output=True, text=True, check=True)
         changed = sorted(line[3:] for line in found.stdout.splitlines())
@@ -550,17 +588,17 @@ class Review1(Base):
 
     def test_n5_a_ledger_with_the_tree_area(self):
         self.build(name="plain")
-        self.assertNotIn(self.TREE_LINE, self.imported().splitlines())
+        self.assertNotIn(self.TREE_LINE, self.imported_prose().splitlines())
         self.build("# D\n\n## In force\n\n### Every session\n\n1. **One.** A rule. (2026-01-09; "
                    "the owner)\n\n### Every session of the tree\n\n2. **Two.** B rule. "
                    "(2026-01-09; the owner)\n", questions=None, name="hq")
-        lines = self.imported().splitlines()
+        lines = self.imported_prose().splitlines()
         self.assertEqual(lines[-3], self.TREE_LINE)
         self.assertEqual(lines.count(self.TREE_LINE), 1)
 
     def test_n6_an_import_line_with_no_migrate_line(self):
         self.build(claude=True)
-        self.imported()
+        self.imported_prose()
         lines = self.read("decisions", "log.jsonl").decode("utf-8").splitlines(keepends=True)
         with open(self.path("decisions", "log.jsonl"), "w", encoding="utf-8") as handle:
             handle.write("".join(lines[1:]))
@@ -572,7 +610,7 @@ class Review1(Base):
 
     def test_n7_a_dot_file_in_the_archive(self):
         self.build(claude=True)
-        self.imported()
+        self.imported_prose()
         with open(self.path("decisions", "archive", ".DS_Store"), "wb") as handle:
             handle.write(b"\0")
         self.check()
@@ -602,7 +640,7 @@ class Review1(Base):
         # (c) no entry in force
         self.build("# D\n\n## In force\n\n## Superseded\n\n2. **Old.** replaced by entry 1, "
                    "2026-01-02.\n", questions=None, name="none")
-        self.assertEqual(self.imported("--preview").splitlines()[0], "Imported 0 entries; 1 "
+        self.assertEqual(self.imported_prose("--preview").splitlines()[0], "Imported 0 entries; 1 "
                          "superseded; archive DECISIONS.md; next free number 3")
         # (d) a question file that cannot be read
         self.build(name="asked")

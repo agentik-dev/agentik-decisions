@@ -157,8 +157,7 @@ class Area(Base):
         self.assertEqual(self.ok("show", "--area", "notes"),
                          "### Notes\n\nA job once waited a day.\n")
         self.fixture("\n### Build\n\nOld build text.\n", name="build")
-        self.assertTrue(self.ok("show", "--area", "Build").startswith(
-            "### Build\n\n#### ADR 2: Three limits\n\nThe daemon keeps three limits: "))
+        self.assertTrue(self.ok("show", "--area", "Build").startswith("### Build\n- 2.0 "))
         self.fixture(NOTES + "\n### Notebook\n\nA page.\n", name="notebook")
         err = self.no("show", "--area", "note")
         self.assertIn("Notes", err)

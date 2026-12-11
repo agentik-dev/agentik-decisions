@@ -296,10 +296,8 @@ class R5(D66Base):
 
     def test_r5_the_area_in_force_first(self):
         self.fixture("\n### Build\n\nOld build text.\n", name="build")
-        self.assertTrue(self.ok("show", "--area", "The Build").startswith(
-            "### Build\n\n#### ADR 2: Three limits\n\n"))
-        self.assertTrue(self.ok("show", "--area", "Build").startswith(
-            "### Build\n\n#### ADR 2: Three limits\n\n"))
+        self.assertTrue(self.ok("show", "--area", "The Build").startswith("### Build\n- 2.0 "))
+        self.assertTrue(self.ok("show", "--area", "Build").startswith("### Build\n- 2.0 "))
 
     def test_r5_a_prefix_of_the_area_in_force(self):
         """review r1 B2: an area in force wins over a legacy heading only by its exact name;

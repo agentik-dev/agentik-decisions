@@ -11,7 +11,7 @@ from unittest import mock
 from decisions import adr, adrlog, cli, migrate
 from tests.test_d46_adr_log import Folder, make, name, prose
 from tests.test_d64_migrate_plan import E1, E2, E3, E6
-from tests.test_d65_migrate_import import Base
+from tests.test_d65_migrate_import import Base, as_n0
 
 LEDGER = "\n".join(["# Decisions for spoold", "", "## In force", "", "### Every session", "",
                     E1, "", "### Build", "", E2, "", E3, "", "## Superseded", "", E6, ""])
@@ -26,31 +26,6 @@ P1, P2, P3 = text_of(E1), text_of(E2), text_of(E3)
 PLAN_LINE = "each entry in force becomes an ADR in prose: its paragraph, verbatim, is its decision"
 
 
-def as_n0(folder):
-    """The folder `migrate --import` wrote, rewritten as the import before a3 wrote it: each
-    ADR imported in prose holds one statement `N.0`, `status: imported`, and its import line
-    adds `N.0`. `render` then writes the views."""
-    path = os.path.join(folder, adrlog.LOG)
-    events = adrlog.read(path)
-    for event in events:
-        if event["event"] != "import":
-            continue
-        number = event["adr"]
-        name = next(n for n in sorted(os.listdir(folder)) if n.startswith("%04d-" % number))
-        with open(os.path.join(folder, name), encoding="utf-8") as handle:
-            text = handle.read()
-        parsed = adr.parse(text)
-        if not parsed.prose:
-            continue
-        text = text.replace("\nstatus: accepted\n", "\nstatus: imported\n", 1).replace(
-            "\n## Decision\n%s\n" % parsed.prose,
-            "\n## Decision\n- %d.0 %s\n" % (number, parsed.prose), 1)
-        with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
-            handle.write(text)
-        event["digest"], event["adds"] = adr.digest(text), ["%d.0" % number]
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write("".join(adrlog.line(e) + "\n" for e in events))
-
 
 class Imported(Base):
     """Fixture: `LEDGER` in a temp git repo with a CLAUDE.md block, imported."""
@@ -60,7 +35,7 @@ class Imported(Base):
         self.build(LEDGER, questions=None, claude=True)
 
     def run_import(self):
-        out = self.imported()
+        out = self.imported_prose()
         self.folder = self.path("decisions")
         return out
 
