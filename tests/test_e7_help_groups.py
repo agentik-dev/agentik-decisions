@@ -12,8 +12,9 @@ import decisions
 from decisions import cli, plug
 from tests.hermetic import Hermetic
 
-# b1 R1: `statements` joins the group
-ADR = ("propose", "accept", "reject", "prefer", "prefs", "trace", "milestone", "statements")
+# b1 R1: `statements` joins the group; b2 R1: `release` joins it
+ADR = ("propose", "accept", "reject", "prefer", "prefs", "trace", "milestone", "statements",
+       "release")
 ADR_SUMMARY = "propose, accept and trace a format-2 ledger's ADRs and preferences"
 
 # The group pages as e8 R1 (n287) gives each verb one summary: sha256 of `help <group>`'s
@@ -44,7 +45,7 @@ class HelpGroups(Hermetic):
         grouped = [verb for _, verbs, _ in cli.GROUPS for verb in verbs]
         self.assertEqual(len(grouped), len(set(grouped)), grouped)
         self.assertEqual(sorted(grouped), sorted(parser_verbs()))
-        self.assertEqual(len(grouped), 28)
+        self.assertEqual(len(grouped), 29)  # b2 R1: `release` joins
 
     def test_r1_the_adr_group(self):
         self.assertEqual([name for name, _, _ in cli.GROUPS],
@@ -105,7 +106,7 @@ class HelpGroups(Hermetic):
         headings = [line[:-1] for line in out.splitlines() if line[:-1] in names
                     and line.endswith(":")]
         self.assertEqual(headings, names)
-        self.assertEqual(len(headings), 28)
+        self.assertEqual(len(headings), 29)  # b2 R1: `release` joins
         self.assertIn("  adr         %s (%s)" % (", ".join(ADR), ADR_SUMMARY), out)
 
     def test_r2_an_unknown_topic_still_refuses(self):

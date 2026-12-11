@@ -10,9 +10,9 @@ import json
 import os
 
 import decisions
-from decisions import adr, adrlog
+from decisions import adr, adrlog, release
 from tests.test_a2_prose_views import Mixed
-from tests.test_b1_statements_export import Full
+from tests.test_b1_statements_export import Full, tree
 from tests.test_d46_adr_log import name, prose
 
 SCHEMA = "agentik.decisions.release/1"
@@ -207,3 +207,109 @@ class R3Imported(Cli, Full):
         imported = [n for n, k in kinds.items() if k == "imported"]
         shown = [n for n, _parsed in adrlog.in_prose(after)]
         self.assertTrue(set(imported) <= set(shown))
+
+
+class R1Input(Base):
+    """R1: FILE's form, the texts it gives, and each refusal, which writes nothing."""
+
+    def refused(self, *argv):
+        before = tree(self.tmp)
+        code, out, err = self.release(*argv)
+        self.assertEqual((code, out), (2, ""), err)
+        self.assertEqual(tree(self.tmp), before)
+        return " ".join(self.short(err).split())
+
+    def short(self, said):
+        """`said` with FILE's path as its base name."""
+        return said.replace(os.path.join(self.tmp, "release.json"), "release.json")
+
+    def test_r1_the_preview_names_each_adr_its_status_and_its_text(self):
+        state = self.state()
+        code, out, err = self.release(self.file(self.all_texts()), "--preview")
+        self.assertEqual((code, err), (0, ""), out)
+        out = self.short(out)
+        for number in self.operations():
+            self.assertIn("release: ADR %d, %s, its text from release.json\n"
+                          % (number, state.status(number)), out)
+
+    def test_r1_refuses_a_format1_ledger(self):
+        with open(self.ledger, "w", encoding="utf-8") as handle:
+            handle.write("# Decisions\n\n## In force\n")
+        err = self.refused(self.file(self.all_texts()))
+        self.assertIn("release writes a format-2 ledger; this one is format 1", err)
+
+    def test_r1_refuses_a_lint_problem(self):
+        self.put(name(27), prose(27, text_of(27)))
+        err = self.refused(self.file(self.all_texts()))
+        self.assertIn("release: ADR 27: its file has no line in log.jsonl", err)
+        self.assertIn("render --check", err)
+
+    def test_r1_refuses_a_file_that_is_no_json_object_or_has_another_schema(self):
+        where = os.path.join(self.tmp, "release.json")
+        for raw, said in (("[1]", "is not a JSON object"), ("{", "is not a JSON object"),
+                          (json.dumps({"schema": "x/1", "source": SOURCE, "prose": {}}),
+                           'has the schema "x/1", and release reads ' + SCHEMA),
+                          (json.dumps({"schema": SCHEMA, "prose": {}}), "names no source"),
+                          (json.dumps({"schema": SCHEMA, "source": SOURCE, "prose": {"x": "t"}}),
+                           "is an object of ADR numbers and texts")):
+            with open(where, "w", encoding="utf-8") as handle:
+                handle.write(raw)
+            self.assertIn(said, self.refused(where))
+        self.assertIn("cannot read", self.refused(os.path.join(self.tmp, "none.json")))
+
+    def test_r1_refuses_a_number_that_is_no_adr_or_is_prose_already(self):
+        texts = dict(self.all_texts(), **{"40": text_of(40), "20": text_of(20)})
+        err = self.refused(self.file(texts))
+        self.assertIn("release.json names ADR 20, whose decision is in prose already.", err)
+        self.assertIn("release.json names ADR 40, which no ADR file of the folder holds.", err)
+        self.assertTrue(err.endswith("Nothing written."), err)
+
+    def test_r1_refuses_an_adr_left_with_no_text(self):
+        texts = self.all_texts()
+        del texts[9]
+        err = self.refused(self.file(texts))
+        self.assertIn("ADR 9 holds operations, and release.json gives no text for it.", err)
+
+    def test_r1_refuses_a_text_accept_refuses(self):
+        for text, said in (("", "ADR 9's text is empty."),
+                           (" \n", "ADR 9's text is empty."),
+                           ("A line.\n## Limits", "holds the line `## Limits`, which starts `#`"),
+                           ("- 9.1 `spoold` MUST log.", "holds the line `- 9.1 `spoold` MUST "
+                            "log.`, which is in the form of an operation"),
+                           ("- retires 3.1", "in the form of an operation")):
+            err = self.refused(self.file(dict(self.all_texts(), **{"9": text})))
+            self.assertIn(said, err)
+
+    def test_r1_refuses_a_ledger_released_already(self):
+        state = self.state()
+        for number in self.operations():
+            by_hand(self.folder, number, text_of(number), state.status(number))
+        first = adrlog.fold(self.folder).released[3][0]
+        err = self.refused(self.file({}))
+        self.assertIn("release: log.jsonl:%d releases ADR 3 already, and a ledger is "
+                      "released once; nothing written" % first, err)
+
+
+class R1Archive(Cli, Full):
+    """R1: an imported ADR's text is its archive entry's body where FILE omits it."""
+
+    def test_r1_an_imported_adr_takes_its_archive_entry(self):
+        folder = self.path("decisions")
+        state = adrlog.fold(folder)
+        imported = {event["adr"] for _l, event in adrlog.adr_events(state.events)
+                    if event["event"] == "import"}
+        texts = {n: text_of(n) for n, p in state.adrs.items()
+                 if p.prose is None and n not in imported}
+        items = release.plan(folder, state, texts, self.file(texts))
+        origins = {number: origin for number, _s, _t, origin, _new in items}
+        self.assertEqual(sorted(origins), sorted(n for n, p in state.adrs.items()
+                                                 if p.prose is None))
+        n0 = [n for n in imported if "%d.0" % n in state.adrs[n].adds]
+        self.assertTrue(n0)
+        for number, _status, text, origin, _new in items:
+            if number in n0:
+                self.assertEqual((origin, text), ("archive", state.adrs[number].adds[
+                    "%d.0" % number]))
+        code, out, err = self.release(self.file(texts), "--preview")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("its text from its entry in archive/DECISIONS.md\n", out)
