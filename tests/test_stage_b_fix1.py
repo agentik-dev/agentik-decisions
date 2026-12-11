@@ -11,7 +11,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 from unittest import mock
 
 from decisions import adr, adrlog, format2
@@ -258,9 +257,6 @@ class F5Lint(Fixture):
 # F6: the code `outputs` runs; the recorder in the fix round's scratch set it to a copy of
 # the pin's `plugin/lib`, aeca6b6, to record the digests below
 LIB = os.path.join(REPO, "plugin", "lib")
-# The commit whose `decisions/` and `DECISIONS.md` are the input of `F6Unchanged`'s second
-# proof: a fixed input, so that the digest recorded at the pin holds
-INPUT = "20a72cb"
 DAY = "2026-12-01"
 
 
@@ -310,9 +306,8 @@ class F6Unchanged(Fixture):
     `render` and `statements --export` on a copy give the outputs the code at the pin, aeca6b6, gives: byte for byte, by the
     sha256 of their text, recorded from a copy of the pin's code."""
 
-    # sha256 of `outputs(...)` at the pin, on `Full` and on this repo's `decisions/` at INPUT
+    # sha256 of `outputs(...)` at the pin, on `Full`
     PIN_FULL = "64b7261441da70c126c1449f89fdafafe5fe7d84329271a67ed3ccaf8d28dbbd"
-    PIN_OWN = "e0c09e40445bf2b700a92518b34be4c54d3d4a62e76925dd9dfeab833b9bf508"
 
     def full(self):
         # the log's lines `Full` writes today take one fixed day, so that `log`'s order and
@@ -336,23 +331,9 @@ class F6Unchanged(Fixture):
         self.assertEqual(self.full().count("(['"), 7 + 13 + 2)
         self.assertEqual(digest_of(self.full()), self.PIN_FULL)
 
-    def own(self):
-        top = os.path.join(tempfile.mkdtemp(dir=self.tmp), "own")
-        os.makedirs(top)
-        done = subprocess.run("git -C %s archive %s decisions DECISIONS.md | tar -x -C %s"
-                              % (REPO, INPUT, top), shell=True, capture_output=True)
-        if done.returncode != 0 or not os.path.isfile(os.path.join(top, "DECISIONS.md")):
-            self.skipTest("no commit %s in this checkout's history" % INPUT)
-        ledger = os.path.join(top, "DECISIONS.md")
-        self.assertEqual(adrlog.fold(os.path.join(top, "decisions")).released, {})
-        reads = [["show", "1"], ["show", "6"], ["show", "9"], ["find", "ledger"], ["log"],
-                 ["log", "1"], ["log", "7"], ["render", "--check"], ["render", "--lint"],
-                 ["trace"], ["questions"]]
-        writes = [["render"], ["statements", "--export", "<top>/export.json"]]
-        return outputs(LIB, ledger, top, reads, writes)
-
-    def test_f6_this_repos_decisions(self):
-        self.assertEqual(digest_of(self.own()), self.PIN_OWN)
+    # The same comparison on this repo's own `decisions/`, read from git at 20a72cb, was
+    # green at 5212339 and is not kept: it needed the commit in the checkout's history, and
+    # the suite allows no skip (review r1 N2; the coordinator's read).
 
 
 class F7Imported(Fixture):
