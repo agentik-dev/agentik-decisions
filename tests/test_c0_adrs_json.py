@@ -117,6 +117,20 @@ class R1Archive(Json, ArchiveBase):
         self.assertIn("show: no ADR 90 is in decisions/", said)
 
 
+class R2Page(Hermetic):
+    """R2: the schema page names the schema, each key and the version rule."""
+
+    def test_r2_the_page(self):
+        with open(PAGE, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("`%s`" % SCHEMA, text)
+        for key in ["schema", "ok", "ledger", "released", "adrs"] + KEYS:
+            with self.subTest(key=key):
+                self.assertIn("| `%s` |" % key, text)
+        self.assertIn("A new key keeps version 1.", text)
+        self.assertIn("tests/test_c0_adrs_json.py", text)
+
+
 class Own(Json, Hermetic):
     """Acceptance line 2: this repo's ledger at the pin, copied into a temp git repo."""
 
