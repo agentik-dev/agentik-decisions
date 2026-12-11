@@ -248,7 +248,10 @@ class Help(Base):
                     "`###` subsection (a case-insensitive prefix; a leading \"The \" may be "
                     "left out); on a format-2 ledger, a number only the archive holds prints "
                     "its lines in decisions/archive/, and --area also reads the archive's "
-                    "legacy text, its numbered headings marked `legacy`",
+                    "legacy text, its numbered headings marked `legacy`; --json, on a format-2 "
+                    "ledger whose lint is clean, prints one JSON object of the ADR files in "
+                    "decisions/, or of those named: each one's status and whether it is in "
+                    "force (design/adrs-json.md)",
             "find": "find WORD `N Title (area or section)` for each entry whose title or body "
                     "holds WORD, ignoring case: the area for an entry in force, else its "
                     "section; `L<line> <heading> (legacy)` for a block below the legacy "

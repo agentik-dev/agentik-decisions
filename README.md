@@ -24,7 +24,7 @@ Agents draft questions; only the owner moves an entry into force.
 ## The ledger
 
 `DECISIONS.md` sits at the repository root.
-`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; `statements --export FILE` writes them to a new JSON file that another tool reads, its keys in `design/statements-export.md`; `release FILE` puts each ADR with operations in prose once, from a JSON file whose keys are in `design/release.md`; `propose`, `accept`, `reject`, `new`, `answer` write them; `ask` asks; `audit` reads them; `init` adds the block to a `CLAUDE.md` beside it that holds no markers; other verbs exit 2. Any other but `1` makes each verb that reads the ledger (`show`, `find`, `log`, `new`, `ask`, `answer`, `reply`, `render`, `init`, `migrate`, `convert`, `audit`, `propose`, `accept`, `reject`, `prefer`, `prefs`, `trace`, `milestone`) exit 2 and write nothing, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`. A ledger that cannot be opened or decoded makes `reply` exit 2 and write nothing too, and `render --into` refuses a `DECISIONS.md` of another format.
+`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; `statements --export FILE` writes them to a new JSON file that another tool reads, its keys in `design/statements-export.md`; `release FILE` puts each ADR with operations in prose once, from a JSON file whose keys are in `design/release.md`; `propose`, `accept`, `reject`, `new`, `answer` write them; `ask` asks; `audit` reads them; `init` adds the block to a `CLAUDE.md` beside it that holds no markers; other verbs exit 2. `show --json` prints each ADR's status and whether it is in force; its keys are in `design/adrs-json.md`. Any other but `1` makes each verb that reads the ledger (`show`, `find`, `log`, `new`, `ask`, `answer`, `reply`, `render`, `init`, `migrate`, `convert`, `audit`, `propose`, `accept`, `reject`, `prefer`, `prefs`, `trace`, `milestone`) exit 2 and write nothing, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`. A ledger that cannot be opened or decoded makes `reply` exit 2 and write nothing too, and `render --into` refuses a `DECISIONS.md` of another format.
 Front matter, a title and prose may come first; then three sections, in this order:
 
 ```
@@ -90,7 +90,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.49.5`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.50.0`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -159,7 +159,7 @@ I6: `PREFERENCES.md`, where it exists, equals its render from the log; `render` 
 
 Three files may hold preferences. The user's file sits beside the ledger that the generated block of `~/.claude/CLAUDE.md` names. The tree's file sits beside the ledger that the block of the `CLAUDE.md` in the folder above the repo's checkout names. The third is the repo's own file. `prefs` prints the set in force, the user's file first, each preference as `user:P<n>`, `tree:P<n>` or `P<n>`. A repo's `add --replaces user:P4` leaves `user:P4` out of that set. `render` reads no file above.
 
-An ADR names preferences in two front-matter keys, which `propose --drawn-from ID` and `--departs-from ID` write; the design's ADR 9 carries `drawn-from: P1`. `prefs --drawn P1` lists this ledger's accepted ADRs drawn from `P1` and their statements in force, and `prefer reverse P1` prints the same list. `prefs --departs P1` counts the accepted ADRs that depart from `P1` since its last change.
+An ADR names preferences in two front-matter keys, which `propose --drawn-from ID` and `--departs-from ID` write; the design's ADR 9 carries `drawn-from: P1`. `prefs --drawn P1` lists this ledger's ADRs in force drawn from `P1`, and `prefer reverse P1` prints the same list. `prefs --departs P1` counts the accepted ADRs that depart from `P1` since its last change.
 
 At a count of two, `ask` puts a `Preference` question on `P1` between the open questions and `Accept`: `Add the exceptions` (recommended), `Keep P1` or `Reverse P1`. A batch holds at most four, and `ask P1` asks one alone. The `ask` skill enters each pick with `prefer confirm P1`, and files a drafted rewording or reversal as a new question.
 
@@ -391,7 +391,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.49.5`, rendered `2026-12-11`, `2482` unittest cases.
+Status: version `0.50.0`, rendered `2026-12-11`, `2500` unittest cases.
 
 | Surface | State |
 |---|---|

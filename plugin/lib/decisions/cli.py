@@ -76,7 +76,9 @@ show <n>... | --area NAME
     entries verbatim under their heading, or a whole `###` subsection (a case-insensitive
     prefix; a leading "The " may be left out); on a format-2 ledger, a number only the
     archive holds prints its lines in decisions/archive/, and --area also reads the
-    archive's legacy text, its numbered headings marked `legacy`""",
+    archive's legacy text, its numbered headings marked `legacy`; --json, on a format-2
+    ledger whose lint is clean, prints one JSON object of the ADR files in decisions/, or
+    of those named: each one's status and whether it is in force (design/adrs-json.md)""",
     "find": """\
 find WORD
     `N Title (area or section)` for each entry whose title or body holds WORD, ignoring
@@ -191,8 +193,8 @@ prefer confirm P<n> --source S
     as worded, which starts its count of departures again: one line
     appended to preferences/log.jsonl and PREFERENCES.md rendered from it, both in the
     folder of the question file; add issues the next P<n>; --replaces names a preference in
-    force in the user's or the tree's file; reverse lists the statements in force drawn
-    from P<n>; --preview prints the line, the four-part checklist but for retire and
+    force in the user's or the tree's file; reverse lists the ADRs in force drawn from
+    P<n>; --preview prints the line, the four-part checklist but for retire and
     confirm, each warning and the file's diff, and writes nothing""",
     "prefs": """\
 prefs [ID...] [--lint] | --drawn ID | --departs ID | --axes
@@ -200,8 +202,8 @@ prefs [ID...] [--lint] | --drawn ID | --departs ID | --axes
     `P<n> Title (section)`, then the paragraph; with the user's or the tree's file above,
     each file under one line, the user's first, its IDs user:P<n> or tree:P<n>; --lint
     checks PREFERENCES.md against its render from the log (I6) and the log's events, and
-    prints each warning on stderr; --drawn ID lists the accepted ADRs drawn from ID and
-    their statements in force; --departs ID counts those that depart from ID since its last
+    prints each warning on stderr; --drawn ID lists the ADRs in force drawn from ID, a
+    released ledger's among them; --departs ID counts those that depart from ID since its last
     change; --axes prints the design axes file in effect, the nearest preferences/axes.md
     in the records folder of the repo's, the tree's or the user's ledger (beside the ledger
     unless its records are kept elsewhere), else the plugin's, and names its path or `the
@@ -382,7 +384,8 @@ SUMMARY = {
 # applies to; every verb also exits 2 on usage, as argparse refuses it
 EXITS = {
     "show": (("0", "the answer"),
-             ("2", "usage, an unknown entry or area, an unreadable ledger")),
+             ("2", "usage, an unknown entry or area, an unreadable ledger; with --json, a "
+                   "ledger whose lint fails or a number with no ADR file")),
     "find": (("0", "the answer; no match too"), ("2", "usage, an unreadable ledger")),
     "new": (("0", "the answer"), ("2", "usage, an unreadable ledger, a refusal")),
     "ask": (("0", "the answer"),
@@ -787,6 +790,9 @@ def build_parser(term_obj=None):
     show.add_argument("--area", default=None)
     show.add_argument("--full", action="store_true",
                       help="format 2: also ADR N's `## Context` and `## Consequences`")
+    show.add_argument("--json", action="store_true",
+                      help="format 2: one JSON object of the ADRs, or of those named, each "
+                      "one's status and whether it is in force")
 
     find = add_verb("find", parents=[ledger],
                            help="the title line of each entry holding a word, and the "
@@ -985,7 +991,7 @@ def build_parser(term_obj=None):
     prefs.add_argument("idents", nargs="*", metavar="P<n>",
                        help="P<n> beside this ledger, user:P<n> or tree:P<n> above it")
     prefs.add_argument("--drawn", default=None, metavar="ID",
-                       help="the accepted ADRs drawn from ID and their statements in force")
+                       help="the ADRs in force drawn from ID")
     prefs.add_argument("--departs", default=None, metavar="ID",
                        help="the accepted ADRs that depart from ID since its last change, "
                        "and their count")
@@ -1508,6 +1514,7 @@ def format1_only(args, path):
         raise Refusal("%s: milestone open reads a format-2 ledger; this one is format 1"
                       % display(path, os.getcwd()))
     asked = args.verb if args.verb in ("log", "trace", "statements") else "show --full" if getattr(args, "full", False) \
+        else "show --json" if args.verb == "show" and getattr(args, "json", False) \
         else "find --log" if getattr(args, "in_log", False) else None
     if asked:
         raise Refusal("%s: %s reads a format-2 ledger; this one is format 1"
