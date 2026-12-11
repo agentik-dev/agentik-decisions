@@ -148,7 +148,7 @@ A log may hold `milestone-open` and `milestone-accept` lines, which an earlier v
 
 ### ADRs in prose
 
-An ADR's `## Decision` is a decision in prose. An ADR in prose names the ADRs in prose it replaces as `supersedes: N` or `supersedes: N, M` in its front matter; once it is accepted, each is superseded. `migrate --import` (0.47.0) makes each entry in force of a format-1 ledger an ADR in prose. A ledger that `release` (0.49.0 to 0.52.0) put in prose keeps its `release` lines, which still read, and its view's head line names agentik-spec.
+An ADR's `## Decision` is a decision in prose. An ADR in prose names the ADRs in prose it replaces as `supersedes: N` or `supersedes: N, M` in its front matter; once it is accepted, each is superseded. `migrate --import` (0.47.0) makes each entry in force of a format-1 ledger an ADR in prose. A ledger that `release` (0.49.0 to 0.51.0) put in prose keeps its `release` lines, which still read, and its view's head line names agentik-spec.
 
 ### Examples
 
@@ -348,7 +348,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.52.0`, rendered `2026-12-11`, `2296` unittest cases.
+Status: version `0.52.0`, rendered `2026-12-11`, `1975` unittest cases.
 
 | Surface | State |
 |---|---|
