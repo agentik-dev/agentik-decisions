@@ -392,7 +392,10 @@ def fold(path):
 
 
 def cmd_trace(args, path, out, err):
-    """R3: the statements view of the ledger at `path`; see the module docstring."""
+    """R3: the statements view of the ledger at `path`; see the module docstring. b2 R6: a
+    released ledger's statements are agentik-spec's, and `trace` refuses it."""
+    from .release import refuse_moved  # release imports format2, which imports this module
+    refuse_moved(path, "trace")
     base = os.path.dirname(os.path.abspath(path))
     results = getattr(args, "results", None)
     target = getattr(args, "lint", None)

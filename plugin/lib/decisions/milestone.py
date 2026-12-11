@@ -735,7 +735,10 @@ def accept(args, path, out, err):
 
 def cmd_milestone(args, path, out, err):
     """R4 to R6: `milestone open M`, with `--title T` or `--skeleton`; d63: `milestone
-    accept M`; see the docstring."""
+    accept M`; see the docstring. b2 R6: a released ledger's milestones are agentik-spec's,
+    and `milestone` refuses it."""
+    from .release import refuse_moved  # release imports format2, which imports this module
+    refuse_moved(path, "milestone")
     if getattr(args, "action", "open") == "accept":
         return accept(args, path, out, err)
     for flag, given in (("--source", getattr(args, "source", None) is not None),

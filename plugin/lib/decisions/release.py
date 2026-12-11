@@ -16,7 +16,7 @@ from . import adr, adrlog, format2, ledger, migrate
 from .common import Refusal, commit_texts, read_text
 
 __all__ = ["SCHEMA", "VERB", "load", "plan", "rewritten", "measured", "cmd_release",
-           "released_at", "refuse_statements"]
+           "released_at", "refuse_statements", "refuse_moved"]
 
 # R1: FILE's `schema`; a new key keeps version 1, a renamed or removed key takes version 2
 SCHEMA = "agentik.decisions.release/1"
@@ -257,6 +257,21 @@ def refuse_statements(path, verb):
                       "ledger was released at %s:%d, so it holds no statement; write the "
                       "statement with `agentik spec propose`; nothing written"
                       % (verb, adrlog.LOG, line))
+
+
+# R6: the agentik-spec command that holds a released ledger's statements, by verb
+SPEC_VERBS = {"trace": "agentik spec trace", "milestone": "agentik spec milestone"}
+
+
+def refuse_moved(path, verb):
+    """R6: a Refusal of `trace` or `milestone` in a released ledger, which names the
+    agentik-spec command that holds its statements and runs neither tool; nothing where the
+    ledger holds no release line."""
+    line = released_at(path)
+    if line is not None:
+        raise Refusal("%s: this ledger was released at %s:%d, so it holds no statement; "
+                      "`%s` reads its statements and milestones; nothing written"
+                      % (verb, adrlog.LOG, line, SPEC_VERBS[verb]))
 
 
 def cmd_release(args, path, out, err):
