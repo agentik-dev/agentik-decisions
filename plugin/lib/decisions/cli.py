@@ -193,8 +193,8 @@ prefer confirm P<n> --source S
     as worded, which starts its count of departures again: one line
     appended to preferences/log.jsonl and PREFERENCES.md rendered from it, both in the
     folder of the question file; add issues the next P<n>; --replaces names a preference in
-    force in the user's or the tree's file; reverse lists the statements in force drawn
-    from P<n>; --preview prints the line, the four-part checklist but for retire and
+    force in the user's or the tree's file; reverse lists the ADRs in force drawn from
+    P<n>; --preview prints the line, the four-part checklist but for retire and
     confirm, each warning and the file's diff, and writes nothing""",
     "prefs": """\
 prefs [ID...] [--lint] | --drawn ID | --departs ID | --axes
@@ -202,8 +202,8 @@ prefs [ID...] [--lint] | --drawn ID | --departs ID | --axes
     `P<n> Title (section)`, then the paragraph; with the user's or the tree's file above,
     each file under one line, the user's first, its IDs user:P<n> or tree:P<n>; --lint
     checks PREFERENCES.md against its render from the log (I6) and the log's events, and
-    prints each warning on stderr; --drawn ID lists the accepted ADRs drawn from ID and
-    their statements in force; --departs ID counts those that depart from ID since its last
+    prints each warning on stderr; --drawn ID lists the ADRs in force drawn from ID, a
+    released ledger's among them; --departs ID counts those that depart from ID since its last
     change; --axes prints the design axes file in effect, the nearest preferences/axes.md
     in the records folder of the repo's, the tree's or the user's ledger (beside the ledger
     unless its records are kept elsewhere), else the plugin's, and names its path or `the
@@ -991,7 +991,7 @@ def build_parser(term_obj=None):
     prefs.add_argument("idents", nargs="*", metavar="P<n>",
                        help="P<n> beside this ledger, user:P<n> or tree:P<n> above it")
     prefs.add_argument("--drawn", default=None, metavar="ID",
-                       help="the accepted ADRs drawn from ID and their statements in force")
+                       help="the ADRs in force drawn from ID")
     prefs.add_argument("--departs", default=None, metavar="ID",
                        help="the accepted ADRs that depart from ID since its last change, "
                        "and their count")

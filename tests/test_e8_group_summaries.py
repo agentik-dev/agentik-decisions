@@ -34,7 +34,7 @@ PIN_UNCHANGED = {
 # s4f3, the coordinator's read: DETAIL moves with `find`'s help, which names the archived
 # ledger's lines with no number
 PIN_SOURCES = {
-    "DETAIL": "ead25f515d3284d051f8a3bbfc566ada905f9e06f22bb6a9dae4720077f87173",
+    "DETAIL": "f4fbc19be083e6a644eb2e06dde336f4d801f263ca2180ad3d80b6e78fa82d64",
     "EXITS": "775980093751a837936be55bc727ec8cb27b67143bbac94aa165674215d31cfe",
     "GROUPS": "45f033a300b04d08c4b71636dacdbd60f74394505d4d7a9271d2502dc1d19521",
 }

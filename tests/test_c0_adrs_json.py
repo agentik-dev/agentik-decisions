@@ -9,10 +9,11 @@ import os
 import subprocess
 import tempfile
 
-from decisions import cli
+from decisions import adrlog, cli
 from tests.hermetic import Hermetic
+from tests.test_b2_release import by_hand
 from tests.test_d47_format2_reads import Base
-from tests.test_d56_preferences_hierarchy import ADR9_TITLE
+from tests.test_d56_preferences_hierarchy import ADR9_TITLE, Fixture
 from tests.test_d66_archive_readers import Base as ArchiveBase
 
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -248,3 +249,53 @@ class Unchanged(Base):
         self.repo()
         self.assertEqual(self.ok("prefs", "--drawn", "P1").splitlines()[0],
                          "ADR 9: %s" % ADR9_TITLE)
+
+
+class R4Drawn(Fixture):
+    """R4: `prefs --drawn` and the view after `prefer reverse` list the ADRs in force, a
+    released ledger's among them, with no statement lines."""
+
+    def release(self, repo):
+        folder = os.path.join(repo, "decisions")
+        state = adrlog.fold(folder)
+        for number in sorted(state.adrs):
+            by_hand(folder, number, "`spoold` keeps decision %d as one paragraph." % number,
+                    state.status(number))
+
+    def reverse(self, ident, *more):
+        return self.ok("prefer", "reverse", ident, "--title", "A service before files",
+                       "--text", "A daemon keeps state in a database, even over plain files. "
+                       "It yields for a one-host queue.", "--source", "question 5", *more)
+
+    def test_r4_drawn_with_statements(self):
+        self.made()
+        self.assertEqual(self.ok("prefs", "--drawn", "P1"), "ADR 9: %s\n" % ADR9_TITLE)
+        self.assertEqual(self.ok("prefs", "--drawn", "P2"),
+                         "prefs: no ADR in force is drawn from P2\n")
+
+    def test_r4_drawn_on_a_released_ledger(self):
+        self.release(self.made())
+        self.assertEqual(self.ok("prefs", "--drawn", "P1"), "ADR 9: %s\n" % ADR9_TITLE)
+        self.assertEqual(self.ok("prefs", "--drawn", "tree:P1"),
+                         "prefs: no ADR in force is drawn from tree:P1\nprefs: this lists one "
+                         "ledger; run it in each repo that may draw from tree:P1\n")
+
+    def test_r4_reverse_on_a_released_ledger(self):
+        self.release(self.made())
+        listed = "ADRs in force drawn from P1, each stays in force:\nADR 9: %s\n" % ADR9_TITLE
+        out = self.reverse("P1", "--preview")
+        self.assertTrue(out.endswith(listed), out)
+        out = self.reverse("P1")
+        self.assertTrue(out.endswith("B\n" + listed), out)
+        out = self.reverse("P2")
+        self.assertTrue(out.endswith("B\nprefs: no ADR in force is drawn from P2\n"), out)
+
+    def test_r4_the_help_says_adrs(self):
+        parser = cli.build_parser()
+        prefs = parser._subparsers._group_actions[0].choices["prefs"]
+        drawn = next(a for a in prefs._actions if a.dest == "drawn")
+        for text in (drawn.help, cli.DETAIL["prefs"], cli.DETAIL["prefer"]):
+            with self.subTest(text=text[:40]):
+                self.assertIn("ADRs in force drawn from", " ".join(text.split()))
+                self.assertNotIn("statements in force drawn", " ".join(text.split()))
+        self.assertNotIn("and their statements in force", " ".join(cli.DETAIL["prefs"].split()))

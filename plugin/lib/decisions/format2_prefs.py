@@ -349,12 +349,13 @@ def _edited(target, events):
             % display(target)]
 
 
-REVERSAL = "Statements in force drawn from %s, each stays in force:"
+# c0 R4: the ADRs in force, a released ledger's among them, with no statement lines
+REVERSAL = "ADRs in force drawn from %s, each stays in force:"
 
 
 def _reversal(out, err, path, args):
-    """d56 R7: after a reversal of P<n>, or its preview, the statements in force drawn from
-    it, as `prefs --drawn` prints them, under one line, or the line for none. A decisions
+    """d56 R7: after a reversal of P<n>, or its preview, the ADRs in force drawn from it
+    (c0 R4), as `prefs --drawn` prints them, under one line, or the line for none. A decisions
     folder that cannot be read gives a warning and changes no exit."""
     if args.kind != "reverse":
         return 0
@@ -544,7 +545,7 @@ def cmd_prefs(args, path, out, err):
     return 0
 
 
-NO_STATEMENT = "prefs: no statement in force is drawn from %s"
+NO_STATEMENT = "prefs: no ADR in force is drawn from %s"
 ONE_LEDGER = "prefs: this lists one ledger; run it in each repo that may draw from %s"
 
 
@@ -557,17 +558,15 @@ def _accepted(path, verb):
 
 
 def drawn_lines(path, ident, verb):
-    """d56 R5: for the ledger at `path`, each accepted ADR whose `drawn-from` holds `ident`,
-    matched as written, as `ADR N: Title`, then each of its statements in force as
-    `  N.K sentence`; an ADR with none in force is left out."""
-    adrs, state = _accepted(path, verb)
-    lines = []
-    for number, parsed in adrs:
-        live = [(i, sentence) for i, sentence in parsed.adds.items() if i in state.live]
-        if ident in parsed.drawn_from and live:
-            lines.append("ADR %d: %s" % (number, parsed.title))
-            lines += ["  %s %s" % pair for pair in live]
-    return lines
+    """d56 R5: for the ledger at `path`, each ADR in force whose `drawn-from` holds `ident`,
+    matched as written, as `ADR N: Title`. c0 R4: an ADR in force is `accepted` or
+    `imported` as the fold reads it, an ADR in prose and a released one among them, and no
+    statement line follows it."""
+    from .format2 import IN_FORCE, _state, folder_of
+    state = _state(folder_of(path), verb)
+    return ["ADR %d: %s" % (number, parsed.title) for number, parsed in sorted(state.adrs.items())
+            if number in state.logged and state.status(number) in IN_FORCE
+            and ident in parsed.drawn_from]
 
 
 def _drawn(out, path, ident):
