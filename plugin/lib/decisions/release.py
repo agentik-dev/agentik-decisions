@@ -4,19 +4,22 @@ its entry in `decisions/archive/`; its `## Coverage` section is removed; one rel
 ADR carries the status the fold read before. FILE's keys are documented in
 `design/release.md`.
 
-It runs after `agentik spec adopt` has taken the ledger's statements; that order is the
-operator's, and this module reads no file of agentik-spec.
+It runs after `agentik spec adopt` has taken the ledger's statements. s4f7: before any write,
+and under `--preview` alike, `held` asks `agentik spec statements --json` whether the store
+holds each statement the release removes, and the release refuses where it does not; this
+module reads no file of agentik-spec.
 """
 
 import json
 import os
 import re
+import subprocess
 
-from . import adr, adrlog, format2, ledger, migrate
+from . import adr, adrlog, common, format2, ledger, migrate
 from .common import Refusal, commit_texts, line_end, read_text
 
 __all__ = ["SCHEMA", "VERB", "load", "plan", "rewritten", "measured", "cmd_release",
-           "released_at", "refuse_statements", "refuse_moved", "refuse_convert"]
+           "released_at", "refuse_statements", "refuse_moved", "refuse_convert", "held"]
 
 # R1: FILE's `schema`; a new key keeps version 1, a renamed or removed key takes version 2
 SCHEMA = "agentik.decisions.release/1"
@@ -300,6 +303,43 @@ def refuse_moved(path, verb):
                       % (verb, adrlog.LOG, line, SPEC_VERBS[verb]))
 
 
+def id_key(ident):
+    return tuple(int(part) for part in ident.split("."))
+
+
+def held(path, state, after):
+    """s4f7 R1: None where agentik-spec's store holds each statement in force in
+    `state` that `after` no longer holds, with the ledger's text; else a Refusal, nothing
+    written. The store is read by `agentik spec statements --json --repo TOP`; a release that removes no statement runs no command."""
+    leaving = sorted((ident for ident in state.live if ident not in after.live), key=id_key)
+    if not leaving:
+        return None
+    folder = os.path.dirname(os.path.abspath(path))
+    top = common.git_top(folder) or folder
+    argv = ["agentik", "spec", "statements", "--json", "--repo", top]
+    said = "`%s`" % " ".join(argv)
+    after_said = ("; the release removes %d statement%s from the live view, and agentik-spec "
+                  "must hold each first; nothing written"
+                  % (len(leaving), "" if len(leaving) == 1 else "s"))
+    try:
+        code, text, _err = common.bounded_err(argv, None, stdin=subprocess.DEVNULL)
+    except OSError as exc:
+        raise Refusal("%s: %s cannot run (%s)%s"
+                      % (VERB, said, exc.strerror or exc, after_said))
+    rows = json.loads(text)["statements"]
+    store = {row["id"]: row["text"] for row in rows}
+    wrong = [ident for ident in leaving if store.get(ident) != state.live[ident][0]]
+    if not wrong:
+        return None
+    first = wrong[0]
+    raise Refusal("%s: %d of the %d statements this release removes from the live view %s "
+                  "not in agentik-spec's store as the ledger holds them; the first, %s, %s; "
+                  "`agentik spec adopt` puts the ledger's statements in the store; nothing "
+                  "written" % (VERB, len(wrong), len(leaving), "is" if len(wrong) == 1
+                               else "are", first, "is absent there" if first not in store
+                               else "is there with other text"))
+
+
 def cmd_release(args, path, out, err):
     """R2: under the write lock, in the main working tree only, all or none: each ADR's file
     with its decision in prose and no coverage section, one release line per ADR in number
@@ -329,6 +369,11 @@ def _release(args, path, out, err):
     after = adrlog._fold(adrs, state.events + events)
     text = read_text(path)
     sizes = measured(path, text, state, after)
+    if not args.preview:
+        refused = over(sizes)
+        if refused is not None:
+            raise refused
+    held(path, state, after)  # s4f7 R1: before any write, and under --preview alike
     if args.preview:
         for number, status, _text, origin, _new in items:
             out.write("%s: ADR %d, %s, its text from %s\n"
@@ -336,9 +381,6 @@ def _release(args, path, out, err):
         out.writelines(size_line(*each) for each in sizes)
         out.write("%s: --preview wrote nothing\n" % VERB)
         return 0
-    refused = over(sizes)
-    if refused is not None:
-        raise refused
     names = {parsed.number: name for name, _data, parsed in adrlog._files(folder)}
     texts = [(os.path.join(folder, names[number]), new) for number, _s, _t, _o, new in items]
     texts.append(format2._log_text(folder, events))
