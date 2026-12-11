@@ -30,7 +30,7 @@ from .selector import cmd_ask
 from .common import VERSION, Refusal, records_reset
 from .doctor import cmd_doctor
 from .init import cmd_init
-from . import convert, export, format2, format2_ask, format2_prefs, format2_questions, migrate, release
+from . import format2, format2_ask, format2_prefs, format2_questions, migrate
 from .ledger import FormatRefusal, display, format_guard, locate
 from .lookup import cmd_find, cmd_show
 from .plug import answer_failure, cmd_describe
@@ -90,7 +90,7 @@ find WORD
 new --title T --stands S --choice C --option "L: E" ... --recommend R [--report P]
     the four-part question in OPEN-QUESTIONS.md, 2 to 4 options the first recommended, and
     its Proposed line in the ledger; on a format-2 ledger, the question alone under the next
-    free number, and with --area A --statement S also draft ADR N holding its statements""",
+    free number""",
     "ask": """\
 ask [N... | P<n>...] [--format claude|agy] [--again]
     the open questions, rendered once through respeak and written back, as
@@ -121,10 +121,9 @@ render [--scope tree] [--into PATH] [--check | --lint | --fold-tails] [--ceiling
     on a format-2 ledger, --lint also prints the count of imported ADRs and their
     numbers""",
     "log": """\
-log [N | N.K | --area A]
+log [N | --area A]
     a format-2 ledger's events from decisions/log.jsonl, oldest first, one line each: all,
-    those naming ADR N or a statement of it, statement N.K's adding and removing events
-    each with its ADR's context, or the ADRs of area A; a milestone's open and accept
+    those naming ADR N, or the ADRs of area A; a milestone's open and accept
     lines print in the first form alone; writes nothing""",
     "migrate": """\
 migrate --plan [N] | --import [--into PATH] [--preview]
@@ -148,29 +147,6 @@ migrate --plan [N] | --import [--into PATH] [--preview]
     decisions/ folder that holds a file or cannot be listed, an entry numbered 0, an entry
     whose tail holds no date, or an --into file with no block; --into names the file that
     holds the block; --preview writes nothing; commits nothing""",
-    "convert": """\
-convert N --draft
-    a format-2 ledger's imported ADR N as a conversion draft in decisions/proposed/, under
-    its file's name: its front matter with status: proposed, its context, the placeholder
-    line in ## Decision, and a ## Coverage section of one `- ?: <sentence>` row per
-    sentence of N.0; in any checkout, under the write lock; refused, with nothing written,
-    without --draft, on a format-1 ledger, with no ADR N, an ADR N that is not imported, or
-    a draft of N present; commits nothing
-convert N --preview
-    checks the draft of imported ADR N and prints the conversion: the rows of N.0 and where
-    each goes, the dropped rows first, the preference rows, each statement with its
-    warnings, and the diff of DECISIONS.md and each block; writes nothing; refused, with
-    exit 2, for no draft, a draft that does not parse, another area, a ## Decision that is
-    not N.1 to N.k in order or that removes a statement, a statement the precision check
-    refuses, no ## Coverage section, a row with the target ?, rows that do not rebuild N.0
-    (the refusal names the first character that differs), a row naming a statement the
-    draft does not add, or with --source
-convert N --source S
-    the same checks, then one write in the main working tree on the ledger's branch, under
-    the write lock: the imported file with the draft's text, source S and its status, the
-    log's convert line, DECISIONS.md and each block; the draft is removed; a preference row
-    is printed for `agentik decisions prefer add` and not written; one ADR a run; refused
-    elsewhere, and without --source, --preview or --draft; commits nothing""",
     "init": """\
 init
     an empty ledger at the git top, or at --ledger, and its block in the CLAUDE.md beside
@@ -207,29 +183,14 @@ prefs [ID...] [--lint] | --drawn ID | --departs ID | --axes
     unless its records are kept elsewhere), else the plugin's, and names its path or `the
     plugin` on stderr; writes nothing""",
     "accept": """\
-accept N... (--source S | --preview) [--except N.K]...
+accept N... (--source S | --preview)
     a format-2 ledger's drafts N... accepted, all or none: each moves to decisions/, one log
     line each, DECISIONS.md and the block rendered; --preview prints the batch and the
-    diffs and writes nothing; each --except N.K leaves that statement out, in a new draft
-    under the next free number; in the main working tree on the ledger's branch""",
+    diffs and writes nothing; in the main working tree on the ledger's branch""",
     "reject": """\
 reject N --reason R
     a format-2 ledger's draft N frozen as rejected, moved to decisions/ and logged; its
     number stays taken; in the main working tree on the ledger's branch""",
-    "statements": """\
-statements --export FILE
-    a format-2 ledger's ADRs, log lines, milestones and statements, in force and removed,
-    written to FILE as one JSON object, its keys in design/statements-export.md; FILE is
-    new and outside decisions/; it refuses a ledger whose lint reports a problem; it runs
-    in any checkout and writes nothing else""",
-    "release": """\
-release FILE [--preview]
-    a format-2 ledger's ADRs with operations put in prose: each decision from FILE, or an
-    imported ADR's from its archive entry, each coverage section removed, one release line
-    each with the status it had, then DECISIONS.md and the block rendered; FILE's keys are in
-    design/release.md; --preview prints each ADR and each block's bytes against its ceiling
-    and writes nothing; in the main working tree on the ledger's branch; both refuse unless
-    `agentik spec statements --json` lists each statement it removes, with the same text""",
     "doctor": """\
 doctor [--json]
     the interpreter, the tool, the plugin, the provider, the ledger and respeak""",
@@ -314,7 +275,6 @@ SUMMARY = {
     "init": "an empty ledger and its block in the CLAUDE.md beside it",
     "migrate": "a format-1 ledger's import as format 2, each entry an ADR in prose: its plan, or "
                "the import in one write",
-    "convert": "an imported ADR's conversion draft, its preview, or its rewrite",
     "backlog": "each repo's NICE_TO_HAVE.md against its build order, or each row's state "
                "against git",
     "questions": "each repo's OPEN-QUESTIONS.md as one read, with each question's state",
@@ -337,8 +297,6 @@ SUMMARY = {
     "prefer": "a format-2 ledger's preference added, reworded, reversed, retired or "
               "confirmed",
     "prefs": "a format-2 ledger's preferences in force, or those named; --lint checks them",
-    "statements": "a format-2 ledger's ADRs, log and statements written to one JSON file",
-    "release": "a format-2 ledger's ADRs with operations put in prose once, from one JSON file",
 }
 
 # ux13 R2: each verb's exit codes, the top help's at 7ca7b76, each code under a verb it
@@ -360,8 +318,7 @@ EXITS = {
                      "or under --ceiling a file over its ceiling"),
                ("2", "usage, an unreadable ledger, a target that is the ledger itself")),
     "log": (("0", "the answer; nothing to print for an ADR that exists too"),
-            ("2", "usage, a format-1 ledger, an unknown ADR, statement or area, N or N.K "
-                  "beside --area")),
+            ("2", "usage, a format-1 ledger, an unknown ADR or area, N beside --area")),
     "propose": (("0", "the answer"), ("2", "usage, a format-1 ledger, a refusal")),
     "prefer": (("0", "the answer"),
                ("2", "usage, a format-1 ledger, a refused event, a --replaces not in force "
@@ -378,19 +335,6 @@ EXITS = {
     "reject": (("0", "the answer"),
                ("2", "usage, a format-1 ledger, no such draft, a linked worktree or another "
                      "branch; nothing written")),
-    "statements": (("0", "FILE written"),
-                   ("2", "usage, a format-1 ledger, a released ledger, a lint problem, "
-                         "FILE that exists, FILE inside decisions/, a FILE that cannot be "
-                         "written; nothing written")),
-    "release": (("0", "the ADRs released, or with --preview printed; no ADR with "
-                      "operations, nothing written"),
-                ("2", "usage, a format-1 ledger, a lint problem, a FILE that cannot be read "
-                      "or holds an unknown schema, an ADR with no text or a text accept "
-                      "refuses, a ledger released already, a block past its ceiling, a "
-                      "linked worktree or another branch, a statement it removes that "
-                      "agentik-spec's store lacks or holds with other text, `agentik spec "
-                      "statements --json` that cannot run, exits non-zero, times out or "
-                      "prints another answer; nothing written")),
     "init": (("0", "the answer"), ("2", "usage, a refusal")),
     "migrate": (("0", "`migrate --plan`: the plan; `migrate --import`: the import, written, "
                       "or with --preview printed"),
@@ -407,13 +351,6 @@ EXITS = {
                       "a decisions/ folder that holds a file, an entry numbered 0, a tail with no "
                       "date, an --into file with no block, a failed check, a failed write; "
                       "nothing written")),
-    "convert": (("0", "`convert N --draft`: the draft, written; `convert N --preview`: the "
-                      "conversion, printed; `convert N --source S`: the ADR, converted"),
-                ("2", "usage, `convert N` without --draft, --preview or --source, --preview "
-                      "with --source, --draft with either, a format-1 ledger, no ADR N, an "
-                      "ADR N that is not imported, a draft of N present (--draft) or absent, "
-                      "a check of the draft failed, a linked worktree or another branch "
-                      "(--source), an unreadable ledger, a failed write; nothing written")),
     "doctor": (("0", "the answer; a `warn` or `note` never changes the exit"),
                ("1", "a failed check (a `--ledger` naming an absent file fails)"),
                ("2", "usage"),
@@ -454,15 +391,14 @@ PLAIN = re.compile(r"[A-Za-z0-9._-]+\Z")
 NEAR = 0.6  # difflib's cutoff, as the suite's (row sc4 R4)
 
 GROUPS = (
-    ("ledger", ("show", "find", "log", "new", "ask", "answer", "render", "init", "migrate",
-                "convert"),
+    ("ledger", ("show", "find", "log", "new", "ask", "answer", "render", "init", "migrate"),
      "read, ask, answer, and render DECISIONS.md"),
     ("records", ("backlog", "questions", "reply", "expire", "analyze", "audit", "rows"),
      "check and maintain repo records and build rows"),
     ("system", ("doctor", "describe", "install-cli"),
      "environment checks, suite metadata, and launcher install"),
     # e7 R1 (n286): format 2's verbs, so the groups hold every verb the parser adds
-    ("adr", ("propose", "accept", "reject", "prefer", "prefs", "statements", "release"),
+    ("adr", ("propose", "accept", "reject", "prefer", "prefs"),
      "propose, accept and reject a format-2 ledger's ADRs and preferences"),
 )
 
@@ -757,16 +693,6 @@ def build_parser(term_obj=None):
                           "is the recommendation")
     new.add_argument("--recommend", required=True, help="the recommendation")
     new.add_argument("--report", default=None, help="the report the question rests on")
-    new.add_argument("--area", default=None, metavar="A",
-                     help="format 2: also draft ADR N, the question's number, in area A, "
-                     "holding the recommended option's statements")
-    new.add_argument("--statement", action="append", dest="statements", default=None,
-                     metavar="S", help="format 2, with --area: statement N.K of the draft, "
-                     "K from 1 in the order given; it may end `(rewords A.B)` or "
-                     "`(replaces A.B)`")
-    new.add_argument("--retires", action="append", default=None, metavar="A.B",
-                     help="format 2, with --area: the draft retires statement A.B, which "
-                     "may end ` (unbuilt)`")
 
     asks = add_verb("ask", parents=[ledger],
                            help="the open questions as AskUserQuestion calls, in JSON")
@@ -849,8 +775,7 @@ def build_parser(term_obj=None):
 
     log = add_verb("log", parents=[ledger],
                    help="a format-2 ledger's events, oldest first; writes nothing")
-    log.add_argument("target", nargs="?", default=None, metavar="N | N.K",
-                     help="ADR N, or statement N.K")
+    log.add_argument("target", nargs="?", default=None, metavar="N", help="ADR N")
     log.add_argument("--area", default=None, metavar="A", help="the ADRs of area A")
 
     # d64 R1, d65 R1: exactly one of `--plan` and `--import`; `--plan` is False when absent,
@@ -870,19 +795,6 @@ def build_parser(term_obj=None):
                            help="with --import: the file that holds the block")
     migrate_p.add_argument("--preview", action="store_true",
                            help="with --import: what it would write; writes nothing")
-
-    # d67a R2, R2a: `convert N --draft`; d67c R8: `--preview` and `--source`
-    convert_p = add_verb("convert", parents=[ledger],
-                         help="N --draft, --preview or --source S: imported ADR N's draft, "
-                         "preview or rewrite; format 2")
-    convert_p.add_argument("number", type=int, metavar="N")
-    convert_p.add_argument("--draft", action="store_true",
-                           help="write the conversion draft in decisions/proposed/")
-    convert_p.add_argument("--preview", action="store_true",
-                           help="check the draft and print the conversion; writes nothing")
-    convert_p.add_argument("--source", default=None, metavar="S",
-                           help="who accepted the conversion: rewrite the imported ADR from "
-                           "its draft, in one write; commits nothing")
 
     init_p = add_verb("init", parents=[ledger],
                       help="an empty ledger and its block in the CLAUDE.md beside it; "
@@ -945,22 +857,6 @@ def build_parser(term_obj=None):
                        help="the design axes file in effect, printed whole; its place on "
                        "stderr")
 
-    # b1 R1: the export of a format-2 ledger's statements
-    stat = add_verb("statements", parents=[ledger],
-                    help="statements --export FILE: a format-2 ledger's ADRs, log and "
-                    "statements written to one new JSON file; writes nothing else")
-    stat.add_argument("--export", required=True, metavar="FILE",
-                      help="the new file to write, outside decisions/")
-
-    # b2 R1: the release of a format-2 ledger's ADRs with operations into prose
-    freed = add_verb("release", parents=[ledger],
-                     help="release FILE [--preview]: a format-2 ledger's ADRs with operations "
-                     "put in prose once, from one JSON file")
-    freed.add_argument("file", metavar="FILE",
-                       help="the JSON file of texts, its keys in design/release.md")
-    freed.add_argument("--preview", action="store_true",
-                       help="print each ADR and each block's bytes; write nothing")
-
     accept = add_verb("accept", parents=[ledger],
                       help="a format-2 ledger's drafts accepted, all or none")
     accept.add_argument("numbers", nargs="+", type=int, metavar="N")
@@ -968,9 +864,6 @@ def build_parser(term_obj=None):
                         help="who accepted, and where: the owner's answer to question N")
     accept.add_argument("--preview", action="store_true",
                         help="print the batch, the diffs and the block's bytes; write nothing")
-    accept.add_argument("--except", dest="excepted", action="append", default=[],
-                        metavar="N.K",
-                        help="leave statement N.K out of its ADR; it goes to a new draft")
 
     reject = add_verb("reject", parents=[ledger],
                       help="a format-2 ledger's draft frozen as rejected")
@@ -1380,9 +1273,6 @@ def dispatch2(args, path, out, err):
     if verb is None:
         raise Refusal("%s: %s is not built for a format-2 ledger in agentik-decisions %s"
                       % (display(path, os.getcwd()), args.verb, VERSION))
-    if args.verb == "new" and (getattr(args, "statements", None) or getattr(args, "retires",
-                                                                             None)):
-        release.refuse_statements(path, "new")  # b2 R5
     return verb(args, path, out, err)
 
 
@@ -1397,15 +1287,6 @@ def _format2_at(named):
 
 def format1_only(args, path):
     """d47 R1: `log`, `show --full` and `find --log` read a format-2 ledger alone."""
-    if args.verb == "convert":
-        # d67a R2: only an import makes an ADR that converts
-        raise Refusal("%s: convert drafts the conversion of an imported ADR, which only a "
-                      "format-2 ledger holds; this one is format 1, and `agentik decisions "
-                      "migrate --plan` shows its import" % display(path, os.getcwd()))
-    if args.verb == "new" and (args.area is not None or args.statements or args.retires):
-        raise Refusal("%s: new --area, --statement and --retires draft an ADR, which only a "
-                      "format-2 ledger holds; this one is format 1; nothing written"
-                      % display(path, os.getcwd()))
     if args.verb == "ask" and any(isinstance(n, str) for n in args.numbers):
         raise Refusal("%s: ask P<n> asks about a preference, which only a format-2 ledger "
                       "holds; this one is format 1" % display(path, os.getcwd()))
@@ -1413,7 +1294,7 @@ def format1_only(args, path):
     if writes:
         raise Refusal("%s: %s writes a format-2 ledger; this one is format 1, where `new` "
                       "asks and `answer` records" % (display(path, os.getcwd()), writes))
-    asked = args.verb if args.verb in ("log", "statements") else "show --full" if getattr(args, "full", False) \
+    asked = args.verb if args.verb == "log" else "show --full" if getattr(args, "full", False) \
         else "show --json" if args.verb == "show" and getattr(args, "json", False) \
         else "find --log" if getattr(args, "in_log", False) else None
     if asked:
@@ -1433,7 +1314,7 @@ VERBS = {"show": cmd_show, "find": cmd_find, "new": cmd_new, "ask": cmd_ask,
          "backlog": cmd_backlog, "questions": cmd_questions, "reply": cmd_reply,
          "expire": cmd_expire,
          "analyze": cmd_analyze, "audit": cmd_audit, "migrate": migrate.cmd_migrate,
-         "convert": convert.cmd_convert, "log": format2.cmd_log, "rows": cmd_rows,
+         "log": format2.cmd_log, "rows": cmd_rows,
          "describe": cmd_describe, "install-cli": cmd_install_cli}
 # d47 R1: the verbs of a format-2 ledger. s4f1 R1: `log` reads a format-2 ledger alone, and
 # `format1_only` refuses it on format 1 before VERBS is read; it is in the help lists all
@@ -1443,13 +1324,11 @@ VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.
           "accept": format2.cmd_accept, "reject": format2.cmd_reject,
           "new": format2_questions.cmd_new, "answer": format2_questions.cmd_answer,
           "ask": format2_ask.cmd_ask, "prefer": format2_prefs.cmd_prefer,
-          "prefs": format2_prefs.cmd_prefs, "convert": convert.cmd_convert,
-          "statements": export.cmd_statements,  # b1 R1
-          "release": release.cmd_release,  # b2 R1
+          "prefs": format2_prefs.cmd_prefs,
           "audit": cmd_audit}  # c7 R2: `audit` reads a format-2 ledger too
 # d53 R1: format 1's `answer` names where its entry lands, as argparse once required
 LANDS_REQUIRED = "one of the arguments --area --amends --no-entry is required"
 # d48: the verbs that write a format-2 ledger, in no help list as `log` is in none
-WRITES2 = ("propose", "accept", "reject", "release")
+WRITES2 = ("propose", "accept", "reject")
 # d55 R1: the preferences' verbs, refused on a format-1 ledger with `propose`'s sentence
 PREFS2 = ("prefer", "prefs")

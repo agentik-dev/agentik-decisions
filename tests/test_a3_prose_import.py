@@ -81,13 +81,6 @@ class R2Status(Imported):
                          ["accepted", "accepted", "accepted", "superseded"])
         self.assertEqual(adrlog.lint(self.folder), [])
 
-    def test_r2_convert_refuses_an_adr_imported_in_prose(self):
-        self.run_import()
-        said = self.refused("convert", "1", "--draft")
-        self.assertIn("convert: ADR 1 is accepted, and only an imported ADR converts; nothing "
-                      "written", said)
-
-
 class R2Folder(Folder):
     """R2 on a hand-built folder: an import with `N.0`, one in prose, one superseded."""
 

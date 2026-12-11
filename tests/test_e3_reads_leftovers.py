@@ -117,7 +117,7 @@ class R2(D47Base):
                 self.assertNotIn("\x1b", err)
                 code, out, err = self.run_cli("log", value)
                 self.assertEqual((code, out), (2, ""), err)
-                self.assertIn("log: %s is neither" % shown, flat(err))
+                self.assertIn("log: %s is no ADR number N" % shown, flat(err))
                 self.assertNotIn("\x1b", err)
 
 

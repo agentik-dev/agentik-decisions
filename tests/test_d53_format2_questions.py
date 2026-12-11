@@ -107,13 +107,6 @@ class Dispatch(Fixture):
         self.ok("init")
         return repo
 
-    def test_r1_format1_refuses_the_new_flags(self):
-        repo = self.format1()
-        for extra in (["--statement", S1], ["--area", "Transport"], ["--retires", "3.1"]):
-            with self.subTest(extra=extra):
-                said = self.refused(repo, *new_argv(extra=extra))
-                self.assertIn("only a format-2 ledger holds", said)
-
     def test_r1_format1_answer_needs_a_landing_flag(self):
         repo = self.format1()
         self.ok(*new_argv())

@@ -23,7 +23,7 @@ the answered line alone. Every outcome removes block N and writes its files by o
 import difflib
 import os
 
-from . import adr, adrlog, ask, format2, questions
+from . import adr, ask, format2, questions
 from .answer import pick, since
 from .common import Refusal, commit_texts, held, read_text, records_of
 from .ledger import display
@@ -55,41 +55,6 @@ def _records(path, verb):
     return home, os.path.join(home, ask.QUESTIONS)
 
 
-def _drafting(args):
-    """(area, statements, retires) of R3's flags, each on one line, or None without them."""
-    statements, retires = args.statements or [], args.retires or []
-    if args.area is None:
-        if statements or retires:
-            raise Refusal("new: --statement and --retires draft ADR N, which needs --area A; "
-                          "nothing written")
-        return None
-    if not statements and not retires:
-        raise Refusal("new: --area drafts ADR N and needs at least one --statement or "
-                      "--retires; nothing written")
-    area = format2.one_line(args.area, "new", "--area")
-    return (area, [format2.one_line(s, "new", "--statement") for s in statements],
-            [format2.one_line(r, "new", "--retires") for r in retires])
-
-
-def _drafted(path, number, title, context, drafting, rules):
-    """(path, text, Adr) of draft `number`, or a Refusal holding each sentence of
-    `adr.parse` or `adrlog.check_accept` against the ledger's present state."""
-    area, statements, retires = drafting
-    decision = ["- %d.%d %s" % (number, k, s) for k, s in enumerate(statements, 1)]
-    decision += ["- retires %s" % r for r in retires]
-    text = draft_text(number, title, area, ask.today(), context, decision)
-    try:
-        parsed = adr.parse(text)
-    except adr.Malformed as exc:
-        raise Refusal("new: draft ADR %d: %s. Nothing written." % (number, exc))
-    folder = format2.folder_of(path)
-    refusals = adrlog.check_accept(format2._state(folder, "new"), parsed, rules)
-    if refusals:
-        raise Refusal("new: %s Nothing written." % " ".join(refusals))
-    name = "%04d-%s.md" % (number, format2.slug(title))
-    return os.path.join(folder, format2.DRAFTS, name), text, parsed
-
-
 def warn(err, verb, parsed, codes):
     """R3: `adr.precise`'s warnings and the session codes of each statement, on `err`,
     worded as `accept --preview` words them."""
@@ -106,32 +71,17 @@ def warn(err, verb, parsed, codes):
 
 
 def cmd_new(args, path, out, err):
-    """R2, R3: question N in the question file; with `--area`, draft ADR N beside it."""
+    """R2: question N in the question file. c3 R2: `new` drafts no ADR."""
     title, parts, options, report = ask.question_parts(args, path)
-    drafting = _drafting(args)
-    rules, codes = [], []
-    if drafting is not None:
-        format2.main_tree_only(path, "new")
-        rules, codes = format2.vocabulary(path)
     home, asked = _records(path, "new")
-    draft, parsed = None, None
     with held(os.path.join(home, ask.LOCK), ask.NEW_WAIT, err):
         old = read_text(asked) if os.path.exists(asked) else ask.FRESH
         ask.check_open(old, asked)
         number = format2.next_number(path)
         texts = [(asked, ask.insert_question(old, ask.question(number, title, parts, options,
                                                                 report)))]
-        if drafting is not None:
-            context = context_of(parts["stands"], parts["choice"], options)
-            draft, text, parsed = _drafted(path, number, heading_of(title), context,
-                                           drafting, rules)
-            texts.append((draft, text))
-        _committed(texts, os.path.dirname(draft) if draft else None)
-    if parsed is not None:
-        warn(err, "new", parsed, codes)
-    out.write("new: %d, `## %d. %s` in %s%s\n" % (
-        number, number, title, display(asked),
-        "; draft ADR %d at %s" % (number, display(draft)) if draft else ""))
+        _committed(texts, None)
+    out.write("new: %d, `## %d. %s` in %s\n" % (number, number, title, display(asked)))
     return 0
 
 

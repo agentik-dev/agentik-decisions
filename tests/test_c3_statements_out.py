@@ -371,3 +371,41 @@ class R1Refusal(Base):
         self.assertEqual(adr.parse(left).prose, format2.PROSE_PLACEHOLDER)
         self.assertIn(format2_questions.DRAFTED % "Yes", left)
         self.assertNotIn("operations", format2_questions.DRAFTED)
+
+
+class R2Verbs(Base):
+    """R2: `convert`, `statements` and `release` leave the parser and the help tables; so do
+    `accept --except`, `new --statement`, `new --retires`, `new --area` and `log N.K`."""
+
+    def test_r2_the_verbs_exit_2_as_unknown(self):
+        ask = ("--title", "T", "--stands", "S", "--choice", "C", "--option", "A: a",
+               "--option", "B: b", "--recommend", "A")
+        for argv in (("convert", "4", "--draft"), ("statements", "--export", "x.json"),
+                     ("release", "x.json"), ("accept", "1", "--preview", "--except", "1.1"),
+                     ("new",) + ask + ("--area", "Queue"), ("new",) + ask + ("--statement", "x"),
+                     ("new",) + ask + ("--retires", "1.1")):
+            with self.subTest(argv=argv[:2]):
+                self.assertEqual(verb(self.ledger, *argv)[0], 2)
+
+    def test_r2_the_help_tables_name_none(self):
+        from decisions import cli
+        grouped = {name for _group, names, _summary in cli.GROUPS for name in names}
+        for name in ("convert", "statements", "release"):
+            with self.subTest(name=name):
+                self.assertNotIn(name, grouped)
+                for table in (cli.SUMMARY, cli.DETAIL, cli.EXITS, cli.VERBS, cli.VERBS2):
+                    self.assertNotIn(name, table)
+                self.assertNotIn(name, cli.WRITES2)
+
+    def test_r2_new_help_names_no_removed_flag(self):
+        code, out, err = verb(self.ledger, "new", "--help")
+        self.assertEqual(code, 0, err)
+        for flag in ("--statement", "--retires", "--area"):
+            self.assertNotIn(flag, out)
+        self.assertIn("--recommend", out)
+
+    def test_r2_log_takes_no_statement(self):
+        code, _out, err = verb(self.ledger, "log", "1.1")
+        self.assertEqual(code, 2)
+        self.assertIn("log: `1.1` is no ADR number N", err)
+

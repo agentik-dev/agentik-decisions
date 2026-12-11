@@ -25,8 +25,8 @@ CUT_TAILS = ("CLAUDE", "OPEN-QUESTIONS", "NICE_TO_HAVE", "history/NICE-overflow"
 # group, the count 28, and its entry in describe's verbs. b2 R1: `release` joins the same way,
 # the count 29. c1 R1: `trace` and `milestone` leave, the count 27
 PIN_UNCHANGED = {
-    ("help",): "14b7b0519e379d5ac30c0ceda6aa6a0f2e0358d64783b2cb53ec37abe87d7f8d",
-    ("describe", "--json"): "ce95a269e2172ece3b18c128cde789b3c58943d74c0bb252123e7b47faea422d",
+    ("help",): "fb1cd0f33cfa7928000fb4ac9866c2a93bb00d4ee533b44c873c5f90a6660fb1",
+    ("describe", "--json"): "75d047fa2ffce4e4eceea44ce934f56de97294e1a7d21ee10735be5ac7e001f7",
 }
 # The verb pages and `help all` are argparse's text, which differs between Python 3.9 and
 # 3.12; so the pin is held on their sources: sha256 of the repr of each table at e73ff34.
@@ -35,9 +35,9 @@ PIN_UNCHANGED = {
 # ledger's lines with no number. c1 R1: each table without `trace` and `milestone`, and
 # `log` without --milestone
 PIN_SOURCES = {
-    "DETAIL": "a8d7e1cc3fb0423d2686306a021eb152a2dd5b663e2765d92f63fba47408d347",
-    "EXITS": "d8474f4e26448272fa00dc2ba5da4c292374110fe6e75cdf6da494dd41a03c26",
-    "GROUPS": "7fe2b29556d8975d555df42b40e624579779facdb7a6824764d8a44ec8a6f5e5",
+    "DETAIL": "a3ba8d3e5faf3ab66eccf878bec1ce65e17d421b4c2cf638695aa9f702edca0e",
+    "EXITS": "03a66c2733e89458577d5928f5f30f3d00c16675680e76e90721b485fb26e8f9",
+    "GROUPS": "52ff3568b0b90892472d79f931686ff6218f8d7ea11663c68574517e2df3ca57",
 }
 
 
@@ -108,7 +108,7 @@ class GroupSummaries(Hermetic):
     def test_r1_the_group_pages_hold_every_verb(self):
         pages = self.pages()
         self.assertEqual(sorted(pages), sorted(parser_verbs()))
-        self.assertEqual(len(pages), 27)  # b1 R1: `statements` joins; b2 R1: `release`; c1 R1
+        self.assertEqual(len(pages), 24)  # c3 R2: convert, statements and release leave
 
     def test_r1_no_summary_ends_inside_a_name_an_id_or_a_sentence(self):
         for verb, (_, summary) in self.pages().items():

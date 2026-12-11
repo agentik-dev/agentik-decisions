@@ -1035,15 +1035,14 @@ def _context(event, state):
 
 
 def cmd_log(args, path, out, err):
-    """R9: the log's events, oldest first; those naming ADR N or a statement of it; statement
-    N.K's adding and removing events, each with its ADR's context; an area's ADRs. d62 R7:
+    """R9: the log's events, oldest first; those naming ADR N; an area's ADRs. d62 R7:
     the milestone lines print in the first form alone; c1 R4: `--milestone` left."""
     folder = folder_of(path)
     state = _read(folder, "log")
     target, area = args.target, args.area
     if target is not None and area is not None:
-        raise Refusal("log: name N, N.K or --area, not two of them")
-    # d62 R2: `log N`, `log N.K` and `log --area` read the ADR events alone; s4f1 R2: by
+        raise Refusal("log: name N or --area, not both")
+    # d62 R2: `log N` and `log --area` read the ADR events alone; s4f1 R2: by
     # date, then in file order within a date
     events = by_date(event for _line, event in adrlog.adr_events(state.events))
     lines = []
@@ -1066,23 +1065,8 @@ def cmd_log(args, path, out, err):
             _archived(folder, number)
             raise Refusal(_no_adr(folder, number, "log"))
         lines = [event_line(e, state) for e in events if _names(e, number)]
-    elif adr.IDENT.match(target.strip()):
-        ident = target.strip()
-        number = int(ident.split(".")[0])
-        parsed = state.adrs.get(number)
-        if parsed is None and number not in _drafts(folder):
-            _archived(folder, number)  # review r1 N1: as `log N` points at the archive
-        # d67b R6: a converted ADR's file no longer adds its N.0, which the log keeps
-        if parsed is None or (ident not in parsed.adds and not (
-                number in state.converted and ident == "%d.0" % number)):
-            raise Refusal("log: no ADR in %s adds the statement %s" % (_named(folder, folder),
-                                                                        ident))
-        for key in ("adds", "retires"):
-            for event in events:
-                if ident in event.get(key, []):
-                    lines += [event_line(event, state)] + _context(event, state)
     else:
-        raise Refusal("log: %s is neither an ADR number N nor a statement N.K" % quoted(target))
+        raise Refusal("log: %s is no ADR number N" % quoted(target))
     out.writelines(line + "\n" for line in lines)
     return 0
 
@@ -1528,14 +1512,6 @@ def named_twice(numbers):
             if numbers.count(n) > 1]
 
 
-def released_sentence(number, state):
-    """b2 R5: why draft `number`, which holds operations, cannot enter the released ledger
-    `state`: the sentence names its first release line and `agentik spec propose`."""
-    return ("ADR %d holds operations, and this ledger was released at %s:%d, so it holds no "
-            "statement; write the statement with `agentik spec propose`."
-            % (number, adrlog.LOG, min(at for at, _e in state.released.values())))
-
-
 class Batch:
     """R5: the drafts `numbers` checked in turn, each against the state the ones before it
     leave. `items` [(number, draft path, text, Adr)]; `before` and `after` the states;
@@ -1577,10 +1553,6 @@ class Batch:
             if parsed.number != number or not name.startswith("%04d-" % number):
                 self.refusals.append("The draft %s must hold ADR %d and be named "
                                      "%04d-<slug>.md." % (display(draft), number, number))
-                continue
-            if state.released and parsed.prose is None:
-                # b2 R5: a released ledger holds no statement; agentik-spec takes them
-                self.refusals.append(released_sentence(number, state))
                 continue
             # stage A fix 1 (N2): an ADR of this batch is not in force yet
             found = adrlog.check_accept(state, parsed, rules, batch=set(numbers))
@@ -1636,19 +1608,15 @@ def _log_text(folder, events):
 
 def cmd_accept(args, path, out, err):
     """R5, R6: the owner's acceptance of drafts `numbers`, all or none; `--preview` prints
-    the batch and writes nothing. d54 R3: each `--except N.K` is cut from its draft before
-    the check, and the statements cut from an ADR go to one new draft, in the same write."""
+    the batch and writes nothing."""
     from .ask import today
     rules, codes = vocabulary(path)
-    excepted = list(getattr(args, "excepted", None) or ())
     if args.preview:
         if args.source is not None:
             raise Refusal("accept: --preview writes nothing, so it takes no --source")
         _sound(path, "accept")
-        cut = Cut(path, args.numbers, excepted)
-        batch = Batch(path, cut.numbers, "accept", rules, today(), cut.texts)
-        preview(path, batch, codes, out, cut.listed)
-        cut.say(out)
+        batch = Batch(path, args.numbers, "accept", rules, today())
+        preview(path, batch, codes, out)
         _warn(err, "accept", preference_warnings(path, _batch_adrs(batch), "accept"))
         return 0
     if args.source is None:
@@ -1659,22 +1627,17 @@ def cmd_accept(args, path, out, err):
     with _lock(path, "accept", err):
         _sound(path, "accept")
         date = today()
-        cut = Cut(path, args.numbers, excepted)
-        batch = Batch(path, cut.numbers, "accept", rules, date, cut.texts)
+        batch = Batch(path, args.numbers, "accept", rules, date)
         if batch.refusals:
             raise Refusal("accept: %s Nothing written." % " ".join(batch.refusals))
         warnings = preference_warnings(path, _batch_adrs(batch), "accept")
         texts, staged = accepted_texts(path, batch, source, date)
-        drafts = cut.drafts(path, batch, rules, date)
-        commit_texts(texts + [(draft, text) for draft, text, _lines in drafts])
+        commit_texts(texts)
         for _number, draft, _text, _parsed in batch.items:
             _unlink(draft, "accept", err)
     _said(out, "accept", path, staged)
     recorded(out, batch)
     _warn(err, "accept", warnings)
-    for _draft, _text, lines in drafts:
-        out.writelines(line + "\n" for line in lines)
-    cut.say(out)
     from .render import gate_said
     gate_said(out, "accept", list_gates(path, err, "accept", preferences=True))  # b3 R1
     return 0
@@ -1687,128 +1650,6 @@ def _batch_adrs(batch):
 
 def _warn(err, verb, warnings):
     err.writelines("%s: warning: %s\n" % (verb, warning) for warning in warnings)
-
-
-EXCEPT_NONE = ("accept: --except %s names no statement that a draft of the batch adds; "
-               "nothing written")
-LEFT_OUT = "%s %s %s left out of ADR %d at its acceptance on %s."
-
-
-class Cut:
-    """d54 R3: the drafts `numbers` with each `--except N.K` line cut. `texts` {N: the cut
-    text}; `numbers` the ADRs still accepted; `empty` the ADRs left with no added statement, whose
-    drafts stay as they are; `left` [(N, N.K, the line's text after `- N.K`, sentence)];
-    `retired` {N: [each `retires A.B` line the new draft takes]}; `listed` [(first, rest)]
-    of each `left in a draft:` line of the preview, in the batch's order."""
-
-    def __init__(self, path, numbers, excepted):
-        twice = named_twice(numbers)
-        if twice:
-            # c6 R1: a number named twice is refused before any fault of a cut
-            raise Refusal("accept: %s Nothing written." % " ".join(twice))
-        folder = folder_of(path)
-        self.texts, self.empty, self.left, self.titles = {}, [], [], {}
-        self.retired, self.listed = {}, []
-        named = []
-        for raw in excepted:
-            match = adr.IDENT.match(raw.strip())
-            if not match:
-                raise Refusal("accept: --except %r is not a statement identifier N.K; "
-                              "nothing written" % raw)
-            if match.group(0) not in named:
-                named.append(match.group(0))
-        parsed, faults = {}, {}
-        for number in dict.fromkeys(numbers) if named else ():
-            draft = _draft_of(folder, number, "accept")
-            if draft is None:
-                continue
-            try:
-                text = _bytes_text(draft)
-                parsed[number] = (text, adr.parse(text))
-            except Refusal as exc:
-                faults[number] = str(exc)
-            except adr.Malformed as exc:
-                faults[number] = exc.at(display(draft))
-        for ident in named:
-            number = int(ident.split(".")[0])
-            if number in faults:
-                # s4f2 R5: the draft's own fault, not a statement it lacks
-                raise Refusal("accept: --except %s: ADR %d: %s. Nothing written."
-                              % (ident, number, faults[number]))
-            if number not in parsed or ident not in parsed[number][1].adds:
-                raise Refusal(EXCEPT_NONE % ident)
-        for number, (text, adr_) in parsed.items():
-            ops = [op for op in adr_.operations if op.adds in named]
-            if not ops:
-                continue
-            lines = adr._lines(text)
-            gone = {op.line - 1 for op in ops}
-            # s4f2 R5: a `retires A.B` line is no kept statement's, so it goes with the cut
-            # ones; a `(rewords A.B)` or `(replaces A.B)` stays with its own statement
-            retires = [op for op in adr_.operations if op.kind in ("retires", "unbuilt")]
-            retired = [adr._bare(lines[op.line - 1]).rstrip()[len("- "):] for op in retires]
-            if len(ops) == len(adr_.adds):      # d54 N1: removals alone are not accepted
-                self.empty.append(number)
-                # s4f2 R5, c6 R2: its draft stays as it is, `retires` lines and all
-                self.listed += [(op.adds, op.sentence) for op in ops] + [
-                    tuple(line.split(" ", 1)) for line in retired]
-                continue
-            gone |= {op.line - 1 for op in retires}
-            self.texts[number] = "".join(l for i, l in enumerate(lines) if i not in gone)
-            self.titles[number] = adr_
-            self.left += [(number, op.adds, adr._bare(lines[op.line - 1]).rstrip()[
-                len("- %s" % op.adds):], op.sentence) for op in ops]
-            self.retired[number] = retired
-            self.listed += [(op.adds, op.sentence) for op in ops] + [
-                tuple(line.split(" ", 1)) for line in self.retired[number]]
-        self.numbers = [n for n in numbers if n not in self.empty]
-        if not self.numbers:
-            raise Refusal("accept: every ADR of the batch is left with no added statement; "
-                          "nothing written")
-
-    def drafts(self, path, batch, rules, date):
-        """[(path, text, [each `Left in draft ADR M:` line])]: one new draft for each ADR
-        a statement was cut from, numbered from `next_number`, each one that `accept` takes on
-        the state `batch` leaves; a Refusal when one would not be."""
-        from .format2_questions import draft_text
-        made, number = [], next_number(path)
-        for adr_number in sorted(self.titles):
-            source = self.titles[adr_number]
-            mine = [item for item in self.left if item[0] == adr_number]
-            idents = [ident for _n, ident, _rest, _s in mine]
-            said = LEFT_OUT % ("Statement" if len(idents) == 1 else "Statements",
-                               ", ".join(idents[:-1]) + " and " + idents[-1]
-                               if len(idents) > 1 else idents[0],
-                               "was" if len(idents) == 1 else "were", adr_number, date)
-            context = source.sections.get("Context", "").strip()
-            context = "%s\n\n%s" % (context, said) if context else said
-            decision = ["- %d.%d%s" % (number, k, rest)
-                        for k, (_n, _ident, rest, _s) in enumerate(mine, 1)] + [
-                "- " + line for line in self.retired.get(adr_number, ())]
-            text = draft_text(number, source.title, source.area, date, context, decision)
-            # review r1 N3: the leftover draft names the preferences its source named
-            text = with_after_source(text, [(key, ", ".join(getattr(source, name)))
-                                            for key, name in adr.PREFERENCE_KEYS
-                                            if getattr(source, name)])
-            refused = adrlog.check_accept(batch.after, adr.parse(text), rules)
-            if refused:
-                raise Refusal("accept: the draft for the statements left out of ADR %d would "
-                              "be refused: %s Nothing written." % (adr_number, " ".join(refused)))
-            place = os.path.join(folder_of(path), DRAFTS, "%04d-%s.md" % (number,
-                                                                         slug(source.title)))
-            made.append((place, text, ["Left in draft ADR %d: %d.%d (was %s) %s"
-                                       % (number, number, k, ident, sentence)
-                                       for k, (_n, ident, _r, sentence) in enumerate(mine, 1)]
-                         + ["Left in draft ADR %d: %s (was in ADR %d)" % (number, line,
-                                                                          adr_number)
-                            for line in self.retired.get(adr_number, ())]))
-            number += 1
-        return made
-
-    def say(self, out):
-        """One line for each ADR left with no added statement."""
-        out.writelines("Not accepted: ADR %d, every statement it adds left out; its draft "
-                       "stays as it is.\n" % number for number in self.empty)
 
 
 def accepted_texts(path, batch, source, date, verb="accept"):
@@ -1895,14 +1736,12 @@ def batch_text(batch, codes):
     return "".join(lines)
 
 
-def preview(path, batch, codes, out, left=()):
-    """R6: the batch as the design's section 7 shows it, then one `left in a draft:` line
-    for each statement of `left` [(N.K, sentence)] (d54 R3), then the diff of
+def preview(path, batch, codes, out):
+    """R6: the batch as the design's section 7 shows it, then the diff of
     `DECISIONS.md` and of each block, and the block's bytes; writes nothing."""
     if batch.refusals:
         raise Refusal("accept: %s Nothing written." % " ".join(batch.refusals))
     out.write(batch_text(batch, codes))
-    out.writelines("left in a draft: %s %s\n" % pair for pair in left)
     return staged_diff(path, batch.after, "accept", out)
 
 
@@ -1970,10 +1809,6 @@ def cmd_reject(args, path, out, err):
         if number in state.adrs:
             raise Refusal("reject: ADR %d's number is held already by a file in the folder. "
                           "Nothing written." % number)
-        if state.released and parsed.prose is None:
-            # stage B fix 1 (N5): a rejected file is in the folder, which a released ledger
-            # keeps free of statements, as `accept` refuses one
-            raise Refusal("reject: %s Nothing written." % released_sentence(number, state))
         moved = adr.with_status(text, "rejected")
         event = adrlog.record("reject", parsed, moved, today(), source=reason)
         after = adrlog._fold(_with(state.adrs, number, adr.parse(moved)),
