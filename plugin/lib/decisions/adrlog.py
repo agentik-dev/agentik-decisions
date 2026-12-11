@@ -117,6 +117,11 @@ def _event(path, number, raw):
         value = event.get(key, [])
         if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
             raise Unreadable(path, number, "%s must be a list of statement identifiers" % key)
+    value = event.get(SUPERSEDES, [1])
+    if not isinstance(value, list) or not value or not all(
+            _count(item) and item >= 1 for item in value):
+        # a1 R4: the ADRs an accept line supersedes
+        raise Unreadable(path, number, "supersedes must be a list of ADR numbers")
     return event
 
 
@@ -282,13 +287,14 @@ class State:
     (kind, adding_id_or_None, removing_N)}; `reworded` {old_id: {new_id}}. d62 R2:
     `milestones` {M: (title, (line, open event), (line, accept event))}, the first line of
     each kind, None where no line of that kind names M. d67b R6: `converted` {N: line} of
-    each ADR's convert line in force."""
+    each ADR's convert line in force. a1 R4: `superseded_by` {N: M} of `superseded_by`."""
 
     def __init__(self, adrs, events, live, removed, reworded):
         self.adrs, self.events = adrs, events
         self.live, self.removed, self.reworded = live, removed, reworded
         self.logged = {}
         self.converted = converted(events)
+        self.superseded_by = superseded_by(adrs, events)
         for number, event in adr_events(events):
             self.logged.setdefault(event["adr"], []).append((number, event))
         found = {}
@@ -305,10 +311,14 @@ class State:
     def status(self, number):
         """`rejected` from a reject line; `superseded` when ADR `number` added a statement
         and none is in force; else `accepted`. A number with no log line, an unlogged
-        file's among them, raises KeyError: no event decides its status."""
+        file's among them, raises KeyError: no event decides its status. a1 R4: an ADR in
+        prose is `superseded` once an accepted ADR's accept line names it in `supersedes`."""
         kinds = {event["event"] for _, event in self.logged[number]}
         if "reject" in kinds:
             return "rejected"
+        prose = self.adrs.get(number)
+        if prose is not None and prose.prose is not None:
+            return "superseded" if number in self.superseded_by else "accepted"
         if number in self.converted:
             # d67b R6: accepted while one of its statements is in force, one with none
             # superseded
@@ -610,7 +620,17 @@ def _against_the_log(adrs, texts, events, broken):
         problem = _listed(event, parsed, at)
         if problem:
             problems.append(problem)
+        if event["event"] == "accept" and parsed is not None and \
+                set(event.get(SUPERSEDES, ())) != set(parsed.supersedes):
+            # a1 R4: an accept line supersedes what its file's `supersedes` names
+            problems.append("ADR %d: %s:%d lists supersedes %s, where its file supersedes %s"
+                            % (parsed.number, LOG, at, _numbered(event.get(SUPERSEDES, ())),
+                               _numbered(parsed.supersedes)))
     return problems
+
+
+def _numbered(numbers):
+    return ", ".join("ADR %d" % n for n in sorted(numbers)) if numbers else "none"
 
 
 def _convert_lines(number, at, events, converts):
