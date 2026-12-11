@@ -18,6 +18,9 @@ from tests.test_b2_release import Cli, released_texts, text_of
 from tests.hermetic import REPO
 from tests.test_d48_format2_writes import on_day
 
+# s4f8 R3: the source of a release line whose ADR took its text from the archive
+ARCHIVED = "/".join(("decisions", adrlog.ARCHIVE, format2.LEDGER_NAME))
+
 
 class Fixture(Cli, Full):
     """b1's `Full` fixture: statements of every kind, an imported ADR, milestone 0."""
@@ -247,7 +250,7 @@ class F5Lint(Fixture):
     def test_f5_blanks_in_a_source_are_one_space(self):
         self.released_with("the\towner's\n batch")
         self.assertEqual({e["source"] for _a, e in adrlog.fold(
-            self.path("decisions")).released.values()}, {"the owner's batch"})
+            self.path("decisions")).released.values()}, {"the owner's batch", ARCHIVED})
 
     def released_with(self, source):
         code, out, err = self.release(self.file(released_texts(self), source=source))

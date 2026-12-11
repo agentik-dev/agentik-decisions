@@ -375,8 +375,10 @@ def cmd_release(args, path, out, err):
     with its decision in prose and no coverage section, one release line per ADR in number
     order, then `DECISIONS.md` and the block rendered. `--preview` prints each ADR's number,
     status and the source of its text, and each block's bytes before and after beside its
-    ceiling, and writes nothing."""
+    ceiling, and writes nothing. s4f8 R1: `--preview` resolves the records folder as the
+    write's lock does, and refuses alike where it cannot, without taking the lock."""
     if args.preview:
+        common.records_of(os.path.dirname(os.path.abspath(path)), VERB, write=True)
         return _release(args, path, out, err)
     format2.main_tree_only(path, VERB)
     with format2._lock(path, VERB, err):
@@ -391,11 +393,21 @@ def _release(args, path, out, err):
     source, given = load(args.file)
     state = format2._read(folder, VERB)
     items = plan(folder, state, given, args.file)
+    if not items:
+        # s4f8 R4: one line, no write, and no command of the store check
+        out.write("%s: no ADR holds operations, so there is nothing to release; nothing "
+                  "written\n" % VERB)
+        return 0
     date, adrs, events = today(), dict(state.adrs), []
-    for number, status, _text, _origin, new in items:
+    # s4f8 R3: the text of an ADR from the archive names the archive file as its source,
+    # relative to the ledger's folder
+    archive = format2._named(folder, os.path.join(folder, adrlog.ARCHIVE, format2.LEDGER_NAME))
+    for number, status, _text, origin, new in items:
         adrs[number] = adr.parse(new)
         events.append({"event": VERB, "adr": number, "date": date,
-                       "digest": adr.digest(new), "status": status, "source": source})
+                       "digest": adr.digest(new), "status": status,
+                       "source": archive.replace(os.sep, "/") if origin == FROM_ARCHIVE
+                       else source})
     after = adrlog._fold(adrs, state.events + events)
     text = read_text(path)
     sizes = measured(path, text, state, after)

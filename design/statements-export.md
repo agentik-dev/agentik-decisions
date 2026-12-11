@@ -68,7 +68,7 @@ A ledger released by `agentik decisions release` holds one `release` line per AD
 
 ## A removed statement: `removed[]`
 
-`id` (string); `how` (string): `rewords`, `replaces`, `retires` or `unbuilt`; `by` (integer): the ADR whose file removed it, the converted ADR for an imported `N.0`; `into` (array of strings): the statement that rewords or replaces it, every statement a converted ADR adds for its `N.0`, or none for a retired one.
+`id` (string); `how` (string): `rewords`, `replaces`, `retires` or `unbuilt`; `by` (integer): the ADR whose file removed it, the converted ADR for an imported `N.0`; `into` (array of strings): the statement that rewords or replaces it, every statement a converted ADR adds for its `N.0`, or none for a retired one. An imported `N.0` whose converted ADR adds no statement is `retires`, with `by` that ADR (0.49.5).
 
 ## An example
 
