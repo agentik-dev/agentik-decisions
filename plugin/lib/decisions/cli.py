@@ -1496,8 +1496,7 @@ VERBS = {"show": cmd_show, "find": cmd_find, "new": cmd_new, "ask": cmd_ask,
          "expire": cmd_expire,
          "analyze": cmd_analyze, "audit": cmd_audit, "migrate": migrate.cmd_migrate,
          "convert": convert.cmd_convert, "log": format2.cmd_log, "rows": cmd_rows,
-         "describe": cmd_describe, "install-cli": cmd_install_cli,
-         "statements": export.cmd_statements}
+         "describe": cmd_describe, "install-cli": cmd_install_cli}
 # d47 R1: the verbs of a format-2 ledger. s4f1 R1: `log` reads a format-2 ledger alone, and
 # `format1_only` refuses it on format 1 before VERBS is read; it is in the help lists all
 # the same
