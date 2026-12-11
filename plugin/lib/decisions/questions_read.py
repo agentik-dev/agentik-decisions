@@ -124,14 +124,46 @@ def read_repo(repo):
         return None, UNREADABLE
     parsed = questions.parse(text)
     dates = proposed_dates(os.path.join(repo, ledger.NAME))
+    kept = imported_kept(repo)
+    if kept is not None:
+        dates = kept[0]
     decided = bullets(parsed.decided)
     now = today()
     stamps = [d for line in decided for d in STAMP.findall(line) if is_day(d) and d <= now]
     return {"repo": repo, "file": os.path.realpath(path),
             "questions": [question(b, parsed.problems, dates) for b in parsed.blocks],
-            "answered": len(bullets(parsed.answered)),
+            "answered": len(bullets(parsed.answered)) + (kept[1] if kept else 0),
             "decided": {"count": len(decided), "newest": max(stamps) if stamps else None},
             "problems": [{"line": n, "message": m} for n, m in parsed.problems]}, None
+
+
+def answered_lines(path):
+    """s4f3 R4: the count of the lines of `path` that start `- `; 0 when it is absent or
+    cannot be read."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return sum(1 for line in handle if line.startswith("- "))
+    except (OSError, UnicodeDecodeError):
+        return 0
+
+
+def imported_kept(repo):
+    """s4f3 R4: for a format-2 ledger at REPO/DECISIONS.md, ({N: Proposed date} of the
+    format-1 ledger `migrate --import` kept in `decisions/archive/`, the count of answered
+    lines in `decisions/archive/answered.md` and `decisions/answered.md`); None for any other
+    ledger, so format 1 reads as before."""
+    from . import format2  # it imports much of the package; read late
+    try:
+        with open(os.path.join(repo, ledger.NAME), encoding="utf-8") as handle:
+            if ledger.format_of(handle.read()) != "2":
+                return None
+    except (OSError, UnicodeDecodeError):
+        return None
+    folder = os.path.join(repo, format2.FOLDER)
+    archive = os.path.join(folder, format2.ARCHIVE)
+    return (proposed_dates(os.path.join(archive, ledger.NAME)),
+            answered_lines(os.path.join(archive, format2.ANSWERED)) +
+            answered_lines(os.path.join(folder, format2.ANSWERED)))
 
 
 def loose_problems(view):

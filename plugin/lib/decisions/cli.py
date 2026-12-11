@@ -82,7 +82,8 @@ find WORD
     `N Title (area or section)` for each entry whose title or body holds WORD, ignoring
     case: the area for an entry in force, else its section; `L<line> <heading> (legacy)`
     for a block below the legacy marker that holds it; on a format-2 ledger, also each
-    block of the archive's legacy text that holds it""",
+    block of the archive's legacy text, and each line with no number of the archived
+    ledger, a superseded line among them, that holds it""",
     "new": """\
 new --title T --stands S --choice C --option "L: E" ... --recommend R [--report P]
     the four-part question in OPEN-QUESTIONS.md, 2 to 4 options the first recommended, and
