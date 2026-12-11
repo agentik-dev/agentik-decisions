@@ -9,6 +9,8 @@ made under a temp dir."""
 import os
 import shutil
 
+from decisions import adrlog
+from tests.test_a1_prose_store import P13, P20, Flow
 from tests.test_d64_migrate_plan import E1, E3, E6
 from tests.test_d65_migrate_import import Base as ImportBase
 from tests.test_d67a_coverage_draft import FRONT, SENTENCE1, SENTENCE2
@@ -83,3 +85,26 @@ class F2Import(ImportBase):
                               % start, said)
                 self.assertIn("nothing written", said)
                 self.assertFalse(os.path.exists(self.path("decisions")))
+
+
+class F3Batch(Flow):
+    """N2: `accept` refuses a `supersedes` that names an ADR of the same batch, in either
+    order, since that ADR is not in force; nothing is written."""
+
+    def test_f3_a_batch_where_one_supersedes_another(self):
+        first = self.proposed("Spool files are kept", P13)
+        second = self.proposed("Spool files are removed", P20, supersedes=first)
+        for order in ((first, second), (second, first)):
+            with self.subTest(order=order):
+                said = self.refused(self.repo_, "accept", *[str(n) for n in order],
+                                    "--source", "s")
+                self.assertIn("ADR %d supersedes ADR %d, which is not in force: ADR %d is of "
+                              "this batch" % (second, first, first), said)
+                self.assertIsNone(self.placed(first))
+
+    def test_f3_a_later_accept_still_supersedes(self):
+        first = self.proposed("Spool files are kept", P13)
+        second = self.proposed("Spool files are removed", P20, supersedes=first)
+        self.ok("accept", str(first), "--source", "s")
+        self.ok("accept", str(second), "--source", "s")
+        self.assertEqual(adrlog.fold(self.decisions).status(first), "superseded")

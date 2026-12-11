@@ -1407,7 +1407,8 @@ class Batch:
                 self.refusals.append("The draft %s must hold ADR %d and be named "
                                      "%04d-<slug>.md." % (display(draft), number, number))
                 continue
-            found = adrlog.check_accept(state, parsed, rules)
+            # stage A fix 1 (N2): an ADR of this batch is not in force yet
+            found = adrlog.check_accept(state, parsed, rules, batch=set(numbers))
             if found:
                 self.refusals += found
                 continue

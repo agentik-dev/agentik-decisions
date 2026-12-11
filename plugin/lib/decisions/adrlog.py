@@ -473,10 +473,11 @@ def _follow(ident, state, seen):
     return found
 
 
-def check_accept(state, parsed, rules=None):
+def check_accept(state, parsed, rules=None, batch=()):
     """Why ADR `parsed` cannot be accepted onto `state` (R8), one sentence each, empty when
     it can. An ADR the log names already, or whose number a file in the folder holds, logged
-    or not, gets that refusal alone. `rules` is `vocab.load_vocabulary`'s result, for `adr.precise`."""
+    or not, gets that refusal alone. `rules` is `vocab.load_vocabulary`'s result, for `adr.precise`.
+    Stage A fix 1 (N2): `batch` the numbers `accept` takes at once with it."""
     number = parsed.number
     if number in state.logged:
         return ["ADR %d is in the log already." % number]
@@ -500,17 +501,18 @@ def check_accept(state, parsed, rules=None):
         if refused:
             refusals.append("Statement %s is refused: %s." % (ident, "; ".join(refused)))
     if parsed.prose is not None:
-        refusals += _prose_refusals(state, parsed)
+        refusals += _prose_refusals(state, parsed, batch)
     elif not parsed.adds and not parsed.removes:
         refusals.append("ADR %d adds no statement and removes none." % number)
     return refusals
 
 
-def _prose_refusals(state, parsed):
+def _prose_refusals(state, parsed, batch=()):
     """a1 R3: why the ADR in prose `parsed` cannot be accepted onto `state`: an empty
     `## Decision`, or one that is still propose's placeholder line; each ADR its `supersedes`
     names that no file holds, that holds operations, that an accepted ADR, one of the same
-    batch among them, supersedes already, or that is not in force."""
+    batch among them, supersedes already, or that is not in force. Stage A fix 1 (N2): an ADR
+    of `batch`, the same batch, is not in force."""
     from .format2 import PLACEHOLDER
     number, text = parsed.number, parsed.prose.strip()
     if not text:
@@ -522,7 +524,10 @@ def _prose_refusals(state, parsed):
     refusals, by = [], superseded_by(state.adrs, state.events)
     for old in parsed.supersedes:
         said = "ADR %d supersedes ADR %d, which" % (number, old)
-        if old not in state.adrs:
+        if old in batch:
+            refusals.append("%s is not in force: ADR %d is of this batch; accept it first."
+                            % (said, old))
+        elif old not in state.adrs:
             refusals.append("%s no file of the folder holds." % said)
         elif state.adrs[old].prose is None:
             refusals.append("%s holds operations; an ADR in prose supersedes an ADR in prose "
