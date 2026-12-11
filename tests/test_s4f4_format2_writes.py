@@ -15,7 +15,7 @@ import tempfile
 from decisions import adr, adrlog, render
 from tests.hermetic import REPO
 from tests.builders import Cli, Full, released_texts
-from tests.test_d48_format2_writes import DRAFTS, Base
+from tests.test_d48_format2_writes import DRAFTS, DRAFTS_PROSE, Base, in_prose
 
 GATES = os.path.join(".claude", "edit-gates")
 
@@ -164,7 +164,8 @@ class P1Union(Base):
     def merged(self, ours, theirs):
         """The log after branch `a` accepts `ours` and branch `b` accepts `theirs`, each in
         order, and `a` merges `b`: (merge exit, log lines, fold problem or None, lint)."""
-        repo = self.repo(drafts={n: DRAFTS[n] for n in (3, 5, 10)})
+        drafts = DRAFTS_PROSE if in_prose(self) else DRAFTS  # c2 R1
+        repo = self.repo(drafts={n: drafts[n] for n in (3, 5, 10)})
         self.ok("render")
         self.assertEqual(git(repo, "add", ".")[0], 0)
         self.assertEqual(git(repo, "commit", "-q", "-m", "drafts")[0], 0)

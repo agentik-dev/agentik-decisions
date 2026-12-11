@@ -13,6 +13,10 @@ from tests import test_d56_preferences_hierarchy as d56
 from tests.builders import CONVERT_SOURCE as SOURCE, D2, DATE, OWN, D67bBase as Base
 
 DOC = OWN % ""
+# c2 R1: DOC in prose
+PROSE_DOC = DOC.replace("- 9.1 `spoold` MUST read its limits from `spoold.conf`.",
+                        "`spoold` reads its limits from `spoold.conf`.")
+assert PROSE_DOC != DOC
 TEN = "0009-limits-as-set.md"
 
 
@@ -112,7 +116,7 @@ class N2(unittest.TestCase):
 class R3(Base):
     """R3: every `*.md` of `proposed/` is numbered; `with_status` takes bytes."""
     # c2 R1: the prose tests, on the prose form of the shared fixture
-    PROSE = ("test_r3_a_draft_of_any_name", "test_r3_a_draft_with_no_number_anywhere")
+    PROSE = ("test_r3_a_draft_with_no_number_anywhere",)
 
     def test_r3_a_draft_of_any_name(self):
         self.converted_setup()
@@ -151,9 +155,9 @@ class R4(d56.Fixture):
 
     def test_r4_an_identifier_twice(self):
         with self.assertRaises(adr.Malformed) as caught:
-            adr.parse(fronted(DOC, "drawn-from: P1, tree:P2, P1"))
+            adr.parse(fronted(PROSE_DOC, "drawn-from: P1, tree:P2, P1"))
         self.assertEqual(caught.exception.message, "drawn-from names P1 twice")
-        self.assertEqual(adr.parse(fronted(DOC, "drawn-from: P1, tree:P1")).drawn_from,
+        self.assertEqual(adr.parse(fronted(PROSE_DOC, "drawn-from: P1, tree:P1")).drawn_from,
                          ("P1", "tree:P1"))
 
     def test_r4_prefs_prints_the_repo_line_with_none_above(self):

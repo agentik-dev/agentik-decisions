@@ -81,9 +81,6 @@ class R2Marker(Repo):
 class R3Drafts(Repo):
     """R3: `render --lint` and `--check` read each draft with the text checks of `accept
     --preview`."""
-    # c2 R1: the prose tests, on the prose form of the shared fixture
-    PROSE = ("test_r3_a_precise_draft_passes",)
-
     def test_r3_two_keywords_fail_the_lint_and_the_check(self):
         self.ok("render")
         self.draft(20, TWO)

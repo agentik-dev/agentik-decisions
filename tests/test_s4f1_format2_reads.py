@@ -10,7 +10,7 @@ import subprocess
 
 from decisions import adr, adrlog
 from tests.test_d45_format_guard import snapshot
-from tests.test_d46_adr_log import S91, make
+from tests.test_d46_adr_log import S91, make, prose
 from tests.test_d47_format2_reads import Base as D47Base
 from tests.test_d48_format2_writes import S101, S102, Base as D48Base
 from tests.test_d66_archive_readers import OLD_RULE, Base as D66Base
@@ -117,7 +117,7 @@ class R2(D47Base):
         self.repo()
         for number, date in ((24, "2027-1-1"), (25, " 2000-01-01"), (26, "2026-12-10T00:00"),
                              (27, "2026-02-30"), (28, "2099-01-02")):
-            text = make(number, ["- %d.1 `spoold` MAY log `x%d`." % (number, number)])
+            text = prose(number, "`spoold` may log `x%d`." % number)  # c2 R1: in prose
             with open(os.path.join(self.decisions, "%04d-decision.md" % number), "wb") as h:
                 h.write(text.encode("utf-8"))
             adrlog.append(os.path.join(self.decisions, adrlog.LOG),
