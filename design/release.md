@@ -9,7 +9,7 @@ FILE is one JSON object, UTF-8. The verb reads it and writes nothing to it.
 | key | type | holds |
 |---|---|---|
 | `schema` | string | `agentik.decisions.release/1` |
-| `source` | string | who accepted the texts, as `accept --source` names it; written to each release line |
+| `source` | string | who accepted the texts, as `accept --source` names it; written to the release line of each ADR whose text FILE gives |
 | `prose` | object | each ADR's number, as a string, and its decision in prose, as a string |
 
 A text is written as the ADR's `## Decision`: each line without its trailing blanks, and no blank line before the first line or after the last.
@@ -33,7 +33,7 @@ An imported ADR's text, where FILE gives none, is the body of its entry in force
 | `date` | the day of the release, `YYYY-MM-DD` |
 | `digest` | `sha256:<hex>` of the rewritten file as written, its line ends included, without its `status:` line; the ADR's digest in force from this line on. A file whose first line ends in CRLF is written with CRLF line ends |
 | `status` | the status the fold read just before: `accepted`, `superseded`, `rejected` or `imported` |
-| `source` | FILE's `source` |
+| `source` | FILE's `source` for an ADR whose text came from FILE; for an imported ADR whose text came from its archive entry, the archive file, relative to the ledger's folder: `decisions/archive/DECISIONS.md` |
 
 From an ADR's release line on, the fold reads no statement of the ADR, and the status the line carries stands until an accepted ADR's `supersedes` names the ADR. The lint refuses a second release line for an ADR, a release line before the ADR's first line, a line of the ADR after it, a released file that holds operations, and a release line whose `status` differs from the status the fold reads just before it.
 

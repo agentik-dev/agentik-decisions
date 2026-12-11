@@ -394,10 +394,15 @@ def _release(args, path, out, err):
     state = format2._read(folder, VERB)
     items = plan(folder, state, given, args.file)
     date, adrs, events = today(), dict(state.adrs), []
-    for number, status, _text, _origin, new in items:
+    # s4f8 R3: the text of an ADR from the archive names the archive file as its source,
+    # relative to the ledger's folder
+    archive = format2._named(folder, os.path.join(folder, adrlog.ARCHIVE, format2.LEDGER_NAME))
+    for number, status, _text, origin, new in items:
         adrs[number] = adr.parse(new)
         events.append({"event": VERB, "adr": number, "date": date,
-                       "digest": adr.digest(new), "status": status, "source": source})
+                       "digest": adr.digest(new), "status": status,
+                       "source": archive.replace(os.sep, "/") if origin == FROM_ARCHIVE
+                       else source})
     after = adrlog._fold(adrs, state.events + events)
     text = read_text(path)
     sizes = measured(path, text, state, after)

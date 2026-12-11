@@ -187,8 +187,9 @@ class R3Wait(Guard):
 
 
 class Unchanged(Guard):
-    # what the pin (5756254) writes and prints on `release` of this fixture on 2027-04-01
-    TREE = "fd4003d0fe9672d60547693ca971f33430b6be686e92bac05a2edc3ee38cb855"
+    # what the pin (5756254) writes and prints on `release` of this fixture on 2027-04-01;
+    # s4f8 R3: each release line of an ADR from the archive names the archive file
+    TREE = "9461b5be07e29acf48dc296b3b7704c12a12ba6e0ab5a44277446f26a61e2868"
     OUT = ("release: wrote DECISIONS.md: 957 B to 1159 B, +202 B\n"
            "release: wrote CLAUDE.md: 564 B to 578 B, +14 B; the block is loaded on every turn\n"
            "Released: ADR 1, ADR 2, ADR 3, ADR 4, ADR 9, ADR 10, ADR 11, ADR 13; 8 statements "
