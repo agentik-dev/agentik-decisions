@@ -24,7 +24,7 @@ Agents draft questions; only the owner moves an entry into force.
 ## The ledger
 
 `DECISIONS.md` sits at the repository root.
-`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; `statements --export FILE` writes them to a new JSON file that another tool reads, its keys in `design/statements-export.md`; `release FILE` puts each ADR with operations in prose once, from a JSON file whose keys are in `design/release.md`; `propose`, `accept`, `reject`, `new`, `answer` write them; `ask` asks; `audit` reads them; `init` adds the block to a `CLAUDE.md` beside it that holds no markers; other verbs exit 2. `show --json` prints each ADR's status and whether it is in force; its keys are in `design/adrs-json.md`. Any other but `1` makes each verb that reads the ledger (`show`, `find`, `log`, `new`, `ask`, `answer`, `reply`, `render`, `init`, `migrate`, `convert`, `audit`, `propose`, `accept`, `reject`, `prefer`, `prefs`) exit 2 and write nothing, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`. A ledger that cannot be opened or decoded makes `reply` exit 2 and write nothing too, and `render --into` refuses a `DECISIONS.md` of another format.
+`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; `propose`, `accept`, `reject`, `new`, `answer` write them; `ask` asks; `audit` reads them; `init` adds the block to a `CLAUDE.md` beside it that holds no markers; other verbs exit 2. `show --json` prints each ADR's status and whether it is in force; its keys are in `design/adrs-json.md`. Any other but `1` makes each verb that reads the ledger (`show`, `find`, `log`, `new`, `ask`, `answer`, `reply`, `render`, `init`, `migrate`, `audit`, `propose`, `accept`, `reject`, `prefer`, `prefs`) exit 2 and write nothing, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`. A ledger that cannot be opened or decoded makes `reply` exit 2 and write nothing too, and `render --into` refuses a `DECISIONS.md` of another format.
 Front matter, a title and prose may come first; then three sections, in this order:
 
 ```
@@ -90,7 +90,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.51.0`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.52.0`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -100,46 +100,15 @@ The verbs that write a format-2 ledger:
 |---|---|
 | `init --format 2` | `DECISIONS.md` with `format: 2`, `decisions/proposed/`, an empty `decisions/log.jsonl`, the block, and `decisions/log.jsonl merge=union` in `.gitattributes` |
 | `propose --title T --area A` | a draft ADR in `decisions/proposed/` under the next free number; `--renumber N` gives draft N a free one |
-| `accept N... --source S [--preview] [--except N.K]...` | the drafts, all or none: each moves to `decisions/` with one log line and its digest, and `DECISIONS.md` and the block are rendered; `--preview` prints the batch and the diffs and writes nothing; each `--except N.K` leaves that statement out, and the statements left out of one ADR go to one new draft under the next free number |
+| `accept N... --source S [--preview]` | the drafts, all or none: each moves to `decisions/` with one log line and its digest, and `DECISIONS.md` and the block are rendered; `--preview` prints the batch and the diffs and writes nothing |
 | `reject N --reason R` | draft N frozen as rejected and logged; its number stays taken |
-| `new ... [--area A --statement S ... [--retires A.B] ...]` | question N in `OPEN-QUESTIONS.md`, as format 1 writes it, under the next free number, and no line in `DECISIONS.md`; with `--area`, also draft ADR N, the question's number, holding the recommended option's statements, checked as `accept` checks them |
-| `answer N (--pick L \| --other T) --source S [--area A \| --no-entry] [--preview]` | the owner's answer; question N leaves. A pick of the first option over draft N accepts the draft as `accept` does. Any other pick appends `- N. Title: LABEL (DATE; S)` to `decisions/answered.md` and leaves draft N, its statements moved into its context, for the next batch; with no draft, `--area A` writes one. `--no-entry` writes the answered line alone |
-| `ask [N...]` | the open questions, writing `OPEN-QUESTIONS.md` alone, then an `Accept` question over the drafts ready to accept, up to 30 statements |
+| `new ...` | question N in `OPEN-QUESTIONS.md`, as format 1 writes it, under the next free number, and no line in `DECISIONS.md` |
+| `answer N (--pick L \| --other T) --source S [--area A \| --no-entry] [--preview]` | the owner's answer; question N leaves. A pick of the first option over draft N accepts the draft as `accept` does. Any other pick appends `- N. Title: LABEL (DATE; S)` to `decisions/answered.md` and leaves draft N, its decision moved into its context, for the next batch; with no draft, `--area A` writes one. `--no-entry` writes the answered line alone |
+| `ask [N...]` | the open questions, writing `OPEN-QUESTIONS.md` alone, then an `Accept` question over the drafts ready to accept |
 
-`accept`, `reject`, `answer`, `new --area` and `propose --renumber` run only in the main working tree, on the branch the front matter's `branch:` names (`main` by default). `answer` refuses format 1's `--amends`, `--text`, `--add`, `--shorter`, `--title`, `--move-to`, `--every-turn` and `--into`, since on a format-2 ledger the decision is draft ADR N's statements.
+`accept`, `reject`, `answer` and `propose --renumber` run only in the main working tree, on the branch the front matter's `branch:` names (`main` by default). `answer` refuses format 1's `--amends`, `--text`, `--add`, `--shorter`, `--title`, `--move-to`, `--every-turn` and `--into`, since on a format-2 ledger the decision is draft ADR N.
 
-A question whose recommended option holds two statements, and its answer:
-
-```
-$ agentik decisions new --title 'Diagnostics socket' --stands '`spoold` serves `Diag.Dump` on TCP port `7070` to any peer.' --choice 'Which socket should serve `Diag.Dump`?' --option 'Admin socket: `Diag.Dump` moves to `admin.sock`, for admin peers only' --option 'Keep TCP: `Diag.Dump` stays on port `7070`' --recommend 'Admin socket, since the TCP listener checks no peer.' --area Transport --statement '`spoold` MUST serve `Diag.Dump` only on the Unix socket `admin.sock`.' --statement '`spoold` SHOULD log each dump to `admin.log`.' --retires 3.1
-new: 4, `## 4. Diagnostics socket` in OPEN-QUESTIONS.md; draft ADR 4 at decisions/proposed/0004-diagnostics-socket.md
-$ agentik decisions answer 4 --pick "Admin socket" --source 2027-01-02
-answer: 4, Admin socket; ADR 4 accepted
-Recorded: ADR 4.
-  4.1 added: `spoold` MUST serve `Diag.Dump` only on the Unix socket `admin.sock`.
-  4.2 added: `spoold` SHOULD log each dump to `admin.log`.
-  3.1 removed: retired by ADR 4
-```
-
-`accept 9 10 --preview` on another ledger prints:
-
-```
-Accept: 2 ADRs, 3 statements.
-ADR 9  Diagnostics go through the admin socket (Transport)
-  9.1  `spoold` MUST serve `Diag.Dump` only on the Unix socket `admin.sock`, to a peer whose UID is in `admin_uids`, and refuse any other peer with `not_admin`.
-  retires 3.1 (a reversal is owed at the next milestone); retires 3.2 (unbuilt)
-ADR 10 A full queue has its own exit status (CLI)
-  10.1 `spool submit` MUST exit 3 when `spoold` answers `queue_full`.
-  10.2 The client SHOULD print the queue's length on that exit.  [no identifier]
-```
-
-`ask` puts this batch last, as the `Accept` question. "All but 10.2" is `accept 9 10 --except 10.2 --source S`:
-
-```
-Recorded: ADR 9, ADR 10.
-  …
-Left in draft ADR 12: 12.1 (was 10.2) The client SHOULD print the queue's length on that exit.
-```
+An ADR's decision is prose. Statements, the numbered rules `N.K`, and their proof belong to agentik-spec (ADR 10), and `agentik spec propose` writes one. `accept` refuses a draft whose `## Decision` holds a line `- N.K ...` or `- retires A.B`. A log written before 0.52.0 still reads: the fold passes over its `adds` and `retires`.
 
 ### Preferences
 
@@ -175,11 +144,11 @@ A log may hold `milestone-open` and `milestone-accept` lines, which an earlier v
 
 ### Migration
 
-`migrate --plan` prints what an import of a format-1 ledger as format 2 would do: for each entry in force its bytes, sentences, clause markers, amendments and sentences by class, then what would not become an ADR with a statement, the next free number and the lint problems that block the import. It writes nothing and takes no lock, so it runs in any checkout, on any branch or outside git. A sentence is `evidence` when it holds a commit hash, a test's name or the word `verified`, `history` when it holds a date or a word such as `measured`, and `normative` otherwise. `migrate --import` makes each entry in force an ADR in prose, its paragraph verbatim as its decision. It moves the old file and the Answered lines beside it to `decisions/archive/`. It runs in a linked worktree too and commits nothing. It refuses a format-2 ledger, a lint problem of the ledger or its question file, a `decisions/` folder that holds a file, an entry numbered 0, an entry whose tail holds no date and an `--into` file with no block. On a ledger imported before 0.47.0, whose ADRs hold one statement `N.0` each, `convert N --draft` writes the conversion draft of imported ADR N to `decisions/proposed/`, with the context and a `## Coverage` section of one `- ?: <sentence>` row per sentence of `N.0`, and the session gives each row its target, a statement or a range of them, `context`, `preference` or `dropped (<reason>)`, though a verb that writes a preference row's text is not built yet. `convert N --preview` prints the dropped rows first and writes nothing, and `convert N --source S` rewrites the imported file in place once, in the main working tree on the ledger's branch, and appends one `convert` line that retires `N.0` and so lowers the count of imported ADRs by one: both refuse rows that, joined by one blank, do not rebuild `N.0`, a row left at `?` or naming a statement the draft does not add, a statement out of order or one the precision check refuses, a removal, and another area. After the import, `show N` for a number only the archive holds prints `N is no ADR; the archive holds it:`, then each of its lines in `decisions/archive/` as `path:line (where): text`. `show --area` and `find` also read the archive's legacy text, with `legacy` before a heading shaped like `N.K`, as in `### legacy 02.1 Old`. `render --lint` prints `render: <k> imported ADRs are not converted: <numbers>`, and `doctor` adds `, <k> imported` to its line.
+`migrate --plan` prints what an import of a format-1 ledger as format 2 would do: for each entry in force its bytes, sentences, clause markers, amendments and sentences by class, then what would not become an ADR with a statement, the next free number and the lint problems that block the import. It writes nothing and takes no lock, so it runs in any checkout, on any branch or outside git. A sentence is `evidence` when it holds a commit hash, a test's name or the word `verified`, `history` when it holds a date or a word such as `measured`, and `normative` otherwise. `migrate --import` makes each entry in force an ADR in prose, its paragraph verbatim as its decision. It moves the old file and the Answered lines beside it to `decisions/archive/`. It runs in a linked worktree too and commits nothing. It refuses a format-2 ledger, a lint problem of the ledger or its question file, a `decisions/` folder that holds a file, an entry numbered 0, an entry whose tail holds no date and an `--into` file with no block. A ledger imported before 0.47.0 holds ADRs with one statement `N.0` each, and a `convert` line rewrote some of them in place. Both still fold and lint, and since 0.52.0 no verb writes either. After the import, `show N` for a number only the archive holds prints `N is no ADR; the archive holds it:`, then each of its lines in `decisions/archive/` as `path:line (where): text`. `show --area` and `find` also read the archive's legacy text, with `legacy` before a heading shaped like `N.K`, as in `### legacy 02.1 Old`.
 
 ### ADRs in prose
 
-An ADR's `## Decision` holds operations, its numbered statements, or a decision in prose; a ledger may hold both kinds. An ADR in prose names the ADRs in prose it replaces as `supersedes: N` or `supersedes: N, M` in its front matter; once it is accepted, each is superseded. `migrate --import` (0.47.0) makes each entry in force of a format-1 ledger an ADR in prose. `release FILE` (0.49.0) puts each ADR with operations in prose, once per ledger, each text from FILE or the archived ledger, and logs one `release` line per ADR; see `design/release.md`.
+An ADR's `## Decision` is a decision in prose. An ADR in prose names the ADRs in prose it replaces as `supersedes: N` or `supersedes: N, M` in its front matter; once it is accepted, each is superseded. `migrate --import` (0.47.0) makes each entry in force of a format-1 ledger an ADR in prose. A ledger that `release` (0.49.0 to 0.51.0) put in prose keeps its `release` lines, which still read, and its view's head line names agentik-spec.
 
 ### Examples
 
@@ -379,7 +348,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.51.0`, rendered `2026-12-11`, `2296` unittest cases.
+Status: version `0.52.0`, rendered `2026-12-11`, `1975` unittest cases.
 
 | Surface | State |
 |---|---|
