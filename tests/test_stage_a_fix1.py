@@ -6,11 +6,13 @@ a log line that is not an accept line (N3); f5 `accept` refuses a heading line i
 decision in prose (N1). The project is the made-up print daemon `spoold`; every folder is
 made under a temp dir."""
 
+import json
 import os
 import shutil
 
 from decisions import adrlog
-from tests.test_a1_prose_store import P13, P20, Flow
+from tests.test_a1_prose_store import P13, P20, Flow, Ledger
+from tests.test_d46_adr_log import name, prose
 from tests.test_d64_migrate_plan import E1, E3, E6
 from tests.test_d65_migrate_import import Base as ImportBase
 from tests.test_d67a_coverage_draft import FRONT, SENTENCE1, SENTENCE2
@@ -108,3 +110,36 @@ class F3Batch(Flow):
         self.ok("accept", str(first), "--source", "s")
         self.ok("accept", str(second), "--source", "s")
         self.assertEqual(adrlog.fold(self.decisions).status(first), "superseded")
+
+
+class F4Lint(Ledger):
+    """N3: the lint refuses a `supersedes` key on a log line that is not an accept line."""
+
+    def edited(self, at, numbers):
+        """The log with `supersedes: numbers` added to its line `at`."""
+        log = os.path.join(self.folder, adrlog.LOG)
+        with open(log, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+        event = json.loads(lines[at - 1])
+        event["supersedes"] = numbers
+        lines[at - 1] = adrlog.line(event)
+        with open(log, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+
+    def test_f4_a_reject_line(self):
+        self.assertEqual(adrlog.lint(self.folder), [])
+        self.edited(5, [13])
+        self.assertIn("log.jsonl:5: a reject line carries supersedes, which an accept line "
+                      "alone carries", adrlog.lint(self.folder))
+
+    def test_f4_an_import_line(self):
+        text = prose(18, P20, status="accepted")
+        self.put(name(18), text)
+        self.log(18, text, "import")
+        self.edited(6, [13])
+        self.assertIn("log.jsonl:6: an import line carries supersedes, which an accept line "
+                      "alone carries", adrlog.lint(self.folder))
+
+    def test_f4_an_accept_line_is_as_before(self):
+        self.edited(4, [15])
+        self.assertEqual(adrlog.lint(self.folder), [])

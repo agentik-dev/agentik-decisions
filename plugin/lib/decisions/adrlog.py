@@ -579,6 +579,7 @@ def lint(folder):
     state = _fold(adrs, events)
     problems += _removals(adrs, events)
     problems += _milestones(events)
+    problems += _supersedes_lines(events)
     problems += _archive(folder, events)
     for number, parsed in sorted(adrs.items()):
         if parsed.status == "proposed":
@@ -590,6 +591,16 @@ def lint(folder):
     problems += ["%s:%d: a blank line, which readers skip; delete it" % (LOG, n)
                  for n in blanks]
     return sorted(problems, key=_order)
+
+
+def _supersedes_lines(events):
+    """Stage A fix 1 (N3): `log.jsonl:L: ...` for each line of `events` that is not an accept
+    line and carries `supersedes`, which an accept line alone carries."""
+    return ["%s:%d: %s %s line carries %s, which an accept line alone carries"
+            % (LOG, at, "an" if str(event.get("event"))[:1] in "aeiou" else "a",
+               event.get("event"), SUPERSEDES)
+            for at, event in enumerate(events, 1)
+            if event.get("event") != "accept" and SUPERSEDES in event]
 
 
 def _against_the_log(adrs, texts, events, broken):
