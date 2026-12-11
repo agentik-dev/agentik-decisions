@@ -46,13 +46,22 @@ DESIGN_LINE = ('{"event":"accept","adr":9,"date":"2027-02-14","digest":"sha256:5
                '"source":"the owner\'s answer to question 9"}')
 
 
-def make(number, decision, status="accepted", area="Transport", title=None):
+def make(number, decision, status="accepted", area="Transport", title=None, supersedes=None):
+    """An ADR file's text; a1 R5: `supersedes`, where given, is the key's value as written,
+    on line 7, after `date`."""
     title = title or "Decision %d" % number
-    return ("---\nadr: %d\ntitle: %s\nstatus: %s\narea: %s\ndate: 2027-01-%02d\n---\n"
+    key = "" if supersedes is None else "supersedes: %s\n" % supersedes
+    return ("---\nadr: %d\ntitle: %s\nstatus: %s\narea: %s\ndate: 2027-01-%02d\n%s---\n"
             "# ADR %d: %s\n\n## Context\nWhy %d.\n\n## Decision\n%s\n\n"
             "## Consequences\nWhat follows.\n"
-            % (number, title, status, area, number, number, title, number,
+            % (number, title, status, area, number, key, number, title, number,
                "\n".join(decision)))
+
+
+def prose(number, text, **keys):
+    """a1 R5: an ADR in prose, its `## Decision` the paragraphs of `text`; `keys` as `make`
+    takes them, `supersedes` among them."""
+    return make(number, text.split("\n"), **keys)
 
 
 ADR3 = make(3, ["- 3.1 `spoold` MUST serve `Diag.Dump` on TCP port `7070`.",
