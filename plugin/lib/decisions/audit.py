@@ -31,8 +31,8 @@ entry's bytes are its line's in the folder's file `render --scope tree` writes.
 `--json` lists the first as `every_session_entries`, `marks` `[]` when none, and keeps
 `candidates`, the marked entries, as d33 had it. The text ends naming the owner's way to act: `new`, `ask` and `answer`.
 
-c7 R2 (n272): on a format-2 ledger the same checks run over the ADRs with a statement in
-force, `audit2` says how, in the same JSON shape; a check that cannot run there is named
+c7 R2 (n272): on a format-2 ledger the same checks run over the ADRs in force, `audit2`
+says how, in the same JSON shape; a check that cannot run there is named
 `not run`, never passed, and the text ends with that ledger's verbs, `propose` and
 `accept`.
 
@@ -109,7 +109,7 @@ NOT_RUN = {
     "P7": "not run: P7 (a subject that is process, not product; hq entry 7): a reader "
           "confirms it"}
 OWNER2 = ("audit edits nothing. The owner acts in one batch: `agentik decisions propose --title "
-          "T --area A` drafts the ADR that rewords or retires a statement, and `agentik "
+          "T --area A` drafts the ADR that rewords or supersedes an ADR, and `agentik "
           "decisions accept N --preview` shows it before the owner's yes.")
 
 
@@ -454,9 +454,9 @@ def audit2(path, repos, missing, verbs):
     over the ADRs in force. c0 R3: each ADR in prose in force (`adrlog.in_prose`), a
     released ledger's among them. P1 counts those ADRs against the cap; P3, an ADR's
     context that says it moved; P5, an ADR that no other ADR in force and no tracked text
-    file of the tree outside the ledger and its folder cites; P8, as format 1. c3 R4: no
-    `- N.K` line is read, so P2, P4 and P6, which read statements, never mark; P4, P5 with
-    no repo read, and P7 are named not run."""
+    file of the tree outside the ledger and its folder cites; P8, as format 1. c3 R4: P2,
+    P4 and P6 read lines `- N.K`, which an ADR in prose never holds, so they never mark;
+    P4, P5 with no repo read, and P7 are named not run."""
     folder = format2.folder_of(path)
     state = format2._state(folder, "audit")
     text = read_text(path)

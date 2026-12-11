@@ -6,14 +6,14 @@ for writing, takes no lock and starts no process of its own, so it runs in a lin
 worktree, on any branch and outside git, and every file is byte-identical after it.
 
 d65 (design/packets/d65-migrate-import.md): `migrate --import` makes the format-1 ledger a
-format-2 one in one write (design d44 section 9, step 2): each entry in force an ADR with
-one statement `N.0`, each numbered Superseded line an ADR with none, the old file and its
+format-2 one in one write (design d44 section 9, step 2): each entry in force and each
+numbered Superseded line an ADR, the old file and its
 answered lines in `decisions/archive/`, and the log's `migrate` and `import` lines. It
 builds every text in memory, checks them, and writes them with one `commit_texts`; it
 commits nothing.
 
 a3 (design/packets/a3-prose-import.md): each entry in force is an ADR in prose instead, its
-paragraph verbatim as its `## Decision`, and no statement is written.
+paragraph verbatim as its `## Decision`.
 """
 
 import hashlib

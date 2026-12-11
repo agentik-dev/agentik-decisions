@@ -194,7 +194,7 @@ accepted in format 2 has no tail
 not run: P7 (a subject that is process, not product; hq entry 7): a reader confirms it
 tree: spoold
 audit edits nothing. The owner acts in one batch: `agentik decisions propose --title T --area \
-A` drafts the ADR that rewords or retires a statement, and `agentik decisions accept N \
+A` drafts the ADR that rewords or supersedes an ADR, and `agentik decisions accept N \
 --preview` shows it before the owner's yes.
 """
 S91 = ("`spoold` MUST serve `Diag.Dump` only on the Unix socket `admin.sock`, to a peer whose "

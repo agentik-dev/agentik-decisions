@@ -147,7 +147,7 @@ def live_view(ledger_text, state):
 
 
 # R4: the lead line before the block's second part, with format 1's `show N` command; d68
-# R2: `other` only after one or more Every session statements
+# R2: `other` only after one or more Every session ADRs
 LEAD = "The other ADRs in force, one line each; `%s` reads one."
 LEAD_AREAS = "The other areas in force, one line each, with their ADRs; `%s` reads one ADR."
 LEAD_ALONE = "The ADRs in force, one line each; `%s` reads one."
@@ -177,8 +177,8 @@ def block_lines(ledger_text, state):
     """R4: (the Every session decisions verbatim, one line per other ADR in force or, with
     `block: areas` in the front matter, per other area, the lead line) for `render.block`.
     The tree's area is the folder file's, never the block's. a2 R2: the decision of each
-    Every session ADR in prose verbatim, after the statements; each other ADR in prose in
-    force among the other ADRs, by number."""
+    Every session ADR in prose verbatim; each other ADR in prose in force among the other
+    ADRs, by number."""
     found = view_areas(state)
     rest = [(name, [number for number, _, _ in prose])
             for name, prose in found if area_key(name)[0] == 2]
@@ -194,8 +194,8 @@ def block_lines(ledger_text, state):
 
 def tree_area(state):
     """The area name of the lowest accepted ADR of `Every session of the tree`, or None
-    when no ADR of that area was ever accepted (one with an accept line and no reject
-    line, its statements in force or not)."""
+    when no ADR of that area was ever accepted (one with an accept or import line and no
+    reject line, in force or not)."""
     for number in sorted(state.adrs):
         kinds = {event["event"] for _, event in state.logged.get(number, ())}
         area = state.adrs[number].area or ""
@@ -210,7 +210,7 @@ class View:
     live view's `areas` by name, no entries (so `title_warnings` finds nothing), and the
     lines of the block and of the tree's file (R4). The tree's area stays listed once an
     ADR of it was accepted, as format 1 keeps an emptied section's heading, so its file is
-    rewritten with no statement and an hq keeps its ceiling (review r1 F3)."""
+    rewritten with no ADR and an hq keeps its ceiling (review r1 F3)."""
 
     def __init__(self, ledger_text, state):
         found = view_areas(state)  # a2 R2: an area of ADRs in prose alone among them
@@ -582,8 +582,7 @@ def _adr_entry(number, state):
             "superseded_by": state.superseded_by.get(number)}
 
 
-# s4f1 R2: `show N`'s status of an ADR file with no log line; the statements of such an ADR
-# and of a rejected one print as never in force
+# s4f1 R2: `show N`'s status of an ADR file with no log line
 UNLOGGED = "no log line"
 
 
@@ -923,8 +922,9 @@ def _adr_numbers(numbers):
 
 
 def _names(event, number):
-    """True when `event` is ADR `number`'s or adds or removes one of its statements. a2 R4:
-    or supersedes ADR `number`."""
+    """True when `event` is ADR `number`'s, or names an id `N.K` of it in `adds` or
+    `retires`, as a log line written before 0.52.0 may. a2 R4: or supersedes ADR
+    `number`."""
     prefix = "%d." % number
     return event["adr"] == number or number in event.get(adrlog.SUPERSEDES, ()) or any(
         ident.startswith(prefix) for ident in event.get("adds", []) + event.get("retires", []))
@@ -1019,7 +1019,7 @@ BYTES_MAX = 4096
 ROW_CODE = "bare row code"
 PLACEHOLDER = ("Replace this line with one line a statement, `- %d.1 sentence` holding one "
                "RFC 2119 keyword, or `- retires A.B`.")
-# s4f6 R1: propose's placeholder in a released ledger, which holds no statement
+# s4f6 R1: propose's placeholder; c3 R1: a draft that still holds either one is refused
 PROSE_PLACEHOLDER = ("Replace this line with the decision in prose, one paragraph that "
                      "holds no statement.")
 SKELETON = ("---\nadr: %d\ntitle: %s\nstatus: proposed\narea: %s\ndate: %s\n---\n"
@@ -1585,7 +1585,7 @@ def _said(out, verb, path, staged):
 
 def batch_text(batch, codes):
     """d54 R2: the batch as the design's section 7 shows it, from `Accept: <a> ADRs.` to
-    the last size line; `preview` prints it and `ask` asks it. c3 R4: no statement line."""
+    the last size line; `preview` prints it and `ask` asks it."""
     items = batch.items
     lines = ["Accept: %d ADR%s.\n" % (len(items), "" if len(items) == 1 else "s")]
     width = max(len(str(item[0])) for item in items)
@@ -1635,7 +1635,7 @@ def _warned(line, notes):
 
 def cmd_reject(args, path, out, err):
     """R7: draft N frozen as rejected: `status: rejected`, the move, one `reject` line with
-    its digest and `source: R`; its statements never enter the live view."""
+    its digest and `source: R`; it never enters the live view."""
     from .ask import today
     reason = one_line(args.reason, "reject", "--reason")
     main_tree_only(path, "reject")

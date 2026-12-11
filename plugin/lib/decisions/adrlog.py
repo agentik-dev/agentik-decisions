@@ -308,8 +308,8 @@ class State:
     file order, milestone lines among them, and `logged` {N: [(line, event)]} of the ADR
     events. c1 R4: a milestone line is read past. d67b R6: `converted` {N: line} of
     each ADR's convert line in force. a1 R4: `superseded_by` {N: M} of `superseded_by`.
-    b2 R3: `released` {N: (line, event)} of `released`. c3 R3: the fold reads no
-    statement."""
+    b2 R3: `released` {N: (line, event)} of `released`. c3 R3: the fold reads past each
+    line's `adds` and `retires`."""
 
     def __init__(self, adrs, events):
         self.adrs, self.events = adrs, events

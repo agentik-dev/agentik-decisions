@@ -1,21 +1,17 @@
 """d53: `new` and `answer` on a format-2 ledger (design d44 sections 7 and 8, question 6).
 
     new --title T --stands S --choice C --option "L: E" ... --recommend R [--report P]
-        [--area A --statement S ... [--retires A.B] ...]
     answer N (--pick L | --other T) --source S [--area A | --no-entry] [--preview]
 
 `new` runs format 1's checks on the question's parts and writes block N into the question
 file as format 1 builds it, base line included, under `.new.lock`; N is
 `format2.next_number`. No byte of `DECISIONS.md` changes, since that file is generated.
-With `--area A` and a `--statement` or `--retires`, `new` also writes draft ADR N, the
-question's own number, holding the recommended option's statements; the draft must pass
-`adr.parse` and `adrlog.check_accept` first, and `new` then runs only in the main working
-tree, since the draft's number is the question's.
+`new` writes no draft ADR (c3 R2).
 
 `answer` reads block N and the owner's typed text as format 1 does. A pick of the first
 option over draft N accepts the draft as `accept` does. Any other pick, or the first with
 no draft, appends `- N. Title: LABEL (DATE; S)` to `decisions/answered.md` and leaves
-draft N, its statements moved into its context, for the next batch. `--no-entry` writes
+draft N, its decision moved into its context, for the next batch. `--no-entry` writes
 the answered line alone. Every outcome removes block N and writes its files by one
 `commit_texts`, or none.
 """
@@ -144,7 +140,7 @@ def _answer_args(args):
              (None, False)]
     if given:
         raise Refusal("answer: %s write%s a format-1 entry, and on a format-2 ledger the "
-                      "decision is draft ADR %d's statements; nothing written"
+                      "decision is draft ADR %d; nothing written"
                       % (", ".join(given), "s" if len(given) == 1 else "", args.number))
     source = format2.one_line(args.source, "answer", "--source")
     area = None

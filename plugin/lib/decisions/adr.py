@@ -43,7 +43,7 @@ PREFERENCE_KEYS = (("drawn-from", "drawn_from"), ("departs-from", "departs_from"
 PREFERENCE = r"(?:(?:user|tree):)?P[1-9][0-9]*"
 PREFERENCE_ID = re.compile(r"^%s\Z" % PREFERENCE)
 PREFERENCES = re.compile(r"^%s(?:, %s)*\Z" % (PREFERENCE, PREFERENCE))
-# d60 R6: an ADR whose statements have no executable form says `proof: none`
+# d60 R6: an ADR with no executable proof says `proof: none`
 PROOF = "proof"
 PROOFS = ("none",)
 # a1 R2: the ADRs in prose an ADR in prose supersedes, `N` or `N, M`
@@ -108,8 +108,7 @@ def parse(text):
 
 def _is_prose(lines, span):
     """a1 R1: True when no line of `## Decision`, its lines `span`, is in the form of an
-    operation. c3 R1: `Malformed` at the first such line, since a decision is prose and a
-    statement is agentik-spec's."""
+    operation. c3 R1: `Malformed` at the first such line, as `STATEMENT_REFUSAL` says."""
     for index in range(*span):
         if OPERATION_FORM.match(lines[index].rstrip()):
             raise Malformed(index + 1, STATEMENT_REFUSAL)

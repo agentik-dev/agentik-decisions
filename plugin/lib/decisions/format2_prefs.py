@@ -349,7 +349,7 @@ def _edited(target, events):
             % display(target)]
 
 
-# c0 R4: the ADRs in force, a released ledger's among them, with no statement lines
+# c0 R4: the ADRs in force, a released ledger's among them
 REVERSAL = "ADRs in force drawn from %s, each stays in force:"
 
 
@@ -560,8 +560,7 @@ def _accepted(path, verb):
 def drawn_lines(path, ident, verb):
     """d56 R5: for the ledger at `path`, each ADR in force whose `drawn-from` holds `ident`,
     matched as written, as `ADR N: Title`. c0 R4: an ADR in force is `accepted` or
-    `imported` as the fold reads it, an ADR in prose and a released one among them, and no
-    statement line follows it."""
+    `imported` as the fold reads it, an ADR in prose and a released one among them."""
     from .format2 import IN_FORCE, _state, folder_of
     state = _state(folder_of(path), verb)
     return ["ADR %d: %s" % (number, parsed.title) for number, parsed in sorted(state.adrs.items())

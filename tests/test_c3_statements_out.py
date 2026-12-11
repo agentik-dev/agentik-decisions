@@ -585,3 +585,40 @@ class Text(Base):
         self.assertNotIn("statement", said)
         self.assertEqual(format2_ask.OPTIONS[1][1], "Name the ADRs to leave out. Each stays a "
                          "draft, and the rest are recorded.")
+
+
+# row 3: each line of `grep -rn statement plugin/lib/decisions` that stays, by file and the
+# text it holds, with why: a refusal, a migrate sentence class, or a named comment or line
+KEPT = (
+    ("adr.py", "STATEMENT_REFUSAL = (", "refusal (c3 R1)"),
+    ("adr.py", "\"statement with `agentik spec propose`\")", "refusal (c3 R1)"),
+    ("preferences.py", "# RFC 2119's keywords", "comment of the refusal below"),
+    ("preferences.py", "\"statements that a preference does not use.\"", "refusal (d56)"),
+    ("migrate.py", "the import would not make an ADR with a statement", "migrate class"),
+    ("migrate.py", "superseded, each an ADR with no statement: %s", "migrate class"),
+    ("adrlog.py", "imported with no statement, whose file decides it", "comment: log before 0.52.0"),
+    ("adrlog.py", "# d67b R6: accepted while one of its statements", "comment: log before 0.52.0"),
+    ("audit.py", "WORDS2 = (", "citation word of text written before 0.52.0"),
+    ("audit.py", "`statement N.K`, `<alias>", "comment of WORDS2"),
+    ("audit.py", "a statement `N.K` cites ADR N", "comment of WORDS2"),
+    ("audit.py", "names its parts only; a statement", "comment of WORDS2"),
+    ("format2.py", "RELEASED_HEAD = (", "released ledger's head line (R4 keeps it)"),
+    ("format2.py", "\"and `agentik spec statements` prints them.\")", "RELEASED_HEAD"),
+    ("format2.py", "PLACEHOLDER = (\"Replace this line with one line a statement", "old drafts' refusal"),
+    ("format2.py", "\"holds no statement.\")", "PROSE_PLACEHOLDER, old drafts' refusal"))
+
+
+class Row3(Hermetic):
+    """Row 3: `grep -rn statement plugin/lib/decisions` finds only the lines KEPT names."""
+
+    def test_row3_each_statement_line_is_named(self):
+        top = os.path.dirname(decisions.__file__)
+        found = []
+        for name in sorted(os.listdir(top)):
+            if name.endswith(".py"):
+                with open(os.path.join(top, name), encoding="utf-8") as handle:
+                    found += [(name, line) for line in handle if "statement" in line]
+        unnamed = [(name, line.strip()) for name, line in found
+                   if not any(name == kept and words in line for kept, words, _ in KEPT)]
+        self.assertEqual(unnamed, [])
+        self.assertEqual(len(found), len(KEPT))
