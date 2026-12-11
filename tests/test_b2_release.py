@@ -10,10 +10,11 @@ import json
 import os
 
 import decisions
-from decisions import adr, adrlog, release
+from decisions import adr, adrlog, release, render
 from tests.test_a2_prose_views import Mixed
 from tests.test_b1_statements_export import Full, tree
 from tests.test_d46_adr_log import name, prose
+from tests.test_d64_migrate_plan import git
 
 SCHEMA = "agentik.decisions.release/1"
 SOURCE = "the owner's batch"
@@ -313,3 +314,91 @@ class R1Archive(Cli, Full):
         code, out, err = self.release(self.file(texts), "--preview")
         self.assertEqual((code, err), (0, ""), out)
         self.assertIn("its text from its entry in archive/DECISIONS.md\n", out)
+
+
+class Rendered(Base):
+    """`Base` with a block file beside the ledger, and both rendered."""
+
+    def setUp(self):
+        super().setUp()
+        self.block = os.path.join(self.tmp, render.TARGET)
+        with open(self.block, "w", encoding="utf-8") as handle:
+            handle.write("# spoold\n\n%s\n%s\n" % (render.BEGIN, render.END))
+        code, out, err = self.run_verb("render")
+        self.assertEqual(code, 0, out + err)
+        self.assertEqual(self.lint()[0], 0)
+
+
+class R2Write(Rendered):
+    """R2: the write, all or none, and the preview, which writes nothing."""
+
+    def test_r2_each_adr_in_prose_and_one_release_line_each(self):
+        numbers, before = self.operations(), self.state()
+        old = {n: read(self.folder, name(n)) for n in numbers}
+        lines = len(before.events)
+        code, out, err = self.release(self.file(self.all_texts()))
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertIn("Released: %s; %d statements left the live view.\n"
+                      % (", ".join("ADR %d" % n for n in numbers), len(before.live)), out)
+        events = adrlog.read(os.path.join(self.folder, adrlog.LOG))
+        self.assertEqual(events[:lines], before.events)
+        self.assertEqual([e["adr"] for e in events[lines:]], numbers)
+        for number, event in zip(numbers, events[lines:]):
+            new = read(self.folder, name(number))
+            self.assertEqual(list(event), KEYS)
+            self.assertEqual((event["event"], event["status"], event["source"],
+                              event["digest"]),
+                             ("release", before.status(number), SOURCE, adr.digest(new)))
+            self.assertEqual(adr.parse(new).prose, text_of(number))
+            head, rest = old[number].split("\n## Decision\n", 1)
+            self.assertEqual(new, "%s\n## Decision\n%s\n\n%s" % (
+                head, text_of(number), rest[rest.index("## Consequences\n"):]))
+        after = self.state()
+        self.assertEqual(statuses(after), statuses(before))
+        self.assertEqual(after.live, {})
+        code, said, err = self.lint()
+        self.assertEqual((code, err), (0, ""), said)
+
+    def test_r2_the_preview_prints_each_block_and_writes_nothing(self):
+        before = tree(self.tmp)
+        code, out, err = self.release(self.file(self.all_texts()), "--preview")
+        after = tree(self.tmp)
+        del after["release.json"]
+        self.assertEqual((code, err, after), (0, "", before), out)
+        lines = out.splitlines()
+        self.assertEqual(lines[-1], "release: --preview wrote nothing")
+        sized = [line for line in lines if " loads " in line]
+        self.assertEqual(len(sized), 2, out)
+        self.assertRegex(sized[0], r"^release: \S*%s loads [0-9,]+ B now and [0-9,]+ B after "
+                         r"the release; the ceiling for an hq's file is 4,096 B$" % render.TARGET)
+        self.assertRegex(sized[1], r"loads [0-9,]+ B now and [0-9,]+ B after the release; "
+                         r"the ceiling for a tree's file is 2,048 B$")
+
+
+class R2Tree(Cli, Full):
+    """R2: in the main working tree on the ledger's branch alone; a coverage section leaves."""
+
+    def test_r2_refuses_another_branch(self):
+        git(self.repo, "checkout", "-q", "-b", "other")
+        before = tree(self.repo)
+        code, out, err = self.release(self.file(released_texts(self)))
+        self.assertEqual((code, out, tree(self.repo)), (2, "", before), err)
+        self.assertIn("release runs only in the main working tree on branch main", err)
+
+    def test_r2_the_coverage_section_leaves(self):
+        self.assertIn("\n## Coverage\n", self.adr_file(2))
+        code, out, err = self.release(self.file(released_texts(self)))
+        self.assertEqual((code, err), (0, ""), out)
+        new = self.adr_file(2)
+        self.assertNotIn("## Coverage", new)
+        self.assertTrue(new.endswith("## Consequences\n\n"), new)
+        self.assertEqual(self.lint()[0], 0)
+
+
+def released_texts(case):
+    """{N: text} of every ADR of `case`'s folder with operations that was not imported."""
+    state = adrlog.fold(case.path("decisions"))
+    imported = {event["adr"] for _l, event in adrlog.adr_events(state.events)
+                if event["event"] == "import"}
+    return {n: text_of(n) for n, p in state.adrs.items() if p.prose is None
+            and n not in imported}

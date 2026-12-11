@@ -9,12 +9,13 @@ operator's, and this module reads no file of agentik-spec.
 """
 
 import json
+import os
 import re
 
 from . import adr, adrlog, format2, ledger, migrate
-from .common import Refusal
+from .common import Refusal, commit_texts, read_text
 
-__all__ = ["SCHEMA", "VERB", "load", "plan", "rewritten", "cmd_release"]
+__all__ = ["SCHEMA", "VERB", "load", "plan", "rewritten", "measured", "cmd_release"]
 
 # R1: FILE's `schema`; a new key keeps version 1, a renamed or removed key takes version 2
 SCHEMA = "agentik.decisions.release/1"
@@ -177,16 +178,92 @@ def origin_said(origin, target):
         if origin == FROM_ARCHIVE else format2.display(target)
 
 
+def measured(path, text, before, after):
+    """R2, R4: [(target, bytes, bytes after, ceiling, kind, tree)] of each block file beside
+    the ledger at `path`, as `render` writes it, and, `tree` true, of the tree's file where
+    the ledger holds the tree's area: what it loads, rendered from the fold `before` and
+    from `after`, beside the ceiling of its kind."""
+    from . import render, tree  # render imports format2; read late, as format2 does
+    then, now = format2.View(text, before), format2.View(text, after)
+    found = []
+    for dest in (os.path.join(os.path.dirname(os.path.abspath(path)), render.TARGET),
+                 render.companion_agents(path)):
+        if dest is None or not os.path.isfile(dest) or render.is_ledger(dest, path):
+            continue
+        old = read_text(dest)
+        if not render.holds_markers(old):
+            continue
+        texts = [render.apply(old, render.block(view, path, dest), format2.display(dest))
+                 for view in (then, now)]
+        figure, kind = tree.ceiling_for(dest, now, False)
+        found.append((dest,) + tuple(tree.loaded_bytes(dest, t) for t in texts)
+                     + (figure, kind, False))
+    named = format2.TREE_SESSION.casefold()
+    if any(area.name.casefold() == named for area in now.areas):
+        dest, new = render.tree_file(now, path)
+        old = render.tree_file(then, path)[1] if any(
+            area.name.casefold() == named for area in then.areas) else ""
+        figure, kind = tree.ceiling_for(dest, now, True)
+        found.append((dest, tree.loaded_bytes(dest, old) if old else 0,
+                      tree.loaded_bytes(dest, new), figure, kind, True))
+    return found
+
+
+def size_line(dest, before, after, figure, kind, _tree=False):
+    """R2: one file's bytes before and after the release beside its ceiling."""
+    return ("%s: %s loads %s B now and %s B after the release; the ceiling for %s is %s B\n"
+            % (VERB, format2.display(dest), "{:,}".format(before), "{:,}".format(after), kind,
+               "{:,}".format(figure)))
+
+
 def cmd_release(args, path, out, err):
-    """R1: FILE read and checked against a ledger whose lint is clean; each ADR's number,
-    status and the source of its text printed."""
+    """R2: under the write lock, in the main working tree only, all or none: each ADR's file
+    with its decision in prose and no coverage section, one release line per ADR in number
+    order, then `DECISIONS.md` and the block rendered. `--preview` prints each ADR's number,
+    status and the source of its text, and each block's bytes before and after beside its
+    ceiling, and writes nothing."""
+    if args.preview:
+        return _release(args, path, out, err)
+    format2.main_tree_only(path, VERB)
+    with format2._lock(path, VERB, err):
+        return _release(args, path, out, err)
+
+
+def _release(args, path, out, err):
+    from .ask import today
+    from .render import gate_said
     folder = format2.folder_of(path)
     format2._sound(path, VERB)
     source, given = load(args.file)
     state = format2._read(folder, VERB)
     items = plan(folder, state, given, args.file)
-    del source
-    for number, status, _text, origin, _new in items:
-        out.write("%s: ADR %d, %s, its text from %s\n"
-                  % (VERB, number, status, origin_said(origin, args.file)))
+    date, adrs, events = today(), dict(state.adrs), []
+    for number, status, _text, _origin, new in items:
+        adrs[number] = adr.parse(new)
+        events.append({"event": VERB, "adr": number, "date": date,
+                       "digest": adr.digest(new), "status": status, "source": source})
+    after = adrlog._fold(adrs, state.events + events)
+    text = read_text(path)
+    sizes = measured(path, text, state, after)
+    if args.preview:
+        for number, status, _text, origin, _new in items:
+            out.write("%s: ADR %d, %s, its text from %s\n"
+                      % (VERB, number, status, origin_said(origin, args.file)))
+        out.writelines(size_line(*each) for each in sizes)
+        out.write("%s: --preview wrote nothing\n" % VERB)
+        return 0
+    names = {parsed.number: name for name, _data, parsed in adrlog._files(folder)}
+    texts = [(os.path.join(folder, names[number]), new) for number, _s, _t, _o, new in items]
+    texts.append(format2._log_text(folder, events))
+    staged = format2._stage(path, text, after, VERB)
+    commit_texts(texts + [(dest, new) for dest, _old, new in staged])
+    format2._said(out, VERB, path, staged)
+    out.write("Released: %s; %d statement%s left the live view.\n"
+              % (", ".join("ADR %d" % item[0] for item in items), len(state.live),
+                 "" if len(state.live) == 1 else "s"))
+    for dest, before, now, _figure, _kind, tree in sizes:
+        if tree and before != now:
+            out.write("%s: the tree's file %s changes; `agentik decisions render --scope "
+                      "tree` writes it\n" % (VERB, format2.display(dest)))
+    gate_said(out, VERB, format2.list_gates(path, err, VERB))
     return 0
