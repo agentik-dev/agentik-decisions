@@ -64,6 +64,24 @@ class R1Placeholder(Proposed, Released):
         self.assertEqual(self.lint()[0], 0)
 
 
+class R2Head(Released):
+    """R2: the live view of a released ledger names its release line and the command that
+    prints its statements, under the generated comment; the block is unchanged."""
+
+    def line(self):
+        return format2.RELEASED_HEAD % (format2.FOLDER, "log.jsonl", self.at)
+
+    def test_r2_render_writes_the_line_under_the_comment(self):
+        code, out, err = self.run_verb("render")
+        self.assertEqual((code, err), (0, ""), out)
+        view = read(self.ledger)
+        self.assertIn("%s\n%s\n\n## In force\n" % (format2.COMMENT, self.line()), view)
+        self.assertIn("`decisions/log.jsonl:%d`" % self.at, self.line())
+        self.assertIn("`agentik spec statements`", self.line())
+        self.assertNotIn("agentik spec statements", read(self.block))
+        self.assertEqual(self.lint()[0], 0)
+
+
 class Unchanged(Proposed, Rendered):
     """Acceptance line 4: a ledger with no release line, as at the pin."""
 

@@ -100,6 +100,9 @@ def front_value(text, key):
 # R3: the live view's one comment line, after its title
 COMMENT = ("<!-- Generated from decisions/ by `agentik decisions render`; never edit this "
            "file. -->")
+# s4f6 R2: the line under the comment of a released ledger's live view
+RELEASED_HEAD = ("This ledger was released at `%s/%s:%d`; its statements are in agentik-spec, "
+                 "and `agentik spec statements` prints them.")
 
 
 def ident_key(ident):
@@ -151,8 +154,14 @@ def area_part(area, items, prose):
 def live_view(ledger_text, state):
     """R3: `DECISIONS.md` as rendered from `state`: the front matter of `ledger_text` byte
     for byte, the title, the comment line, `## In force`, then each area with a statement
-    in force. a2 R1: or with an ADR in prose in force, after the area's statements."""
-    parts = [front_matter(ledger_text) + "# Decisions\n", COMMENT + "\n", "## In force\n"]
+    in force. a2 R1: or with an ADR in prose in force, after the area's statements. s4f6
+    R2: in a released ledger, `RELEASED_HEAD` under the comment, with its first release
+    line."""
+    head = COMMENT + "\n"
+    if state.released:
+        head += RELEASED_HEAD % (FOLDER, adrlog.LOG, min(at for at, _e in
+                                                         state.released.values())) + "\n"
+    parts = [front_matter(ledger_text) + "# Decisions\n", head, "## In force\n"]
     parts += [area_part(*each) for each in view_areas(state)]
     return "\n".join(parts)
 
