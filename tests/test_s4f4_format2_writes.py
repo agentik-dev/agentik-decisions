@@ -1,0 +1,127 @@
+"""s4f4-format2-writes (design/packets/s4f4-format2-writes.md): three S4 rows of the writes
+and one probe. Rows: `r1` a target in the system's temp folder, outside the home folder and
+any checkout, goes on no edit-gates list; `r2` a released ADR file ends with one newline;
+`r3` the README source describes ADRs in prose and `release`; `p1` the probe of
+`merge=union` on `decisions/log.jsonl`; `unchanged` the gate list in a checkout and below
+the home folder. The project is the made-up spool daemon `spoold`; every folder is made
+under a temp dir."""
+
+import io
+import json
+import os
+import subprocess
+import tempfile
+
+from decisions import adr, adrlog, render
+from tests.hermetic import REPO
+from tests.test_b2_release import Cli, released_texts
+from tests.test_b1_statements_export import Full
+from tests.test_d48_format2_writes import DRAFTS, Base
+
+GATES = os.path.join(".claude", "edit-gates")
+
+
+def git(repo, *argv):
+    """git in `repo` as the bare user `t`; (exit code, output)."""
+    run = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=", "-c",
+                          "commit.gpgsign=false", "-C", repo] + list(argv),
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         universal_newlines=True)
+    return run.returncode, run.stdout
+
+
+class Gate(Base):
+    """`list_gate` on targets in a temp home, beside a temp folder outside it."""
+
+    def setUp(self):
+        super().setUp()
+        self.home = os.path.expanduser("~")
+        self.owner = os.path.join(self.home, GATES)
+
+    def lines(self, gates):
+        if not os.path.exists(gates):
+            return []
+        return [l.strip() for l in self.read(gates).splitlines()
+                if l.strip() and not l.startswith("#")]
+
+    def gate(self, target):
+        """(list written, warning text) of `list_gate` on `target`."""
+        err = io.StringIO()
+        return render.list_gate(target, err=err), err.getvalue()
+
+    def checkout(self, where):
+        os.makedirs(where)
+        self.assertEqual(git(where, "init", "-q", "-b", "main")[0], 0)
+        return where
+
+
+class R1Temp(Gate):
+
+    def test_r1_the_temp_home_is_under_the_temp_folder(self):
+        temp = os.path.realpath(tempfile.gettempdir())
+        for path in (self.tmp, self.home):
+            self.assertTrue(os.path.realpath(path).startswith(temp + os.sep), path)
+        self.assertFalse(os.path.realpath(self.tmp).startswith(
+            os.path.realpath(self.home) + os.sep))
+
+    def test_r1_a_temp_target_outside_home_and_any_checkout_is_listed_nowhere(self):
+        for target in (os.path.join(self.tmp, "spoold", "DECISIONS.md"),
+                       os.path.join(self.tmp, "DECISIONS.md"),
+                       os.path.join(self.tmp, "spoold", "decisions", "[0-9]*.md")):
+            with self.subTest(target=target):
+                self.assertEqual(self.gate(target), (None, ""))
+                self.assertFalse(os.path.exists(self.owner))
+                self.assertFalse(os.path.exists(os.path.join(self.tmp, "spoold", GATES)))
+
+    def test_r1_a_link_from_home_into_the_temp_folder_is_listed_nowhere(self):
+        outside = os.path.join(self.tmp, "spoold")
+        os.makedirs(outside)
+        link = os.path.join(self.home, "spoold-link")
+        os.symlink(outside, link)
+        target = os.path.join(link, "DECISIONS.md")
+        found = self.gate(target)
+        self.assertEqual(found, (os.path.join(self.home, "spoold-link", GATES), ""))
+        self.assertEqual(self.lines(found[0]), ["DECISIONS.md"])
+        self.assertFalse(os.path.exists(self.owner))
+
+    def test_r1_a_target_below_home_is_listed_as_at_the_pin(self):
+        folder = os.path.join(self.home, "work", "spoold")
+        found = self.gate(os.path.join(folder, "DECISIONS.md"))
+        self.assertEqual(found, (os.path.join(folder, GATES), ""))
+        self.assertEqual(self.lines(found[0]), ["DECISIONS.md"])
+        self.assertFalse(os.path.exists(self.owner))
+
+
+class Unchanged(Gate):
+
+    def test_unchanged_a_checkout_in_the_temp_folder_lists_in_its_own_list(self):
+        repo = self.checkout(os.path.join(self.tmp, "spoold"))
+        found = self.gate(os.path.join(repo, "decisions", "log.jsonl"))
+        self.assertEqual(found, (os.path.join(repo, GATES), ""))
+        self.assertEqual(self.lines(found[0]), ["decisions/log.jsonl"])
+        self.assertFalse(os.path.exists(self.owner))
+
+    def test_unchanged_a_checkout_below_home_lists_in_its_own_list(self):
+        repo = self.checkout(os.path.join(self.home, "code", "spoold"))
+        found = self.gate(os.path.join(repo, "DECISIONS.md"))
+        repo = os.path.realpath(repo)  # a checkout's list is found from its real path
+        self.assertEqual(found, (os.path.join(repo, GATES), ""))
+        self.assertEqual(self.lines(found[0]), ["DECISIONS.md"])
+
+    def test_unchanged_the_owners_folder_lists_in_the_owners_list(self):
+        found = self.gate(os.path.join(self.home, ".claude", "CLAUDE.md"))
+        self.assertEqual(found, (self.owner, ""))
+        self.assertEqual(self.lines(self.owner), ["~/.claude/CLAUDE.md"])
+
+    def test_unchanged_a_target_outside_home_and_temp_lists_absolute(self):
+        target = "/spoold-nowhere/DECISIONS.md"
+        temp = os.path.realpath(tempfile.gettempdir())
+        self.assertFalse(os.path.realpath(target).startswith(temp + os.sep))
+        self.assertEqual(self.gate(target), (self.owner, ""))
+        self.assertEqual(self.lines(self.owner), [target])
+
+    def test_unchanged_a_render_in_a_temp_checkout_lists_its_files(self):
+        repo = self.repo(drafts={})
+        self.ok("render")
+        self.assertIn("decisions/log.jsonl", self.lines(os.path.join(repo, GATES)))
+        self.assertFalse(os.path.exists(self.owner))

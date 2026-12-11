@@ -61,6 +61,7 @@ import os
 import shlex
 import subprocess
 import sys
+import tempfile
 
 from . import questions
 from .ask import LOCK, NEW_WAIT
@@ -183,6 +184,11 @@ def _gate_line(target, base=None):
             return os.path.join(anchor, ".claude", GATES), "/".join(
                 os.path.relpath(target, anchor).split(os.sep))
         return os.path.join(folder, ".claude", GATES), os.path.basename(target)
+    if not _owners(target) and not _below(target, home) \
+            and _below(real, tempfile.gettempdir()):
+        # s4f4 R1: a file in the system's temp folder, outside the home folder and any
+        # checkout, goes on no list, so a temp ledger leaves no line in the owner's list
+        return None
     return os.path.join(_owner_folder(), GATES), (
         "~/" + target[len(home) + 1:] if target.startswith(home + os.sep) else target)
 
@@ -205,7 +211,8 @@ def list_gate(target, err=None, verb="render", base=None):
     checkout's `.claude/edit-gates`, relative to its top level; else a file under the owner's
     config folder (or `~/.claude`) in the owner's list, as `~/` under the home folder; else
     a file whose folder is below the home folder (a tree folder's) in that folder's
-    `.claude/edit-gates`, by its name; else the owner's list, absolute. Never a file under a
+    `.claude/edit-gates`, by its name; else the owner's list, absolute, except a file in the
+    system's temp folder (s4f4 R1), which goes on no list. Never a file under a
     `tests`, `testdata` or `fixtures` folder. d48 R8: with `base`, the folder layer's file
     is listed in `base`'s list, relative to `base`; `target` may be a glob, written as
     spelled. Never raises: a list it cannot write is one warning on `err` (r1 F2). Returns
