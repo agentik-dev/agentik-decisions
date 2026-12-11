@@ -8,7 +8,7 @@ under a temp dir."""
 import os
 from unittest import mock
 
-from decisions import adr, adrlog, migrate
+from decisions import adr, adrlog, cli, migrate
 from tests.test_d46_adr_log import Folder, make, name, prose
 from tests.test_d64_migrate_plan import E1, E2, E3, E6
 from tests.test_d65_migrate_import import Base
@@ -23,6 +23,7 @@ def text_of(entry):
 
 
 P1, P2, P3 = text_of(E1), text_of(E2), text_of(E3)
+PLAN_LINE = "each entry in force becomes an ADR in prose: its paragraph, verbatim, is its decision"
 
 
 def as_n0(folder):
@@ -154,6 +155,24 @@ class R2Earlier(Imported):
         code, said, err = self.run_cli("convert", "2", "--draft")
         self.assertEqual((code, err), (0, ""), said)
         self.assertTrue(os.path.isfile(self.path("decisions", "proposed", "0002-three-limits.md")))
+
+
+class R3Plan(Imported):
+    """R3: `--plan` says each entry becomes an ADR in prose, and so does the help."""
+
+    def test_r3_the_plan_says_prose(self):
+        lines = self.plan()
+        self.assertEqual(lines[4], PLAN_LINE)
+        self.assertTrue(lines[0].startswith("DECISIONS.md: 3 entries in force in 2 areas"))
+        self.assertTrue(lines[-1].startswith("next free number: 7,"), lines)
+        self.assertFalse([line for line in lines if ".0 " in line or "N.0" in line], lines)
+
+    def test_r3_the_help_says_prose(self):
+        detail = " ".join(cli.DETAIL["migrate"].split())
+        self.assertIn("each entry in force becomes ADR N in prose, its paragraph verbatim as "
+                      "its ## Decision;", detail)
+        self.assertNotIn("N.0", detail)
+        self.assertIn("each entry an ADR in prose", cli.SUMMARY["migrate"])
 
 
 class Flow(Imported):

@@ -31,6 +31,9 @@ __all__ = ["cmd_migrate", "plan", "refuse_format2", "paragraph", "markers", "cla
 
 # R3: the three classes, in the order a line counts them
 CLASSES = ("normative", "history", "evidence")
+# a3 R3: the plan's line on what each entry in force becomes
+PROSE_PLAN = ("each entry in force becomes an ADR in prose: its paragraph, verbatim, is its "
+              "decision")
 # s4c R2: a commit is a word of 7 or more hexadecimal digits, a digit and a letter `a` to `f`
 # among them, inside a code span or after the word `commit`
 HEX = re.compile(r"(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,}")
@@ -432,7 +435,9 @@ def plan(found, path, cwd, number=None):
     head = "%s: %s in force in %s, %s: %s; %s with an RFC 2119 keyword" % (
         found.path, plural(len(in_force), "entry", "entries"), plural(len(areas), "area"),
         plural(len(said), "sentence"), counts, plural(keyword, "sentence"))
-    lines = [head] + [row[1] for row in rows] + left_out(found, read_text(path))
+    # a3 R3: what each entry in force becomes, once, after the entries' lines
+    lines = [head] + [row[1] for row in rows] + ([PROSE_PLAN] if rows else [])
+    lines += left_out(found, read_text(path))
     lines += numbers(found, path, cwd)
     if not problems:
         return lines, 0
