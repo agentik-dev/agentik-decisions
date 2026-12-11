@@ -70,6 +70,10 @@ decisions/*: sibling                    # the ADRs and the log, in a folder name
 decisions/proposed/*: sibling           # the draft ADRs, the same folder
 .claude/edit-gates: sibling             # the gate list names the ledger's files
 .gitattributes: sibling                 # the log's merge line names its folder
+# the spec store holds the statement text the ledger held (the ledger's move, hq line 178de3be781a)
+SPEC.md: sibling                        # the spec store's view, the statements naming the plugin
+spec/*.md: sibling                      # the spec records of the store
+spec/log.jsonl: sibling                 # the spec store's log
 # renamed (agentik-r1 6.1): the declared exceptions, each until r2 clears it
 .python-version: renamed        # c10's fallback, the virtualenv's name before the rename
 Makefile: renamed               # c10's fallback, respeak's virtualenv before the rename
