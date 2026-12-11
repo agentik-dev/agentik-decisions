@@ -17,7 +17,7 @@ format: 2
 
 ### Ledger format
 - 1.1 `agentik decisions` MUST treat a `DECISIONS.md` whose front matter holds `format: 2` as a generated live view.
-- 8.1 `agentik decisions` MUST NOT change any verb's behaviour on a ledger without `format: 2`, except to fix a bug that a test reproduces on the code before the fix.
+- 9.1 `agentik decisions` MUST NOT change any verb's behaviour on a ledger without `format: 2`, except to fix a bug that a test reproduces on the code before the fix, or so that `migrate` imports each entry as an ADR in prose.
 
 ### Lint
 - 7.1 `render --check` MUST exit 1 when an ADR named in `decisions/log.jsonl` is missing or its SHA-256 differs from the digest of the newest log line that wrote its file.

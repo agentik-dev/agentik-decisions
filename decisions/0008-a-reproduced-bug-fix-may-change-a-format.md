@@ -1,7 +1,7 @@
 ---
 adr: 8
 title: A reproduced bug fix may change a format-1 ledger's verb
-status: accepted
+status: superseded
 area: Ledger format
 date: 2026-12-10
 source: 2026-12-10, the owner's yes to the draft

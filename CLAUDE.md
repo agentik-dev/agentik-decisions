@@ -26,5 +26,5 @@ The ADRs in force, one line each; `agentik decisions show N` reads one.
 - 5 A pick of the first option accepts its draft (Questions)
 - 6 A preference guides a design and binds nothing (Preferences)
 - 7 The lint proves each ADR against the digest in force (Lint)
-- 8 A reproduced bug fix may change a format-1 ledger's verb (Ledger format)
+- 9 Format 1 changes for a bug fix or a prose import (Ledger format)
 <!-- END GENERATED: decisions -->
