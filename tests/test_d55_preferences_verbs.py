@@ -23,6 +23,10 @@ def add_argv(title=P1_TITLE, text=P1_TEXT, source="survey item 1", section=STATE
 
 
 P2_ADD = add_argv(P2_TITLE, P2_TEXT, "survey item 2")
+# b3 R1: the line the first `prefer` prints for the two preference files beside the ledger
+PREFS_GATED = ("prefer: PREFERENCES.md and preferences/log.jsonl are now on the edit-gates "
+               "list .claude/edit-gates: a session changes them through /decisions:instruct, "
+               "never by its own edit; deleting a file's line there lifts the gate\n")
 
 
 class Fixture(Base):
@@ -65,8 +69,9 @@ class Add(Fixture):
         repo = self.made()
         code, out, err = self.run_cli(*add_argv())
         self.assertEqual((code, err), (0, ""), out + err)
-        self.assertEqual(out, "prefer: P1 add, %s; PREFERENCES.md %d B\n"
-                         % (P1_TITLE, os.path.getsize(self.target)))
+        # b3 R1: the first add lists the two preference files on the edit-gates list
+        self.assertEqual(out, "prefer: P1 add, %s; PREFERENCES.md %d B\n%s"
+                         % (P1_TITLE, os.path.getsize(self.target), PREFS_GATED))
         out = self.ok(*P2_ADD)
         self.assertTrue(out.startswith("prefer: P2 add, %s; PREFERENCES.md " % P2_TITLE), out)
         self.assertEqual([e["id"] for e in self.events()], ["P1", "P2"])
@@ -543,7 +548,8 @@ class Readme(Fixture):
         self.made()
         for n in runs:
             code, out, err = self.run_cli(*shlex.split(rows[n])[3:])
-            self.assertEqual((code, out, err), (0, rows[n + 1] + "\n", ""))
+            # b3 R1: the example shows the first line; the gate line follows it
+            self.assertEqual((code, out, err), (0, rows[n + 1] + "\n" + PREFS_GATED, ""))
         self.assertEqual(self.lines(), [preferences.line(
             {"event": "prefer", "id": "P1", "kind": "add", "date": TODAY, "section": STATE,
              "title": P1_TITLE, "text": P1_TEXT, "source": "survey item 1"})])
