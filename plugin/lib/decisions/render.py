@@ -581,9 +581,15 @@ def refuse_link_to_nothing(target, verb):
                       % (verb, display(target), display(os.path.realpath(target))))
 
 
-def one_block(text, target, verb):
+def one_block(text, target, verb, ledger=None):
     """The backstop (dc1 r3 F1): `text`, about to be written to `target`, must hold exactly
-    one BEGIN and one END in order by `markers`, or `verb` refuses and writes nothing."""
+    one BEGIN and one END in order by `markers`, or `verb` refuses and writes nothing.
+    s4f3 R2: where `ledger`, a format-2 ledger's view, holds an ADR in prose whose decision
+    holds a marker line, the refusal names that ADR and that line."""
+    for number, line in getattr(ledger, "marked", None) or ():
+        raise Refusal("%s: %s: the decision of ADR %d holds the line `%s`, the block's %s "
+                      "marker, so the block could not be placed; nothing written"
+                      % (verb, target, number, line, "BEGIN" if line == BEGIN else "END"))
     begins, ends = markers(text.splitlines(), BEGIN, END)
     if len(begins) != 1 or len(ends) != 1 or ends[0] < begins[0]:
         raise Refusal("%s: %s: its block could not be placed; nothing written; check for a "
@@ -880,7 +886,7 @@ def render_block(args, ledger, path, out, err):
         notes.append((target, None, None, False))
     else:
         crlf = keeps_crlf(target)
-        one_block(new, display(target), "render")
+        one_block(new, display(target), "render", ledger)
         writes.append((target, new))
         notes.append((target, was, new, crlf))
     want_agents = getattr(args, "agents_md", False) and not args.into
@@ -894,7 +900,7 @@ def render_block(args, ledger, path, out, err):
             refuse_another(base_a, comp, path, "render")
             was_a, crlf_a = disk_text(comp), keeps_crlf(comp)
             new_a = apply(base_a, block(ledger, path, comp), display(comp))
-            one_block(new_a, display(comp), "render")
+            one_block(new_a, display(comp), "render", ledger)
             writes.append((comp, new_a))
             notes.append((comp, was_a, new_a, crlf_a))
         elif holds_markers(old_a):
@@ -907,7 +913,7 @@ def render_block(args, ledger, path, out, err):
             if new_a == old_a:
                 notes.append((comp, None, None, False))
             else:
-                one_block(new_a, display(comp), "render")
+                one_block(new_a, display(comp), "render", ledger)
                 writes.append((comp, new_a))
                 notes.append((comp, was_a, new_a, crlf_a))
     if writes:

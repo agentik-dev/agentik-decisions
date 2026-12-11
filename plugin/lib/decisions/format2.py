@@ -235,6 +235,18 @@ class View:
         self.entries = []
         self.block_lines = block_lines(ledger_text, state)
         self.tree_lines = _every(found, TREE_SESSION)
+        self.marked = marker_lines(found)
+
+
+def marker_lines(found):
+    """s4f3 R2: [(N, line)] of each line of an Every session ADR in prose's decision that
+    equals the block's BEGIN or END marker, blanks aside; `found` as `view_areas` gives it.
+    `render.one_block` refuses the block on the first."""
+    from . import render  # render imports nothing of this module; read late all the same
+    return [(number, line.strip()) for name, _items, prose in found
+            if name.casefold() == EVERY_SESSION.casefold()
+            for number, _title, decision in prose for line in decision.splitlines()
+            if line.strip() in (render.BEGIN, render.END)]
 
 
 def problems_of(path, folder, cwd=None):
@@ -1528,8 +1540,9 @@ def _stage(path, text, state, verb, into=None):
         old = read_text(dest)
         if not render.holds_markers(old):
             continue
-        new = render.apply(old, render.block(View(text, state), path, dest), display(dest))
-        render.one_block(new, display(dest), verb)
+        view = View(text, state)
+        new = render.apply(old, render.block(view, path, dest), display(dest))
+        render.one_block(new, display(dest), verb, view)  # s4f3 R2: it names a marker line
         if new != old:
             staged.append((dest, old, new))
     return staged
