@@ -10,9 +10,10 @@ import json
 import os
 import shutil
 import tempfile
+import types
 from unittest import mock
 
-from decisions import adrlog, format2
+from decisions import adrlog, format2, release
 from tests.test_b1_statements_export import Full
 from tests.test_b2_release import Cli, released_texts
 from tests.test_d48_format2_writes import on_day
@@ -145,6 +146,36 @@ class R1Store(Guard):
         code, out, err = self.run_verb("release", self.texts)
         self.assertEqual((code, err), (0, ""), out)
         self.assertIn("%d statements left the live view.\n" % len(self.live), out)
+
+
+class R2Command(Guard):
+
+    def test_r2_no_agentik_on_path(self):
+        stub(self, present=False)
+        self.refused("`agentik spec statements --json --repo ", "agentik is not on PATH")
+
+    def test_r2_a_command_that_exits_2(self):
+        stub(self, listed(self.ledger), code=2)
+        self.refused("`agentik spec statements --json --repo ", "exited 2")
+
+    def test_r2_ok_false_or_another_schema(self):
+        stub(self, dict(listed(self.ledger), ok=False))
+        self.refused("`agentik spec statements --json --repo ", "`ok`")
+        stub(self, dict(listed(self.ledger), schema="agentik.spec.statements/2"))
+        self.refused("`schema`", "agentik.spec.statements/2", SPEC)
+        stub(self, "not json")
+        self.refused("no JSON object")
+
+    def test_r2_an_empty_store(self):
+        stub(self, {"schema": SPEC, "ok": True, "statements": []})
+        self.refused(self.ids[0], "%d of the %d statements" % (len(self.ids), len(self.ids)),
+                     "`agentik spec adopt`")
+
+    def test_r2_no_statement_in_force_runs_no_command(self):
+        where = stub(self, listed(self.ledger), code=2)
+        none = types.SimpleNamespace(live={})
+        self.assertIsNone(release.held(self.ledger, none, none))
+        self.assertFalse(os.path.exists(os.path.join(where, "argv")))
 
 
 class Unchanged(Guard):

@@ -13,6 +13,7 @@ module reads no file of agentik-spec.
 import json
 import os
 import re
+import shutil
 import subprocess
 
 from . import adr, adrlog, common, format2, ledger, migrate
@@ -32,6 +33,8 @@ CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f\x85  ]")
 # a line feed and a carriage return, blanks that join into one space
 SOURCE_CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 FROM_FILE, FROM_ARCHIVE = "file", "archive"
+# s4f7 R2: the schema of `agentik spec statements --json`, which `held` reads
+SPEC_SCHEMA = "agentik.spec.statements/1"
 
 
 def load(target):
@@ -308,7 +311,7 @@ def id_key(ident):
 
 
 def held(path, state, after):
-    """s4f7 R1: None where agentik-spec's store holds each statement in force in
+    """s4f7 R1, R2: None where agentik-spec's store holds each statement in force in
     `state` that `after` no longer holds, with the ledger's text; else a Refusal, nothing
     written. The store is read by `agentik spec statements --json --repo TOP`; a release that removes no statement runs no command."""
     leaving = sorted((ident for ident in state.live if ident not in after.live), key=id_key)
@@ -321,12 +324,35 @@ def held(path, state, after):
     after_said = ("; the release removes %d statement%s from the live view, and agentik-spec "
                   "must hold each first; nothing written"
                   % (len(leaving), "" if len(leaving) == 1 else "s"))
+    found = shutil.which("agentik")
+    if found is None:
+        raise Refusal("%s: %s cannot run: agentik is not on PATH%s" % (VERB, said, after_said))
     try:
-        code, text, _err = common.bounded_err(argv, None, stdin=subprocess.DEVNULL)
+        code, text, _err = common.bounded_err([found] + argv[1:], None,
+                                              stdin=subprocess.DEVNULL)
     except OSError as exc:
         raise Refusal("%s: %s cannot run (%s)%s"
                       % (VERB, said, exc.strerror or exc, after_said))
-    rows = json.loads(text)["statements"]
+    if code != 0:
+        raise Refusal("%s: %s exited %d%s" % (VERB, said, code, after_said))
+    try:
+        data = json.loads(text)
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        raise Refusal("%s: %s printed no JSON object%s" % (VERB, said, after_said))
+    if data.get("schema") != SPEC_SCHEMA:
+        raise Refusal("%s: %s printed the `schema` %s, and release reads %s%s"
+                      % (VERB, said, json.dumps(data.get("schema")), SPEC_SCHEMA, after_said))
+    if data.get("ok") is not True:
+        raise Refusal("%s: %s printed `ok` %s, not true%s"
+                      % (VERB, said, json.dumps(data.get("ok")), after_said))
+    rows = data.get("statements")
+    if not isinstance(rows, list) or not all(
+            isinstance(row, dict) and isinstance(row.get("id"), str)
+            and isinstance(row.get("text"), str) for row in rows):
+        raise Refusal("%s: %s printed `statements` that is not a list of objects, each with "
+                      "an `id` and a `text`%s" % (VERB, said, after_said))
     store = {row["id"]: row["text"] for row in rows}
     wrong = [ident for ident in leaving if store.get(ident) != state.live[ident][0]]
     if not wrong:
