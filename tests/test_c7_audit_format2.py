@@ -253,13 +253,13 @@ class R2Audit(R2Base):
         return repo
 
     def test_r2_b3_a_renamed_tag_cites(self):
-        """r1 B3: with `tag-adr: req`, trace reads `@req-9.1` as citing 9.1, and so does P5."""
+        """r1 B3: with `tag-adr: req`, `@req-9.1` cites 9.1 for P5; c1 R1: no `trace` reads
+        it here."""
         self.tagged("tag-adr: req\n", "@req-9.1")
-        self.assertIn("\n9.1   cited   features/diag.feature:3", self.ok("trace"))
         self.assertEqual(self.p5(self.view()), [1, 6, 8, 10])
 
     def test_r2_b3_the_default_tag_no_longer_cites(self):
-        """r1 B3: with `tag-adr: req`, `@adr-9.1` is no tag of trace's, and cites nothing."""
+        """r1 B3: with `tag-adr: req`, `@adr-9.1` is no citing tag, and cites nothing."""
         self.tagged("tag-adr: req\n", "@adr-9.1")
         self.assertEqual(self.p5(self.view()), [1, 6, 8, 9, 10])
 
@@ -335,16 +335,6 @@ class R2Audit(R2Base):
     def test_r2_the_guide_lists_audit(self):
         line = next(l for l in read(SOURCE).splitlines() if l.startswith("`format: 2`"))
         self.assertIn("`audit` reads them", line)
-
-
-class R3Godog(Base):
-    """R3 (n250): the godog paragraph."""
-
-    def test_r3_godog_runs_from_the_repo_root(self):
-        flat = " ".join(read(SOURCE).split())
-        self.assertIn("godog writes each feature's `uri` relative to its working directory",
-                      flat)
-        self.assertRegex(flat, r"changes to the repo root first.{0,80}`features/<name>\.feature`")
 
 
 if __name__ == "__main__":

@@ -30,7 +30,7 @@ from .selector import cmd_ask
 from .common import VERSION, Refusal, records_reset
 from .doctor import cmd_doctor
 from .init import cmd_init
-from . import convert, export, format2, format2_ask, format2_prefs, format2_questions, migrate, milestone, release, trace
+from . import convert, export, format2, format2_ask, format2_prefs, format2_questions, migrate, release
 from .ledger import FormatRefusal, display, format_guard, locate
 from .lookup import cmd_find, cmd_show
 from .plug import answer_failure, cmd_describe
@@ -121,13 +121,11 @@ render [--scope tree] [--into PATH] [--check | --lint | --fold-tails] [--ceiling
     on a format-2 ledger, --lint also prints the count of imported ADRs and their
     numbers""",
     "log": """\
-log [N | N.K | --area A | --milestone M]
+log [N | N.K | --area A]
     a format-2 ledger's events from decisions/log.jsonl, oldest first, one line each: all,
     those naming ADR N or a statement of it, statement N.K's adding and removing events
     each with its ADR's context, or the ADRs of area A; a milestone's open and accept
-    lines print in the first form alone; --milestone M prints M's lines and, once M is
-    accepted, each statement in force at its acceptance as proven or in force; writes
-    nothing""",
+    lines print in the first form alone; writes nothing""",
     "migrate": """\
 migrate --plan [N] | --import [--into PATH] [--preview]
     --plan: what an import of this format-1 ledger as format 2 would do: a line of totals,
@@ -208,40 +206,6 @@ prefs [ID...] [--lint] | --drawn ID | --departs ID | --axes
     in the records folder of the repo's, the tree's or the user's ledger (beside the ledger
     unless its records are kept elsewhere), else the plugin's, and names its path or `the
     plugin` on stderr; writes nothing""",
-    "trace": """\
-trace [--milestone M | --lint [PATH]] [--results FILE...]
-    a format-2 ledger's statements beside the .feature tests that cite them, read from the
-    folders of the front-matter key features (default features/): each statement in force
-    as cited, pending or uncited with the tests' lines, each removed statement with its
-    reversing tests, and each stale test; --milestone M lists the tests tagged @milestone-M
-    and the statements they cite; --lint checks the tags of PATH or the folders, one
-    `path:line: sentence` each; --results FILE... reads the Cucumber JSON reports of one
-    run (godog --godog.format=cucumber, Cucumber.js --format json, pytest-bdd
-    --cucumberjson), and a statement reads proven when a citing test passed and none
-    failed, contradicted when one failed, each failed test's place followed by failed, a
-    @pending test's result unread, and a result that names no file or test one trace: line
-    on stderr; not with --lint; runs no test and writes nothing; the front-matter keys
-    tag-adr, tag-reverses, tag-milestone, tag-pending and tag-manual rename the tags adr,
-    reverses-adr, milestone, pending and manual""",
-    "milestone": """\
-milestone open M [--title T | --skeleton]
-    a format-2 ledger's milestone M: --title T appends its open line to decisions/log.jsonl,
-    in the main working tree on the ledger's branch, for an M above every milestone the log
-    holds; then, and without --title, it prints what M owes since the last milestone's
-    acceptance: each statement added and each removed by replaces or retires, as trace
-    prints them, and each stale test; --skeleton prints a feature tagged @milestone-M with
-    one tagged Rule for each statement added, but those of a proof: none ADR, and for each
-    reversal owed; only --title writes, and no form runs a test
-milestone accept M --source S (--results FILE... | --no-results) [--manual WHO]
-    in the main working tree on the ledger's branch, reads every folder the features key
-    names and the Cucumber JSON reports of one run, and appends M's accept line to
-    decisions/log.jsonl: the date, S, each folder's commit, one digest over the .feature
-    files read, the log's length and the statements proven. It refuses, printing every
-    reason, while a test of M that is not @pending did not pass, any test is stale, a
-    statement removed since the last acceptance has no reversing test that passed, or a
-    .feature file read is modified or untracked in git. --manual WHO counts each @manual
-    test as passed; --no-results accepts on a person's word, each test of M and each
-    reversing test that is not @pending counted as passed. It runs no test""",
     "accept": """\
 accept N... (--source S | --preview) [--except N.K]...
     a format-2 ledger's drafts N... accepted, all or none: each moves to decisions/, one log
@@ -373,9 +337,6 @@ SUMMARY = {
     "prefer": "a format-2 ledger's preference added, reworded, reversed, retired or "
               "confirmed",
     "prefs": "a format-2 ledger's preferences in force, or those named; --lint checks them",
-    "trace": "a format-2 ledger's statements beside the .feature tests that cite them",
-    "milestone": "a format-2 ledger's milestone: its opening, what it owes, and its "
-                 "acceptance",
     "statements": "a format-2 ledger's ADRs, log and statements written to one JSON file",
     "release": "a format-2 ledger's ADRs with operations put in prose once, from one JSON file",
 }
@@ -399,8 +360,8 @@ EXITS = {
                      "or under --ceiling a file over its ceiling"),
                ("2", "usage, an unreadable ledger, a target that is the ledger itself")),
     "log": (("0", "the answer; nothing to print for an ADR that exists too"),
-            ("2", "usage, a format-1 ledger, an unknown ADR, statement or area, a milestone "
-                  "no line opens, --milestone beside N, N.K or --area")),
+            ("2", "usage, a format-1 ledger, an unknown ADR, statement or area, N or N.K "
+                  "beside --area")),
     "propose": (("0", "the answer"), ("2", "usage, a format-1 ledger, a refusal")),
     "prefer": (("0", "the answer"),
                ("2", "usage, a format-1 ledger, a refused event, a --replaces not in force "
@@ -411,21 +372,6 @@ EXITS = {
                     "render"),
               ("2", "usage, a format-1 ledger, an ID not in force, a log line that cannot "
                     "be read, an axes file in effect with a problem")),
-    "trace": (("0", "the answer; with --lint, no problem or only stale tests, each a warning "
-                    "on stderr"),
-              ("1", "`trace --lint`: a refused file or a tag that names no ADR, statement or "
-                    "milestone, or reverses a statement in force"),
-              ("2", "usage, --results with --lint, a format-1 ledger, a front-matter key of "
-                    "another form, an unreadable ADR folder, a --results file that is no "
-                    "Cucumber JSON report or holds a uri that names several feature files")),
-    "milestone": (("0", "the answer"),
-                  ("2", "usage, --skeleton with --title, a format-1 ledger; with --title a "
-                        "lint problem, a milestone opened already or not above the log's, a "
-                        "linked worktree or another branch; without it a milestone no line "
-                        "opens or one accepted; milestone accept: neither or both of "
-                        "--results and --no-results, no --source, a lint problem, a linked "
-                        "worktree or another branch, a result file that is no Cucumber JSON "
-                        "report, or a reason that refuses, each printed; nothing written")),
     "accept": (("0", "the answer"),
                ("2", "usage, a format-1 ledger, a refused ADR, a linked worktree or another "
                      "branch; nothing written")),
@@ -516,9 +462,8 @@ GROUPS = (
     ("system", ("doctor", "describe", "install-cli"),
      "environment checks, suite metadata, and launcher install"),
     # e7 R1 (n286): format 2's verbs, so the groups hold every verb the parser adds
-    ("adr", ("propose", "accept", "reject", "prefer", "prefs", "trace", "milestone",
-             "statements", "release"),
-     "propose, accept and trace a format-2 ledger's ADRs and preferences"),
+    ("adr", ("propose", "accept", "reject", "prefer", "prefs", "statements", "release"),
+     "propose, accept and reject a format-2 ledger's ADRs and preferences"),
 )
 
 JSON_VERBS = frozenset(("doctor", "backlog", "questions", "expire", "analyze", "audit",
@@ -907,8 +852,6 @@ def build_parser(term_obj=None):
     log.add_argument("target", nargs="?", default=None, metavar="N | N.K",
                      help="ADR N, or statement N.K")
     log.add_argument("--area", default=None, metavar="A", help="the ADRs of area A")
-    log.add_argument("--milestone", type=milestone.number, default=None, metavar="M",
-                     help="milestone M's lines and, once accepted, what was in force then")
 
     # d64 R1, d65 R1: exactly one of `--plan` and `--import`; `--plan` is False when absent,
     # since a bare `--plan` gives None and argparse counts a value equal to the default as
@@ -1002,19 +945,6 @@ def build_parser(term_obj=None):
                        help="the design axes file in effect, printed whole; its place on "
                        "stderr")
 
-    trace_p = add_verb("trace", parents=[ledger],
-                       help="a format-2 ledger's statements beside the tests that cite them; "
-                       "writes nothing")
-    traced = trace_p.add_mutually_exclusive_group()
-    traced.add_argument("--milestone", type=trace.milestone_number, default=None, metavar="M",
-                        help="the tests tagged @milestone-M and the statements they cite")
-    traced.add_argument("--lint", nargs="?", const="", default=None, metavar="PATH",
-                        help="the tags of PATH, a folder, or of the features folders; exit 1 "
-                        "on a problem")
-    trace_p.add_argument("--results", nargs="+", action="extend", default=None, metavar="FILE",
-                         help="Cucumber JSON reports of one run, read so that a statement "
-                         "reads proven or contradicted; not with --lint")
-
     # b1 R1: the export of a format-2 ledger's statements
     stat = add_verb("statements", parents=[ledger],
                     help="statements --export FILE: a format-2 ledger's ADRs, log and "
@@ -1030,28 +960,6 @@ def build_parser(term_obj=None):
                        help="the JSON file of texts, its keys in design/release.md")
     freed.add_argument("--preview", action="store_true",
                        help="print each ADR and each block's bytes; write nothing")
-
-    mile = add_verb("milestone", parents=[ledger],
-                    help="milestone open M [--title T | --skeleton] | milestone accept M "
-                    "--source S (--results FILE... | --no-results) [--manual WHO]: a "
-                    "format-2 ledger's milestone opened, what it owes, and its acceptance")
-    mile.add_argument("action", choices=("open", "accept"), metavar="open | accept")
-    mile.add_argument("number", type=milestone.number, metavar="M")
-    opening = mile.add_mutually_exclusive_group()
-    opening.add_argument("--title", default=None, metavar="T",
-                         help="open M: append its line to the log, then print the view")
-    opening.add_argument("--skeleton", action="store_true",
-                         help="print a feature with one tagged Rule per statement added and "
-                         "per reversal owed; write nothing")
-    mile.add_argument("--source", default=None, metavar="S",
-                      help="accept M: who accepts it, recorded in its line")
-    proof = mile.add_mutually_exclusive_group()
-    proof.add_argument("--results", nargs="+", action="extend", default=None, metavar="FILE",
-                       help="accept M: the Cucumber JSON reports of one run")
-    proof.add_argument("--no-results", action="store_true",
-                       help="accept M on a person's word, with no result file")
-    mile.add_argument("--manual", default=None, metavar="WHO",
-                      help="accept M: a test tagged @manual counts as passed; WHO checked it")
 
     accept = add_verb("accept", parents=[ledger],
                       help="a format-2 ledger's drafts accepted, all or none")
@@ -1435,7 +1343,7 @@ IDENT = re.compile(r"P[1-9][0-9]*\Z")
 # s4f1 R4: a title of dashes alone, which argparse would read as an option
 DASHES = re.compile(r"-{3,}\Z")
 # review r1 N1: the verbs that take --title
-TITLED = ("new", "answer", "propose", "prefer", "milestone")
+TITLED = ("new", "answer", "propose", "prefer")
 
 
 def dashed_titles(argv):
@@ -1501,19 +1409,11 @@ def format1_only(args, path):
     if args.verb == "ask" and any(isinstance(n, str) for n in args.numbers):
         raise Refusal("%s: ask P<n> asks about a preference, which only a format-2 ledger "
                       "holds; this one is format 1" % display(path, os.getcwd()))
-    # d62 R4: `milestone open --title` writes, its other forms read
-    writes = "milestone open" if args.verb == "milestone" and args.title is not None \
-        else args.verb if args.verb in WRITES2 + PREFS2 else None
-    # d63 R1: `milestone accept` writes
-    if args.verb == "milestone" and getattr(args, "action", None) == "accept":
-        writes = "milestone accept"
+    writes = args.verb if args.verb in WRITES2 + PREFS2 else None
     if writes:
         raise Refusal("%s: %s writes a format-2 ledger; this one is format 1, where `new` "
                       "asks and `answer` records" % (display(path, os.getcwd()), writes))
-    if args.verb == "milestone":
-        raise Refusal("%s: milestone open reads a format-2 ledger; this one is format 1"
-                      % display(path, os.getcwd()))
-    asked = args.verb if args.verb in ("log", "trace", "statements") else "show --full" if getattr(args, "full", False) \
+    asked = args.verb if args.verb in ("log", "statements") else "show --full" if getattr(args, "full", False) \
         else "show --json" if args.verb == "show" and getattr(args, "json", False) \
         else "find --log" if getattr(args, "in_log", False) else None
     if asked:
@@ -1543,8 +1443,7 @@ VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.
           "accept": format2.cmd_accept, "reject": format2.cmd_reject,
           "new": format2_questions.cmd_new, "answer": format2_questions.cmd_answer,
           "ask": format2_ask.cmd_ask, "prefer": format2_prefs.cmd_prefer,
-          "prefs": format2_prefs.cmd_prefs, "trace": trace.cmd_trace,
-          "milestone": milestone.cmd_milestone, "convert": convert.cmd_convert,
+          "prefs": format2_prefs.cmd_prefs, "convert": convert.cmd_convert,
           "statements": export.cmd_statements,  # b1 R1
           "release": release.cmd_release,  # b2 R1
           "audit": cmd_audit}  # c7 R2: `audit` reads a format-2 ledger too

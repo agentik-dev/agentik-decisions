@@ -23,20 +23,21 @@ CUT_TAILS = ("CLAUDE", "OPEN-QUESTIONS", "NICE_TO_HAVE", "history/NICE-overflow"
 # b1 R1: the pages once `statements` joins; each differs from the pin's (help ef4b6303,
 # describe 3a0c15c6) by the new verb's lines alone: its line in the verb list and in the adr
 # group, the count 28, and its entry in describe's verbs. b2 R1: `release` joins the same way,
-# the count 29
+# the count 29. c1 R1: `trace` and `milestone` leave, the count 27
 PIN_UNCHANGED = {
-    ("help",): "a8b48575bae57f4609fbcfed1286024d30a16e8a2a37341e50757896ee37bec3",
-    ("describe", "--json"): "7d2265248da5b77d9b394d628b0c6a2cce7803fe786df153d627ec08a1ea4efd",
+    ("help",): "14b7b0519e379d5ac30c0ceda6aa6a0f2e0358d64783b2cb53ec37abe87d7f8d",
+    ("describe", "--json"): "ce95a269e2172ece3b18c128cde789b3c58943d74c0bb252123e7b47faea422d",
 }
 # The verb pages and `help all` are argparse's text, which differs between Python 3.9 and
 # 3.12; so the pin is held on their sources: sha256 of the repr of each table at e73ff34.
 # b1 R1: each table without the verb `statements`, which holds the others unchanged.
 # s4f3, the coordinator's read: DETAIL moves with `find`'s help, which names the archived
-# ledger's lines with no number
+# ledger's lines with no number. c1 R1: each table without `trace` and `milestone`, and
+# `log` without --milestone
 PIN_SOURCES = {
-    "DETAIL": "f4fbc19be083e6a644eb2e06dde336f4d801f263ca2180ad3d80b6e78fa82d64",
-    "EXITS": "775980093751a837936be55bc727ec8cb27b67143bbac94aa165674215d31cfe",
-    "GROUPS": "45f033a300b04d08c4b71636dacdbd60f74394505d4d7a9271d2502dc1d19521",
+    "DETAIL": "a8d7e1cc3fb0423d2686306a021eb152a2dd5b663e2765d92f63fba47408d347",
+    "EXITS": "d8474f4e26448272fa00dc2ba5da4c292374110fe6e75cdf6da494dd41a03c26",
+    "GROUPS": "7fe2b29556d8975d555df42b40e624579779facdb7a6824764d8a44ec8a6f5e5",
 }
 
 
@@ -107,7 +108,7 @@ class GroupSummaries(Hermetic):
     def test_r1_the_group_pages_hold_every_verb(self):
         pages = self.pages()
         self.assertEqual(sorted(pages), sorted(parser_verbs()))
-        self.assertEqual(len(pages), 29)  # b1 R1: `statements` joins; b2 R1: `release`
+        self.assertEqual(len(pages), 27)  # b1 R1: `statements` joins; b2 R1: `release`; c1 R1
 
     def test_r1_no_summary_ends_inside_a_name_an_id_or_a_sentence(self):
         for verb, (_, summary) in self.pages().items():
@@ -119,7 +120,7 @@ class GroupSummaries(Hermetic):
     def test_r1_the_four_cut_summaries_of_the_row_are_whole(self):
         pages = self.pages()
         cut = {"render": "in the CLAUDE", "questions": "each repo's OPEN-QUESTIONS",
-               "accept": "drafts N", "trace": "statements beside the"}
+               "accept": "drafts N"}  # c1 R1: `trace` leaves
         for verb, tail in cut.items():
             text = " ".join(pages[verb][1])
             self.assertFalse(text.endswith(tail), (verb, text))

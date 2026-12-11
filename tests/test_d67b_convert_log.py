@@ -9,7 +9,6 @@ import os
 from unittest import mock
 
 from decisions import adr, adrlog, format2
-from tests.test_d64_migrate_plan import git
 from tests.test_d67a_coverage_draft import D2, D2_NAME, OWN, SENTENCE1, SENTENCE2, \
     Base as D67aBase
 
@@ -384,34 +383,3 @@ class After(Base):
         self.assertTrue(out.startswith("ADR 9: Limits as set (Build; rejected)\n"), out)
         self.assertTrue(out.endswith(tail), out)
         self.assertNotIn("Coverage", out)
-
-    def test_r7_a_milestone_opened_before_the_conversion_owes_nothing(self):
-        self.converted_setup()
-        os.makedirs(self.path("features"))
-        self.write("features/limits.feature", "@milestone-1 @milestone-2\nFeature: Limits\n\n"
-                   "  Scenario: A job waits\n    Then the job waits\n")
-        git(self.repo, "add", "features")
-        git(self.repo, "commit", "-q", "-m", "features")
-        for argv in (("open", "1", "--title", "First"),
-                     ("accept", "1", "--source", SOURCE, "--no-results"),
-                     ("open", "2", "--title", "Second")):
-            code, out, err = self.run_cli("milestone", *argv)
-            self.assertEqual(code, 0, (argv, out, err))
-        git(self.repo, "add", "decisions")
-        git(self.repo, "commit", "-q", "-m", "milestones")
-        self.write_d2()
-        self.by_hand(2)
-        self.assertEqual(adrlog.fold(self.path("decisions")).removed["2.0"][0], "rewords")
-        # `milestone accept` has no --preview at the pin: the view of milestone 2 lists
-        # what it owes, and the acceptance refuses an owed reversal with no reversing test
-        code, out, err = self.run_cli("milestone", "open", "2")
-        self.assertEqual((code, err), (0, ""), out)
-        self.assertNotIn("removed since", out)
-        self.assertNotIn("2.0", out)
-        code, out, err = self.run_cli("milestone", "open", "2", "--skeleton")
-        self.assertEqual((code, err), (0, ""), out)
-        self.assertNotIn("2.0", out)
-        code, out, err = self.run_cli("milestone", "accept", "2", "--source", SOURCE,
-                                      "--no-results")
-        self.assertEqual(code, 0, out + err)
-        self.assertNotIn("2.0", out + err)

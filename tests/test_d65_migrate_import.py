@@ -445,8 +445,7 @@ class After(Base):
         self.build()
         self.imported_prose()
         for argv in (("show", "2"), ("show", "--area", "Build"), ("log", "2"),
-                     ("find", "principles"), ("trace",), ("milestone", "open", "0",
-                                                          "--title", "T")):
+                     ("find", "principles")):  # c1 R1: `trace` and `milestone` leave
             code, out, err = self.run_cli(*argv)
             self.assertEqual(code, 0, (argv, out, err))
             if argv == ("show", "2"):

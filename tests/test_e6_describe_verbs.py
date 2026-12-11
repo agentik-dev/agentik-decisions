@@ -62,7 +62,7 @@ class DescribeVerbs(Hermetic):
         self.assertEqual(set(names), set(parser_verbs()))
         self.assertEqual(names, parser_verbs())
         self.assertEqual(len(names), len(set(names)))
-        for verb in ("propose", "accept", "prefs", "reject", "prefer", "trace", "milestone"):
+        for verb in ("propose", "accept", "prefs", "reject", "prefer"):  # c1 R1: trace, milestone go
             self.assertIn(verb, names)
 
     def test_r1_the_pins_entries_kept_byte_for_byte(self):

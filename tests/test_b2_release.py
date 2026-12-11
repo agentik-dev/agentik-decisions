@@ -559,29 +559,15 @@ class R5Statements(Released):
 
 
 class R6Spec(Released):
-    """R6: in a released ledger `trace` and `milestone` refuse and name agentik-spec's
-    command; neither runs the other tool."""
+    """R6: in a released ledger `trace` and `milestone` refuse; c1 R1: as unknown verbs,
+    and neither runs the other tool."""
 
     def test_r6_trace_and_milestone_refuse(self):
-        for argv, command in ((["trace"], "agentik spec trace"),
-                              (["trace", "--milestone", "0"], "agentik spec trace"),
-                              (["milestone", "open", "1", "--title", "First"],
-                               "agentik spec milestone"),
-                              (["milestone", "open", "1"], "agentik spec milestone")):
+        for argv in (["trace"], ["trace", "--milestone", "0"],
+                     ["milestone", "open", "1", "--title", "First"], ["milestone", "open", "1"]):
             with mock.patch("subprocess.run", side_effect=AssertionError("a tool ran")):
                 err = self.refused(*argv)
-            self.assertIn("%s: this ledger was released at log.jsonl:%d, so it holds no "
-                          "statement; `%s` reads its statements and milestones; nothing "
-                          "written" % (argv[0], self.at, command), err)
-
-
-class R6Before(Cli, Full):
-    """R6: a ledger with no release line runs `trace` and `milestone` as before."""
-
-    def test_r6_trace_and_milestone_run_before_the_release(self):
-        for argv in (["trace"], ["milestone", "open", "1", "--title", "First"]):
-            code, out, err = self.run_verb(*argv)
-            self.assertEqual((code, err), (0, ""), out)
+            self.assertIn("no verb '%s'" % argv[0], err)
 
 
 class R1Page(Hermetic):
