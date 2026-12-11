@@ -1,0 +1,46 @@
+# The release: `agentik decisions release FILE`
+
+`release FILE` puts each ADR of a format-2 ledger whose `## Decision` holds operations in prose, once. Each such ADR takes its text from FILE or, when FILE gives none and the ADR was imported, from its entry in `decisions/archive/DECISIONS.md`. Its `## Coverage` section is removed; its front matter and its other sections keep every byte. One `release` line per ADR is appended to `decisions/log.jsonl`, in number order, and `DECISIONS.md` and the block are rendered. The verb runs after `agentik spec adopt` has taken the ledger's statements; that order is the operator's, and the verb reads no file of agentik-spec. Its code is `plugin/lib/decisions/release.py`; its tests are `tests/test_b2_release.py`.
+
+## The file
+
+FILE is one JSON object, UTF-8. The verb reads it and writes nothing to it.
+
+| key | type | holds |
+|---|---|---|
+| `schema` | string | `agentik.decisions.release/1` |
+| `source` | string | who accepted the texts, as `accept --source` names it; written to each release line |
+| `prose` | object | each ADR's number, as a string, and its decision in prose, as a string |
+
+A text is written as the ADR's `## Decision`: each line without its trailing blanks, and no blank line before the first line or after the last.
+
+An imported ADR's text, where FILE gives none, is the body of its entry in force in the archived ledger: the entry without its number, its bold title and its closing parenthesis of date and source, which the ADR's title and front matter hold.
+
+## Versions
+
+`schema` names the version. A new key keeps version 1. A renamed or removed key, or a key whose meaning changes, takes version 2.
+
+## The release line
+
+```json
+{"event":"release","adr":7,"date":"2027-04-01","digest":"sha256:<hex>","status":"superseded","source":"the owner's batch"}
+```
+
+| key | holds |
+|---|---|
+| `event` | `release` |
+| `adr` | the ADR's number |
+| `date` | the day of the release, `YYYY-MM-DD` |
+| `digest` | `sha256:<hex>` of the rewritten file without its `status:` line, the ADR's digest in force from this line on |
+| `status` | the status the fold read just before: `accepted`, `superseded`, `rejected` or `imported` |
+| `source` | FILE's `source` |
+
+From an ADR's release line on, the fold reads no statement of the ADR, and the status the line carries stands until an accepted ADR's `supersedes` names the ADR. The lint refuses a second release line for an ADR, a release line before the ADR's first line, a line of the ADR after it, and a released file that holds operations.
+
+## Refusals
+
+Each refusal writes nothing. The verb refuses a format-1 ledger; a ledger whose lint reports a problem; a FILE that cannot be read, is no JSON object, names another schema, names no source, or holds a prose value that is not an object of numbers and texts; a number that is no ADR file of the folder or whose decision is in prose already; an ADR with operations left with no text; a text that `accept` refuses in a decision in prose (an empty text, a line that starts `#`, a line in the form of an operation, a control character); a ledger that holds a release line already; a linked worktree or another branch than the ledger's; and a block or the tree's file that the release would take past its ceiling, named with its bytes and its ceiling.
+
+## After the release
+
+In a released ledger, `accept` refuses a draft with operations and `new` refuses `--statement` and `--retires`; each names `agentik spec propose`. `trace` and `milestone` refuse and name `agentik spec trace` and `agentik spec milestone`. The tree's file is rendered by `agentik decisions render --scope tree`.

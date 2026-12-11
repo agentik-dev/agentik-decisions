@@ -578,3 +578,13 @@ class R6Before(Cli, Full):
         for argv in (["trace"], ["milestone", "open", "1", "--title", "First"]):
             code, out, err = self.run_verb(*argv)
             self.assertEqual((code, err), (0, ""), out)
+
+
+class R1Page(Hermetic):
+    """R1: FILE's keys and the release line's keys are on the page."""
+
+    def test_r1_the_page_names_every_key(self):
+        page = read(REPO, "design", "release.md")
+        self.assertIn("`%s`" % release.SCHEMA, page)
+        for key in ["schema", "source", "prose"] + KEYS:
+            self.assertIn("| `%s` |" % key, page)
