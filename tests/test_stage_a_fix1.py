@@ -11,8 +11,11 @@ import os
 import shutil
 
 from decisions import adrlog
-from tests.test_a1_prose_store import P13, P20, Flow, Ledger
+# the module, not its classes: a test class imported by name, or subclassed, runs its
+# cases here again
+from tests import test_a1_prose_store as a1
 from tests.test_d46_adr_log import name, prose
+from tests.test_d48_format2_writes import Base as WritesBase, git
 from tests.test_d64_migrate_plan import E1, E3, E6
 from tests.test_d65_migrate_import import Base as ImportBase
 from tests.test_d67a_coverage_draft import FRONT, SENTENCE1, SENTENCE2
@@ -89,13 +92,24 @@ class F2Import(ImportBase):
                 self.assertFalse(os.path.exists(self.path("decisions")))
 
 
-class F3Batch(Flow):
+class Prose(WritesBase):
+    """`a1.Flow`'s repo and its `proposed`, with none of its cases."""
+
+    proposed = a1.Flow.proposed
+
+    def setUp(self):
+        super().setUp()
+        self.repo_ = self.repo(drafts={})
+        git(self.repo_, "config", "user.name", "t")
+
+
+class F3Batch(Prose):
     """N2: `accept` refuses a `supersedes` that names an ADR of the same batch, in either
     order, since that ADR is not in force; nothing is written."""
 
     def test_f3_a_batch_where_one_supersedes_another(self):
-        first = self.proposed("Spool files are kept", P13)
-        second = self.proposed("Spool files are removed", P20, supersedes=first)
+        first = self.proposed("Spool files are kept", a1.P13)
+        second = self.proposed("Spool files are removed", a1.P20, supersedes=first)
         for order in ((first, second), (second, first)):
             with self.subTest(order=order):
                 said = self.refused(self.repo_, "accept", *[str(n) for n in order],
@@ -105,14 +119,14 @@ class F3Batch(Flow):
                 self.assertIsNone(self.placed(first))
 
     def test_f3_a_later_accept_still_supersedes(self):
-        first = self.proposed("Spool files are kept", P13)
-        second = self.proposed("Spool files are removed", P20, supersedes=first)
+        first = self.proposed("Spool files are kept", a1.P13)
+        second = self.proposed("Spool files are removed", a1.P20, supersedes=first)
         self.ok("accept", str(first), "--source", "s")
         self.ok("accept", str(second), "--source", "s")
         self.assertEqual(adrlog.fold(self.decisions).status(first), "superseded")
 
 
-class F4Lint(Ledger):
+class F4Lint(a1.Ledger):
     """N3: the lint refuses a `supersedes` key on a log line that is not an accept line."""
 
     def edited(self, at, numbers):
@@ -133,7 +147,7 @@ class F4Lint(Ledger):
                       "alone carries", adrlog.lint(self.folder))
 
     def test_f4_an_import_line(self):
-        text = prose(18, P20, status="accepted")
+        text = prose(18, a1.P20, status="accepted")
         self.put(name(18), text)
         self.log(18, text, "import")
         self.edited(6, [13])
@@ -148,7 +162,7 @@ class F4Lint(Ledger):
 HEADED = "Spool files are kept.\n\n%s\n\nA day."
 
 
-class F5Headings(Ledger):
+class F5Headings(a1.Ledger):
     """N1: `accept` refuses a decision in prose that holds a line starting `#`, since the
     headings of `DECISIONS.md` are its structure; the refusal names the line."""
 
@@ -167,7 +181,7 @@ class F5Headings(Ledger):
                 self.assertEqual(self.refusals(prose(20, text)), [])
 
 
-class F5Accept(Flow):
+class F5Accept(Prose):
     """N1 through the CLI: nothing is written."""
 
     def test_f5_accept_refuses_a_heading_line(self):
