@@ -512,7 +512,7 @@ def _prose_refusals(state, parsed, batch=()):
     `## Decision`, or one that is still propose's placeholder line; each ADR its `supersedes`
     names that no file holds, that holds operations, that an accepted ADR, one of the same
     batch among them, supersedes already, or that is not in force. Stage A fix 1 (N2): an ADR
-    of `batch`, the same batch, is not in force."""
+    of `batch`, the same batch, is not in force; (N1) a line that starts `#` is refused."""
     from .format2 import PLACEHOLDER
     number, text = parsed.number, parsed.prose.strip()
     if not text:
@@ -522,6 +522,12 @@ def _prose_refusals(state, parsed, batch=()):
         return ["ADR %d's `## Decision` is still propose's placeholder line; write the "
                 "decision in its place." % number]
     refusals, by = [], superseded_by(state.adrs, state.events)
+    # stage A fix 1 (N1): a line starting `#` would render as a heading of `DECISIONS.md`
+    heading = next((raw.rstrip() for raw in text.splitlines() if raw.startswith("#")), None)
+    if heading is not None:
+        refusals.append("ADR %d's `## Decision` holds the line `%s`, which starts `#`; the "
+                        "headings of DECISIONS.md are its structure, so a decision in prose "
+                        "holds no heading line." % (number, heading))
     for old in parsed.supersedes:
         said = "ADR %d supersedes ADR %d, which" % (number, old)
         if old in batch:

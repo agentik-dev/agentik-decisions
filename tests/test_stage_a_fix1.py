@@ -143,3 +143,35 @@ class F4Lint(Ledger):
     def test_f4_an_accept_line_is_as_before(self):
         self.edited(4, [15])
         self.assertEqual(adrlog.lint(self.folder), [])
+
+
+HEADED = "Spool files are kept.\n\n%s\n\nA day."
+
+
+class F5Headings(Ledger):
+    """N1: `accept` refuses a decision in prose that holds a line starting `#`, since the
+    headings of `DECISIONS.md` are its structure; the refusal names the line."""
+
+    def test_f5_each_heading_line_is_refused(self):
+        for heading in ("# Spool", "### Retention", "#### ADR 99: Fake", "#tag"):
+            with self.subTest(heading=heading):
+                refusals = self.refusals(prose(20, HEADED % heading))
+                self.assertEqual(refusals, [
+                    "ADR 20's `## Decision` holds the line `%s`, which starts `#`; the "
+                    "headings of DECISIONS.md are its structure, so a decision in prose "
+                    "holds no heading line." % heading])
+
+    def test_f5_a_hash_inside_a_line_is_accepted(self):
+        for text in ("Spool files are kept. #tag", "Spool files are kept.\n\n- # of jobs: ten"):
+            with self.subTest(text=text):
+                self.assertEqual(self.refusals(prose(20, text)), [])
+
+
+class F5Accept(Flow):
+    """N1 through the CLI: nothing is written."""
+
+    def test_f5_accept_refuses_a_heading_line(self):
+        number = self.proposed("Spool files are kept", HEADED % "### Retention")
+        said = self.refused(self.repo_, "accept", str(number), "--source", "s")
+        self.assertIn("holds the line `### Retention`", said)
+        self.assertIsNone(self.placed(number))
