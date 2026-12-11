@@ -338,6 +338,24 @@ def legacy_problems(found):
             if m and len(m.group(1)) > MAX_DIGITS]
 
 
+def operation_problems(found):
+    """Stage A fix 1 (B2): (line, message) of each entry in force of `found` whose paragraph
+    holds a line in the form of an operation (`- N.K ` or `- retires `), which the
+    `## Decision` of its ADR in prose cannot hold."""
+    found_lines = []
+    for entry in found.entries:
+        if entry.section != ledger.IN_FORCE:
+            continue
+        for raw in paragraph(entry)[0].splitlines():
+            form = adr.OPERATION_FORM.match(raw)
+            if form:
+                found_lines.append((entry.line, "entry %d's paragraph starts `%s`, the form of "
+                                    "an operation, so it cannot be the decision of an ADR in "
+                                    "prose; reword its start" % (entry.number, form.group(0))))
+                break
+    return found_lines
+
+
 def long_heading(text):
     """s4c r1 N5: whether a question heading of `text` has a number too long to hold."""
     return any(m and len(m.group(1)) > MAX_DIGITS
@@ -402,9 +420,11 @@ def taken_numbers(found, path, cwd):
 
 def plan(found, path, cwd, number=None):
     """R1: (the plan's lines, its exit) for the Ledger `found` read from `path`."""
-    # s4c R6: the ledger's lint problems, then those of its legacy text; r1 N5: then the
-    # question file's numbers too long to hold
-    problems = [(found.path, n, m) for n, m in list(found.problems) + legacy_problems(found)]
+    # s4c R6: the ledger's lint problems, then those of its legacy text; stage A fix 1
+    # (B2): then each entry in the form of an operation; r1 N5: then the question file's
+    # numbers too long to hold
+    problems = [(found.path, n, m) for n, m in list(found.problems) + legacy_problems(found)
+                + operation_problems(found)]
     problems += question_problems(path, cwd)
     in_force = [e for e in found.entries if e.section == ledger.IN_FORCE]
     rows = [(e,) + entry_line(e) for e in in_force]
@@ -612,7 +632,7 @@ class Import:
             old = raw.decode("utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             raise Refusal("%s: unreadable: %s" % (path, exc))
-        problems = list(found.problems) + legacy_problems(found)
+        problems = list(found.problems) + legacy_problems(found) + operation_problems(found)
         if problems:
             line, message = problems[0]
             raise Refusal("migrate: %s:%d: %s; `agentik decisions migrate --plan` lists every "
