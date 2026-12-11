@@ -15,7 +15,7 @@ import decisions
 from decisions import adr, adrlog, release, render
 from tests.test_a2_prose_views import Mixed
 from tests.test_b1_statements_export import Full, tree
-from tests.test_d46_adr_log import name, prose
+from tests.test_d46_adr_log import make, name, prose
 from tests.test_d64_migrate_plan import git
 from tests.hermetic import REPO, Hermetic
 
@@ -505,3 +505,49 @@ class Line3(Cli, Hermetic):
         self.assertEqual(new_lines, lines)
         self.assertLessEqual(new_size, 3072)
         self.assertRegex(out, r"the ceiling for a repo's file is 3,072 B\n")
+
+
+class Released(Rendered):
+    """`Rendered`, released by the verb."""
+
+    def setUp(self):
+        super().setUp()
+        code, out, err = self.release(self.file(self.all_texts()))
+        self.assertEqual((code, err), (0, ""), out)
+        self.at = min(at for at, _e in self.state().released.values())
+
+    def refused(self, *argv):
+        before = tree(self.tmp)
+        code, out, err = self.run_verb(*argv)
+        self.assertEqual((code, out, tree(self.tmp)), (2, "", before), err)
+        return " ".join(err.split())
+
+
+class R5Statements(Released):
+    """R5: in a released ledger, a draft with operations and `new --statement` are refused,
+    and the refusal names `agentik spec propose`."""
+
+    def test_r5_accept_refuses_a_draft_with_operations(self):
+        self.put(os.path.join("proposed", name(28)),
+                 make(28, ["- 28.1 `spoold` MUST log each refused job."], status="proposed"))
+        err = self.refused("accept", "28", "--source", SOURCE)
+        self.assertIn("ADR 28 holds operations, and this ledger was released at "
+                      "log.jsonl:%d, so it holds no statement; write the statement with "
+                      "`agentik spec propose`. Nothing written." % self.at, err)
+
+    def test_r5_new_statement_and_retires_refuse(self):
+        argv = ["new", "--title", "Refused jobs", "--stands", "Jobs are refused.",
+                "--choice", "Log them?", "--option", "Log: each is logged",
+                "--option", "Skip: none is", "--recommend", "Log", "--area", "Queue"]
+        for more in (["--statement", "`spoold` MUST log each refused job."],
+                     ["--retires", "9.1"]):
+            err = self.refused(*(argv + more))
+            self.assertIn("new: --statement and --retires draft an ADR with operations, and "
+                          "this ledger was released at log.jsonl:%d, so it holds no "
+                          "statement; write the statement with `agentik spec propose`; "
+                          "nothing written" % self.at, err)
+
+    def test_r5_propose_takes_no_statement(self):
+        err = self.refused("propose", "--title", "Refused jobs", "--area", "Queue",
+                           "--statement", "`spoold` MUST log each refused job.")
+        self.assertIn("unrecognized arguments: --statement", err)

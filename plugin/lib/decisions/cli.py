@@ -1460,6 +1460,9 @@ def dispatch2(args, path, out, err):
     if verb is None:
         raise Refusal("%s: %s is not built for a format-2 ledger in agentik-decisions %s"
                       % (display(path, os.getcwd()), args.verb, VERSION))
+    if args.verb == "new" and (getattr(args, "statements", None) or getattr(args, "retires",
+                                                                             None)):
+        release.refuse_statements(path, "new")  # b2 R5
     return verb(args, path, out, err)
 
 

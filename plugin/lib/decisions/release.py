@@ -15,7 +15,8 @@ import re
 from . import adr, adrlog, format2, ledger, migrate
 from .common import Refusal, commit_texts, read_text
 
-__all__ = ["SCHEMA", "VERB", "load", "plan", "rewritten", "measured", "cmd_release"]
+__all__ = ["SCHEMA", "VERB", "load", "plan", "rewritten", "measured", "cmd_release",
+           "released_at", "refuse_statements"]
 
 # R1: FILE's `schema`; a new key keeps version 1, a renamed or removed key takes version 2
 SCHEMA = "agentik.decisions.release/1"
@@ -234,6 +235,28 @@ def over(sizes):
     if found:
         return Refusal("%s: %s; nothing written" % (VERB, "; ".join(found)))
     return None
+
+
+def released_at(path):
+    """R5, R6: the line number of the first release line of the ledger at `path`, or None
+    where its log holds none or cannot be read, which the verb's own read then reports."""
+    try:
+        events = adrlog.read(os.path.join(format2.folder_of(path), adrlog.LOG))
+    except adrlog.Unreadable:
+        return None
+    found = [line for line, _event in adrlog.released(events).values()]
+    return min(found) if found else None
+
+
+def refuse_statements(path, verb):
+    """R5: a Refusal of `new --statement` or `--retires` in a released ledger, which names
+    `agentik spec propose`; nothing where the ledger holds no release line."""
+    line = released_at(path)
+    if line is not None:
+        raise Refusal("%s: --statement and --retires draft an ADR with operations, and this "
+                      "ledger was released at %s:%d, so it holds no statement; write the "
+                      "statement with `agentik spec propose`; nothing written"
+                      % (verb, adrlog.LOG, line))
 
 
 def cmd_release(args, path, out, err):

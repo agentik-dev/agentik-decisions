@@ -1413,6 +1413,13 @@ class Batch:
                 self.refusals.append("The draft %s must hold ADR %d and be named "
                                      "%04d-<slug>.md." % (display(draft), number, number))
                 continue
+            if state.released and parsed.prose is None:
+                # b2 R5: a released ledger holds no statement; agentik-spec takes them
+                self.refusals.append(
+                    "ADR %d holds operations, and this ledger was released at %s:%d, so it "
+                    "holds no statement; write the statement with `agentik spec propose`."
+                    % (number, adrlog.LOG, min(at for at, _e in state.released.values())))
+                continue
             # stage A fix 1 (N2): an ADR of this batch is not in force yet
             found = adrlog.check_accept(state, parsed, rules, batch=set(numbers))
             if found:
