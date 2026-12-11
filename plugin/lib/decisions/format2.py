@@ -423,8 +423,10 @@ def imported_line(state):
 
 
 def area_sizes(state):
-    """[(area, bytes of its part of the live view, heading included)]."""
-    return [(area, len(area_text(area, items).encode("utf-8"))) for area, items in areas(state)]
+    """[(area, bytes of its part of the live view, heading included)]. s4f3 R1: each ADR in
+    prose in force counts as the live view prints it, title and decision."""
+    return [(area, len(area_part(area, items, prose).encode("utf-8")))
+            for area, items, prose in view_areas(state)]
 
 
 def _state(folder, verb):
