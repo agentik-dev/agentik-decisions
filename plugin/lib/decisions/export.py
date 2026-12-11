@@ -8,7 +8,7 @@ A read of the ledger: the one file it writes is FILE, made new.
 import json
 import os
 
-from . import adr, audit, format2
+from . import adr, adrlog, audit, format2
 from .common import Refusal, read_text
 
 __all__ = ["SCHEMA", "cmd_statements", "exported"]
@@ -33,8 +33,8 @@ def exported(path, state):
         # each line whole, its keys in the order the file holds them
         "log": [{"line": number, "event": event} for number, event in
                 enumerate(state.events, 1)],
-        "milestones": [_milestone(number, state.milestones[number])
-                       for number in sorted(state.milestones)],
+        "milestones": [_milestone(number, held)
+                       for number, held in sorted(milestones(state.events).items())],
         "in_force": [{"id": ident, "text": sentence, "adr": number, "area": area}
                      for ident, (sentence, number, area) in sorted(
                          state.live.items(), key=lambda item: format2.ident_key(item[0]))],
@@ -64,6 +64,23 @@ def _adr(number, parsed, state):
                     for op in parsed.operations if not op.adds for old in op.removes],
         "coverage": parsed.sections.get(adr.COVERAGE),
     }
+
+
+def milestones(events):
+    """c1 R4: {M: (title, (line, open event), (line, accept event))} of the log's `events`,
+    the first line of each kind, None where no line of that kind names M; the fold kept it
+    as `State.milestones` until c1."""
+    found = {}
+    for number, event in enumerate(events, 1):
+        if event["event"] in adrlog.MILESTONE_EVENTS:
+            kinds = found.setdefault(event["milestone"], {})
+            kinds.setdefault(event["event"], (number, event))
+    held = {}
+    for number, kinds in found.items():
+        opened = kinds.get("milestone-open")
+        held[number] = (opened[1]["title"] if opened else None, opened,
+                        kinds.get("milestone-accept"))
+    return held
 
 
 def _milestone(number, held):
@@ -100,7 +117,7 @@ def text_of(data):
 
 def _counts(state):
     """(ADRs, statements in force, milestones) of `state`."""
-    return len(state.adrs), len(state.live), len(state.milestones)
+    return len(state.adrs), len(state.live), len(milestones(state.events))
 
 
 def cmd_statements(args, path, out, err):

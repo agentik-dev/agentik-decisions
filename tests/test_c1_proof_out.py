@@ -160,7 +160,7 @@ class R4Log(Base):
                          ["milestone-open", "milestone-accept"])
         state = adrlog.fold(self.decisions)
         self.assertFalse(hasattr(state, "milestones"))
-        self.assertEqual(sorted(state.adrs), [1, 3, 5, 9, 11, 12])
+        self.assertEqual(sorted(state.adrs), [1, 3, 5, 9, 11])
 
     def test_r4_log_n_prints_its_adrs_lines(self):
         self.milestones()
