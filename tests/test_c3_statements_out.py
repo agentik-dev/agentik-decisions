@@ -622,3 +622,27 @@ class Row3(Hermetic):
                    if not any(name == kept and words in line for kept, words, _ in KEPT)]
         self.assertEqual(unnamed, [])
         self.assertEqual(len(found), len(KEPT))
+
+
+class Docs(Hermetic):
+    """c3 docs: the README source and the skills name no removed verb, flag or form."""
+
+    GONE = ("`convert N", "convert N --", "statements --export", "release FILE", "`trace",
+            "`milestone ", "--except", "--statement", "--retires", "new --area", "log N.K",
+            "imported ADRs are", "design/release.md", "numbered statements")
+
+    def test_docs_name_no_removed_form(self):
+        top = os.path.join(os.path.dirname(decisions.__file__), os.pardir, os.pardir, os.pardir)
+        skills = os.path.join(top, "plugin", "skills")
+        paths = [os.path.join(top, "design", "readme", "source.md")] + [
+            os.path.join(skills, name, "SKILL.md") for name in sorted(os.listdir(skills))]
+        for path in paths:
+            with open(path, encoding="utf-8") as handle:
+                body = handle.read()
+            for words in self.GONE:
+                with self.subTest(path=os.path.basename(os.path.dirname(path)), words=words):
+                    self.assertNotIn(words, body)
+        with open(paths[0], encoding="utf-8") as handle:
+            source = " ".join(handle.read().split())
+        self.assertIn("belong to agentik-spec (ADR 10)", source)
+        self.assertIn("A log written before 0.52.0 still reads", source)

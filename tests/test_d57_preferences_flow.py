@@ -331,7 +331,7 @@ class Skills(Fixture):
         text = self.flat("decisions")
         for needed in ("## 6. Preferences", "`agentik-decisions prefs` once when a design "
                        "starts, never on every turn", "`drawn-from`", "`departs-from`",
-                       "a review cites the statement, `N.K`, never the preference",
+                       "a review cites the ADR, `ADR N`, never the preference",
                        "bind nothing", "put the choice to the owner in the batch"):
             self.assertIn(needed, text, needed)
 

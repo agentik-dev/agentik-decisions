@@ -174,7 +174,8 @@ class Skills(Base):
         for needed in ("opens with `format: 2`",
                        "`agentik-decisions answer N (--pick LABEL | --other TEXT) --source S "
                        "[--area A | --no-entry]`",
-                       "`agentik-decisions accept N... --source S`", "`--except N.K`",
+                       "`agentik-decisions accept N... --source S`",
+                       "less each ADR the owner named",
                        "so the commit holds that file alone",
                        "an answer to a question with no draft N, `--other` included, names "
                        "`--area A` or `--no-entry`",
@@ -186,7 +187,7 @@ class Skills(Base):
         text = self.flat("decisions")
         for needed in ("is a live view: `agentik-decisions render` generates `DECISIONS.md`",
                        "`agentik-decisions propose --title T --area A`", "`agentik-decisions "
-                       "log N.K`", "`show N --full`", "cited as `N.K`",
+                       "log N`", "`show N --full`", "cited as `ADR N`",
                        "`agentik-decisions accept N... --source S`"):
             self.assertIn(needed, text, needed)
 

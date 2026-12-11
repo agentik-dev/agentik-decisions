@@ -238,7 +238,7 @@ class Help(Base):
             text = handle.read()
         part = text.split("### Migration\n", 1)[1].split("\n### ", 1)[0]
         for words in ("is no ADR; the archive holds it", "`legacy`",
-                      "imported ADRs are not converted"):
+                      "a `convert` line"):
             self.assertIn(words, part)
         # r1 N7: plain sentences, none joined by a semicolon outside a code span
         prose = "".join(piece for i, piece in enumerate(part.split("`")) if i % 2 == 0)

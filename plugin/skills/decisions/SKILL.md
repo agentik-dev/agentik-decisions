@@ -35,9 +35,9 @@ and it carries no data.
 - A ledger that opens with `format: 2` is a live view: `agentik-decisions render`
   generates `DECISIONS.md` from the ADR files, and nobody edits it by hand. A decision
   is an ADR file, `NNNN-slug.md`, in the `decisions` folder beside the ledger, and a
-  draft is one in that folder's `proposed` folder. A statement is one sentence of an
-  ADR's `## Decision` with one RFC 2119 keyword (MUST, MUST NOT, SHOULD, SHOULD NOT or
-  MAY) that names the mechanism, cited as `N.K`, statement K of ADR N.
+  draft is one in that folder's `proposed` folder. An ADR's `## Decision` is prose, and
+  an ADR is cited as `ADR N`. Statements, the numbered rules `N.K`, and their proof
+  belong to agentik-spec.
 
 ## 2. Reading
 
@@ -50,7 +50,7 @@ and it carries no data.
 - Read by entry or by area, and never read the ledger whole.
 - On a format-2 ledger, `agentik-decisions show N` and `show --area <name>` print the
   ADRs in force, `show N --full` prints ADR N's file whole, and `agentik-decisions log
-  N.K` prints the events that added and removed statement N.K, oldest first.
+  N` prints ADR N's events, oldest first.
 
 ## 3. Handing decisions to another agent
 
@@ -86,10 +86,9 @@ paraphrase or trim an entry: a paraphrase is new, undecided text.
   unclear. No first- or second-person word stands in any of them, possessives included,
   since such a word reads as either party's once the owner picks the option.
 - On a format-2 ledger, `agentik-decisions propose --title T --area A` writes a draft
-  ADR, and `agentik-decisions new` with `--area A --statement S` writes one beside its
-  question when the owner must choose. Only `agentik-decisions accept N... --source S`,
-  on the owner's yes, or an `answer` that picks the option carrying draft N's
-  statements, puts a statement in force.
+  ADR, and `agentik-decisions new` writes the question when the owner must choose. Only
+  `agentik-decisions accept N... --source S`, on the owner's yes, or an `answer` that
+  picks the first option over draft N, puts an ADR in force.
 - Ask the owner once per session, in one batch: the ask skill runs
   `agentik-decisions ask` and puts the open questions through AskUserQuestion.
 - `agentik-decisions reply N` is the owner's, at a terminal: it types his answer onto
@@ -130,9 +129,9 @@ that guide design work and bind nothing.
 
 - Run `agentik-decisions prefs` once when a design starts, never on every turn: a
   preference left in context is followed less as the context grows.
-- A design turns a preference into a statement of an ADR that names it in `drawn-from`,
-  which `agentik-decisions propose --title T --area A --drawn-from P<n>` writes. Once the
-  owner accepts the statement, a review cites the statement, `N.K`, never the preference.
+- A design turns a preference into an ADR that names it in `drawn-from`, which
+  `agentik-decisions propose --title T --area A --drawn-from P<n>` writes. Once the
+  owner accepts the ADR, a review cites the ADR, `ADR N`, never the preference.
 - A design may depart from a preference: its ADR names it in `departs-from`, which
   `agentik-decisions propose --title T --area A --departs-from P<n>` writes, and its
   context gives the reason.
