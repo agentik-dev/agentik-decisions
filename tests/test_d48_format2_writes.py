@@ -340,7 +340,7 @@ class Where(Base):
         ledger = os.path.join(folder, "DECISIONS.md")
         self.ok("init", "--format", "2", "--ledger", ledger)
         self.decisions = os.path.join(folder, "decisions")
-        self.draft(3, ADR3)
+        self.draft(3, PROSE_ADR3)
         self.ok("accept", "3", "--source", "s", "--ledger", ledger)
         self.assertFalse(os.path.exists(os.path.join(folder, ".gitattributes")))
 
@@ -526,10 +526,10 @@ class ReviewR1(Base):
     PROSE = ("test_f1_superseded_keeps_line_ends", "test_f2_tag_named_like_the_branch")
 
     def test_f1_superseded_keeps_line_ends(self):
-        mixed = ADR3.replace("\n", "\r\n", 1)
-        for name, text in (("mixed", mixed), ("crlf", ADR3.replace("\n", "\r\n"))):
+        mixed = PROSE_ADR3.replace("\n", "\r\n", 1)
+        for name, text in (("mixed", mixed), ("crlf", PROSE_ADR3.replace("\n", "\r\n"))):
             with self.subTest(line_ends=name):
-                self.repo(name=name, drafts={3: text, 9: ADR9})
+                self.repo(name=name, drafts={3: text, 9: PROSE_ADR9})
                 self.ok("accept", "3", "--source", "s")
                 with open(self.placed(3), "rb") as handle:
                     accepted = handle.read()
@@ -551,14 +551,14 @@ class ReviewR1(Base):
     def test_f2_tag_named_like_the_branch(self):
         repo = self.committed()
         git(repo, "tag", "main")
-        self.draft(3, ADR3)
-        self.draft(5, ADR5)
+        self.draft(3, PROSE_ADR3)
+        self.draft(5, PROSE_ADR5)
         self.ok("accept", "3", "--source", "s")
         self.ok("reject", "5", "--reason", "r")
         self.assertEqual([(e["event"], e["adr"]) for e in self.log()],
                          [("accept", 3), ("reject", 5)])
         git(repo, "checkout", "-q", "-b", "other")
-        self.draft(10, ADR10)
+        self.draft(10, PROSE_ADR10)
         said = self.refused(repo, "accept", "10", "--source", "s")
         self.assertIn("on branch other, and accept runs only in the main working tree on "
                       "branch main", said)

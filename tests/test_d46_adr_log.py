@@ -297,15 +297,15 @@ class Log(Folder):
     def test_r5_append_then_read(self):
         path = os.path.join(self.folder, adrlog.LOG)
         self.assertEqual(adrlog.read(path), [])
-        events = [adrlog.record("accept", adr.parse(ADR3), ADR3, "2027-03-01"),
-                  adrlog.record("reject", adr.parse(ADR12), ADR12, "2027-03-02", "no")]
+        events = [adrlog.record("accept", adr.parse(PROSE3), PROSE3, "2027-03-01"),
+                  adrlog.record("reject", adr.parse(PROSE12), PROSE12, "2027-03-02", "no")]
         for event in events:
             adrlog.append(path, event)
         self.assertEqual(adrlog.read(path), events)
 
     def test_r5_unreadable_lines(self):
         path = os.path.join(self.folder, adrlog.LOG)
-        good = adrlog.line(adrlog.record("accept", adr.parse(ADR3), ADR3, "2027-03-01"))
+        good = adrlog.line(adrlog.record("accept", adr.parse(PROSE3), PROSE3, "2027-03-01"))
         for bad, line in (("{not json", 2), ('{"event":"import","adr":4}', 2)):
             with self.subTest(bad=bad):
                 with open(path, "w", encoding="utf-8") as handle:
@@ -506,11 +506,11 @@ class ReviewOne(Folder):
                 self.assertTrue(problems[0].startswith("ADR 9: "), problems)
 
     def test_f1_a_status_key_given_twice(self):
-        self.malformed_at(ADR9.replace("status: accepted\n",
+        self.malformed_at(PROSE9.replace("status: accepted\n",
                                        "status: accepted\nstatus: superseded\n"), 5)
-        self.assertEqual(adr.parse(ADR9.replace("status: accepted", "status:  accepted \t"))
+        self.assertEqual(adr.parse(PROSE9.replace("status: accepted", "status:  accepted \t"))
                          .status, "accepted")
-        self.malformed_at(ADR9.replace("status: accepted", "status: accepted\x0b"), 4)
+        self.malformed_at(PROSE9.replace("status: accepted", "status: accepted\x0b"), 4)
 
     def test_f3_a_crlf_adr_digests_its_bytes(self):
         crlf = ADR9.replace("\n", "\r\n")
@@ -570,7 +570,7 @@ class ReviewOne(Folder):
                          {"7.1": "`a` MUST b. (see 3.1)"})
 
     def test_n7_a_duplicate_json_key(self):
-        good = adrlog.line(adrlog.record("accept", adr.parse(ADR3), ADR3, "2027-03-01"))
+        good = adrlog.line(adrlog.record("accept", adr.parse(PROSE3), PROSE3, "2027-03-01"))
         with open(self.path(), "w", encoding="utf-8") as handle:
             handle.write(good + '\n{"event":"accept","event":"reject","adr":3,'
                          '"digest":"sha256:00"}\n')
