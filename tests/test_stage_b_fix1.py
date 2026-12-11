@@ -3,13 +3,21 @@ review's findings B1 to B4 and N1 to N5 against b1-statements-export and b2-rele
 b2's leftover in `format2.imported_line`. Rows f1 to f7 are the fix round's items. The
 project is the made-up print daemon `spoold`; every folder is made under a temp dir."""
 
+import datetime
+import hashlib
 import json
 import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
 from unittest import mock
 
 from decisions import adr, adrlog, format2
 from tests.test_b1_statements_export import Full, tree
 from tests.test_b2_release import Cli, released_texts, text_of
+from tests.hermetic import REPO
 
 
 class Fixture(Cli, Full):
@@ -245,3 +253,103 @@ class F5Lint(Fixture):
     def released_with(self, source):
         code, out, err = self.release(self.file(released_texts(self), source=source))
         self.assertEqual((code, err), (0, ""), out)
+
+
+# F6: the code `outputs` runs; the recorder in the fix round's scratch set it to a copy of
+# the pin's `plugin/lib`, aeca6b6, to record the digests below
+LIB = os.path.join(REPO, "plugin", "lib")
+# The commit whose `decisions/` and `DECISIONS.md` are the input of `F6Unchanged`'s second
+# proof: a fixed input, so that the digest recorded at the pin holds
+INPUT = "20a72cb"
+DAY = "2026-12-01"
+
+
+def outputs(lib, ledger, top, reads, writes):
+    """[(argv, exit code, stdout, stderr)] of each verb of `reads` run on `ledger` by the
+    code at `lib`, then of each of `writes` run on a copy of `top`, with the copy's files
+    after it; every path under `top`, real or not, written `<top>`, and each git commit
+    `<commit>`."""
+    found = []
+
+    def run(argv, where, cwd):
+        done = subprocess.run([sys.executable, "-m", "decisions", "--no-input", argv[0],
+                               "--ledger", where] + list(argv[1:]),
+                              env=dict(os.environ, PYTHONPATH=lib), capture_output=True,
+                              cwd=cwd, timeout=60)
+        return done.returncode, done.stdout, done.stderr
+
+    for argv in reads:
+        found.append((argv,) + run(argv, ledger, top))
+    for n, argv in enumerate(writes):
+        copy = "%s-copy%d" % (top, n)
+        shutil.copytree(top, copy, symlinks=True)
+        try:
+            argv = [os.path.join(copy, each[len("<top>/"):]) if each.startswith("<top>/")
+                    else each for each in argv]
+            done = run(argv, os.path.join(copy, os.path.relpath(ledger, top)), copy)
+            files = sorted((name, data) for name, data in tree(copy).items()
+                           if os.sep + ".git" + os.sep not in os.sep + name)
+            found.append((argv,) + done + (files,))
+        finally:
+            shutil.rmtree(copy, True)
+    text = repr(found)
+    for each in sorted({top, os.path.realpath(top)}, key=len, reverse=True):
+        text = text.replace(each + "-copy", "<top>-copy").replace(each, "<top>")
+    # a git commit of the fixture differs by run; the edit gates `render` names gained
+    # b3-gate-prefs' two files on main at 20a72cb
+    text = re.sub(r"\b[0-9a-f]{40}\b", "<commit>", text)
+    return text.replace(" and PREFERENCES.md and preferences/log.jsonl", "")
+
+
+def digest_of(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+class F6Unchanged(Fixture):
+    """N2: b2's "Unchanged" ruling. On a ledger with no release line, every read verb and
+    `render` and `statements --export` on a copy give the outputs the code at the pin, aeca6b6, gives: byte for byte, by the
+    sha256 of their text, recorded from a copy of the pin's code."""
+
+    # sha256 of `outputs(...)` at the pin, on `Full` and on this repo's `decisions/` at INPUT
+    PIN_FULL = "64b7261441da70c126c1449f89fdafafe5fe7d84329271a67ed3ccaf8d28dbbd"
+    PIN_OWN = "e0c09e40445bf2b700a92518b34be4c54d3d4a62e76925dd9dfeab833b9bf508"
+
+    def full(self):
+        # the log's lines `Full` writes today take one fixed day, so that `log`'s order and
+        # text are the same on every day
+        log = self.path("decisions", adrlog.LOG)
+        with open(log, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(log, "w", encoding="utf-8") as handle:
+            handle.write(text.replace('"date":"%s"' % datetime.date.today().isoformat(),
+                                      '"date":"%s"' % DAY))
+        self.assertEqual(self.lint()[0], 0)
+        reads = [["show", str(n)] for n in (1, 2, self.a, self.b, self.c, self.d, self.e)]
+        reads += [["find", "jobs"], ["find", "queue"], ["log"], ["log", "1"], ["log", "2"],
+                  ["log", str(self.b)], ["log", str(self.e)], ["render", "--check"],
+                  ["render", "--lint"], ["trace"], ["trace", "--lint"],
+                  ["milestone", "0"], ["questions"]]
+        writes = [["render"], ["statements", "--export", "<top>/export.json"]]
+        return outputs(LIB, self.ledger, self.repo, reads, writes)
+
+    def test_f6_statements_of_every_kind(self):
+        self.assertEqual(self.full().count("(['"), 7 + 13 + 2)
+        self.assertEqual(digest_of(self.full()), self.PIN_FULL)
+
+    def own(self):
+        top = os.path.join(tempfile.mkdtemp(dir=self.tmp), "own")
+        os.makedirs(top)
+        done = subprocess.run("git -C %s archive %s decisions DECISIONS.md | tar -x -C %s"
+                              % (REPO, INPUT, top), shell=True, capture_output=True)
+        if done.returncode != 0 or not os.path.isfile(os.path.join(top, "DECISIONS.md")):
+            self.skipTest("no commit %s in this checkout's history" % INPUT)
+        ledger = os.path.join(top, "DECISIONS.md")
+        self.assertEqual(adrlog.fold(os.path.join(top, "decisions")).released, {})
+        reads = [["show", "1"], ["show", "6"], ["show", "9"], ["find", "ledger"], ["log"],
+                 ["log", "1"], ["log", "7"], ["render", "--check"], ["render", "--lint"],
+                 ["trace"], ["questions"]]
+        writes = [["render"], ["statements", "--export", "<top>/export.json"]]
+        return outputs(LIB, ledger, top, reads, writes)
+
+    def test_f6_this_repos_decisions(self):
+        self.assertEqual(digest_of(self.own()), self.PIN_OWN)
