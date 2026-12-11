@@ -11,8 +11,9 @@ from unittest import mock
 
 from decisions import adr, format2, preferences
 from tests.test_d45_format_guard import snapshot
-from tests.test_d46_adr_log import ADR9 as DESIGN_ADR9, make
-from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR10, ADR12, FRONT, TODAY, Base
+from tests.test_d46_adr_log import ADR9 as DESIGN_ADR9, in_prose, make
+from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR10, ADR12, FRONT, PROSE_ADR3, \
+    PROSE_ADR9, TODAY, Base
 from tests.test_d50_preferences_log import P1_TEXT, P2_TEXT, STATE
 from tests.test_d55_preferences_verbs import P1_TITLE, P2_TITLE, P2_ADD, add_argv
 
@@ -47,8 +48,12 @@ class Fixture(Base):
     def made(self, tree_names="hq/DECISIONS.md", user=True):
         """The repo with P1, P2 and the accepted ADRs 3 and 9, both drawn from P1; the
         user's ledger with P4 and the tree's with P1."""
-        repo = self.repo(drafts={3: keyed(ADR3, "drawn-from: P1"),
-                                 9: keyed(ADR9, "drawn-from: P1")})
+        # c2 R1: a prose test's ADRs 3 and 9 in prose; 9 keeps 3 accepted, as its
+        # operations did
+        three, nine = (PROSE_ADR3, PROSE_ADR9.replace("supersedes: 3\n", "")) \
+            if in_prose(self) else (ADR3, ADR9)
+        repo = self.repo(drafts={3: keyed(three, "drawn-from: P1"),
+                                 9: keyed(nine, "drawn-from: P1")})
         self.repo_path = repo
         self.home = os.environ["HOME"]
         self.user_ledger = os.path.join(self.home, "ledgers", "own", "DECISIONS.md")

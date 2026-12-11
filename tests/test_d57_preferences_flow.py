@@ -12,8 +12,8 @@ from unittest import mock
 
 from decisions import preferences, questions
 from tests.test_d45_format_guard import snapshot
-from tests.test_d46_adr_log import make
-from tests.test_d48_format2_writes import ADR5, TODAY
+from tests.test_d46_adr_log import in_prose, make, prose
+from tests.test_d48_format2_writes import ADR5, PROSE_ADR5, TODAY
 from tests.test_d50_preferences_log import P1_TEXT, STATE
 from tests.test_d53_format2_questions import new_argv
 from tests.test_d54_format2_batch import FRONT, skill
@@ -24,10 +24,13 @@ LATER = "2099-01-05"
 CONFIRMED = "2099-01-10"
 
 
-def departing(number, title, idents="P1"):
-    return keyed(make(number, ["- %d.1 `spoold` MAY keep `history.db` in SQLite." % number],
-                      status="proposed", area="Queue", title=title),
-                 "departs-from: %s" % idents)
+def departing(number, title, idents="P1", in_prose_form=False):
+    """c2 R1: in prose where `in_prose_form`."""
+    keys = dict(status="proposed", area="Queue", title=title)
+    text = prose(number, "`spoold` may keep `history.db` in SQLite.", **keys) \
+        if in_prose_form else \
+        make(number, ["- %d.1 `spoold` MAY keep `history.db` in SQLite." % number], **keys)
+    return keyed(text, "departs-from: %s" % idents)
 
 
 class Fixture(D56):
@@ -39,7 +42,8 @@ class Fixture(D56):
         self.log_path = os.path.join(repo, "preferences", "log.jsonl")
         self.target = os.path.join(repo, "PREFERENCES.md")
         for number in numbers:
-            self.draft(number, departing(number, "History in SQLite %d" % number, idents))
+            self.draft(number, departing(number, "History in SQLite %d" % number, idents,
+                                         in_prose(self)))
         with mock.patch("decisions.ask.today", return_value=LATER):
             self.ok("accept", *[str(n) for n in numbers] + ["--source", "q"])
         return repo
@@ -219,7 +223,6 @@ class R2(Fixture):
              "test_r2_files",
              "test_r2_five_give_four_and_one_line",
              "test_r2_no_date_is_named_and_left",
-             "test_r2_no_log_gives_the_pins_bytes",
              "test_r2_one_departure_none",
              "test_r2_order_header_text_options",)
 
@@ -232,7 +235,7 @@ class R2(Fixture):
         """The fixture with one open question and draft ADR 5 ready to accept."""
         repo = self.departed()
         self.ok(*new_argv())
-        self.draft(5, ADR5)
+        self.draft(5, PROSE_ADR5 if in_prose(self) else ADR5)
         return repo
 
     def test_r2_order_header_text_options(self):
@@ -264,7 +267,7 @@ class R2(Fixture):
         self.assertNotIn("Preference", [q.get("header") for q in asked])
 
     def test_r2_no_log_gives_the_pins_bytes(self):
-        repo = self.repo(drafts={5: ADR5})
+        repo = self.repo(drafts={5: PROSE_ADR5 if in_prose(self) else ADR5})
         self.ok(*new_argv())
         code, out, err = self.run_cli("ask")
         self.assertEqual((code, out), (0, PIN_NO_LOG), err)
