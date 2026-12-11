@@ -153,3 +153,57 @@ class R3Readme(Base):
         for word in ("`supersedes`", "`release FILE`", "design/release.md",
                      "in prose", "`migrate`"):
             self.assertIn(word, source)
+
+
+class P1Union(Base):
+    """P1, a probe: two branches each append a different event and the same event to
+    `decisions/log.jsonl`, merged with the `.gitattributes` line `init` writes."""
+
+    def merged(self, ours, theirs):
+        """The log after branch `a` accepts `ours` and branch `b` accepts `theirs`, each in
+        order, and `a` merges `b`: (merge exit, log lines, fold problem or None, lint)."""
+        repo = self.repo(drafts={n: DRAFTS[n] for n in (3, 5, 10)})
+        self.ok("render")
+        self.assertEqual(git(repo, "add", ".")[0], 0)
+        self.assertEqual(git(repo, "commit", "-q", "-m", "drafts")[0], 0)
+        # `accept` runs on branch main alone: branch `b` is main's work, kept aside, and
+        # main is reset to the base before its own work
+        base = git(repo, "rev-parse", "HEAD")[1].strip()
+        for branch, numbers in (("b", theirs), ("main", ours)):
+            for number in numbers:
+                self.ok("accept", str(number), "--source", "s")
+            self.assertEqual(git(repo, "add", ".")[0], 0)
+            self.assertEqual(git(repo, "commit", "-q", "-m", branch)[0], 0)
+            if branch == "b":
+                self.assertEqual(git(repo, "branch", "b")[0], 0)
+                self.assertEqual(git(repo, "reset", "-q", "--hard", base)[0], 0)
+        code, said = git(repo, "merge", "-q", "--no-edit", "b")
+        log = self.read(os.path.join(self.decisions, adrlog.LOG)).splitlines()
+        try:
+            adrlog.fold(self.decisions)
+            folded = None
+        except Exception as exc:  # the probe records what the fold raises
+            folded = "%s: %s" % (type(exc).__name__, exc)
+        conflicts = git(repo, "diff", "--name-only", "--diff-filter=U")[1].split()
+        return code, log, folded, adrlog.lint(self.decisions), conflicts
+
+    def accepts(self, log):
+        events = [json.loads(l) for l in log]
+        return [e["adr"] for e in events if e["event"] == "accept"]
+
+    def test_p1_the_same_event_last_on_both_branches_is_written_once(self):
+        code, log, folded, lint, conflicts = self.merged((3, 10), (5, 10))
+        self.assertEqual(self.accepts(log), [3, 5, 10])
+        self.assertEqual(len(log), len(set(log)))
+        self.assertIsNone(folded)
+        self.assertEqual((code != 0, conflicts), (True, ["CLAUDE.md", "DECISIONS.md"]))
+        self.assertEqual(lint, [])
+
+    def test_p1_the_same_event_at_another_place_is_written_twice(self):
+        code, log, folded, lint, conflicts = self.merged((10, 3), (5, 10))
+        self.assertEqual(self.accepts(log), [10, 3, 5, 10])
+        self.assertIsNone(folded)
+        self.assertEqual((code != 0, conflicts), (True, ["CLAUDE.md", "DECISIONS.md"]))
+        # the union writes ADR 10's accept line twice, and the lint names the second
+        self.assertEqual(lint, ["log.jsonl:4: a second digest line for ADR 10, whose first "
+                                "is line 1"])
