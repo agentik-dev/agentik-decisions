@@ -24,7 +24,7 @@ class TreeScope(Base):
         folder = os.path.join(self.tmp, "suite")
         os.makedirs(folder)
         self.repo("suite-hq", folder=folder,
-                  adrs=FIXTURE + [(26, prose(26, P26, area=TREE, title="Numbered files")),
+                  adrs=self.fixture() + [(26, prose(26, P26, area=TREE, title="Numbered files")),
                                   (21, prose(21, P21, area=TREE, title="Config first"))])
         self.ok("render")
         self.ok("render", "--scope", "tree")

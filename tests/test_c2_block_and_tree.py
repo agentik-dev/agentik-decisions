@@ -16,7 +16,7 @@ import unittest
 
 from decisions import render, tree
 from tests.hermetic import SAMPLE
-from tests.test_d47_format2_reads import ADR3, ADR9
+from tests.test_d47_format2_reads import ADR3, ADR9, PROSE3, PROSE9, in_prose
 from tests.test_d47_format2_reads import Base as D47Base
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -281,9 +281,10 @@ class R3TreeFile(Base):
     def tree_repo(self, suite):
         folder = self.home(suite)
         os.makedirs(folder)
-        tree_adr = ADR9.replace("area: Transport", "area: Every session of the tree")
-        self.assertNotEqual(tree_adr, ADR9)
-        repo = self.repo("suite-hq", folder=folder, adrs=[(3, ADR3), (9, tree_adr)])
+        three, nine = (PROSE3, PROSE9) if in_prose(self) else (ADR3, ADR9)
+        tree_adr = nine.replace("area: Transport", "area: Every session of the tree")
+        self.assertNotEqual(tree_adr, nine)
+        repo = self.repo("suite-hq", folder=folder, adrs=[(3, three), (9, tree_adr)])
         return folder, repo
 
     def first(self, folder):

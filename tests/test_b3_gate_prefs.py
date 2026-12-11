@@ -9,7 +9,7 @@ import os
 import subprocess
 
 from decisions import common, format2
-from tests.test_d48_format2_writes import DRAFTS, GATED, Base
+from tests.test_d48_format2_writes import DRAFTS, DRAFTS_PROSE, GATED, Base, in_prose
 from tests.test_d55_preferences_verbs import P2_ADD, add_argv
 
 PREFS = ["PREFERENCES.md", "preferences/log.jsonl"]
@@ -87,7 +87,7 @@ class R1Seven(Fixture):
                 self.ok("init", "--format", "2")
                 self.decisions = os.path.join(repo, "decisions")
                 for number in (3, 5):
-                    self.draft(number, DRAFTS[number])
+                    self.draft(number, (DRAFTS_PROSE if in_prose(self) else DRAFTS)[number])
                 self.held(repo, verb, [self.own(repo), self.own(hold)],
                           [GATED, ["repos/spoold/" + p for p in PREFS]])
                 self.assertFalse([l for l in self.lines(self.own(repo))
