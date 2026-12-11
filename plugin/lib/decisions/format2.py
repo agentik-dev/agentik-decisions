@@ -166,22 +166,34 @@ Named = collections.namedtuple("Named", "name")
 
 
 def _every(found, area):
-    return [line for name, items in found if name.casefold() == area.casefold()
-            for line in ("- %s %s" % item for item in items)]
+    """The statements of `area` as lines; a2 R2: with `found` from `view_areas`, then each of
+    its ADRs in prose's decision verbatim, after a blank line where a line comes before."""
+    lines = []
+    for name, items, prose in found:
+        if name.casefold() == area.casefold():
+            lines += ["- %s %s" % item for item in items]
+            for _number, _title, decision in prose:
+                lines += [""] if lines else []
+                lines.append(decision)
+    return lines
 
 
 def block_lines(ledger_text, state):
     """R4: (the Every session statements verbatim, one line per other ADR in force or, with
     `block: areas` in the front matter, per other area, the lead line) for `render.block`.
-    The tree's area is the folder file's, never the block's."""
-    found = areas(state)
-    rest = [(name, items) for name, items in found if area_key(name)[0] == 2]
+    The tree's area is the folder file's, never the block's. a2 R2: the decision of each
+    Every session ADR in prose verbatim, after the statements; each other ADR in prose in
+    force among the other ADRs, by number."""
+    found = view_areas(state)
+    rest = [(name, sorted({state.live[ident][1] for ident, _ in items} |
+                          {number for number, _, _ in prose}))
+            for name, items, prose in found if area_key(name)[0] == 2]
     every = _every(found, EVERY_SESSION)
     if front_value(ledger_text, "block") == "areas":
-        others = ["- %s: ADRs %s" % (name, ", ".join(str(n) for n in sorted(
-            {state.live[ident][1] for ident, _ in items}))) for name, items in rest]
+        others = ["- %s: ADRs %s" % (name, ", ".join(str(n) for n in numbers))
+                  for name, numbers in rest]
         return every, others, LEAD_AREAS if every else LEAD_AREAS_ALONE
-    numbers = sorted({state.live[ident][1] for _, items in rest for ident, _ in items})
+    numbers = sorted(n for _, held in rest for n in held)
     others = ["- %d %s (%s)" % (n, state.adrs[n].title, state.adrs[n].area) for n in numbers]
     return every, others, LEAD if every else LEAD_ALONE
 
@@ -207,14 +219,15 @@ class View:
     rewritten with no statement and an hq keeps its ceiling (review r1 F3)."""
 
     def __init__(self, ledger_text, state):
-        self.areas = [Named(name) for name, _ in areas(state)]
+        found = view_areas(state)  # a2 R2: an area of ADRs in prose alone among them
+        self.areas = [Named(each[0]) for each in found]
         tree = tree_area(state)
         if tree is not None and not any(a.name.casefold() == TREE_SESSION.casefold()
                                          for a in self.areas):
             self.areas.append(Named(tree))
         self.entries = []
         self.block_lines = block_lines(ledger_text, state)
-        self.tree_lines = _every(areas(state), TREE_SESSION)
+        self.tree_lines = _every(found, TREE_SESSION)
 
 
 def problems_of(path, folder, cwd=None):

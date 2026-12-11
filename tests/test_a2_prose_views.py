@@ -13,7 +13,7 @@ import decisions
 from decisions import adrlog, format2
 from tests.test_d46_adr_log import ADR3, ADR5, ADR9, ADR11, ADR12, S91, Folder, make, name,\
     prose
-from tests.test_d48_format2_writes import FRONT
+from tests.test_d48_format2_writes import FRONT, Base, git
 
 S61 = "Every session MUST read `spool.conf` before it starts a job."
 ADR6 = make(6, ["- 6.1 " + S61], area="Every session", title="Sessions read the config")
@@ -97,7 +97,62 @@ class R1LiveView(Mixed):
                                  "### Queue", "### Spool", "### Transport"])
 
 
+class R2Block(Mixed):
+    """R2: the Every session decisions verbatim; a line for each other prose ADR."""
 
+    def test_r2_block_lines(self):
+        every, others, lead = format2.block_lines(FRONT, self.state())
+        self.assertEqual(every, ["- 6.1 " + S61, "", P22])
+        self.assertEqual(others, ["- 9 Diagnostics go through the admin socket (Transport)",
+                                  "- 14 Running jobs count (Queue)",
+                                  "- 20 Spool files are kept (Transport)",
+                                  "- 23 Spool files are numbered (Spool)"])
+        self.assertEqual(lead, format2.LEAD)
+
+    def test_r2_block_by_areas(self):
+        _every, others, _lead = format2.block_lines("---\nformat: 2\nblock: areas\n---\n",
+                                                    self.state())
+        self.assertEqual(others, ["- Queue: ADRs 14", "- Spool: ADRs 23",
+                                  "- Transport: ADRs 9, 20"])
+
+    def test_r2_the_tree_file(self):
+        view = format2.View(FRONT, self.state())
+        self.assertEqual(view.tree_lines, ["- 15.1 " + S251, "", P25])
+        self.assertIn("Spool", [area.name for area in view.areas])
+
+
+
+
+class Flow(Base):
+    """Row 2: two prose ADRs, the second superseding the first, then `render`."""
+
+    def proposed(self, title, text, supersedes=None):
+        self.ok("propose", "--title", title, "--area", "Every session")
+        folder = os.path.join(self.decisions, "proposed")
+        path = os.path.join(folder, sorted(os.listdir(folder))[-1])
+        draft = self.read(path)
+        number = int(path.rsplit("/", 1)[1][:4])
+        draft = draft.replace(format2.PLACEHOLDER % number, text)
+        if supersedes is not None:
+            draft = draft.replace("\n---\n# ADR", "\nsupersedes: %d\n---\n# ADR" % supersedes)
+        self.write(path, draft)
+        return number
+
+    def test_flow_render_holds_the_second(self):
+        repo = self.repo(drafts={})
+        git(repo, "config", "user.name", "t")
+        first = self.proposed("Sessions read the config file", P21)
+        self.ok("accept", str(first), "--source", "the owner")
+        second = self.proposed("Sessions read both config places", P22, supersedes=first)
+        self.ok("accept", str(second), "--source", "the owner")
+        self.ok("render")
+        view = self.read(os.path.join(repo, "DECISIONS.md"))
+        block = self.read(os.path.join(repo, "CLAUDE.md"))
+        for text in (view, block):
+            self.assertIn(P22, text)
+            self.assertNotIn(P21, text)
+        self.assertIn("#### ADR %d: Sessions read both config places" % second, view)
+        self.ok("render", "--check")
 
 
 def unchanged_bytes(case):
