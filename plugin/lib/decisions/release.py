@@ -78,19 +78,18 @@ def normal(text):
 
 
 def refusals_of(number, text):
-    """R1: why `text` cannot be ADR `number`'s decision in prose, as `accept` refuses one:
-    an empty text, a line that starts `#`, a line in the form of an operation, or a control
-    character. One sentence each; empty when it can."""
+    """R1: why `text` cannot be ADR `number`'s decision in prose: an empty text or a control
+    character; then each text `accept` refuses in a decision in prose
+    (`adrlog.prose_text_refusals`), and a line in the form of an operation. One sentence
+    each; empty when it can."""
     if not text.strip():
         return ["ADR %d's text is empty." % number]
     if CONTROL.search(text):
         return ["ADR %d's text holds a control character." % number]
-    found = []
+    # stage B fix 1 (B2): `accept`'s own check of a decision in prose, its placeholder line
+    # and a heading line among it
+    found = adrlog.prose_text_refusals(number, normal(text))
     lines = text.split("\n")
-    heading = next((line for line in lines if line.startswith("#")), None)
-    if heading is not None:
-        found.append("ADR %d's text holds the line `%s`, which starts `#`; a decision in "
-                     "prose holds no heading line." % (number, heading))
     operation = next((line for line in lines if adr.OPERATION_FORM.match(line)), None)
     if operation is not None:
         found.append("ADR %d's text holds the line `%s`, which is in the form of an "

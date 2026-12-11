@@ -3,8 +3,11 @@ review's findings B1 to B4 and N1 to N5 against b1-statements-export and b2-rele
 b2's leftover in `format2.imported_line`. Rows f1 to f7 are the fix round's items. The
 project is the made-up print daemon `spoold`; every folder is made under a temp dir."""
 
+from unittest import mock
+
+from decisions import adrlog, format2
 from tests.test_b1_statements_export import Full, tree
-from tests.test_b2_release import Cli
+from tests.test_b2_release import Cli, released_texts
 
 
 class Fixture(Cli, Full):
@@ -53,3 +56,26 @@ class F1Export(Fixture):
     def test_f1_a_fresh_ledger_exports(self):
         self.assertEqual(self.lint()[0], 0)
         self.exported()
+
+
+class F2Placeholder(Fixture):
+    """B2: `release` refuses each text `accept` refuses in a prose decision, propose's
+    placeholder line among them, by `accept`'s own check."""
+
+    def test_f2_the_placeholder_line_is_refused(self):
+        texts = released_texts(self)
+        first = sorted(texts)[0]
+        for text in (format2.PLACEHOLDER % first, "  %s  \n" % (format2.PLACEHOLDER % 77)):
+            texts[first] = text
+            err = self.refused("release", self.file(texts))
+            self.assertIn("ADR %d's `## Decision` is still propose's placeholder line; write "
+                          "the decision in its place. Nothing written." % first, err)
+
+    def test_f2_the_check_is_accepts(self):
+        texts = released_texts(self)
+        first = sorted(texts)[0]
+        texts[first] = format2.PLACEHOLDER % first
+        with mock.patch.object(adrlog, "prose_text_refusals",
+                               wraps=adrlog.prose_text_refusals) as shared:
+            self.refused("release", self.file(texts))
+        self.assertIn(mock.call(first, format2.PLACEHOLDER % first), shared.call_args_list)
