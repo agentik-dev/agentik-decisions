@@ -94,7 +94,7 @@ class UserList(Base):
         self.assertEqual(lines(os.path.join(moved, GATES)), ["~/.claude/CLAUDE.md"])
         self.assertFalse(os.path.exists(os.path.join(home, ".claude", GATES)))
 
-    def test_a_tree_folders_file_outside_home_is_absolute(self):
+    def test_a_tree_folders_file_in_the_temp_folder_is_not_listed(self):
         self.marked()
         code, _, err = self.run_cli()
         self.assertEqual(code, 0, err)
