@@ -1,7 +1,7 @@
 ---
 spec: 9
 title: Format 1 changes for a bug fix or a prose import
-status: accepted
+status: superseded
 area: Ledger format
 date: 2026-12-10
 source: 2026-12-10, the owner's yes to the draft
