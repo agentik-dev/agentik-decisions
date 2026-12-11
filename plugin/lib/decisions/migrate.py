@@ -11,6 +11,9 @@ one statement `N.0`, each numbered Superseded line an ADR with none, the old fil
 answered lines in `decisions/archive/`, and the log's `migrate` and `import` lines. It
 builds every text in memory, checks them, and writes them with one `commit_texts`; it
 commits nothing.
+
+a3 (design/packets/a3-prose-import.md): each entry in force is an ADR in prose instead, its
+paragraph verbatim as its `## Decision`, and no statement is written.
 """
 
 import hashlib
@@ -527,9 +530,10 @@ def entry_text(entry, date):
     if entry.section == ledger.IN_FORCE:
         text, tail = paragraph(entry)
         first, source = tail_parts(tail)
-        keys = [("status", "imported"), ("area", entry.area), ("date", first),
+        # a3 R1: an ADR in prose, accepted, its decision the paragraph verbatim
+        keys = [("status", "accepted"), ("area", entry.area), ("date", first),
                 ("source", source)]
-        context, decision = "(%s)" % tail, "- %d.0 %s\n\n" % (entry.number, text)
+        context, decision = "(%s)" % tail, "%s\n\n" % text
     else:
         dates = ledger.DATE.findall(entry.text)
         keys = [("status", "superseded"), ("area", SUPERSEDED_AREA),
@@ -687,11 +691,10 @@ class Import:
         # R2, R4, R5: the ADR files and the log
         adrs = {e.number: ("%04d-%s.md" % (e.number, format2.slug(title_of(e))),
                            entry_text(e, date)) for e in in_force + superseded}
-        imported = {e.number for e in in_force}
         events = [{"event": "migrate", "date": date,
                    "archive": {n: sha(data) for n, data, _t in archived}, "next": self.next}]
         events += [{"event": "import", "adr": n, "date": date, "digest": adr.digest(adrs[n][1]),
-                    "adds": ["%d.0" % n] if n in imported else [], "retires": []}
+                    "adds": [], "retires": []}
                    for n in sorted(adrs)]
         self.found, self.in_force, self.adrs, self.events = found, in_force, adrs, events
         self.archived, self.asked = archived, asked
@@ -773,18 +776,20 @@ class Import:
             for part, found in (
                     ("title", "\ntitle: %s\n" % entry.title in built
                      and parsed.title == entry.title),
-                    ("paragraph", "\n- %d.0 %s\n" % (number, text) in built
-                     and parsed.adds == {"%d.0" % number: text}),
+                    ("paragraph", "\n## Decision\n%s\n\n" % text in built
+                     and parsed.prose == text and not parsed.adds),
                     ("tail", "\n(%s)\n" % tail in built
                      and parsed.sections["Context"] == "(%s)" % tail),
                     ("area", parsed.area == entry.area)):
                 if not found:
                     fail("entry %d's %s is not found byte for byte in its ADR" % (number, part))
-            want["%d.0" % number] = (text, number, entry.area)
-        if self.state.live != want:
-            extra = sorted(set(self.state.live) ^ set(want), key=format2.ident_key)
-            fail("the statements in force are not one N.0 per entry in force%s"
-                 % (" (%s)" % ", ".join(extra) if extra else ""))
+            want[number] = text
+        # a3 R1: one ADR in prose in force per entry in force, and no statement
+        held = {n: parsed.prose for n, parsed in adrlog.in_prose(self.state)}
+        if held != want or self.state.live:
+            extra = sorted(set(held) ^ set(want))
+            fail("the ADRs in prose in force are not one per entry in force%s"
+                 % (" (%s)" % ", ".join(map(str, extra)) if extra else ""))
         problems = self.lint()
         if problems:
             fail("the lint of the built folder says %s" % problems[0])

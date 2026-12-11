@@ -5,8 +5,112 @@ case imports a ledger of three entries and one Superseded line, then reads it wi
 `show` and the lint. The project is the made-up spool daemon `spoold`; every folder is made
 under a temp dir."""
 
-from decisions import adrlog
+import os
+from unittest import mock
+
+from decisions import adr, adrlog, migrate
 from tests.test_d46_adr_log import Folder, make, name, prose
+from tests.test_d64_migrate_plan import E1, E2, E3, E6
+from tests.test_d65_migrate_import import Base
+
+LEDGER = "\n".join(["# Decisions for spoold", "", "## In force", "", "### Every session", "",
+                    E1, "", "### Build", "", E2, "", E3, "", "## Superseded", "", E6, ""])
+
+
+def text_of(entry):
+    """The paragraph of entry `entry`: between its bold title and its tail."""
+    return entry.split("** ", 1)[1].rsplit(" (", 1)[0]
+
+
+P1, P2, P3 = text_of(E1), text_of(E2), text_of(E3)
+
+
+def as_n0(folder):
+    """The folder `migrate --import` wrote, rewritten as the import before a3 wrote it: each
+    ADR imported in prose holds one statement `N.0`, `status: imported`, and its import line
+    adds `N.0`. `render` then writes the views."""
+    path = os.path.join(folder, adrlog.LOG)
+    events = adrlog.read(path)
+    for event in events:
+        if event["event"] != "import":
+            continue
+        number = event["adr"]
+        name = next(n for n in sorted(os.listdir(folder)) if n.startswith("%04d-" % number))
+        with open(os.path.join(folder, name), encoding="utf-8") as handle:
+            text = handle.read()
+        parsed = adr.parse(text)
+        if not parsed.prose:
+            continue
+        text = text.replace("\nstatus: accepted\n", "\nstatus: imported\n", 1).replace(
+            "\n## Decision\n%s\n" % parsed.prose,
+            "\n## Decision\n- %d.0 %s\n" % (number, parsed.prose), 1)
+        with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
+            handle.write(text)
+        event["digest"], event["adds"] = adr.digest(text), ["%d.0" % number]
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("".join(adrlog.line(e) + "\n" for e in events))
+
+
+class Imported(Base):
+    """Fixture: `LEDGER` in a temp git repo with a CLAUDE.md block, imported."""
+
+    def setUp(self):
+        super().setUp()
+        self.build(LEDGER, questions=None, claude=True)
+
+    def run_import(self):
+        out = self.imported()
+        self.folder = self.path("decisions")
+        return out
+
+
+class R1Import(Imported):
+    """R1: each entry in force an ADR in prose; a Superseded line an ADR with no decision."""
+
+    def test_r1_each_entry_in_force_is_an_adr_in_prose(self):
+        self.run_import()
+        for number, text in ((1, P1), (2, P2), (3, P3)):
+            built = self.adr_file(number)
+            self.assertIn("\nstatus: accepted\n", built)
+            self.assertIn("\n## Decision\n%s\n\n## Consequences\n" % text, built)
+            self.assertNotIn("%d.0" % number, built)
+            parsed = adr.parse(built)
+            self.assertEqual((parsed.prose, parsed.adds), (text, {}))
+
+    def test_r1_a_superseded_line_has_no_decision_text(self):
+        self.run_import()
+        parsed = adr.parse(self.adr_file(6))
+        self.assertEqual((parsed.status, parsed.prose.strip(), parsed.adds),
+                         ("superseded", "", {}))
+
+    def test_r1_the_import_lines_carry_no_adds(self):
+        self.run_import()
+        lines = [e for e in self.log() if e["event"] == "import"]
+        self.assertEqual([(e["adr"], e["adds"], e["retires"]) for e in lines],
+                         [(1, [], []), (2, [], []), (3, [], []), (6, [], [])])
+
+    def test_r1_the_check_holds_one_adr_in_prose_per_entry(self):
+        with mock.patch.object(migrate.adrlog, "in_prose", return_value=[]):
+            said = self.refused("migrate", "--import")
+        self.assertIn("migrate: the check fails: the ADRs in prose in force are not one per "
+                      "entry in force (1, 2, 3); nothing written", said)
+
+
+class R2Status(Imported):
+    """R2: an ADR imported in prose reads accepted; one imported with `N.0` as before."""
+
+    def test_r2_an_adr_imported_in_prose_reads_accepted(self):
+        self.run_import()
+        state = adrlog.fold(self.folder)
+        self.assertEqual([state.status(n) for n in (1, 2, 3, 6)],
+                         ["accepted", "accepted", "accepted", "superseded"])
+        self.assertEqual(adrlog.lint(self.folder), [])
+
+    def test_r2_convert_refuses_an_adr_imported_in_prose(self):
+        self.run_import()
+        said = self.refused("convert", "1", "--draft")
+        self.assertIn("convert: ADR 1 is accepted, and only an imported ADR converts; nothing "
+                      "written", said)
 
 
 class R2Folder(Folder):
@@ -32,3 +136,47 @@ class R2Folder(Folder):
         state = adrlog.fold(self.folder)
         self.assertEqual([state.status(n) for n in (4, 5, 6, 7)],
                          ["imported", "superseded", "superseded", "accepted"])
+
+
+class R2Earlier(Imported):
+    """R2: an ADR imported with `N.0` before a3 reads as before, and `convert` takes it."""
+
+    def test_r2_an_n0_import_reads_imported_and_converts(self):
+        self.run_import()
+        as_n0(self.folder)
+        code, said, err = self.run_cli("render")
+        self.assertEqual(code, 0, said + err)
+        state = adrlog.fold(self.folder)
+        self.assertEqual([state.status(n) for n in (1, 2, 3, 6)],
+                         ["imported", "imported", "imported", "superseded"])
+        self.assertEqual(sorted(state.live), ["1.0", "2.0", "3.0"])
+        self.assertEqual(adrlog.lint(self.folder), [])
+        code, said, err = self.run_cli("convert", "2", "--draft")
+        self.assertEqual((code, err), (0, ""), said)
+        self.assertTrue(os.path.isfile(self.path("decisions", "proposed", "0002-three-limits.md")))
+
+
+class Flow(Imported):
+    """Row 2: three entries and one Superseded line imported, then read."""
+
+    def test_flow(self):
+        out = self.run_import()
+        self.assertEqual(out.splitlines()[0], "Imported 3 entries as ADRs 1, 2, 3; 1 "
+                         "superseded; archive DECISIONS.md; next free number 7")
+        self.assertEqual([n for n, _p in adrlog.in_prose(adrlog.fold(self.folder))],
+                         [1, 2, 3])
+        view = self.read("DECISIONS.md").decode("utf-8")
+        for number, title, text in ((1, "Queue first", P1), (2, "Three limits", P2),
+                                    (3, "Two principles", P3)):
+            self.assertIn("#### ADR %d: %s\n\n%s\n" % (number, title, text), view)
+        self.assertNotIn("Old queue", view)
+        block = self.read("CLAUDE.md").decode("utf-8")
+        self.assertIn(P1, block)
+        self.assertNotIn(P2, block)
+        code, said, err = self.run_cli("render", "--lint")
+        self.assertEqual((code, err), (0, ""), said)
+        self.check()
+        for number, text in ((1, P1), (2, P2), (3, P3)):
+            code, said, err = self.run_cli("show", str(number))
+            self.assertEqual((code, err), (0, ""), said)
+            self.assertIn(text, said)

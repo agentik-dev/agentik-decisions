@@ -172,13 +172,13 @@ class Files(Base):
         text = self.adr_file(2)
         parsed = adr.parse(text)
         self.assertEqual((parsed.status, parsed.area, parsed.date, parsed.keys["source"]),
-                         ("imported", "Build", "2026-01-03", "the owner; amended 2026-02-01, "
+                         ("accepted", "Build", "2026-01-03", "the owner; amended 2026-02-01, "
                           "the review; amended 2026-03-01, the owner"))
         tail = E2[E2.rindex(" (") + 1:]
         self.assertEqual(parsed.sections["Context"], tail)
         paragraph = E2[len("2. **Three limits.** "):E2.rindex(" (")]
-        self.assertEqual(parsed.adds, {"2.0": paragraph})
-        self.assertIn("\n- 2.0 %s\n" % paragraph, text)
+        self.assertEqual((parsed.prose, parsed.adds), (paragraph, {}))
+        self.assertIn("\n## Decision\n%s\n" % paragraph, text)
         self.assertTrue(os.path.isfile(self.path("decisions", "0002-three-limits.md")))
 
     def test_r2_a_paragraph_that_ends_in_replaces_and_one_that_holds_bold(self):
@@ -187,11 +187,11 @@ class Files(Base):
         self.build(LEDGER.replace(E3, E3 + "\n\n" + odd[1]).replace(
             "\n" + E1 + "\n", "\n" + E1 + "\n\n" + odd[0].replace("5.", "10.", 1) + "\n"))
         self.imported()
-        self.assertEqual(adr.parse(self.adr_file(10)).adds,
-                         {"10.0": "The daemon keeps a **bold** word."})
+        self.assertEqual(adr.parse(self.adr_file(10)).prose,
+                         "The daemon keeps a **bold** word.")
         nine = adr.parse(self.adr_file(9))
-        self.assertEqual((nine.adds, nine.removes, nine.sections["Context"]),
-                         ({"9.0": "The daemon keeps this (replaces 3.1)"}, {},
+        self.assertEqual((nine.prose, nine.removes, nine.sections["Context"]),
+                         ("The daemon keeps this (replaces 3.1)", {},
                           "(2026-01-10; the owner)"))
 
     def test_r2_an_empty_source_is_left_out(self):
@@ -199,7 +199,7 @@ class Files(Base):
         entry = ledger.parse("## In force\n\n### Build\n\n1. **One.** A rule. (2026-01-10)\n"
                              ).entries[0]
         parsed = adr.parse(migrate.entry_text(entry, "2026-12-09"))
-        self.assertEqual((parsed.date, parsed.adds), ("2026-01-10", {"1.0": "A rule."}))
+        self.assertEqual((parsed.date, parsed.prose), ("2026-01-10", "A rule."))
         self.assertNotIn("source", parsed.keys)
 
 
@@ -246,7 +246,7 @@ class Log(Base):
                          [("import", n) for n in (1, 2, 3, 4, 6)])
         for event in events[1:]:
             self.assertEqual(event["digest"], adr.digest(self.adr_file(event["adr"])))
-            self.assertEqual(event["adds"], ["%d.0" % event["adr"]] if event["adr"] != 6 else [])
+            self.assertEqual(event["adds"], [])
             self.assertEqual(event["retires"], [])
         self.check()
 
@@ -267,8 +267,8 @@ class Log(Base):
             "added": lambda: self.append(("decisions", "archive", "notes.md"), "x\n"),
             "second": lambda: self.append(("decisions", "log.jsonl"), adrlog.line(
                 self.log()[0]) + "\n"),
-            "status": lambda: self.replace(self.adr_file_name(2), "status: imported",
-                                           "status: accepted"),
+            "status": lambda: self.replace(self.adr_file_name(2), "status: accepted",
+                                           "status: superseded"),
         }
         for name, edit in edits.items():
             self.build(name=name, claude=True)
@@ -347,8 +347,8 @@ class Archive(Base):
         self.imported()
         view = self.read("DECISIONS.md").decode("utf-8")
         self.assertTrue(view.startswith("---\nformat: 2\n---\n# Decisions\n"))
-        self.assertIn("## In force\n\n### Every session\n- 1.0 %s\n" % E1[len(
-            "1. **Queue first.** "):E1.rindex(" (")], view)
+        self.assertIn("## In force\n\n### Every session\n\n#### ADR 1: Queue first\n\n%s\n"
+                      % E1[len("1. **Queue first.** "):E1.rindex(" (")], view)
         self.check()
 
     def test_r6_fixture_m(self):
@@ -412,10 +412,10 @@ class After(Base):
             code, out, err = self.run_cli(*argv)
             self.assertEqual(code, 0, (argv, out, err))
             if argv == ("show", "2"):
-                self.assertIn("2.0", out)
+                self.assertIn("ADR 2: Three limits (Build; accepted)", out)
                 self.assertIn("three limits", out)
             if argv == ("log", "2"):
-                self.assertIn(" import ADR 2 Three limits: adds 2.0", out)
+                self.assertTrue(out.endswith(" import ADR 2 Three limits\n"), out)
         code, out, err = self.run_cli(
             "new", "--title", "Purge age", "--stands", "Jobs stay.", "--choice", "How old?",
             "--option", "Day: one day", "--option", "Week: one week", "--recommend", "Day")
