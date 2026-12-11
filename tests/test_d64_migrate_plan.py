@@ -305,8 +305,9 @@ class Named(Base):
         part = text[here:].split("\n", 2)[2].split("\n#", 1)[0].strip()
         # d66 r1 N7: packets d65 to d67 each add sentences by their own rulings
         self.assertLessEqual(part.count(". ") + 1, 12)
+        # c3 docs: the convert sentence, which held "not built yet", left with the verb
         for name in ("`migrate --plan`", "writes nothing", "`normative`", "`history`",
-                     "`evidence`", "not built yet"):
+                     "`evidence`"):
             self.assertIn(name, part)
 
 

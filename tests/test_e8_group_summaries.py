@@ -25,8 +25,9 @@ CUT_TAILS = ("CLAUDE", "OPEN-QUESTIONS", "NICE_TO_HAVE", "history/NICE-overflow"
 # group, the count 28, and its entry in describe's verbs. b2 R1: `release` joins the same way,
 # the count 29. c1 R1: `trace` and `milestone` leave, the count 27
 PIN_UNCHANGED = {
-    ("help",): "fb1cd0f33cfa7928000fb4ac9866c2a93bb00d4ee533b44c873c5f90a6660fb1",
-    ("describe", "--json"): "75d047fa2ffce4e4eceea44ce934f56de97294e1a7d21ee10735be5ac7e001f7",
+    # c3 text: render's summary drops the imported count, in both
+    ("help",): "cf87a80b2e6df9a4b49b7b81e5ab45ef0369d6124c98b180d9962662d9faa71b",
+    ("describe", "--json"): "7c4a68faeb7ab1df89f4a86f10c3008c80f507c87f3dc44476c5afd8d4ea167e",
 }
 # The verb pages and `help all` are argparse's text, which differs between Python 3.9 and
 # 3.12; so the pin is held on their sources: sha256 of the repr of each table at e73ff34.
@@ -35,7 +36,7 @@ PIN_UNCHANGED = {
 # ledger's lines with no number. c1 R1: each table without `trace` and `milestone`, and
 # `log` without --milestone
 PIN_SOURCES = {
-    "DETAIL": "a3ba8d3e5faf3ab66eccf878bec1ce65e17d421b4c2cf638695aa9f702edca0e",
+    "DETAIL": "25134ff9b73ea223d7a0f40556a86debcdd36f006af2acb39722c55daf387a20",
     "EXITS": "03a66c2733e89458577d5928f5f30f3d00c16675680e76e90721b485fb26e8f9",
     "GROUPS": "52ff3568b0b90892472d79f931686ff6218f8d7ea11663c68574517e2df3ca57",
 }
