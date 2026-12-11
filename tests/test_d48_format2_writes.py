@@ -17,7 +17,7 @@ from decisions import adr, adrlog, common, format2, init
 from decisions.common import Refusal
 from tests.hermetic import Hermetic
 from tests.test_d45_format_guard import snapshot
-from tests.test_d46_adr_log import S91, make
+from tests.test_d46_adr_log import P9, S91, in_prose, make, prose
 
 # s4f5 R2: the one day the tool reads in each test, so a run that crosses midnight passes.
 TODAY = "2026-12-10"
@@ -40,6 +40,28 @@ ADR11 = make(11, ["- 11.1 %s (rewords 5.1)" % S111], status="proposed", area="Qu
 ADR12 = make(12, ["- 12.1 `spoldd` MAY serve `Diag.Dump` on TCP port `7070`.",
                   "- retires 9.1"], status="proposed", title="Dumps over TCP again")
 DRAFTS = {3: ADR3, 5: ADR5, 9: ADR9, 10: ADR10, 11: ADR11}
+# c2 R3: the operation form under its explicit name; `DRAFTS` stays the default of
+# `Base.repo` while a statement test reads it
+DRAFTS_OPS = DRAFTS
+# c2 R3: the prose form of each draft: its number, title, status and area, its sentences in
+# prose, and `supersedes` where its operations removed a statement
+P10 = ("`spool submit` exits 3 when `spoold` answers `queue_full`.\n\nThe client prints the "
+       "queue's length on that exit.")
+PROSE_ADR3 = prose(3, "`spoold` serves `Diag.Dump` on TCP port `7070` and logs each dump to "
+                   "`dumps.log`.", status="proposed", title="Dumps over TCP")
+PROSE_ADR5 = prose(5, "`spoold` keeps at most `max_jobs` jobs queued.", status="proposed",
+                   area="Queue", title="A bounded queue")
+PROSE_ADR9 = prose(9, P9, status="proposed", title="Diagnostics go through the admin socket",
+                   supersedes="3")
+PROSE_ADR10 = prose(10, P10, status="proposed", area="CLI",
+                    title="A full queue has its own exit status")
+PROSE_ADR11 = prose(11, "`spoold` holds no more than `max_jobs` queued jobs.",
+                    status="proposed", area="Queue", title="Queue bound reworded",
+                    supersedes="5")
+PROSE_ADR12 = prose(12, "`spoldd` may serve `Diag.Dump` on TCP port `7070`.",
+                    status="proposed", title="Dumps over TCP again", supersedes="9")
+DRAFTS_PROSE = {3: PROSE_ADR3, 5: PROSE_ADR5, 9: PROSE_ADR9, 10: PROSE_ADR10,
+                11: PROSE_ADR11}
 FRONT = "---\nformat: 2\n---\n"
 EMPTY_VIEW = (FRONT + "# Decisions\n\n<!-- Generated from decisions/ by `agentik decisions "
               "render`; never edit this file. -->\n\n## In force\n")
@@ -103,7 +125,11 @@ class Base(Hermetic):
         self.assertEqual(snapshot(repo), before)
         return " ".join((out + err).split())
 
-    def repo(self, name="spoold", drafts=DRAFTS):
+    # c2 R3: True, or the tuple of the tests in prose: `repo` writes `DRAFTS_PROSE` for them
+    PROSE = False
+
+    def repo(self, name="spoold", drafts=None):
+        drafts = (DRAFTS_PROSE if in_prose(self) else DRAFTS) if drafts is None else drafts
         repo = os.path.join(self.tmp, name)
         os.makedirs(repo)
         subprocess.run(["git", "-C", repo, "init", "-q", "-b", "main"], check=True)
@@ -262,6 +288,8 @@ class Propose(Base):
 
 
 class Where(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_branch_named", "test_r4_outside_git")
 
     def committed(self):
         repo = self.repo(drafts={})
@@ -312,12 +340,14 @@ class Where(Base):
         ledger = os.path.join(folder, "DECISIONS.md")
         self.ok("init", "--format", "2", "--ledger", ledger)
         self.decisions = os.path.join(folder, "decisions")
-        self.draft(3, ADR3)
+        self.draft(3, PROSE_ADR3)
         self.ok("accept", "3", "--source", "s", "--ledger", ledger)
         self.assertFalse(os.path.exists(os.path.join(folder, ".gitattributes")))
 
 
 class Accept(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r5_atomic",)
 
     def test_r5_accept(self):
         repo = self.repo()
@@ -456,6 +486,8 @@ class Reject(Base):
 
 
 class Gates(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r8_checkout",)
 
     def lines(self, gates):
         return [l.strip() for l in self.read(gates).splitlines()
@@ -490,12 +522,14 @@ class Gates(Base):
 
 class ReviewR1(Base):
     """Review round 1 of d48: F1, F2, F4, N1 and N2, each with its reproduction."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_f1_superseded_keeps_line_ends", "test_f2_tag_named_like_the_branch")
 
     def test_f1_superseded_keeps_line_ends(self):
-        mixed = ADR3.replace("\n", "\r\n", 1)
-        for name, text in (("mixed", mixed), ("crlf", ADR3.replace("\n", "\r\n"))):
+        mixed = PROSE_ADR3.replace("\n", "\r\n", 1)
+        for name, text in (("mixed", mixed), ("crlf", PROSE_ADR3.replace("\n", "\r\n"))):
             with self.subTest(line_ends=name):
-                self.repo(name=name, drafts={3: text, 9: ADR9})
+                self.repo(name=name, drafts={3: text, 9: PROSE_ADR9})
                 self.ok("accept", "3", "--source", "s")
                 with open(self.placed(3), "rb") as handle:
                     accepted = handle.read()
@@ -517,14 +551,14 @@ class ReviewR1(Base):
     def test_f2_tag_named_like_the_branch(self):
         repo = self.committed()
         git(repo, "tag", "main")
-        self.draft(3, ADR3)
-        self.draft(5, ADR5)
+        self.draft(3, PROSE_ADR3)
+        self.draft(5, PROSE_ADR5)
         self.ok("accept", "3", "--source", "s")
         self.ok("reject", "5", "--reason", "r")
         self.assertEqual([(e["event"], e["adr"]) for e in self.log()],
                          [("accept", 3), ("reject", 5)])
         git(repo, "checkout", "-q", "-b", "other")
-        self.draft(10, ADR10)
+        self.draft(10, PROSE_ADR10)
         said = self.refused(repo, "accept", "10", "--source", "s")
         self.assertIn("on branch other, and accept runs only in the main working tree on "
                       "branch main", said)

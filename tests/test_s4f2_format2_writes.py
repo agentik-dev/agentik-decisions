@@ -12,7 +12,8 @@ from decisions.common import Refusal
 from decisions.ledger import display
 from tests.test_d45_format_guard import snapshot
 from tests.test_d46_adr_log import S91, make
-from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR10, Base, git
+from tests.test_d48_format2_writes import (ADR3, ADR5, ADR9, ADR10, PROSE_ADR3, PROSE_ADR5,
+                                          Base, git, in_prose)
 from tests import test_d47_format2_reads as d47
 from tests import test_d53_format2_questions as d53
 from tests import test_d55_preferences_verbs as d55
@@ -25,15 +26,22 @@ ADR15 = make(15, ["- 15.1 " + X15, "- 15.2 %s (rewords 3.2)" % Y15, "- retires 3
 
 
 class R1Render(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_failed_block_write_leaves_no_file",
+             "test_r1_lines_in_their_order",
+             "test_r1_refused_block_leaves_no_file",)
 
     def stale(self):
         """Draft 3 accepted, then `DECISIONS.md` and the block both stale."""
-        repo = self.repo(drafts={3: ADR3})
+        # c2 R1: ADR 3 in prose for a prose test, and its port the line made stale
+        three, mark = (PROSE_ADR3, "TCP port") if in_prose(self) else (ADR3, "3.1")
+        repo = self.repo(drafts={3: three})
         self.ok("accept", "3", "--source", "s")
         self.ledger = os.path.join(repo, "DECISIONS.md")
         self.claude = os.path.join(repo, "CLAUDE.md")
         view = self.read(self.ledger)
-        self.write(self.ledger, view.replace("3.1", "3.1 stale", 1))
+        self.assertIn(mark, view)
+        self.write(self.ledger, view.replace(mark, mark + " stale", 1))
         block = self.read(self.claude)
         self.write(self.claude, block.replace("-->\n", "-->\nstale\n", 1))
         self.assertNotEqual(self.read(self.claude), block)
@@ -72,6 +80,8 @@ class R1Render(Base):
 
 
 class R2Renumber(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r2_non_utf8_draft", "test_r2_reject_of_a_non_utf8_draft")
 
     def test_r2_renumber_rewrites_the_hint(self):
         self.repo(drafts={3: ADR3})
@@ -105,10 +115,10 @@ class R2Renumber(Base):
         self.ok("render", "--check")
 
     def test_r2_non_utf8_draft(self):
-        repo = self.repo(drafts={3: ADR3})
+        repo = self.repo(drafts={3: PROSE_ADR3})
         path = os.path.join(self.decisions, "proposed", "0005-draft.md")
         with open(path, "wb") as handle:
-            handle.write(ADR5.replace("Why 5.", "Why \xe9.").encode("latin-1"))
+            handle.write(PROSE_ADR5.replace("Why 5.", "Why \xe9.").encode("latin-1"))
         said = self.refused(repo, "accept", "3", "5", "--source", "s")
         self.assertIn("accept: ADR 5: decisions/proposed/0005-draft.md: unreadable:", said)
         self.assertTrue(said.endswith("Nothing written."), said)
@@ -116,10 +126,10 @@ class R2Renumber(Base):
 
     def test_r2_reject_of_a_non_utf8_draft(self):
         # review r1 N3: `reject` names its verb and says nothing is written, as `accept` does
-        repo = self.repo(drafts={3: ADR3})
+        repo = self.repo(drafts={3: PROSE_ADR3})
         path = os.path.join(self.decisions, "proposed", "0005-draft.md")
         with open(path, "wb") as handle:
-            handle.write(ADR5.replace("Why 5.", "Why \xe9.").encode("latin-1"))
+            handle.write(PROSE_ADR5.replace("Why 5.", "Why \xe9.").encode("latin-1"))
         said = self.refused(repo, "reject", "5", "--reason", "r")
         self.assertIn("reject: ADR 5: decisions/proposed/0005-draft.md: unreadable:", said)
         self.assertTrue(said.endswith("Nothing written."), said)
@@ -142,11 +152,13 @@ class R3Twice(Base):
 
 
 class R4Answer(d53.Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_colon_title_quoted",
+             "test_r4_preview_shows_the_question_file",
+             "test_r4_unlinked_draft_warns_as_accept",)
 
     def asked4(self, extra=d53.DRAFTED, title="Diagnostics socket"):
-        repo = self.made(accept=(3,))
-        self.ok(*d53.new_argv(title=title, extra=extra))
-        return repo
+        return self.ask4(extra, title)
 
     def answer(self, *argv):
         return ["answer", "4"] + list(argv) + ["--source", "2027-01-02"]
@@ -204,6 +216,8 @@ class R4Answer(d53.Fixture):
 class ReviewOneR4(d53.Fixture):
     """Review 1, R4 note 1: outside any ledger, `answer` with no landing flag keeps
     argparse's required-argument error."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_outside_any_ledger_answer_needs_a_landing_flag",)
 
     def test_r4_outside_any_ledger_answer_needs_a_landing_flag(self):
         empty = os.path.join(self.tmp, "empty")
@@ -435,6 +449,8 @@ class ReviewOneB1(d55.Fixture):
 
 class ReviewOneB2(d47.Base):
     """Review 1 B2: `render --scope tree` writes the tree file in the ledger's one write."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_b2_failed_ledger_write_leaves_the_tree_file",)
 
     tree_repo = d47.ReviewR1.tree_repo
 

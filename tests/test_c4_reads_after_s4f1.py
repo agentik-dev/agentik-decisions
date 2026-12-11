@@ -49,6 +49,8 @@ class R1(Bare):
 
 class R2(D65Base):
     """N4: `migrate --import` matches the union line whatever its spacing, as `init` does."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r2_union_line_matched_loosely",)
 
     def test_r2_union_line_matched_loosely(self):
         for label, line in (("two", "decisions/log.jsonl  merge=union"),
@@ -71,6 +73,9 @@ class R2(D65Base):
 
 class R3(D47Base):
     """N5, n228's rest: `describe config` gives each key its real type on format 2."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r3_cap_in_force_null_with_its_integer_type",
+             "test_r3_format_is_set_by_the_ledger",)
 
     def settings(self):
         got = json.loads(self.ok("describe", "config", "--json"))
@@ -110,6 +115,8 @@ class R3(D47Base):
 class R4(Bare):
     """N5: a refusal names a path relative to the repo, or as the user gave it, never an
     absolute temp path."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_render_into_as_given",)
 
     def test_r4_folderless_from_a_subfolder(self):
         repo = self.bare()
@@ -149,6 +156,11 @@ class R4(Bare):
 
 class R5(D66Base):
     """N6: a non-UTF-8 archive file is refused, naming the file."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r5_answered_md_non_utf8",
+             "test_r5_from_a_subfolder",
+             "test_r5_show_area_and_find_of_a_non_utf8_archive",
+             "test_r5_show_n_of_a_non_utf8_archive",)
 
     def spoil(self, rel):
         with open(self.path(*rel.split("/")), "ab") as handle:

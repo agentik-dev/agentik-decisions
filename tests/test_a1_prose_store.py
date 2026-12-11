@@ -8,7 +8,7 @@ import json
 import os
 
 from decisions import adr, adrlog, format2
-from tests.test_d46_adr_log import ADR3, Folder, make, name, prose
+from tests.test_d46_adr_log import ADR3, PROSE3, Folder, in_prose, make, name, prose
 from tests.test_d48_format2_writes import Base, git
 
 P13 = "`spoold` keeps each job's spool file until the job ends.\n\nA reader acts on it."
@@ -85,12 +85,13 @@ class R2Supersedes(Folder):
 
 class Ledger(Folder):
     """A folder of ADR 3 (operations), prose ADRs 13 and 15, 15 superseded by prose 16, and a
-    rejected prose 17."""
+    rejected prose 17; c2 R1: for a prose test, ADR 3 in prose."""
 
     def setUp(self):
         super().setUp()
+        three = PROSE3 if in_prose(self) else ADR3
         for number, text, event in (
-                (3, ADR3.replace("superseded", "accepted"), "accept"),
+                (3, three.replace("superseded", "accepted"), "accept"),
                 (13, prose(13, P13), "accept"),
                 (15, prose(15, P20, status="superseded"), "accept"),
                 (16, prose(16, P21, supersedes="15"), "accept"),
@@ -104,6 +105,8 @@ class Ledger(Folder):
 
 class R3Accept(Ledger):
     """R3: what `check_accept` refuses of a prose ADR."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r3_a_placeholder_of_another_number", "test_r3_a_prose_adr_is_accepted")
 
     def test_r3_a_prose_adr_is_accepted(self):
         for text in (prose(20, P20), prose(20, P20, supersedes="13")):
@@ -139,6 +142,12 @@ class R3Accept(Ledger):
 
 class R4InForce(Ledger):
     """R4: a prose ADR is superseded when an accepted ADR's accept line names it."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_a_rejected_adr_supersedes_nothing",
+             "test_r4_a_supersedes_that_is_no_list_is_unreadable",
+             "test_r4_an_imported_adr_with_no_statement_stays_superseded",
+             "test_r4_lint_compares_the_file_and_its_accept_line",
+             "test_r4_status",)
 
     def test_r4_status(self):
         state = adrlog.fold(self.folder)

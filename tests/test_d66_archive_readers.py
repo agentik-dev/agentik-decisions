@@ -10,6 +10,7 @@ import subprocess
 from unittest import mock
 
 from decisions import doctor, migrate
+from tests.test_d46_adr_log import in_prose
 from tests.test_d64_migrate_plan import E1, E5, LEDGER, QUESTIONS
 from tests.test_d65_migrate_import import DRAFT, REWORDS, Base as D65Base
 
@@ -18,13 +19,17 @@ NOTES = "\n### Notes\n\nA job once waited a day.\n"
 ARCHIVED = "decisions/archive/DECISIONS.md"
 ANSWERED = "decisions/archive/answered.md"
 STATEMENT = "- 9.1 `spoold` MUST read `spoold.conf`."
+# c2 R1: ADR 9's decision in prose, for a prose test on fixture N
+PROSE_STATEMENT = "`spoold` reads `spoold.conf`."
 # what the pin (81ec21c) prints on fixture N; d66 keeps each byte for byte
 REFUSED = "\u2717 show        refused\n              %s\n"
 N_SHOW_99 = REFUSED % "show: no ADR 99 is in decisions or its proposed/"
 # s4f1 R5: refusals quote a name in backticks
 N_AREA = REFUSED % "show: no area `nothing` is in force; the areas are Build"
-N_FIND = "9.1 (Build) `spoold` MUST read `spoold.conf`.\n"
-N_DOCTOR = ("ok", "DECISIONS.md: format 2: 1 ADRs, 1 statements in force")
+# c2 R1: fixture N's ADR 9 is in prose: its find line names the ADR, and doctor counts no
+# statement
+N_FIND_PROSE = "9 (Build) Limits as set\n"
+N_DOCTOR_PROSE = ("ok", "DECISIONS.md: format 2: 1 ADRs, 0 statements in force")
 N_LINT = ("render: the block for CLAUDE.md is 324 B; it is loaded on every turn\n"
           "render: CLAUDE.md loads 254 B, comments aside and imports included; the ceiling "
           "for a repo's file is 3,072 B\n")
@@ -45,7 +50,7 @@ class Base(D65Base):
                        capture_output=True)
         os.chdir(self.repo)
         self.ok("init", "--format", "2")
-        self.accept_draft(STATEMENT)
+        self.accept_draft(PROSE_STATEMENT if in_prose(self) else STATEMENT)
 
     def accept_draft(self, statement):
         draft = self.path("decisions", "proposed", "0009-limits-as-set.md")
@@ -71,6 +76,11 @@ class Base(D65Base):
 
 class Show(Base):
     """R1: `show N` for a number only the archive holds."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_a_missing_archive_file",
+             "test_r1_fixture_n_keeps_its_refusal",
+             "test_r1_one_number_in_three_places",
+             "test_r1_the_archive_lines",)
 
     def test_r1_the_archive_lines(self):
         self.fixture()
@@ -129,6 +139,8 @@ class Show(Base):
 
 class FindLog(Base):
     """R2: `find --log` reads the archive's two files; pinned, green at the pin."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r2_the_archive_is_read",)
 
     def test_r2_the_archive_is_read(self):
         self.fixture()
@@ -145,6 +157,8 @@ class FindLog(Base):
 
 class Area(Base):
     """R3: `show --area A` and the legacy text."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r3_a_heading_shaped_like_n_k", "test_r3_fixture_n_keeps_its_refusal")
 
     def test_r3_a_heading_shaped_like_n_k(self):
         self.fixture()
@@ -173,6 +187,8 @@ class Area(Base):
 
 class Find(Base):
     """R4: `find WORD` and the legacy text."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_fixture_n_prints_as_at_the_pin", "test_r4_the_legacy_lines")
 
     def test_r4_the_legacy_lines(self):
         self.fixture(NOTES)
@@ -187,12 +203,14 @@ class Find(Base):
 
     def test_r4_fixture_n_prints_as_at_the_pin(self):
         self.fixture_n()
-        self.assertEqual(self.ok("find", "spoold"), N_FIND)
+        self.assertEqual(self.ok("find", "spoold"), N_FIND_PROSE)
         self.assertEqual(self.ok("find", "printed"), "")
 
 
 class Count(Base):
     """R5: the count of imported ADRs."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r5_fixture_n_prints_as_at_the_pin",)
 
     LINE = "render: %s are not converted: %s"
 
@@ -219,7 +237,7 @@ class Count(Base):
         self.fixture_n()
         # r1 N6: the pin's output byte for byte
         self.assertEqual(self.ok("render", "--lint"), N_LINT)
-        self.assertEqual(doctor.check_ledger(None, self.repo), N_DOCTOR)
+        self.assertEqual(doctor.check_ledger(None, self.repo), N_DOCTOR_PROSE)
 
     def test_r5_no_line_once_no_adr_is_imported(self):
         """r1 N6: the count's line is absent after the last imported ADR is converted."""
@@ -288,6 +306,10 @@ class Help(Base):
 class Lines(Base):
     """r1 B1: an archive line's number and text are the file's, split at LF alone, as
     `find --log` counts them."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_b1_a_bare_cr_and_crlf",
+             "test_b1_a_form_feed_inside_the_line",
+             "test_b1_a_line_separator_above_the_entry",)
 
     def file_line(self, rel, start):
         """(line, text) of the first line of `rel`, split at LF, that starts with `start`."""
@@ -339,6 +361,8 @@ class Lines(Base):
 class DotFiles(Base):
     """r1 N1: `find --log` passes over a name in `archive/` that starts with `.`, as the
     lint does."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_n1_a_dot_file_in_the_archive",)
 
     def test_n1_a_dot_file_in_the_archive(self):
         self.fixture()
@@ -353,6 +377,8 @@ class DotFiles(Base):
 
 class Unreadable(Base):
     """r1 N8: an archive file that cannot be read is one problem of the lint."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_n8_an_archive_file_that_cannot_be_read",)
 
     def test_n8_an_archive_file_that_cannot_be_read(self):
         self.fixture()

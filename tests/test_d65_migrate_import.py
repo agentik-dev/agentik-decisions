@@ -12,6 +12,7 @@ from unittest import mock
 from decisions import adr, adrlog, migrate, questions, render
 from decisions.common import Refusal
 from tests.test_d45_format_guard import snapshot
+from tests.test_d46_adr_log import in_prose
 from tests.test_d64_migrate_plan import (E1, E2, E3, E6, BULLET, LEDGER, Base as D64Base,
                                          QUESTIONS as BROKEN, git)
 
@@ -92,11 +93,16 @@ class Base(D64Base):
         views, as the import did."""
         out = self.imported_prose(*argv)
         if "--preview" not in argv:
-            as_n0(self.path("decisions"))
+            if not in_prose(self):         # c2 R1: a test in prose keeps the prose import
+                as_n0(self.path("decisions"))
             into = list(argv[argv.index("--into"):][:2]) if "--into" in argv else []
             code, said, err = self.run_cli("render", *into)
             self.assertEqual(code, 0, said + err)
         return out
+
+    # c2 R3: the operation form under its explicit name; `imported_prose` is the prose form,
+    # and `imported` keeps the `N.0` form while a statement test reads it
+    imported_n0 = imported
 
     def adr_file(self, number):
         folder = self.path("decisions")

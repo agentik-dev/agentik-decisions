@@ -7,8 +7,7 @@ the made-up print daemon `spoold`; every folder is made under a temp dir."""
 import os
 
 from decisions import format2
-from tests.test_b1_statements_export import tree
-from tests.test_b2_release import SOURCE, Released, Rendered
+from tests.builders import RELEASE_SOURCE as SOURCE, Released, Rendered, tree
 
 TITLE, AREA = "Refused jobs", "Queue"
 PROSE = "`spoold` logs each refused job, with its reason."
@@ -100,6 +99,8 @@ class R3Export(Released):
 
 class Unchanged(Proposed, Rendered):
     """Acceptance line 4: a ledger with no release line, as at the pin."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_unchanged_propose",)
 
     def test_unchanged_propose(self):
         _code, out, text, number = self.proposed()

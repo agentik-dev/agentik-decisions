@@ -19,9 +19,7 @@ from decisions import common, migrate, questions
 from tests import test_ak6_plug
 from tests import test_d65_migrate_import as d65
 from tests.test_d65_migrate_import import QUESTIONS
-from tests.test_d67a_coverage_draft import SENTENCE1, SENTENCE2
-from tests import test_d67c_convert as d67c
-from tests.test_d67c_convert import ROWS, with_rows
+from tests.builders import ROWS, SENTENCE1, SENTENCE2, D67cBase, with_rows
 
 DRAFT = "decisions/proposed/0002-three-limits.md"
 Usage = collections.namedtuple("Usage", "ru_utime ru_stime")
@@ -63,7 +61,7 @@ class R1(unittest.TestCase):
         self.assertIn("1.1", result.failures[0][1])
 
 
-class R3(d67c.Base):
+class R3(D67cBase):
     """R3 (n265): an extra coverage row at a row's end is named, not the row before it."""
 
     def test_r3_an_extra_row_names_its_own_line(self):

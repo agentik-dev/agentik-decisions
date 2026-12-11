@@ -7,10 +7,11 @@ import os
 import subprocess
 from unittest import mock
 
-from decisions import adr, adrlog, ask, format2, questions
+from decisions import adr, adrlog, ask, format2, format2_questions, questions
 from decisions.common import Refusal
 from tests.test_d45_format_guard import snapshot
-from tests.test_d48_format2_writes import ADR3, S101, S102, TODAY, Base, git
+from tests.test_d48_format2_writes import (ADR3, PROSE_ADR3, S101, S102, TODAY, Base, git,
+                                          in_prose)
 
 STANDS = "`spoold` serves `Diag.Dump` on TCP port `7070` to any peer."
 CHOICE = "Which socket should serve `Diag.Dump`?"
@@ -29,6 +30,11 @@ def new_argv(title="Diagnostics socket", options=(ADMIN, KEEP), choice=CHOICE, e
 
 DRAFTED = ["--area", "Transport", "--statement", S1, "--statement", S102,
            "--retires", "3.1"]
+# c2 R1: the draft `new` writes with DRAFTED, in prose for a prose test, which `asked4` writes
+# by hand beside the question: S1 and S102 without their RFC keywords; it supersedes nothing,
+# since ADR 3 keeps 3.2 in force
+P4 = ("`spoold` serves `Diag.Dump` only on the Unix socket `admin.sock`.\n\nThe client "
+      "prints the queue's length on that exit.")
 
 
 class Fixture(Base):
@@ -38,7 +44,9 @@ class Fixture(Base):
         self.repo_dir = None
 
     def made(self, drafts=None, accept=()):
-        repo = self.repo(drafts=drafts if drafts is not None else {3: ADR3})
+        if drafts is None:
+            drafts = {3: PROSE_ADR3 if in_prose(self) else ADR3}
+        repo = self.repo(drafts=drafts)
         for number in accept:
             self.ok("accept", str(number), "--source", "s")
         self.ledger = os.path.join(repo, "DECISIONS.md")
@@ -59,6 +67,24 @@ class Fixture(Base):
     def block(self, number):
         found = [b for b in questions.parse(self.read(self.asked)).blocks if b.number == number]
         return found[0] if found else None
+
+    def ask4(self, extra=DRAFTED, title="Diagnostics socket"):
+        """Question 4 after ADR 3 is accepted; with DRAFTED, draft ADR 4 beside it. c2 R1: a
+        prose test's draft is P4, written by hand as `new` writes a draft, since `new` drafts
+        only statements."""
+        repo = self.made(accept=(3,))
+        if extra is not DRAFTED or not in_prose(self):
+            self.ok(*new_argv(title=title, extra=extra))
+            return repo
+        self.ok(*new_argv(title=title))
+        heading = format2_questions.heading_of(title)
+        options = [tuple(o.split(": ", 1)) for o in (ADMIN, KEEP)]
+        context = format2_questions.context_of(STANDS, CHOICE, options)
+        self.write(os.path.join(self.decisions, "proposed",
+                                "0004-%s.md" % format2.slug(heading)),
+                   format2_questions.draft_text(4, heading, "Transport", TODAY, context,
+                                                P4.split("\n")))
+        return repo
 
     def draft_path(self, number):
         place = os.path.join(self.decisions, "proposed")
@@ -98,6 +124,8 @@ class Dispatch(Fixture):
 
 
 class New(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r2_block_and_ledger",)
 
     def test_r2_block_and_ledger(self):
         repo = self.made()
@@ -216,11 +244,19 @@ FORMAT1 = [["--amends", "3"], ["--text", "T."], ["--add", "S."], ["--shorter"],
 
 
 class Answer(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_answer_runs",
+             "test_r4_atomic",
+             "test_r4_left_skeleton_must_parse",
+             "test_r4_left_under_a_decided_number",
+             "test_r4_no_entry",
+             "test_r4_no_entry_beside_a_draft",
+             "test_r4_owner_line_above",
+             "test_r4_owner_names_another_option",
+             "test_r4_refuse",)
 
     def asked4(self, extra=DRAFTED):
-        repo = self.made(accept=(3,))
-        self.ok(*new_argv(extra=extra))
-        return repo
+        return self.ask4(extra)
 
     def answer(self, *argv):
         return ["answer", "4"] + list(argv) + ["--source", "2027-01-02"]

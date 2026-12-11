@@ -4,55 +4,21 @@ d67a's, which converts ADR 2 to statements 2.1 to 2.3. Rows r3, r4, r5 and r8 ar
 packet's."""
 
 import os
-import shutil
 from unittest import mock
 
 from decisions import adr, cli, common, format2
 from decisions.ask import today
 from tests.test_d64_migrate_plan import git
-from tests.test_d48_format2_writes import on_day
 from tests.test_d45_format_guard import snapshot
-from tests.test_d67a_coverage_draft import D2, D2_NAME, SKELETON, Base as D67aBase
+from tests.test_d67a_coverage_draft import D2, D2_NAME, SKELETON
 from tests.test_d67a_coverage_draft import SENTENCE1, SENTENCE2
+from tests.builders import ROWS, with_rows, D67cBase as Base
 
-# The coverage rows of D2, as d67a writes them
-ROWS = "- 2.1 to 2.3: %s\n- dropped (restates the settings file): %s\n" % (SENTENCE1,
-                                                                          SENTENCE2)
 STATEMENT1 = "- 2.1 `spoold` MUST queue at most ten jobs, as `queue_max` sets.\n"
 STATEMENT2 = "- 2.2 `spoold` MUST give a job at most one printer, as `printers_max` sets.\n"
 STATEMENT3 = "- 2.3 `spoold` MUST drop a job older than a day, as `age_max` sets.\n"
 # SENTENCE1 cut at one blank, so that two rows rebuild it
 HEAD1, REST1 = SENTENCE1.split(" ", 1)[0], SENTENCE1.split(" ", 1)[1]
-
-
-def with_rows(rows):
-    """D2 with its coverage rows replaced by `rows`."""
-    return D2.replace(ROWS, rows)
-
-
-class Base(D67aBase):
-    """Fixture L imported and committed; `convert` and its refusals."""
-
-    def setUp(self):
-        on_day(self)               # s4f5 R2: the log's dates are one fixed day
-        super().setUp()
-
-    def preview_refused(self, text=None, *names):
-        """`convert 2 --preview` on draft `text` (none written when `text` is False): exit
-        2, nothing written, each of `names` in the refusal."""
-        self.converted_setup()
-        if text is not False:
-            self.write_d2(text)
-        said = self.refused("convert", "2", "--preview")
-        for name in names:
-            self.assertIn(name, said)
-        self.assertIn("nothing written", said)
-        return said
-
-    def fresh(self):
-        """The repo removed, so that one test builds fixture L again."""
-        os.chdir(self.tmp)
-        shutil.rmtree(self.repo)
 
 
 class Checks(Base):

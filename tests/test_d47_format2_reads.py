@@ -20,7 +20,7 @@ from decisions import adr, adrlog, cli, doctor
 from decisions.common import VERSION
 from tests.hermetic import Hermetic
 from tests.test_d45_format_guard import BLOCK, snapshot
-from tests.test_d46_adr_log import ADR9, S91, make
+from tests.test_d46_adr_log import ADR9, PROSE9, S91, in_prose, make, prose
 
 S11 = "Every change MUST pass `make check` before it lands."
 S12 = "A commit SHOULD name its paths with `git add`."
@@ -35,6 +35,22 @@ ADR11 = make(11, ["- 11.1 %s (rewords 5.1)" % S111], area="Queue", title="Queue 
 DRAFT = make(14, ["- 14.1 `spoold` MUST drop dumps.", "- retires 9.1"], status="proposed",
              title="Drop dumps")
 FIXTURE = [(1, ADR1), (3, ADR3), (5, ADR5), (9, ADR9), (11, ADR11)]
+# c2 R3: the operation form under its explicit name; `FIXTURE` stays the default of
+# `Base.repo` while a statement test reads it
+FIXTURE_OPS = FIXTURE
+# c2 R3: the prose form of the fixture: each ADR's number, title, status and area, its
+# sentences in prose, and `supersedes` where its operations removed a statement
+P1 = "Every change passes `make check` before it lands.\n\nA commit names its paths with `git add`."
+PROSE1 = prose(1, P1, area="Every session", title="Working rules")
+PROSE3 = prose(3, "`spoold` serves `Diag.Dump` on TCP port `7070` and logs each dump to "
+               "`dumps.log`.", status="superseded", title="Dumps over TCP")
+PROSE5 = prose(5, "`spoold` keeps at most `max_jobs` jobs queued.", status="superseded",
+               area="Queue", title="A bounded queue")
+P111 = "`spoold` holds no more than `max_jobs` queued jobs."
+PROSE11 = prose(11, P111, area="Queue", title="Queue bound reworded", supersedes="5")
+PROSE_DRAFT = prose(14, "`spoold` drops dumps.", status="proposed", title="Drop dumps",
+                    supersedes="9")
+PROSE_FIXTURE = [(1, PROSE1), (3, PROSE3), (5, PROSE5), (9, PROSE9), (11, PROSE11)]
 FRONT = "---\nformat: 2\nstatus: current\n---\n"
 VIEW = (FRONT + "# Decisions\n\n"
         "<!-- Generated from decisions/ by `agentik decisions render`; never edit this file. -->"
@@ -51,6 +67,9 @@ def name(number):
 
 
 class Base(Hermetic):
+    # c2 R3: True, or the tuple of the tests in prose: `repo` writes `PROSE_FIXTURE` and
+    # `PROSE_DRAFT` for them (`in_prose`)
+    PROSE = False
 
     def setUp(self):
         super().setUp()
@@ -66,8 +85,16 @@ class Base(Hermetic):
         with open(path, encoding="utf-8", newline="") as handle:
             return handle.read()
 
-    def repo(self, name="spoold", front=FRONT, folder=None, adrs=FIXTURE):
-        """A git repo holding the format-2 fixture; cwd moves in."""
+    def fixture(self):
+        """c2 R3: the fixture's ADRs, in prose where the class is."""
+        return PROSE_FIXTURE if in_prose(self) else FIXTURE
+
+    # e2 R3 calls `repo` on a class of its own, so `repo` reads `PROSE` with a default
+    def repo(self, name="spoold", front=FRONT, folder=None, adrs=None):
+        """A git repo holding the format-2 fixture; cwd moves in. c2 R3: `adrs` defaults to
+        `fixture()`, and the draft is in prose where the class is."""
+        prose_form = in_prose(self)
+        adrs = (PROSE_FIXTURE if prose_form else FIXTURE) if adrs is None else adrs
         repo = os.path.join(folder or self.tmp, name)
         os.makedirs(os.path.join(repo, "decisions", "proposed"))
         os.makedirs(os.path.join(repo, "decisions", "archive"))
@@ -77,7 +104,8 @@ class Base(Hermetic):
         self.decisions = os.path.join(repo, "decisions")
         for number, text in adrs:
             self.add(number, text)
-        self.write(os.path.join(self.decisions, "proposed", "0014-draft.md"), DRAFT)
+        self.write(os.path.join(self.decisions, "proposed", "0014-draft.md"),
+                   PROSE_DRAFT if prose_form else DRAFT)
         os.chdir(repo)
         return repo
 
@@ -104,6 +132,11 @@ class Base(Hermetic):
 
 
 class Dispatch(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_format_3_keeps_d45",
+             "test_r1_other_verbs_are_refused",
+             "test_r1_render_flags_refused",
+             "test_r1_the_read_verbs_run",)
 
     def test_r1_the_read_verbs_run(self):
         repo = self.repo()
@@ -217,6 +250,8 @@ class Block(Base):
 
 
 class RenderWrites(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r5_a_held_lock_refuses", "test_r5_an_edited_adr")
 
     def test_r5_an_edited_adr(self):
         repo = self.repo()
@@ -269,6 +304,8 @@ class RenderWrites(Base):
 
 
 class Check(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r6_a_deleted_adr", "test_r6_fresh", "test_r6_lint_warns_on_a_large_area")
 
     def check(self, repo, want):
         before = snapshot(repo, os.environ["HOME"])
@@ -307,8 +344,9 @@ class Check(Base):
 
     def test_r6_lint_warns_on_a_large_area(self):
         self.repo()
-        many = ["- 20.%d `spoold` MUST keep the spool file number %d under `spool_dir`, written "
-                "once and renamed into place, so a reader never sees half a job." % (k, k)
+        # c2 R1: ADR 20 in prose, a paragraph for each of its 39 sentences
+        many = ["`spoold` keeps the spool file number %d under `spool_dir`, written once and "
+                "renamed into place, so a reader never sees half a job.\n" % k
                 for k in range(1, 40)]
         self.add(20, make(20, many, title="Spool files"))
         code, out, err = self.run_cli("render", "--lint")
@@ -396,6 +434,8 @@ class Log(Base):
 
 
 class Doctor(Base):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r10_describe_config",)
 
     def test_r10_doctor(self):
         repo = self.repo()
@@ -417,6 +457,9 @@ class Doctor(Base):
 
 TREE_ADR = make(2, ["- 2.1 Every session MUST use plain words."],
                 area="Every session of the tree", title="Plain words")
+# c2 R1: TREE_ADR in prose
+PROSE_TREE_ADR = prose(2, "Every session uses plain words.", area="Every session of the tree",
+                       title="Plain words")
 JOBS = "- 20.1 `spoold` MUST log each job to `jobs.log`."
 
 
@@ -424,6 +467,8 @@ class ReviewR1(Base):
     """The findings of the round-1 review: F1 the size `render` states for DECISIONS.md, F2
     `show --area` on two areas that fold alike, F3 a tree area whose statements all left
     force."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_f1_render_states_the_files_real_size",)
 
     def test_f1_render_states_the_files_real_size(self):
         repo = self.repo()
@@ -456,7 +501,8 @@ class ReviewR1(Base):
     def tree_repo(self):
         folder = os.path.join(self.tmp, "suite")
         os.makedirs(folder)
-        repo = self.repo("suite-hq", folder=folder, adrs=FIXTURE + [(2, TREE_ADR)])
+        tree_adr = PROSE_TREE_ADR if in_prose(self) else TREE_ADR
+        repo = self.repo("suite-hq", folder=folder, adrs=self.fixture() + [(2, tree_adr)])
         return repo, os.path.join(folder, "CLAUDE.md")
 
     def test_f3_an_emptied_tree_area_still_renders(self):

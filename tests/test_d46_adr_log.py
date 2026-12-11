@@ -74,10 +74,37 @@ ADR12 = make(12, ["- 12.1 `spoold` MAY serve `Diag.Dump` on TCP port `7070`.",
                   "- retires 9.1"], status="rejected")
 SOUND = [(3, ADR3, "accept"), (5, ADR5, "accept"), (9, ADR9, "accept"),
          (11, ADR11, "accept"), (12, ADR12, "reject")]
+# c2 R3: the operation form under its explicit name; `SOUND` stays its default while a
+# statement test reads it
+SOUND_OPS = SOUND
+
+# c2 R3: the prose form of each fixture ADR above: its number, title, status and area, its
+# sentences in prose, and `supersedes` where its operations removed a statement
+P3 = "`spoold` serves `Diag.Dump` on TCP port `7070` and logs each dump to `dumps.log`."
+P5 = "`spoold` keeps at most `max_jobs` jobs queued."
+P9 = ("`spoold` serves `Diag.Dump` only on the Unix socket `admin.sock`, to a peer whose UID "
+      "is in `admin_uids`, and refuses any other peer with `not_admin`.")
+P11 = "`spoold` holds no more than `max_jobs` queued jobs."
+P12 = "`spoold` may serve `Diag.Dump` on TCP port `7070`."
+PROSE3 = prose(3, P3, status="superseded")
+PROSE5 = prose(5, P5, status="superseded", area="Queue")
+PROSE9 = ADR9.replace("date: 2027-02-14\n", "date: 2027-02-14\nsupersedes: 3\n").replace(
+    ADR9[ADR9.index("- 9.1 "):ADR9.index("\n\n## Consequences")], P9)
+PROSE11 = prose(11, P11, area="Queue", supersedes="5")
+PROSE12 = prose(12, P12, status="rejected", supersedes="9")
+SOUND_PROSE = [(3, PROSE3, "accept"), (5, PROSE5, "accept"), (9, PROSE9, "accept"),
+               (11, PROSE11, "accept"), (12, PROSE12, "reject")]
 
 
 def name(number):
     return "%04d-decision.md" % number
+
+
+def in_prose(case):
+    """c2 R1: True when the shared builders give `case` the prose form of their fixture: its
+    class's `PROSE` is True, or a tuple that names the test."""
+    flag = getattr(case, "PROSE", False)
+    return flag is True or case._testMethodName in (flag or ())
 
 
 class Folder(Hermetic):
@@ -98,7 +125,10 @@ class Folder(Hermetic):
         adrlog.append(os.path.join(self.folder, adrlog.LOG),
                       adrlog.record(event, adr.parse(text), text, "2027-03-01"))
 
-    def build(self, entries=SOUND):
+    def build(self, entries=None):
+        if in_prose(self):
+            return self.build_prose(SOUND_PROSE if entries is None else entries)
+        entries = SOUND if entries is None else entries
         for number, text, event in entries:
             self.put(name(number), text)
             self.log(number, text, event)
@@ -106,6 +136,16 @@ class Folder(Hermetic):
                  make(14, ["- 14.1 `spoold` MUST drop dumps.", "- retires 9.1"],
                       status="proposed"))
         self.put("archive/0002-old.md", make(2, ["- 2.1 `spoold` MUST log."]))
+
+    def build_prose(self, entries=SOUND_PROSE):
+        """c2 R3: `build` in prose: `SOUND_PROSE`, a draft 14 that supersedes 9, and an
+        archived ADR 2 in prose."""
+        for number, text, event in entries:
+            self.put(name(number), text)
+            self.log(number, text, event)
+        self.put("proposed/0014-draft.md",
+                 prose(14, "`spoold` drops dumps.", status="proposed", supersedes="9"))
+        self.put("archive/0002-old.md", prose(2, "`spoold` logs."))
 
 
 class Parse(Hermetic):
@@ -241,6 +281,8 @@ class Digest(Hermetic):
 
 class Log(Folder):
     """Row 5."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r5_append_then_read", "test_r5_unreadable_lines")
 
     def test_r5_the_design_line(self):
         event = {"source": "the owner's answer to question 9", "retires": ["3.1", "3.2"],
@@ -255,15 +297,15 @@ class Log(Folder):
     def test_r5_append_then_read(self):
         path = os.path.join(self.folder, adrlog.LOG)
         self.assertEqual(adrlog.read(path), [])
-        events = [adrlog.record("accept", adr.parse(ADR3), ADR3, "2027-03-01"),
-                  adrlog.record("reject", adr.parse(ADR12), ADR12, "2027-03-02", "no")]
+        events = [adrlog.record("accept", adr.parse(PROSE3), PROSE3, "2027-03-01"),
+                  adrlog.record("reject", adr.parse(PROSE12), PROSE12, "2027-03-02", "no")]
         for event in events:
             adrlog.append(path, event)
         self.assertEqual(adrlog.read(path), events)
 
     def test_r5_unreadable_lines(self):
         path = os.path.join(self.folder, adrlog.LOG)
-        good = adrlog.line(adrlog.record("accept", adr.parse(ADR3), ADR3, "2027-03-01"))
+        good = adrlog.line(adrlog.record("accept", adr.parse(PROSE3), PROSE3, "2027-03-01"))
         for bad, line in (("{not json", 2), ('{"event":"import","adr":4}', 2)):
             with self.subTest(bad=bad):
                 with open(path, "w", encoding="utf-8") as handle:
@@ -348,6 +390,14 @@ class Accept(Folder):
 
 class Lint(Folder):
     """Row 9 (K3)."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r9_a_deleted_adr",
+             "test_r9_a_misnamed_file",
+             "test_r9_a_sound_folder",
+             "test_r9_a_stale_status_line",
+             "test_r9_an_edit_covered_by_a_second_line",
+             "test_r9_an_edited_adr",
+             "test_r9_proposed_outside_proposed",)
 
     def one(self):
         problems = adrlog.lint(self.folder)
@@ -360,12 +410,12 @@ class Lint(Folder):
 
     def test_r9_an_edited_adr(self):
         self.build()
-        self.put(name(5), ADR5.replace("Why 5.", "Why 5!"))
+        self.put(name(5), PROSE5.replace("Why 5.", "Why 5!"))
         self.assertTrue(self.one().startswith("ADR 5: "))
 
     def test_r9_an_edit_covered_by_a_second_line(self):
         self.build()
-        edited = ADR5.replace("Why 5.", "Why 5!")
+        edited = PROSE5.replace("Why 5.", "Why 5!")
         self.put(name(5), edited)
         self.log(5, edited)
         self.assertIn("ADR 5", self.one())
@@ -401,12 +451,12 @@ class Lint(Folder):
 
     def test_r9_a_stale_status_line(self):
         self.build()
-        self.put(name(3), adr.with_status(ADR3, "accepted"))
+        self.put(name(3), adr.with_status(PROSE3, "accepted"))
         self.assertTrue(self.one().startswith("ADR 3: "))
 
     def test_r9_proposed_outside_proposed(self):
         self.build()
-        self.put(name(11), adr.with_status(ADR11, "proposed"))
+        self.put(name(11), adr.with_status(PROSE11, "proposed"))
         self.assertTrue(self.one().startswith("ADR 11: "))
 
 
@@ -421,6 +471,10 @@ def hidden(sep, area, decision):
 
 class ReviewOne(Folder):
     """Fix round 1: F1 to F3 and the notes ruled in (N1 to N3, N6, N7, N9, N11)."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_f1_a_status_key_given_twice",
+             "test_n1_an_undecodable_file",
+             "test_n7_a_duplicate_json_key",)
 
     def malformed_at(self, text, line):
         with self.assertRaises(adr.Malformed) as caught:
@@ -452,11 +506,11 @@ class ReviewOne(Folder):
                 self.assertTrue(problems[0].startswith("ADR 9: "), problems)
 
     def test_f1_a_status_key_given_twice(self):
-        self.malformed_at(ADR9.replace("status: accepted\n",
+        self.malformed_at(PROSE9.replace("status: accepted\n",
                                        "status: accepted\nstatus: superseded\n"), 5)
-        self.assertEqual(adr.parse(ADR9.replace("status: accepted", "status:  accepted \t"))
+        self.assertEqual(adr.parse(PROSE9.replace("status: accepted", "status:  accepted \t"))
                          .status, "accepted")
-        self.malformed_at(ADR9.replace("status: accepted", "status: accepted\x0b"), 4)
+        self.malformed_at(PROSE9.replace("status: accepted", "status: accepted\x0b"), 4)
 
     def test_f3_a_crlf_adr_digests_its_bytes(self):
         crlf = ADR9.replace("\n", "\r\n")
@@ -516,7 +570,7 @@ class ReviewOne(Folder):
                          {"7.1": "`a` MUST b. (see 3.1)"})
 
     def test_n7_a_duplicate_json_key(self):
-        good = adrlog.line(adrlog.record("accept", adr.parse(ADR3), ADR3, "2027-03-01"))
+        good = adrlog.line(adrlog.record("accept", adr.parse(PROSE3), PROSE3, "2027-03-01"))
         with open(self.path(), "w", encoding="utf-8") as handle:
             handle.write(good + '\n{"event":"accept","event":"reject","adr":3,'
                          '"digest":"sha256:00"}\n')

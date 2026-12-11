@@ -23,6 +23,11 @@ FILES = "decisions/*.md, decisions/archive/*, decisions/log.jsonl"
 
 class R1(D66Base):
     """`log N` of a number that is no ADR names the archive, as `show N` does."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_from_a_subfolder_and_a_non_utf8_archive",
+             "test_r1_log_n_of_a_number_nothing_holds",
+             "test_r1_log_n_of_a_number_the_archive_holds",
+             "test_r1_no_archive_keeps_the_line",)
 
     def refused(self, *argv):
         code, out, err = self.run_cli(*argv)
@@ -86,6 +91,10 @@ class R1(D66Base):
 
 class R2(D47Base):
     """`log --area` and `log N.K` quote a value in backticks."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r2_a_backtick_or_control_character_keeps_python_quotes",
+             "test_r2_log_area_quotes_in_backticks",
+             "test_r2_log_area_quotes_the_value_stripped",)
 
     def refused(self, *argv):
         code, out, err = self.run_cli(*argv)
@@ -136,6 +145,11 @@ class R2(D47Base):
 class R3(D66Base):
     """From a subfolder, `find --log` and `show N`'s archive lines name paths relative to
     the repo's top."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r3_a_ledger_below_the_checkouts_top",
+             "test_r3_a_ledger_outside_a_checkout",
+             "test_r3_find_log_from_a_subfolder",
+             "test_r3_show_n_archive_lines_from_a_subfolder",)
 
     def from_sub(self, *argv):
         os.makedirs(self.path("sub"), exist_ok=True)
@@ -228,6 +242,8 @@ class R4(Bare):
 
 class R5(D65Base):
     """`migrate --import`'s scan line names `.gitattributes` only when it wrote it."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r5_union_line_held_names_no_gitattributes",)
 
     def test_r5_union_line_held_names_no_gitattributes(self):
         self.build()

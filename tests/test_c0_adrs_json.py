@@ -11,7 +11,7 @@ import tempfile
 
 from decisions import adrlog, cli
 from tests.hermetic import Hermetic
-from tests.test_b2_release import by_hand
+from tests.builders import by_hand
 from tests.test_d47_format2_reads import Base
 from tests.test_d56_preferences_hierarchy import ADR9_TITLE, Fixture
 from tests.test_d66_archive_readers import Base as ArchiveBase

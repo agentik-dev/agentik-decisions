@@ -4,55 +4,26 @@ tool. Rows r1 to r3 are the packet's rulings: r1 the verb and its refusals, r2 t
 r3 the schema page; `Own` exports a copy of this repo's `decisions/`. The project is the
 made-up print daemon `spoold`; every folder is made under a temp dir."""
 
-import io
 import json
 import os
 import re
 import shutil
-import subprocess
 import tempfile
 
-import decisions
-from decisions import adr, adrlog, common, format2
+from decisions import adr, adrlog, format2
 from tests.test_a2_prose_views import Ledger
-from tests.test_d46_adr_log import SOUND, make, name, prose
-from tests.test_d64_migrate_plan import git
-from tests.test_d67b_convert_log import Base as D67bBase
+from tests.test_d46_adr_log import SOUND, make, name
 from tests.hermetic import OWN, REPO, Hermetic
+from tests.builders import Full, Runs, tree
 
 KEYS = ["schema", "tags", "next", "adrs", "log", "milestones", "in_force", "removed"]
 ADR_KEYS = ["adr", "title", "area", "date", "source", "status", "digest", "proof",
             "supersedes", "superseded_by", "prose", "statements", "retires", "coverage"]
 TAGS = {"tag-adr": "adr", "tag-reverses": "reverses-adr", "tag-milestone": "milestone",
         "tag-pending": "pending", "tag-manual": "by-hand"}
-SOURCE = "the owner"
-FEATURE = "@milestone-0\nFeature: Limits\n\n  Scenario: A job waits\n    Then the job waits\n"
 LIVE = re.compile(r"^- ([0-9]+\.[0-9]+) (.*)$")
-# c1 R4: the digest the pin's `milestone accept` wrote over FEATURE
-MILESTONE_DIGEST = "sha256:5eb61bd430212ed4f8e4a0126f5ae87148af61905d97a106675a70863b7a6325"
 
 FORMAT1 = "# Decisions\n\n## In force\n"
-
-
-def tree(top):
-    """{relative path: bytes} of every file under `top`."""
-    found = {}
-    for here, _dirs, files in os.walk(top):
-        for each in files:
-            path = os.path.join(here, each)
-            with open(path, "rb") as handle:
-                found[os.path.relpath(path, top)] = handle.read()
-    return found
-
-
-class Runs:
-    """`statements` as the CLI runs it, its exit code, stdout and stderr."""
-
-    def statements(self, *argv, ledger=None):
-        out, err = io.StringIO(), io.StringIO()
-        code = decisions.main(["--no-input", "statements", "--ledger", ledger or self.ledger]
-                              + list(argv), out=out, err=err)
-        return code, out.getvalue(), err.getvalue()
 
 
 class R1Verb(Runs, Ledger):
@@ -127,92 +98,9 @@ class R1Verb(Runs, Ledger):
         self.assertIn("cannot write", err)
 
 
-def dated(text, number, day):
-    """`make`'s text of ADR `number` with the date 2027-02-`day`."""
-    return text.replace("date: 2027-01-%02d\n" % number, "date: 2027-02-%02d\n" % day, 1)
-
-
 def in_force_of(text):
     """{N.K: sentence} of the statement lines of a live view's `text`."""
     return dict(m.groups() for m in map(LIVE.match, text.split("\n")) if m)
-
-
-class Full(Runs, D67bBase):
-    """R2's fixture: fixture L imported, `tag-manual` renamed, milestone 0 opened and
-    accepted, ADR 2 converted with its coverage section, then ADR A accepted, B rewording
-    A.1 and replacing A.2 with `proof: none`, C retiring B.2, D in prose, E rejected."""
-
-    VIEW = "DECISIONS.md"
-
-    def milestone_lines(self):
-        """c1 R4: milestone 0's open and accept lines, appended to the log."""
-        log = os.path.join(self.path("decisions"), adrlog.LOG)
-        day = common.today().isoformat()
-        commit = subprocess.run(["git", "-C", self.repo, "rev-parse", "HEAD"], check=True,
-                                capture_output=True, text=True).stdout.strip()
-        adrlog.append(log, {"event": "milestone-open", "milestone": 0, "date": day,
-                            "title": "First"})
-        adrlog.append(log, {"event": "milestone-accept", "milestone": 0, "date": day,
-                            "digest": MILESTONE_DIGEST, "source": SOURCE,
-                            "commits": {"features": commit}, "log": len(adrlog.read(log)),
-                            "proven": []})
-
-    def setUp(self):
-        super().setUp()
-        self.converted_setup()
-        self.ledger = self.path(self.VIEW)
-        text = self.read(self.VIEW).decode("utf-8")
-        self.write(self.VIEW, text.replace("format: 2\n", "format: 2\ntag-manual: by-hand\n", 1))
-        os.makedirs(self.path("features"))
-        self.write("features/limits.feature", FEATURE)
-        git(self.repo, "add", self.VIEW, "features")
-        git(self.repo, "commit", "-q", "-m", "features")
-        # c1 R4: no verb writes a milestone line; the two lines the pin's `milestone open`
-        # and `milestone accept --no-results` wrote here, the commit read from git
-        self.milestone_lines()
-        self.write_d2()
-        self.by_hand(2)
-        a = self.a = format2.next_number(self.ledger)
-        b, c, d, e = self.b, self.c, self.d, self.e = a + 1, a + 2, a + 3, a + 4
-        self.s = {"%d.1" % a: "`spoold` MUST log each job’s owner.",
-                  "%d.2" % a: "`spoold` MUST keep `jobs.log` for 7 days.",
-                  "%d.1" % b: "`spoold` MUST log each job’s owner and size.",
-                  "%d.2" % b: "`spoold` MUST keep `jobs.log` for 30 days.",
-                  "%d.1" % c: "`spoold` MUST refuse a job over `max_size`.",
-                  "%d.1" % e: "`spoold` MAY drop `jobs.log`."}
-        self.prose = "Each operator reads `jobs.log` once a week."
-        for number, text, kind in (
-                (a, make(a, ["- %d.1 %s" % (a, self.s["%d.1" % a]),
-                             "- %d.2 %s" % (a, self.s["%d.2" % a])],
-                         status="superseded", area="Queue", title="Job logs"), "accept"),
-                (b, make(b, ["- %d.1 %s (rewords %d.1)" % (b, self.s["%d.1" % b], a),
-                             "- %d.2 %s (replaces %d.2)" % (b, self.s["%d.2" % b], a)],
-                         area="Queue", title="Job logs grow").replace(
-                             "---\n# ADR", "proof: none\n---\n# ADR", 1), "accept"),
-                (c, make(c, ["- %d.1 %s" % (c, self.s["%d.1" % c]), "- retires %d.2" % b],
-                         area="Queue", title="Size limit"), "accept"),
-                (d, prose(d, self.prose, area="Operations", title="Logs are read"), "accept"),
-                (e, make(e, ["- %d.1 %s" % (e, self.s["%d.1" % e]), "- retires %d.1" % b],
-                         status="rejected", title="Logs are dropped"), "reject")):
-            text = dated(text, number, number - a + 1)
-            self.write(os.path.join("decisions", "%04d-job-logs.md" % number), text)
-            adrlog.append(self.path("decisions", adrlog.LOG),
-                          adrlog.record(kind, adr.parse(text), text, "2027-03-0%d"
-                                        % (number - a + 1), SOURCE))
-        code, out, err = self.run_cli("render")
-        self.assertEqual(code, 0, out + err)
-        self.out = os.path.join(self.tmp, "export.json")
-
-    def exported(self, target=None):
-        code, out, err = self.statements("--export", target or self.out)
-        self.assertEqual((code, err), (0, ""), out)
-        with open(target or self.out, "rb") as handle:
-            return handle.read()
-
-    def data(self):
-        raw = self.exported()
-        self.assertTrue(raw.endswith(b"}\n") and not raw.endswith(b"\n\n"))
-        return json.loads(raw.decode("utf-8"))
 
 
 class R2Content(Full):

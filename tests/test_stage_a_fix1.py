@@ -18,8 +18,7 @@ from tests.test_d46_adr_log import name, prose
 from tests.test_d48_format2_writes import Base as WritesBase, git
 from tests.test_d64_migrate_plan import E1, E3, E6
 from tests.test_d65_migrate_import import Base as ImportBase
-from tests.test_d67a_coverage_draft import FRONT, SENTENCE1, SENTENCE2
-from tests.test_d67c_convert import Base as ConvertBase
+from tests.builders import FRONT, SENTENCE1, SENTENCE2, D67cBase as ConvertBase
 
 PROSE_DRAFT = FRONT + (
     "## Decision\n"
@@ -128,6 +127,10 @@ class F3Batch(Prose):
 
 class F4Lint(a1.Ledger):
     """N3: the lint refuses a `supersedes` key on a log line that is not an accept line."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_f4_a_reject_line",
+             "test_f4_an_accept_line_is_as_before",
+             "test_f4_an_import_line",)
 
     def edited(self, at, numbers):
         """The log with `supersedes: numbers` added to its line `at`."""
@@ -165,6 +168,8 @@ HEADED = "Spool files are kept.\n\n%s\n\nA day."
 class F5Headings(a1.Ledger):
     """N1: `accept` refuses a decision in prose that holds a line starting `#`, since the
     headings of `DECISIONS.md` are its structure; the refusal names the line."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_f5_a_hash_inside_a_line_is_accepted", "test_f5_each_heading_line_is_refused")
 
     def test_f5_each_heading_line_is_refused(self):
         for heading in ("# Spool", "### Retention", "#### ADR 99: Fake", "#tag"):

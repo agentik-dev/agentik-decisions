@@ -14,7 +14,7 @@ import unittest
 
 from decisions import render, speak, tree
 from tests.hermetic import SAMPLE
-from tests.test_d47_format2_reads import ADR1, ADR3, ADR9, FRONT
+from tests.test_d47_format2_reads import ADR1, ADR3, ADR9, FRONT, PROSE3, PROSE9
 from tests.test_d47_format2_reads import Base as D47Base
 from tests.test_d66_archive_readers import Base as D66Base
 from tests.test_tree_scope import SAMPLE_BLOCK, TREE_FILE, Tree
@@ -42,6 +42,8 @@ def beside():
 
 class Block(D66Base):
     """R1, R2, R4 on fixture N and E."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_beside_the_ledger", "test_r1_elsewhere")
 
     def block(self):
         return inside(self.read(TARGET).decode("utf-8"))
@@ -132,13 +134,15 @@ class Areas(D47Base):
 
 class TreeFile(D47Base):
     """R3: a tree's file from a format-2 ledger with the tree's area."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r3_format_two",)
 
     def test_r3_format_two(self):
         folder = os.path.join(self.tmp, "suite")
         os.makedirs(folder)
-        tree_adr = ADR9.replace("area: Transport", "area: Every session of the tree")
-        self.assertNotEqual(tree_adr, ADR9)
-        self.repo("suite-hq", folder=folder, adrs=[(3, ADR3), (9, tree_adr)])
+        tree_adr = PROSE9.replace("area: Transport", "area: Every session of the tree")
+        self.assertNotEqual(tree_adr, PROSE9)
+        self.repo("suite-hq", folder=folder, adrs=[(3, PROSE3), (9, tree_adr)])
         self.ok("render", "--scope", "tree")
         first = inside(self.read(os.path.join(folder, TARGET)))[0]
         self.assertEqual(first, "<!-- %s -->" % FIRST % (

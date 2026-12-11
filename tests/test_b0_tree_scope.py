@@ -7,7 +7,7 @@ import os
 import unittest
 
 from tests.test_d46_adr_log import prose
-from tests.test_d47_format2_reads import FIXTURE, Base
+from tests.test_d47_format2_reads import Base
 
 TREE = "Every session of the tree"
 P26 = "Each session of the tree names its spool files by number."
@@ -16,12 +16,15 @@ P21 = "Each session of the tree reads `spool.conf` before it starts a job."
 
 class TreeScope(Base):
     """The tree's file, written by the verb, as a session of the tree loads it."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_tree_scope_check_after_render",
+             "test_tree_scope_numbers_each_decision_in_number_order",)
 
     def target(self):
         folder = os.path.join(self.tmp, "suite")
         os.makedirs(folder)
         self.repo("suite-hq", folder=folder,
-                  adrs=FIXTURE + [(26, prose(26, P26, area=TREE, title="Numbered files")),
+                  adrs=self.fixture() + [(26, prose(26, P26, area=TREE, title="Numbered files")),
                                   (21, prose(21, P21, area=TREE, title="Config first"))])
         self.ok("render")
         self.ok("render", "--scope", "tree")

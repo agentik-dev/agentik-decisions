@@ -11,8 +11,9 @@ from unittest import mock
 
 from decisions import adr, format2, preferences
 from tests.test_d45_format_guard import snapshot
-from tests.test_d46_adr_log import ADR9 as DESIGN_ADR9, make
-from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR10, ADR12, FRONT, TODAY, Base
+from tests.test_d46_adr_log import PROSE9, in_prose, make, prose
+from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR10, ADR12, FRONT, PROSE_ADR3, \
+    PROSE_ADR5, PROSE_ADR9, TODAY, Base
 from tests.test_d50_preferences_log import P1_TEXT, P2_TEXT, STATE
 from tests.test_d55_preferences_verbs import P1_TITLE, P2_TITLE, P2_ADD, add_argv
 
@@ -47,8 +48,12 @@ class Fixture(Base):
     def made(self, tree_names="hq/DECISIONS.md", user=True):
         """The repo with P1, P2 and the accepted ADRs 3 and 9, both drawn from P1; the
         user's ledger with P4 and the tree's with P1."""
-        repo = self.repo(drafts={3: keyed(ADR3, "drawn-from: P1"),
-                                 9: keyed(ADR9, "drawn-from: P1")})
+        # c2 R1: a prose test's ADRs 3 and 9 in prose; 9 keeps 3 accepted, as its
+        # operations did
+        three, nine = (PROSE_ADR3, PROSE_ADR9.replace("supersedes: 3\n", "")) \
+            if in_prose(self) else (ADR3, ADR9)
+        repo = self.repo(drafts={3: keyed(three, "drawn-from: P1"),
+                                 9: keyed(nine, "drawn-from: P1")})
         self.repo_path = repo
         self.home = os.environ["HOME"]
         self.user_ledger = os.path.join(self.home, "ledgers", "own", "DECISIONS.md")
@@ -83,6 +88,13 @@ REPO_PART = ("P1 %s (%s)\n%s\n\nP2 %s (%s)\n%s\n"
 
 
 class Effective(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_a_log_above_that_cannot_be_read",
+             "test_r1_none_above_prints_the_repo_line",
+             "test_r1_the_repo_is_the_tree",
+             "test_r1_the_user_is_the_tree",
+             "test_r1_three_files_in_order",
+             "test_r1_user_file_missing_format1_or_no_log",)
 
     def user_part(self):
         return "user: %s\nuser:P4 %s (%s)\n%s\n" % (self.tilde(self.user_ledger), P4_TITLE,
@@ -215,6 +227,10 @@ class ReplacesRefused(Fixture):
 
 
 class Keys(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_accept_reads_nothing_above_without_the_keys",
+             "test_r4_parse",
+             "test_r4_propose_writes_both_keys",)
 
     def malformed_at(self, text, line):
         with self.assertRaises(adr.Malformed) as caught:
@@ -223,21 +239,21 @@ class Keys(Fixture):
         return str(caught.exception)
 
     def test_r4_parse(self):
-        self.assertEqual(adr.parse(DESIGN_ADR9).drawn_from, ("P1",))
-        self.assertEqual(adr.parse(DESIGN_ADR9).departs_from, ())
-        two = keyed(ADR3, "departs-from: P1, user:P4")
+        self.assertEqual(adr.parse(PROSE9).drawn_from, ("P1",))
+        self.assertEqual(adr.parse(PROSE9).departs_from, ())
+        two = keyed(PROSE_ADR3, "departs-from: P1, user:P4")
         self.assertEqual(adr.parse(two).departs_from, ("P1", "user:P4"))
         self.assertEqual(adr.parse(two).drawn_from, ())
         self.assertIn("drawn-from holds P<n>",
-                      self.malformed_at(keyed(ADR3, "drawn-from: p1"), 7))
-        self.malformed_at(keyed(ADR3, "source: s", "departs-from: P1,P2"), 8)
-        self.malformed_at(keyed(ADR3, "drawn-from: P1, P0"), 7)
-        self.malformed_at(keyed(ADR3, "drawn-from: home:P1"), 7)
+                      self.malformed_at(keyed(PROSE_ADR3, "drawn-from: p1"), 7))
+        self.malformed_at(keyed(PROSE_ADR3, "source: s", "departs-from: P1,P2"), 8)
+        self.malformed_at(keyed(PROSE_ADR3, "drawn-from: P1, P0"), 7)
+        self.malformed_at(keyed(PROSE_ADR3, "drawn-from: home:P1"), 7)
         # an ADR without the keys digests as at the pin
-        self.assertEqual(adr.digest(ADR3), "sha256:61bf11919c7958fcae2b76ec7ee0e6dd491eeb373"
-                         "70d59b6a2ac9cdd42ccd1ec")
-        self.assertEqual(adr.digest(DESIGN_ADR9), "sha256:6de9a44ad61dc58f9caf2402df40f8b73e"
-                         "ea6359b012e9b771ddd57cffa3e851")
+        self.assertEqual(adr.digest(PROSE_ADR3), "sha256:c2a58005855097db1d8e9f0e193e0cbceed1bc4"
+                         "722efcc22bc515ff7e9fb92f6")
+        self.assertEqual(adr.digest(PROSE9), "sha256:9e9ebe5f82455840ce8b17719be1bb3d34e2c0b"
+                         "05973395215db2b3b33f7298a")
 
     def test_r4_propose_writes_both_keys(self):
         repo = self.made()
@@ -248,10 +264,10 @@ class Keys(Fixture):
         text = self.read(draft)
         self.assertIn("\ndate: %s\ndrawn-from: P1\ndeparts-from: user:P4, tree:P1\n---\n"
                       % TODAY, text)
-        # the draft parses once its placeholder line is a statement
+        # the draft parses once its placeholder line is prose (c2 R1)
         number = int(os.path.basename(draft)[:4])
         parsed = adr.parse(text.replace(format2.PLACEHOLDER % number,
-                                        "- %d.1 `spoold` MUST keep history in files." % number))
+                                        "`spoold` keeps history in files."))
         self.assertEqual((parsed.drawn_from, parsed.departs_from), (("P1",), ("user:P4",
                                                                                "tree:P1")))
         said = self.refused(repo, "propose", "--title", "T", "--area", "Queue",
@@ -282,16 +298,20 @@ class Keys(Fixture):
 
     def test_r4_accept_reads_nothing_above_without_the_keys(self):
         self.made()
-        self.draft(5, ADR5)
+        self.draft(5, PROSE_ADR5)
         with mock.patch("decisions.format2_prefs.above") as reached:
             code, out, err = self.run_cli("accept", "5", "--source", "q")
         self.assertEqual((code, err), (0, ""), out + err)
         reached.assert_not_called()
 
 
-def departing(number, title):
-    return keyed(make(number, ["- %d.1 `spoold` MAY keep `history.db` in SQLite." % number],
-                      status="proposed", area="Queue", title=title), "departs-from: P1")
+def departing(number, title, in_prose_form=False):
+    """c2 R1: in prose where `in_prose_form`."""
+    keys = dict(status="proposed", area="Queue", title=title)
+    text = prose(number, "`spoold` may keep `history.db` in SQLite.", **keys) \
+        if in_prose_form else \
+        make(number, ["- %d.1 `spoold` MAY keep `history.db` in SQLite." % number], **keys)
+    return keyed(text, "departs-from: P1")
 
 
 class Views(Fixture):
@@ -368,6 +388,8 @@ class Reversal(Fixture):
 
 
 class Render(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_render_reads_no_file_above",)
 
     def runs(self, repo):
         found = [self.run_cli(*argv) for argv in (["render"], ["render", "--check"],
@@ -382,8 +404,8 @@ class Render(Fixture):
         draft = os.path.join(repo, out.split("wrote ")[1].split(",")[0])
         number = int(os.path.basename(draft)[:4])
         self.write(draft, self.read(draft).replace(
-            format2.PLACEHOLDER % number, "- %d.1 `spoold` MUST log each job as one event "
-            "line to `events.log`." % number))
+            format2.PLACEHOLDER % number, "`spoold` logs each job as one event line to "
+            "`events.log`."))
         self.ok("accept", str(number), "--source", "q")
         with mock.patch("decisions.format2_prefs.above", side_effect=AssertionError) as reach:
             present = self.runs(repo)
@@ -398,6 +420,11 @@ class Render(Fixture):
 
 
 class ReviewOne(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r1_b1_departs_from_an_undated_last_line",
+             "test_r1_n1_a_named_bare_identifier_shows_what_it_replaces",
+             "test_r1_n4_an_identifier_ends_at_its_last_digit",
+             "test_r1_n5_an_empty_view_identifier_is_malformed",)
 
     def undated(self, log, ident):
         with open(log, "a", encoding="utf-8") as handle:
@@ -419,7 +446,7 @@ class ReviewOne(Fixture):
         own = os.path.join(repo, "preferences", "log.jsonl")
         self.undated(own, "P1")
         self.departs_refused("P1", "log.jsonl")
-        self.draft(12, departing(12, "History in SQLite"))
+        self.draft(12, departing(12, "History in SQLite", in_prose(self)))
         self.ok("accept", "12", "--source", "q")
         self.departs_refused("P1", "log.jsonl")
         self.undated(self.user_log(), "P4")

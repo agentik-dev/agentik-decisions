@@ -226,6 +226,10 @@ class R1Writes(D45Base):
 
 class R2(D47Base):
     """R2 (n217 N14): one blank line in the log."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r2_a_trailing_blank_line",
+             "test_r2_readers_skip_a_blank_line",
+             "test_r2_render_check_names_the_line",)
 
     def blank(self, at):
         repo = self.repo()
@@ -261,6 +265,8 @@ class R2(D47Base):
 
 class R3(D45Base):
     """R3 (n280 N1, N4): a number too long to hold is never `int()`ed by `next_number`."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r3_format2_next_number",)
 
     add = D47Base.add  # `D47Base.repo` adds the format-2 fixture's ADRs with it
 

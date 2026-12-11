@@ -10,10 +10,13 @@ import unittest
 
 from decisions import adr, adrlog
 from tests import test_d56_preferences_hierarchy as d56
-from tests.test_d67a_coverage_draft import D2, OWN
-from tests.test_d67b_convert_log import DATE, SOURCE, Base
+from tests.builders import CONVERT_SOURCE as SOURCE, D2, DATE, OWN, D67bBase as Base
 
 DOC = OWN % ""
+# c2 R1: DOC in prose
+PROSE_DOC = DOC.replace("- 9.1 `spoold` MUST read its limits from `spoold.conf`.",
+                        "`spoold` reads its limits from `spoold.conf`.")
+assert PROSE_DOC != DOC
 TEN = "0009-limits-as-set.md"
 
 
@@ -112,6 +115,8 @@ class N2(unittest.TestCase):
 
 class R3(Base):
     """R3: every `*.md` of `proposed/` is numbered; `with_status` takes bytes."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r3_a_draft_with_no_number_anywhere",)
 
     def test_r3_a_draft_of_any_name(self):
         self.converted_setup()
@@ -136,6 +141,8 @@ class R3(Base):
 
 class R4(d56.Fixture):
     """R4: a preference key misspelled or with an identifier twice; `prefs`'s `repo:`."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r4_an_identifier_twice", "test_r4_prefs_prints_the_repo_line_with_none_above")
 
     def test_r4_a_key_that_differs_in_case_or_underscore(self):
         for written, key in (("Drawn-From", "drawn-from"), ("drawn_from", "drawn-from"),
@@ -148,9 +155,9 @@ class R4(d56.Fixture):
 
     def test_r4_an_identifier_twice(self):
         with self.assertRaises(adr.Malformed) as caught:
-            adr.parse(fronted(DOC, "drawn-from: P1, tree:P2, P1"))
+            adr.parse(fronted(PROSE_DOC, "drawn-from: P1, tree:P2, P1"))
         self.assertEqual(caught.exception.message, "drawn-from names P1 twice")
-        self.assertEqual(adr.parse(fronted(DOC, "drawn-from: P1, tree:P1")).drawn_from,
+        self.assertEqual(adr.parse(fronted(PROSE_DOC, "drawn-from: P1, tree:P1")).drawn_from,
                          ("P1", "tree:P1"))
 
     def test_r4_prefs_prints_the_repo_line_with_none_above(self):
@@ -173,6 +180,8 @@ class R5(unittest.TestCase):
 
 class R6(Base):
     """R6: a `migrate` line's `next` too low; an accept line for a file that adds N.0."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r6_next_at_or_below_a_number_held",)
 
     def test_r6_next_at_or_below_a_number_held(self):
         self.converted_setup()
@@ -241,6 +250,8 @@ class R9(Base):
 
 class R10(Base):
     """R10: an `archive/` with no `migrate` line; an archive file that cannot be read."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_r10_an_archive_file_that_cannot_be_read",)
 
     def test_r10_an_archive_with_no_migrate_line(self):
         place = tempfile.mkdtemp(prefix="decisions-s4a-")
@@ -267,6 +278,10 @@ class R10(Base):
 class B1(Base):
     """Review 1 B1: a number of the archive too long to compare is one lint line naming its
     file and line, never a `ValueError`."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_b1_a_legacy_line_of_5000_digits",
+             "test_b1_a_number_of_30_digits_is_compared",
+             "test_b1_an_answered_line_of_5000_digits",)
 
     def grown(self, name, row):
         """`archive/<name>` with `row` added last; the 1-based number of that line."""
@@ -306,6 +321,8 @@ class B1(Base):
 
 class N6(Base):
     """Review 1 N6: an `archive/` folder that cannot be listed is one lint line."""
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_n6_an_archive_folder_that_cannot_be_listed",)
 
     def test_n6_an_archive_folder_that_cannot_be_listed(self):
         self.converted_setup()

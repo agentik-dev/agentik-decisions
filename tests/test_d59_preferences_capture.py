@@ -205,6 +205,10 @@ class Page(unittest.TestCase):
 
 
 class Lines(Fixture):
+    # c2 R1: the prose tests, on the prose form of the shared fixture
+    PROSE = ("test_n5_a_paragraph_has_the_preview_checklist_parts",
+             "test_r1_every_command_line_runs_as_written",
+             "test_r1_the_add_prints_a_prefer_line",)
 
     def run_line(self, line):
         argv = shlex.split(line)
