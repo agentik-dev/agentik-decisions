@@ -169,7 +169,18 @@ def _check_rows(draft, parsed, imported, number):
 
 def _check_decision(draft, parsed, number, rules):
     """R3's checks of the draft's `## Decision`: `N.1` to `N.k` in order, each added once
-    and precise, and nothing removed."""
+    and precise, and nothing removed. Stage A fix 1 (B1): a `## Decision` in prose is refused,
+    since a conversion draft's decision holds operations."""
+    if parsed.prose is not None:
+        # the decision's first line of text, as the pin's `not an operation` named it, else
+        # the heading of an empty one
+        lines = [adr._bare(raw).rstrip() for raw in adr._lines(format2._bytes_text(draft))]
+        head = next((i for i, raw in enumerate(lines) if raw == "## Decision"), 0)
+        line = next((i for i in range(head + 1, len(lines))
+                     if lines[i].strip() and not lines[i].startswith("## ")), head) + 1
+        raise Refusal("%s: %s: the `## Decision` is prose, and a conversion draft's decision "
+                      "holds operations, `- %d.1 sentence` to `- %d.k sentence`; nothing "
+                      "written" % (VERB, _at(draft, line), number, number))
     expected = 1
     for op in parsed.operations:
         if op.kind in ("retires", "unbuilt"):

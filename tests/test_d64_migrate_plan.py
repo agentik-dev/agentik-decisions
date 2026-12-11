@@ -228,7 +228,7 @@ class LeftOut(Base):
         marker = lines.index("<!-- decisions: legacy below -->") + 1
         nbytes = sum(len(line.encode("utf-8")) for line in PREAMBLE)
         lbytes = sum(len(line.encode("utf-8")) for line in LEGACY)
-        self.assertEqual(self.plan()[5:12], [
+        self.assertEqual(self.plan()[6:13], [
             "superseded, each an ADR with no statement: 6",
             "not imported as an ADR:",
             "  proposed, dropped since each question stays in the question file: 5",
@@ -259,7 +259,7 @@ class Numbers(Base):
     def test_r5_the_next_free_number(self):
         self.build()
         lines = self.plan()
-        self.assertEqual(lines[12:], [
+        self.assertEqual(lines[13:], [
             "next free number: 9, 1 past 8, an Answered line of OPEN-QUESTIONS.md",
             "Answered lines with no number in OPEN-QUESTIONS.md: 1",
             "OPEN-QUESTIONS.md has 2 lint problems of its own, which block the import; "
@@ -267,7 +267,7 @@ class Numbers(Base):
 
     def test_r5_with_no_question_file(self):
         self.build(questions=None)
-        self.assertEqual(self.plan()[12:],
+        self.assertEqual(self.plan()[13:],
                          ["next free number: 7, 1 past 6, a numbered line of DECISIONS.md"])
 
     def test_r5_a_lint_problem_is_printed_last_and_exits_1(self):
@@ -358,7 +358,7 @@ class ReviewOne(Base):
 
     def test_n5_a_numbered_line_of_the_legacy_text_counts(self):
         self.build(LEDGER + "90. **Old rule.** It stays. (2025-01-01; the owner)\n")
-        self.assertEqual(self.plan()[12],
+        self.assertEqual(self.plan()[13],
                          "next free number: 91, 1 past 90, a numbered line of the legacy text "
                          "of DECISIONS.md")
 

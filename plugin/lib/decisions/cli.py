@@ -129,23 +129,24 @@ log [N | N.K | --area A | --milestone M]
 migrate --plan [N] | --import [--into PATH] [--preview]
     --plan: what an import of this format-1 ledger as format 2 would do: a line of totals,
     then for each entry in force its bytes, sentences, clause markers, amendments and
-    sentences by class (normative, history or evidence); what would not become an ADR with a
-    statement; the next free number; and the ledger's lint problems, which block the import;
+    sentences by class (normative, history or evidence); a line that each entry in force
+    becomes an ADR in prose; what would become an ADR with no decision or no ADR; the next
+    free number; and the ledger's lint problems, which block the import;
     N prints entry N's line and each of its sentences with its class, then the question
     file's line on its own lint problems and the count of the problems that block the
     import: the ledger's lint problems and the numbers too long to hold in its legacy text
     or question file, if any; writes nothing, takes no lock, and runs in any checkout or
     outside git
     --import: the import in one write, under the write lock, in any checkout: each entry in
-    force becomes ADR N with one statement N.0, its paragraph verbatim; each numbered
-    Superseded line an ADR with none; the old file and the Answered lines of a question file
-    beside it go to decisions/archive/; the log gets a migrate line and one import line per
-    ADR; DECISIONS.md becomes the live view and the block is rendered; refused, with nothing
-    written, on a format-2 ledger, a lint problem of the ledger or its question file, a
-    number too long to hold in the legacy text or the question file, a decisions/ folder
-    that holds a file or cannot be listed, an entry numbered 0, an entry whose tail holds
-    no date, or an --into file with no block; --into names the file that holds the block;
-    --preview writes nothing; commits nothing""",
+    force becomes ADR N in prose, its paragraph verbatim as its ## Decision; each numbered
+    Superseded line an ADR with an empty ## Decision; the old file and the Answered lines of
+    a question file beside it go to decisions/archive/; the log gets a migrate line and one
+    import line per ADR; DECISIONS.md becomes the live view and the block is rendered;
+    refused, with nothing written, on a format-2 ledger, a lint problem of the ledger or its
+    question file, a number too long to hold in the legacy text or the question file, a
+    decisions/ folder that holds a file or cannot be listed, an entry numbered 0, an entry
+    whose tail holds no date, or an --into file with no block; --into names the file that
+    holds the block; --preview writes nothing; commits nothing""",
     "convert": """\
 convert N --draft
     a format-2 ledger's imported ADR N as a conversion draft in decisions/proposed/, under
@@ -330,7 +331,8 @@ SUMMARY = {
     "render": "the lint, then the generated block in the CLAUDE.md beside the ledger, or in "
               "PATH",
     "init": "an empty ledger and its block in the CLAUDE.md beside it",
-    "migrate": "a format-1 ledger's import as format 2: its plan, or the import in one write",
+    "migrate": "a format-1 ledger's import as format 2, each entry an ADR in prose: its plan, or "
+               "the import in one write",
     "convert": "an imported ADR's conversion draft, its preview, or its rewrite",
     "backlog": "each repo's NICE_TO_HAVE.md against its build order, or each row's state "
                "against git",

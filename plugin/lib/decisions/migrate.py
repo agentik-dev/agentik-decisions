@@ -11,6 +11,9 @@ one statement `N.0`, each numbered Superseded line an ADR with none, the old fil
 answered lines in `decisions/archive/`, and the log's `migrate` and `import` lines. It
 builds every text in memory, checks them, and writes them with one `commit_texts`; it
 commits nothing.
+
+a3 (design/packets/a3-prose-import.md): each entry in force is an ADR in prose instead, its
+paragraph verbatim as its `## Decision`, and no statement is written.
 """
 
 import hashlib
@@ -28,6 +31,9 @@ __all__ = ["cmd_migrate", "plan", "refuse_format2", "paragraph", "markers", "cla
 
 # R3: the three classes, in the order a line counts them
 CLASSES = ("normative", "history", "evidence")
+# a3 R3: the plan's line on what each entry in force becomes
+PROSE_PLAN = ("each entry in force becomes an ADR in prose: its paragraph, verbatim, is its "
+              "decision")
 # s4c R2: a commit is a word of 7 or more hexadecimal digits, a digit and a letter `a` to `f`
 # among them, inside a code span or after the word `commit`
 HEX = re.compile(r"(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,}")
@@ -332,6 +338,24 @@ def legacy_problems(found):
             if m and len(m.group(1)) > MAX_DIGITS]
 
 
+def operation_problems(found):
+    """Stage A fix 1 (B2): (line, message) of each entry in force of `found` whose paragraph
+    holds a line in the form of an operation (`- N.K ` or `- retires `), which the
+    `## Decision` of its ADR in prose cannot hold."""
+    found_lines = []
+    for entry in found.entries:
+        if entry.section != ledger.IN_FORCE:
+            continue
+        for raw in paragraph(entry)[0].splitlines():
+            form = adr.OPERATION_FORM.match(raw)
+            if form:
+                found_lines.append((entry.line, "entry %d's paragraph starts `%s`, the form of "
+                                    "an operation, so it cannot be the decision of an ADR in "
+                                    "prose; reword its start" % (entry.number, form.group(0))))
+                break
+    return found_lines
+
+
 def long_heading(text):
     """s4c r1 N5: whether a question heading of `text` has a number too long to hold."""
     return any(m and len(m.group(1)) > MAX_DIGITS
@@ -396,9 +420,11 @@ def taken_numbers(found, path, cwd):
 
 def plan(found, path, cwd, number=None):
     """R1: (the plan's lines, its exit) for the Ledger `found` read from `path`."""
-    # s4c R6: the ledger's lint problems, then those of its legacy text; r1 N5: then the
-    # question file's numbers too long to hold
-    problems = [(found.path, n, m) for n, m in list(found.problems) + legacy_problems(found)]
+    # s4c R6: the ledger's lint problems, then those of its legacy text; stage A fix 1
+    # (B2): then each entry in the form of an operation; r1 N5: then the question file's
+    # numbers too long to hold
+    problems = [(found.path, n, m) for n, m in list(found.problems) + legacy_problems(found)
+                + operation_problems(found)]
     problems += question_problems(path, cwd)
     in_force = [e for e in found.entries if e.section == ledger.IN_FORCE]
     rows = [(e,) + entry_line(e) for e in in_force]
@@ -429,7 +455,9 @@ def plan(found, path, cwd, number=None):
     head = "%s: %s in force in %s, %s: %s; %s with an RFC 2119 keyword" % (
         found.path, plural(len(in_force), "entry", "entries"), plural(len(areas), "area"),
         plural(len(said), "sentence"), counts, plural(keyword, "sentence"))
-    lines = [head] + [row[1] for row in rows] + left_out(found, read_text(path))
+    # a3 R3: what each entry in force becomes, once, after the entries' lines
+    lines = [head] + [row[1] for row in rows] + ([PROSE_PLAN] if rows else [])
+    lines += left_out(found, read_text(path))
     lines += numbers(found, path, cwd)
     if not problems:
         return lines, 0
@@ -527,9 +555,10 @@ def entry_text(entry, date):
     if entry.section == ledger.IN_FORCE:
         text, tail = paragraph(entry)
         first, source = tail_parts(tail)
-        keys = [("status", "imported"), ("area", entry.area), ("date", first),
+        # a3 R1: an ADR in prose, accepted, its decision the paragraph verbatim
+        keys = [("status", "accepted"), ("area", entry.area), ("date", first),
                 ("source", source)]
-        context, decision = "(%s)" % tail, "- %d.0 %s\n\n" % (entry.number, text)
+        context, decision = "(%s)" % tail, "%s\n\n" % text
     else:
         dates = ledger.DATE.findall(entry.text)
         keys = [("status", "superseded"), ("area", SUPERSEDED_AREA),
@@ -603,7 +632,7 @@ class Import:
             old = raw.decode("utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             raise Refusal("%s: unreadable: %s" % (path, exc))
-        problems = list(found.problems) + legacy_problems(found)
+        problems = list(found.problems) + legacy_problems(found) + operation_problems(found)
         if problems:
             line, message = problems[0]
             raise Refusal("migrate: %s:%d: %s; `agentik decisions migrate --plan` lists every "
@@ -687,11 +716,10 @@ class Import:
         # R2, R4, R5: the ADR files and the log
         adrs = {e.number: ("%04d-%s.md" % (e.number, format2.slug(title_of(e))),
                            entry_text(e, date)) for e in in_force + superseded}
-        imported = {e.number for e in in_force}
         events = [{"event": "migrate", "date": date,
                    "archive": {n: sha(data) for n, data, _t in archived}, "next": self.next}]
         events += [{"event": "import", "adr": n, "date": date, "digest": adr.digest(adrs[n][1]),
-                    "adds": ["%d.0" % n] if n in imported else [], "retires": []}
+                    "adds": [], "retires": []}
                    for n in sorted(adrs)]
         self.found, self.in_force, self.adrs, self.events = found, in_force, adrs, events
         self.archived, self.asked = archived, asked
@@ -773,18 +801,20 @@ class Import:
             for part, found in (
                     ("title", "\ntitle: %s\n" % entry.title in built
                      and parsed.title == entry.title),
-                    ("paragraph", "\n- %d.0 %s\n" % (number, text) in built
-                     and parsed.adds == {"%d.0" % number: text}),
+                    ("paragraph", "\n## Decision\n%s\n\n" % text in built
+                     and parsed.prose == text and not parsed.adds),
                     ("tail", "\n(%s)\n" % tail in built
                      and parsed.sections["Context"] == "(%s)" % tail),
                     ("area", parsed.area == entry.area)):
                 if not found:
                     fail("entry %d's %s is not found byte for byte in its ADR" % (number, part))
-            want["%d.0" % number] = (text, number, entry.area)
-        if self.state.live != want:
-            extra = sorted(set(self.state.live) ^ set(want), key=format2.ident_key)
-            fail("the statements in force are not one N.0 per entry in force%s"
-                 % (" (%s)" % ", ".join(extra) if extra else ""))
+            want[number] = text
+        # a3 R1: one ADR in prose in force per entry in force, and no statement
+        held = {n: parsed.prose for n, parsed in adrlog.in_prose(self.state)}
+        if held != want or self.state.live:
+            extra = sorted(set(held) ^ set(want))
+            fail("the ADRs in prose in force are not one per entry in force%s"
+                 % (" (%s)" % ", ".join(map(str, extra)) if extra else ""))
         problems = self.lint()
         if problems:
             fail("the lint of the built folder says %s" % problems[0])

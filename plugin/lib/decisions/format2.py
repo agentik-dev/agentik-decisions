@@ -129,12 +129,30 @@ def area_text(area, items):
     return "### %s\n%s" % (area, "".join("- %s %s\n" % item for item in items))
 
 
+def view_areas(state):
+    """a2 R1: [(area, [(N.K, sentence)], [(N, title, decision)])] in R3's order: each area's
+    statements in force and its ADRs in prose in force, by number. An area that holds only
+    ADRs in prose is among them."""
+    found, prose = dict(areas(state)), collections.defaultdict(list)
+    for number, parsed in adrlog.in_prose(state):
+        prose[parsed.area].append((number, parsed.title, parsed.prose))
+    return [(area, found.get(area, []), prose.get(area, []))
+            for area in sorted(set(found) | set(prose), key=area_key)]
+
+
+def area_part(area, items, prose):
+    """a2 R1: one area of the live view: `area_text`, then for each ADR in prose a heading
+    `#### ADR N: Title` and its decision, each after a blank line."""
+    return area_text(area, items) + "".join("\n#### ADR %d: %s\n\n%s\n" % each
+                                            for each in prose)
+
+
 def live_view(ledger_text, state):
     """R3: `DECISIONS.md` as rendered from `state`: the front matter of `ledger_text` byte
     for byte, the title, the comment line, `## In force`, then each area with a statement
-    in force."""
+    in force. a2 R1: or with an ADR in prose in force, after the area's statements."""
     parts = [front_matter(ledger_text) + "# Decisions\n", COMMENT + "\n", "## In force\n"]
-    parts += [area_text(area, items) for area, items in areas(state)]
+    parts += [area_part(*each) for each in view_areas(state)]
     return "\n".join(parts)
 
 
@@ -148,22 +166,34 @@ Named = collections.namedtuple("Named", "name")
 
 
 def _every(found, area):
-    return [line for name, items in found if name.casefold() == area.casefold()
-            for line in ("- %s %s" % item for item in items)]
+    """The statements of `area` as lines; a2 R2: with `found` from `view_areas`, then each of
+    its ADRs in prose's decision verbatim, after a blank line where a line comes before."""
+    lines = []
+    for name, items, prose in found:
+        if name.casefold() == area.casefold():
+            lines += ["- %s %s" % item for item in items]
+            for _number, _title, decision in prose:
+                lines += [""] if lines else []
+                lines.append(decision)
+    return lines
 
 
 def block_lines(ledger_text, state):
     """R4: (the Every session statements verbatim, one line per other ADR in force or, with
     `block: areas` in the front matter, per other area, the lead line) for `render.block`.
-    The tree's area is the folder file's, never the block's."""
-    found = areas(state)
-    rest = [(name, items) for name, items in found if area_key(name)[0] == 2]
+    The tree's area is the folder file's, never the block's. a2 R2: the decision of each
+    Every session ADR in prose verbatim, after the statements; each other ADR in prose in
+    force among the other ADRs, by number."""
+    found = view_areas(state)
+    rest = [(name, sorted({state.live[ident][1] for ident, _ in items} |
+                          {number for number, _, _ in prose}))
+            for name, items, prose in found if area_key(name)[0] == 2]
     every = _every(found, EVERY_SESSION)
     if front_value(ledger_text, "block") == "areas":
-        others = ["- %s: ADRs %s" % (name, ", ".join(str(n) for n in sorted(
-            {state.live[ident][1] for ident, _ in items}))) for name, items in rest]
+        others = ["- %s: ADRs %s" % (name, ", ".join(str(n) for n in numbers))
+                  for name, numbers in rest]
         return every, others, LEAD_AREAS if every else LEAD_AREAS_ALONE
-    numbers = sorted({state.live[ident][1] for _, items in rest for ident, _ in items})
+    numbers = sorted(n for _, held in rest for n in held)
     others = ["- %d %s (%s)" % (n, state.adrs[n].title, state.adrs[n].area) for n in numbers]
     return every, others, LEAD if every else LEAD_ALONE
 
@@ -189,14 +219,15 @@ class View:
     rewritten with no statement and an hq keeps its ceiling (review r1 F3)."""
 
     def __init__(self, ledger_text, state):
-        self.areas = [Named(name) for name, _ in areas(state)]
+        found = view_areas(state)  # a2 R2: an area of ADRs in prose alone among them
+        self.areas = [Named(each[0]) for each in found]
         tree = tree_area(state)
         if tree is not None and not any(a.name.casefold() == TREE_SESSION.casefold()
                                          for a in self.areas):
             self.areas.append(Named(tree))
         self.entries = []
         self.block_lines = block_lines(ledger_text, state)
-        self.tree_lines = _every(areas(state), TREE_SESSION)
+        self.tree_lines = _every(found, TREE_SESSION)
 
 
 def problems_of(path, folder, cwd=None):
@@ -401,7 +432,8 @@ def _drafts(folder):
 def _pick_areas(state, asked, verb):
     """[area] of the live view that `asked` names: the one spelled exactly so; else each
     whose name folds to it, in the live view's order (review r1 F2); else a Refusal."""
-    names, wanted = [name for name, _ in areas(state)], asked.strip()
+    # a2 R3: an area of ADRs in prose alone among them
+    names, wanted = [each[0] for each in view_areas(state)], asked.strip()
     found = [name for name in names if name == wanted] or \
         [name for name in names if name.casefold() == wanted.casefold()]
     if not found:
@@ -429,14 +461,15 @@ def statement_lines(ident, sentence, state):
 
 def cmd_show(args, path, out, err):
     """R7: ADR N's statements and where each went, `--full` its other sections; an area of
-    the live view; bare, every area."""
+    the live view; bare, every area. a2 R3: an ADR in prose's decision, and the ADR that
+    supersedes it."""
     folder = folder_of(path)
     state = _read(folder, "show")
     if args.numbers and args.area is not None:
         raise Refusal("show: name ADR numbers or --area, not both")
     if args.full and not args.numbers:
         raise Refusal("show: --full goes with an ADR number")
-    found = dict(areas(state))
+    found = {each[0]: each for each in view_areas(state)}  # a2 R3: with ADRs in prose
     if args.area is not None:
         try:
             picked = _pick_areas(state, args.area, "show")
@@ -445,10 +478,10 @@ def cmd_show(args, path, out, err):
             _archive_utf8(folder, "show", (LEDGER_NAME,))
             out.write(legacy_area(folder, state, args.area, exc))
             return 0
-        out.write("\n".join(area_text(area, found[area]) for area in picked))
+        out.write("\n".join(area_part(*found[area]) for area in picked))
         return 0
     if not args.numbers:
-        out.write("\n".join(area_text(area, items) for area, items in areas(state)))
+        out.write("\n".join(area_part(*each) for each in found.values()))
         return 0
     drafts = _drafts(folder)
     lines = []
@@ -470,7 +503,12 @@ def cmd_show(args, path, out, err):
             lines += ["%s:%d (%s): %s" % (_from_top(folder, name), line, where_, text)
                       for name, line, where_, text in held_]
             continue
+        if status == "superseded" and number in state.superseded_by:
+            # a2 R3: an ADR in prose names the ADR that supersedes it
+            status = "superseded by ADR %d" % state.superseded_by[number]
         lines.append("ADR %d: %s (%s; %s)" % (number, parsed.title, parsed.area, status))
+        if parsed.prose:
+            lines.append(parsed.prose)  # a2 R3: an ADR in prose's decision
         for ident, sentence in parsed.adds.items():
             # s4f1 R2: a rejected or unlogged ADR's statements never in the in-force form
             lines += ["%s not in force: %s" % (ident, sentence)] if status in NEVER \
@@ -643,14 +681,15 @@ def legacy_area(folder, state, asked, refusal):
         raise refusal
     parsed, shaped, _on = found
     # s4f1 R5: an area in force wins over a legacy heading; review r1 B2: only by its exact
-    # name, a leading "The " left out, so a prefix picks among the legacy headings alone
-    live = dict(areas(state))
+    # name, a leading "The " left out, so a prefix picks among the legacy headings alone;
+    # a3 F2: an area of ADRs in prose is in force too, as `view_areas` lists it
+    live = {each[0]: each for each in view_areas(state)}
     want = " ".join(asked.split()).lower()
     wants = (want, want[4:]) if want.startswith("the ") and want[4:] else (want,)
     own = [name for name in live
            if any(w in lookup.area_keys(Area(name, (), 0)) for w in wants)]
     if own:
-        return area_text(own[0], live[own[0]])
+        return area_part(*live[own[0]])
     pool = parsed._replace(areas=[heading for heading, _level in headings])
     area = lookup.pick_area(pool, asked, "show", legacy=False, absent=True)
     rest = asked.strip()[len(LEGACY):].strip()
@@ -710,7 +749,8 @@ def _files(folder):
 
 def cmd_find(args, path, out, err):
     """R8: each statement in force holding the word, or whose ADR's title does, as
-    `N.K (area) sentence`; `--log` every line of the folder's files that holds it."""
+    `N.K (area) sentence`; `--log` every line of the folder's files that holds it. a2 R3:
+    each ADR in prose in force whose decision or title holds it, as `N (area) title`."""
     word = args.word.strip().lower()
     if not word:
         raise Refusal("find: name a word")
@@ -730,10 +770,17 @@ def cmd_find(args, path, out, err):
         return 0
     state = _read(folder, "find")
     _archive_utf8(folder, "find", (LEDGER_NAME,))
-    for ident in sorted(state.live, key=ident_key):
+    found = []
+    for ident in state.live:
         sentence, number, area = state.live[ident]
         if word in sentence.lower() or word in state.adrs[number].title.lower():
-            out.write("%s (%s) %s\n" % (ident, area, sentence))
+            found.append((ident_key(ident), "%s (%s) %s\n" % (ident, area, sentence)))
+    for number, parsed in adrlog.in_prose(state):
+        # a2 R3: an ADR in prose in force whose decision or title holds the word, `N (area)
+        # title`, before its number's statements
+        if word in parsed.prose.lower() or word in parsed.title.lower():
+            found.append(((number,), "%d (%s) %s\n" % (number, parsed.area, parsed.title)))
+    out.writelines(line for _key, line in sorted(found))
     out.writelines(legacy_found(folder, word))
     return 0
 
@@ -762,7 +809,8 @@ def legacy_found(folder, word):
 
 def event_line(event, state):
     """R9: `<date> <event> ADR N Title: adds 9.1; removes 3.1, 3.2`; d62 R7: `<date>
-    milestone-open M <title>` and `<date> milestone-accept M <source>; log <N>`."""
+    milestone-open M <title>` and `<date> milestone-accept M <source>; log <N>`. a2 R4:
+    `supersedes 12, 7` after them, where the line has the key."""
     if event["event"] == "milestone-open":
         return "%s milestone-open %d %s" % (event["date"], event["milestone"], event["title"])
     if event["event"] == "milestone-accept":
@@ -775,7 +823,9 @@ def event_line(event, state):
     number = event["adr"]
     parsed = state.adrs.get(number)
     parts = (["adds " + ", ".join(event["adds"])] if event.get("adds") else []) + \
-        (["removes " + ", ".join(event["retires"])] if event.get("retires") else [])
+        (["removes " + ", ".join(event["retires"])] if event.get("retires") else []) + \
+        (["supersedes " + _adr_numbers(event[adrlog.SUPERSEDES])]
+         if event.get(adrlog.SUPERSEDES) else [])
     line = "%s %s ADR %d %s" % (event["date"], event["event"], number,
                                 parsed.title if parsed is not None else "(no file)")
     return line + (": " + "; ".join(parts) if parts else "")
@@ -802,10 +852,16 @@ def calendar_key(event):
     return (1,)
 
 
+def _adr_numbers(numbers):
+    """a2 R4: ADR numbers as `12, 7`, in the order given."""
+    return ", ".join(str(number) for number in numbers)
+
+
 def _names(event, number):
-    """True when `event` is ADR `number`'s or adds or removes one of its statements."""
+    """True when `event` is ADR `number`'s or adds or removes one of its statements. a2 R4:
+    or supersedes ADR `number`."""
     prefix = "%d." % number
-    return event["adr"] == number or any(
+    return event["adr"] == number or number in event.get(adrlog.SUPERSEDES, ()) or any(
         ident.startswith(prefix) for ident in event.get("adds", []) + event.get("retires", []))
 
 
@@ -1351,7 +1407,8 @@ class Batch:
                 self.refusals.append("The draft %s must hold ADR %d and be named "
                                      "%04d-<slug>.md." % (display(draft), number, number))
                 continue
-            found = adrlog.check_accept(state, parsed, rules)
+            # stage A fix 1 (N2): an ADR of this batch is not in force yet
+            found = adrlog.check_accept(state, parsed, rules, batch=set(numbers))
             if found:
                 self.refusals += found
                 continue
@@ -1640,6 +1697,9 @@ def batch_text(batch, codes):
     for number, _draft, text, parsed in items:
         lines.append(_warned("ADR %-*d %s (%s)" % (width, number, parsed.title, parsed.area),
                              session_codes(parsed.title, codes)))
+        if parsed.supersedes:
+            # a2 R4: the key the accept line carries
+            lines.append("  supersedes %s\n" % _adr_numbers(parsed.supersedes))
         for ident, sentence in parsed.adds.items():
             notes = [SHORT_WARNINGS.get(w, w) for w in adr.precise(sentence)[1]]
             lines.append(_warned("  %-*s %s" % (wide, ident, sentence),

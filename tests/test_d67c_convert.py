@@ -57,8 +57,9 @@ class Checks(Base):
         self.preview_refused(False, "no draft of ADR 2", "convert 2 --draft")
 
     def test_r3_the_skeleton_as_written(self):
+        # stage A fix 1 (B1): the placeholder is prose, and a conversion draft holds operations
         said = self.preview_refused(SKELETON, "proposed/0002-three-limits.md:15",
-                                    "not an operation")
+                                    "a conversion draft's decision holds operations")
         self.assertNotIn("Traceback", said)
 
     def test_r3_a_question_mark_row(self):
