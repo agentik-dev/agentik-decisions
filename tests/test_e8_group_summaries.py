@@ -19,18 +19,30 @@ INDENT = " " * 20
 CUT_TAILS = ("CLAUDE", "OPEN-QUESTIONS", "NICE_TO_HAVE", "history/NICE-overflow",
              "decisions/log", " N", "the")
 
-# The pin's pages (e73ff34, 0.46.5), the version replaced by VERSION: sha256 of stdout
+# The pin's pages (e73ff34, 0.46.5), the version replaced by VERSION: sha256 of stdout.
+# b1 R1: the pages once `statements` joins; each differs from the pin's (help ef4b6303,
+# describe 3a0c15c6) by the new verb's lines alone: its line in the verb list and in the adr
+# group, the count 28, and its entry in describe's verbs
 PIN_UNCHANGED = {
-    ("help",): "ef4b63039d99deb76b17438740865b4d749c04c945ef3ea487d80be6470ef5ee",
-    ("describe", "--json"): "3a0c15c64c461df76809cd3198fd2d175430f4dfecfbde1359cdadd4d645a562",
+    ("help",): "ceea31c8645bdbad834940a382c78fe656bc0452dd2d41d9c29243fcdd7c7501",
+    ("describe", "--json"): "88aa143faa45e63ca4794f31fa74ac45c13242838dd1f46e389707fbeb75f905",
 }
 # The verb pages and `help all` are argparse's text, which differs between Python 3.9 and
-# 3.12; so the pin is held on their sources: sha256 of the repr of each table at e73ff34
+# 3.12; so the pin is held on their sources: sha256 of the repr of each table at e73ff34.
+# b1 R1: each table without the verb `statements`, which holds the others unchanged
 PIN_SOURCES = {
     "DETAIL": "8db7d464644e357c4718a5d1e1c2aed6861643678024be26a0e351e648490875",
     "EXITS": "a52cfb702352910f2ea7497c6cac419b8a5536b974377089eb15479b7bd4ec52",
     "GROUPS": "45f033a300b04d08c4b71636dacdbd60f74394505d4d7a9271d2502dc1d19521",
 }
+
+
+def without_statements(table):
+    """b1 R1: a help table as it was before the verb `statements` joined it."""
+    if isinstance(table, dict):
+        return {key: value for key, value in table.items() if key != "statements"}
+    return tuple((name, tuple(verb for verb in verbs if verb != "statements"), summary)
+                 for name, verbs, summary in table)
 
 
 def parser_verbs():
@@ -87,7 +99,7 @@ class GroupSummaries(Hermetic):
     def test_r1_the_group_pages_hold_every_verb(self):
         pages = self.pages()
         self.assertEqual(sorted(pages), sorted(parser_verbs()))
-        self.assertEqual(len(pages), 27)
+        self.assertEqual(len(pages), 28)  # b1 R1: `statements` joins
 
     def test_r1_no_summary_ends_inside_a_name_an_id_or_a_sentence(self):
         for verb, (_, summary) in self.pages().items():
@@ -118,7 +130,7 @@ class GroupSummaries(Hermetic):
 
     def test_r1_the_verb_pages_and_help_all_are_kept(self):
         for name, pinned in PIN_SOURCES.items():
-            text = repr(getattr(cli, name))
+            text = repr(without_statements(getattr(cli, name)))
             self.assertEqual(hashlib.sha256(text.encode("utf-8")).hexdigest(), pinned, name)
         parser = cli.build_parser()
         subs = plug._subparsers(parser).choices

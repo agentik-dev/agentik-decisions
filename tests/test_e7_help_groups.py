@@ -12,7 +12,8 @@ import decisions
 from decisions import cli, plug
 from tests.hermetic import Hermetic
 
-ADR = ("propose", "accept", "reject", "prefer", "prefs", "trace", "milestone")
+# b1 R1: `statements` joins the group
+ADR = ("propose", "accept", "reject", "prefer", "prefs", "trace", "milestone", "statements")
 ADR_SUMMARY = "propose, accept and trace a format-2 ledger's ADRs and preferences"
 
 # The group pages as e8 R1 (n287) gives each verb one summary: sha256 of `help <group>`'s
@@ -43,7 +44,7 @@ class HelpGroups(Hermetic):
         grouped = [verb for _, verbs, _ in cli.GROUPS for verb in verbs]
         self.assertEqual(len(grouped), len(set(grouped)), grouped)
         self.assertEqual(sorted(grouped), sorted(parser_verbs()))
-        self.assertEqual(len(grouped), 27)
+        self.assertEqual(len(grouped), 28)
 
     def test_r1_the_adr_group(self):
         self.assertEqual([name for name, _, _ in cli.GROUPS],
@@ -69,7 +70,11 @@ class HelpGroups(Hermetic):
         groups = out.split("groups:\n", 1)[1].split("\n\n")[0].splitlines()
         adr = [line for line in groups if line.startswith("  agentik-decisions help adr ")]
         self.assertEqual(len(adr), 1, groups)
-        self.assertTrue(adr[0].endswith(", ".join(ADR)), adr)
+        # b1 R1: the line wraps once `statements` joins, as the ledger group's does
+        at = groups.index(adr[0])
+        joined = " ".join([adr[0].rstrip()] + [line.strip() for line in groups[at + 1:]
+                                               if line.startswith(" " * 36)])
+        self.assertTrue(joined.endswith(", ".join(ADR)), adr)
         self.assertTrue(all(len(line) <= 100 for line in out.splitlines()), out)
 
     def test_r1_format_ones_group_pages_kept_byte_for_byte(self):
@@ -100,7 +105,7 @@ class HelpGroups(Hermetic):
         headings = [line[:-1] for line in out.splitlines() if line[:-1] in names
                     and line.endswith(":")]
         self.assertEqual(headings, names)
-        self.assertEqual(len(headings), 27)
+        self.assertEqual(len(headings), 28)
         self.assertIn("  adr         %s (%s)" % (", ".join(ADR), ADR_SUMMARY), out)
 
     def test_r2_an_unknown_topic_still_refuses(self):
