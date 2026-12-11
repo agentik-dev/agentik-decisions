@@ -110,6 +110,13 @@ def cmd_statements(args, path, out, err):
         raise Refusal("statements: the ledger's lint reports %d problem%s; the first: %s; "
                       "`agentik decisions render --check` lists them; nothing written"
                       % (len(problems), "" if len(problems) == 1 else "s", problems[0]))
+    stale = format2.stale_of(path)
+    if stale is not None:
+        # stage B fix 1 (B1): I5 as `render --check` reads it, so the text exported is the
+        # text the live view and the block hold
+        raise Refusal("statements: %s; `agentik decisions render "
+                      "--check` shows the difference, and `agentik decisions render` writes "
+                      "it; nothing written" % stale)
     if format2.inside(target, folder):
         raise Refusal("statements: %s is inside the ADR folder %s; name a file outside it; "
                       "nothing written" % (target, format2._named(folder, folder)))

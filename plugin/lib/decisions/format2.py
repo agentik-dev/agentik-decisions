@@ -8,6 +8,7 @@ a ledger here: `render`, `show`, `find` and `log`, and (packet d48) `propose`, `
 folder and lints it.
 """
 
+import argparse
 import collections
 import datetime
 import difflib
@@ -247,6 +248,49 @@ def problems_of(path, folder, cwd=None):
         problems += ["%s:%d: %s" % (name, n, m)
                      for n, m in questions.parse(read_text(beside)).problems]
     return problems
+
+
+def first_difference(old, new):
+    """The 1-based number of the first line of `old` that `new` does not hold in its
+    place; one past the last line where `old` ends first."""
+    olds, news = old.split("\n"), new.split("\n")
+    return next((n for n, (a, b) in enumerate(zip(olds, news), 1) if a != b),
+                min(len(olds), len(news)) + 1)
+
+
+def stale_of(path):
+    """Stage B fix 1 (B1): the first difference `render --check` reports under I5, as
+    `NAME differs from its render, first at line L`: the live view `DECISIONS.md` against its render, then the
+    block of the file beside the ledger that holds one. None where both are fresh. A file
+    that holds no block is no difference: `render --check` names it, and it holds no text
+    of the ledger. The caller has linted the folder."""
+    from . import render
+    text = read_text(path)
+    state = adrlog.fold(folder_of(path))
+    view = live_view(text, state)
+    if text != view:
+        return "%s differs from its render, first at line %d" % (
+            display(path), first_difference(text, view))
+    target = os.path.join(os.path.dirname(path), render.TARGET)
+    if not os.path.isfile(target) or not render.holds_markers(read_text(target)):
+        return None
+    said = io.StringIO()
+    args = argparse.Namespace(check=True, lint=False, into=None, scope=None, ceiling=False,
+                              draft=None, fold_tails=False, agents_md=False, ledger=path)
+    if not render.render_block(args, View(text, state), path, said, io.StringIO()):
+        return None
+    name, start, seen = None, None, 0
+    for line in said.getvalue().split("\n"):
+        if start is not None and line[:1] in ("-", "+"):
+            return "%s differs from its render, first at line %d" % (name,
+                                                                     max(start, 1) + seen)
+        if line.startswith("--- "):
+            name, start = line[4:].split("\t")[0], None
+        elif line.startswith("@@ ") and name is not None:
+            start, seen = int(line.split()[1][1:].split(",")[0]), 0
+        elif start is not None:
+            seen += 1
+    return said.getvalue().split("\n")[0]
 
 
 def cmd_render(args, path, out, err):

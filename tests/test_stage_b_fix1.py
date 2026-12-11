@@ -1,0 +1,55 @@
+"""Stage B fix 1 (history: REVIEW-2026-12-10-stage-b-r1, the coordinator's ruling): the
+review's findings B1 to B4 and N1 to N5 against b1-statements-export and b2-release, and
+b2's leftover in `format2.imported_line`. Rows f1 to f7 are the fix round's items. The
+project is the made-up print daemon `spoold`; every folder is made under a temp dir."""
+
+from tests.test_b1_statements_export import Full, tree
+from tests.test_b2_release import Cli
+
+
+class Fixture(Cli, Full):
+    """b1's `Full` fixture: statements of every kind, an imported ADR, milestone 0."""
+
+    def refused(self, *argv):
+        """`argv` run, exit 2 and nothing written: its stderr on one line."""
+        before = tree(self.tmp)
+        code, out, err = self.run_verb(*argv)
+        self.assertEqual((code, out), (2, ""), err)
+        self.assertEqual(tree(self.tmp), before)
+        return " ".join(err.split())
+
+    def edit(self, relative, old, new):
+        """Replace `old` by `new` in the file at `relative`, once."""
+        text = self.read(relative).decode("utf-8")
+        self.assertIn(old, text)
+        self.write(relative, text.replace(old, new, 1))
+
+
+class F1Export(Fixture):
+    """B1: `statements --export` refuses a ledger whose `DECISIONS.md` or block differs
+    from its render (I5), naming the first difference; nothing written."""
+
+    def test_f1_a_stale_view_is_refused(self):
+        old = self.s["%d.1" % self.b]
+        self.edit("DECISIONS.md", old, old.replace("size", "SIZE"))
+        line = self.read("DECISIONS.md").decode("utf-8").split("\n").index(
+            "- %d.1 %s" % (self.b, old.replace("size", "SIZE"))) + 1
+        self.assertEqual(self.lint()[0], 1)
+        err = self.refused("statements", "--export", self.out)
+        self.assertIn("statements: DECISIONS.md differs from its render, first at line %d; "
+                      "`agentik decisions render --check` shows the difference, and "
+                      "`agentik decisions render` writes it; nothing written" % line, err)
+
+    def test_f1_a_stale_block_is_refused(self):
+        self.edit("CLAUDE.md", "- 1.0 `spoold` writes", "- 1.0 `spoold` WRITES")
+        line = self.read("CLAUDE.md").decode("utf-8").split("\n").index(
+            "- 1.0 `spoold` WRITES each job to the queue before it prints. A job that fails "
+            "stays in the queue.") + 1
+        self.assertEqual(self.lint()[0], 1)
+        err = self.refused("statements", "--export", self.out)
+        self.assertIn("statements: CLAUDE.md differs from its render, first at line %d; "
+                      % line, err)
+
+    def test_f1_a_fresh_ledger_exports(self):
+        self.assertEqual(self.lint()[0], 0)
+        self.exported()
