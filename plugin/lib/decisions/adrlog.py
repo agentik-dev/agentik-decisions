@@ -322,7 +322,8 @@ class State:
         and none is in force; else `accepted`. A number with no log line, an unlogged
         file's among them, raises KeyError: no event decides its status. a1 R4: an ADR in
         prose that is not imported is `superseded` once an accepted ADR's accept line names
-        it in `supersedes`, else `accepted`."""
+        it in `supersedes`, else `accepted`. a3 R2: so is an ADR imported in prose, one
+        whose decision is not empty."""
         kinds = {event["event"] for _, event in self.logged[number]}
         if "reject" in kinds:
             return "rejected"
@@ -332,13 +333,15 @@ class State:
             parsed = self.adrs.get(number)
             return "accepted" if parsed is not None and any(
                 ident in self.live for ident in parsed.adds) else "superseded"
-        if "import" in kinds:
-            # d65 R5: imported while its N.0 is in force
-            return "imported" if "%d.0" % number in self.live else "superseded"
         parsed = self.adrs.get(number)
-        if parsed is not None and parsed.prose is not None:
-            # a1 R4: after the import rule, so an imported ADR with no statement, which
-            # `migrate` writes superseded with an empty decision, stays superseded
+        prose = parsed is not None and parsed.prose is not None
+        if "import" in kinds and not (prose and parsed.prose.strip()):
+            # d65 R5: imported while its N.0 is in force; a3 R2: an import with an empty
+            # decision, `migrate`'s superseded entry, stays superseded
+            return "imported" if "%d.0" % number in self.live else "superseded"
+        if prose:
+            # a1 R4, a3 R2: an ADR in prose, imported in prose or accepted, is superseded
+            # once an accepted ADR names it in `supersedes`
             return "superseded" if number in self.superseded_by else "accepted"
         if parsed is not None and parsed.adds and not any(i in self.live for i in parsed.adds):
             return "superseded"
