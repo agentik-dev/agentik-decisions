@@ -882,15 +882,18 @@ def legacy_found(folder, word):
     """d66 R4: `L<line> <heading> (legacy)` for each block of the archive's legacy text that
     holds `word`, as format 1's `find` prints it, the line the archive file's; a heading
     shaped like `N.K` with `legacy` and a blank before it. r1 B1: the line split at LF
-    alone, as `find --log` counts it."""
+    alone, as `find --log` counts it. s4f3 R5: first, `L<line> <title> (legacy)` for each
+    line of the archived ledger with no number that holds `word`, a superseded line among
+    them, as format 1's `find` read it before the import."""
+    said = unnumbered_found(folder, word)
     found = legacy_of(folder)
     if found is None:
-        return []
+        return said
     parsed, shaped, on = found
     marker = parsed.legacy[0]
     parsed = unfenced(parsed)  # s4f1 R5: a heading inside a code fence is text
     heads = {heading.line for heading, _level in lookup.legacy_areas(parsed)}
-    said, under = [], None
+    under = None
     for line, heading, text in lookup.legacy_blocks(parsed):
         under = line if line in heads else under
         if word in text.lower():
@@ -898,6 +901,18 @@ def legacy_found(folder, word):
                 under - marker - 1 in shaped else heading
             said.append("L%d %s (legacy)\n" % (on[line - 1] + 1, name))
     return said
+
+
+def unnumbered_found(folder, word):
+    """s4f3 R5: `L<line> <title> (legacy)` for each entry with no number of the archived
+    ledger whose text holds `word`, the line the archive file's, as `archive_lines` counts
+    it."""
+    archived = archived_ledger(folder)
+    if archived is None:
+        return []
+    _name, parsed, _lines, on = archived
+    return ["L%d %s (legacy)\n" % (on[entry.line - 1] + 1, entry.title)
+            for entry in parsed.entries if entry.number is None and word in entry.body.lower()]
 
 
 def event_line(event, state):
