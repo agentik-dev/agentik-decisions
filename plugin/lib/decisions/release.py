@@ -285,13 +285,14 @@ def refuse_convert(path, verb):
 
 
 # R6: the agentik-spec command that holds a released ledger's statements, by verb
-SPEC_VERBS = {"trace": "agentik spec trace", "milestone": "agentik spec milestone"}
+SPEC_VERBS = {"trace": "agentik spec trace", "milestone": "agentik spec milestone",
+              "statements": "agentik spec statements"}  # s4f6 R3
 
 
 def refuse_moved(path, verb):
-    """R6: a Refusal of `trace` or `milestone` in a released ledger, which names the
-    agentik-spec command that holds its statements and runs neither tool; nothing where the
-    ledger holds no release line."""
+    """R6: a Refusal of `trace`, `milestone` or (s4f6 R3) `statements --export` in a
+    released ledger, which names the agentik-spec command that holds its statements and
+    runs neither tool; nothing where the ledger holds no release line."""
     line = released_at(path)
     if line is not None:
         raise Refusal("%s: this ledger was released at %s:%d, so it holds no statement; "

@@ -102,7 +102,10 @@ def _counts(state):
 
 def cmd_statements(args, path, out, err):
     """R1: write FILE, new, outside the ADR folder, from a ledger whose lint is clean; one
-    line names FILE and the counts. Each refusal writes nothing."""
+    line names FILE and the counts. Each refusal writes nothing. s4f6 R3: a released
+    ledger is refused, since agentik-spec holds its statements."""
+    from .release import refuse_moved  # release imports format2, as this module does
+    refuse_moved(path, "statements")
     folder = format2.folder_of(path)
     target = args.export
     problems = format2.problems_of(path, folder)

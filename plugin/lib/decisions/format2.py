@@ -100,6 +100,9 @@ def front_value(text, key):
 # R3: the live view's one comment line, after its title
 COMMENT = ("<!-- Generated from decisions/ by `agentik decisions render`; never edit this "
            "file. -->")
+# s4f6 R2: the line under the comment of a released ledger's live view
+RELEASED_HEAD = ("This ledger was released at `%s/%s:%d`; its statements are in agentik-spec, "
+                 "and `agentik spec statements` prints them.")
 
 
 def ident_key(ident):
@@ -151,8 +154,14 @@ def area_part(area, items, prose):
 def live_view(ledger_text, state):
     """R3: `DECISIONS.md` as rendered from `state`: the front matter of `ledger_text` byte
     for byte, the title, the comment line, `## In force`, then each area with a statement
-    in force. a2 R1: or with an ADR in prose in force, after the area's statements."""
-    parts = [front_matter(ledger_text) + "# Decisions\n", COMMENT + "\n", "## In force\n"]
+    in force. a2 R1: or with an ADR in prose in force, after the area's statements. s4f6
+    R2: in a released ledger, `RELEASED_HEAD` under the comment, with its first release
+    line."""
+    head = COMMENT + "\n"
+    if state.released:
+        head += RELEASED_HEAD % (FOLDER, adrlog.LOG, min(at for at, _e in
+                                                         state.released.values())) + "\n"
+    parts = [front_matter(ledger_text) + "# Decisions\n", head, "## In force\n"]
     parts += [area_part(*each) for each in view_areas(state)]
     return "\n".join(parts)
 
@@ -1114,6 +1123,9 @@ SHORT_WARNINGS = {"no code span naming an identifier": "no identifier"}
 REVERSAL = "a reversal is owed at the next milestone"
 PLACEHOLDER = ("Replace this line with one line a statement, `- %d.1 sentence` holding one "
                "RFC 2119 keyword, or `- retires A.B`.")
+# s4f6 R1: propose's placeholder in a released ledger, which holds no statement
+PROSE_PLACEHOLDER = ("Replace this line with the decision in prose, one paragraph that "
+                     "holds no statement.")
 SKELETON = ("---\nadr: %d\ntitle: %s\nstatus: proposed\narea: %s\ndate: %s\n---\n"
             "# ADR %d: %s\n\n## Context\n\n## Decision\n%s\n\n## Consequences\n")
 
@@ -1285,12 +1297,19 @@ def cmd_propose(args, path, out, err):
         number = next_number(path)
         draft = os.path.join(place, "%04d-%s.md" % (number, slug(title)))
         from .ask import today
+        from .release import released_at  # release imports this module
+        released = released_at(path)
+        hint = PLACEHOLDER % number if released is None else PROSE_PLACEHOLDER
         text = with_after_source(SKELETON % (number, title, area, today(), number, title,
-                                             PLACEHOLDER % number), named)
+                                             hint), named)
         os.makedirs(place, exist_ok=True)
         commit_texts([(draft, text)])
+    # s4f6 R1: in a released ledger the line asks for the decision in prose
+    prose = "" if released is None else (
+        "; this ledger was released at %s/%s:%d, so write its decision in prose"
+        % (FOLDER, adrlog.LOG, released))
     out.write("propose: wrote %s, draft ADR %d; its number is provisional until `accept` or "
-              "`reject` logs it\n" % (display(draft), number))
+              "`reject` logs it%s\n" % (display(draft), number, prose))
     return 0
 
 
