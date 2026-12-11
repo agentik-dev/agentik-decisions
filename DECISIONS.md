@@ -4,30 +4,46 @@ format: 2
 # Decisions
 
 <!-- Generated from decisions/ by `agentik decisions render`; never edit this file. -->
+This ledger was released at `decisions/log.jsonl:10`; its statements are in agentik-spec, and `agentik spec statements` prints them.
 
 ## In force
 
 ### Acceptance
-- 2.1 `accept` MUST refuse an ADR that removes a statement not in force.
-- 2.2 `accept` MUST refuse a statement that holds no RFC 2119 keyword or more than one.
+
+#### ADR 2: What accept refuses
+
+`accept` refuses an ADR that removes a statement not in force, and a statement that holds no RFC 2119 keyword or more than one. An accepted ADR is frozen, so a bad line refused at acceptance does not have to be repaired by another ADR.
 
 ### Acceptance tests
-- 4.1 `agentik decisions` MUST NOT run a test, a step definition or a runner.
-- 4.2 `trace` MUST read from a `.feature` file only its keywords, names, tags and line numbers.
+
+#### ADR 4: The tool reads acceptance tests and never runs them
+
+The tool runs no test, step definition or runner. `trace` reads from a `.feature` file only its keywords, names, tags and line numbers, and the repo's own check runs the tests, so no runner, language or test failure enters a tool that every session starts.
 
 ### Ledger format
-- 1.1 `agentik decisions` MUST treat a `DECISIONS.md` whose front matter holds `format: 2` as a generated live view.
-- 9.1 `agentik decisions` MUST NOT change any verb's behaviour on a ledger without `format: 2`, except to fix a bug that a test reproduces on the code before the fix, or so that `migrate` imports each entry as an ADR in prose.
+
+#### ADR 1: A format-2 ledger is a generated live view
+
+A ledger opts into format 2 by the key `format: 2` in the front matter of its `DECISIONS.md`. In such a ledger each decision is one ADR file in `decisions/` with an append-only log, and `DECISIONS.md` is generated from them as the live view; the tool never reads it as a source. A ledger without the key stays in format 1, under the terms ADR 9 now sets.
+
+#### ADR 9: Format 1 changes for a bug fix or a prose import
+
+A verb's behaviour on a ledger without `format: 2` changes only to fix a bug that a test reproduces on the code before the fix, or so that `migrate` imports each entry as an ADR in prose. Other new behaviour on format 1 stays barred.
 
 ### Lint
-- 7.1 `render --check` MUST exit 1 when an ADR named in `decisions/log.jsonl` is missing or its SHA-256 differs from the digest of the newest log line that wrote its file.
+
+#### ADR 7: The lint proves each ADR against the digest in force
+
+`render --check` fails when an ADR named in `decisions/log.jsonl` is missing or its file's SHA-256 differs from the digest of the newest log line that wrote the file: its `accept` or `reject` line, its `convert` line after an import, or its one `release` line.
 
 ### Preferences
-- 6.1 `prefer` MUST refuse a paragraph that holds an RFC 2119 keyword in capitals.
-- 6.2 `render --check` MUST exit 1 when `PREFERENCES.md` differs from its render from `preferences/log.jsonl`.
-- 6.3 `accept` MUST NOT refuse an ADR for a preference that its `drawn-from` or `departs-from` key names.
+
+#### ADR 6: A preference guides a design and binds nothing
+
+A preference is one short paragraph of `PREFERENCES.md`, rendered from `preferences/log.jsonl`, and it binds nothing: `prefer` refuses a paragraph that holds an RFC 2119 keyword in capitals, `render --check` fails when `PREFERENCES.md` differs from its render, and `accept` never refuses an ADR for a preference its `drawn-from` or `departs-from` key names. A preference binds only as a decision the owner accepts.
 
 ### Questions
-- 5.1 `answer N --pick L` MUST accept draft ADR N, as `accept` does, when L is the first option of question N.
-- 5.2 `answer N` MUST NOT accept draft ADR N on any other pick.
-- 5.3 `ask` MUST print the drafts ready to accept as one `Accept` question, after the open questions.
+
+#### ADR 5: A pick of the first option accepts its draft
+
+When the owner picks the first option of question N, `answer` accepts draft ADR N as `accept` does, so its text enters the ledger as the owner read it. Any other pick accepts nothing and leaves the draft for the next batch. `ask` puts the drafts ready to accept to the owner as one `Accept` question, after the open questions.
