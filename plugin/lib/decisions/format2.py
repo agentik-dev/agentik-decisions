@@ -167,14 +167,20 @@ Named = collections.namedtuple("Named", "name")
 
 def _every(found, area):
     """The statements of `area` as lines; a2 R2: with `found` from `view_areas`, then each of
-    its ADRs in prose's decision verbatim, after a blank line where a line comes before."""
+    its ADRs in prose's decision verbatim, after a blank line where a line comes before.
+    b0 R1: each decision after its number and title, as format 1's `N. **Title.** text`: on
+    the title's line, or after a blank line when its first line opens a Markdown block (a
+    list item, a quote, a table, a fence, HTML or an indent)."""
     lines = []
     for name, items, prose in found:
         if name.casefold() == area.casefold():
             lines += ["- %s %s" % item for item in items]
-            for _number, _title, decision in prose:
+            for number, title, decision in prose:
                 lines += [""] if lines else []
-                lines.append(decision)
+                head = "%d. **%s%s**" % (number, title,
+                                         "" if title.endswith((".", "?", "!")) else ".")
+                block = re.match(r"(?:[-*+]\s|\d+[.)]\s|[>|<#]|```|~~~|\s)", decision)
+                lines.append(("%s\n\n%s" if block else "%s %s") % (head, decision))
     return lines
 
 
