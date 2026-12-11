@@ -5,49 +5,21 @@ the fold and the lint, r4 the ceiling, r5 the refusals after the release, r6 `tr
 `milestone`; `line2` and `line3` are the packet's acceptance lines 2 and 3. The project is
 the made-up print daemon `spoold`; every folder is made under a temp dir."""
 
-import io
 import json
 import os
 import shutil
 import tempfile
 from unittest import mock
 
-import decisions
 from decisions import adr, adrlog, release, render
-from tests.test_a2_prose_views import Mixed
 from tests.test_b1_statements_export import Full, tree
 from tests.test_d46_adr_log import make, name, prose
 from tests.test_d64_migrate_plan import git
 from tests.hermetic import OWN, REPO, Hermetic
+from tests.builders import B2Base as Base, RELEASE_SOURCE as SOURCE
+from tests.builders import DAY, SCHEMA, Cli, Released, Rendered, by_hand, released_texts, text_of
 
-SCHEMA = "agentik.decisions.release/1"
-SOURCE = "the owner's batch"
-DAY = "2027-04-01"
 KEYS = ["event", "adr", "date", "digest", "status", "source"]
-
-
-def text_of(number):
-    """The made-up prose of ADR `number`."""
-    return "`spoold` keeps decision %d as one paragraph." % number
-
-
-def by_hand(folder, number, text, status, date=DAY):
-    """ADR `number`'s file in `folder` with `text` as its decision and no coverage section,
-    as the release writes it, and its release line appended; the line is returned."""
-    path = os.path.join(folder, next(n for n in sorted(os.listdir(folder))
-                                     if n.startswith("%04d-" % number)))
-    with open(path, encoding="utf-8") as handle:
-        old = handle.read()
-    head, rest = old.split("\n## Decision\n", 1)
-    tail = rest[rest.index("\n## Consequences\n"):]
-    tail = tail.split("\n## Coverage\n", 1)[0] + ("\n" if "\n## Coverage\n" in tail else "")
-    new = "%s\n## Decision\n%s\n%s" % (head, text, tail)
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(new)
-    event = {"event": "release", "adr": number, "date": date, "digest": adr.digest(new),
-             "status": status, "source": SOURCE}
-    adrlog.append(os.path.join(folder, adrlog.LOG), event)
-    return event
 
 
 def read(*parts):
@@ -57,55 +29,6 @@ def read(*parts):
 
 def statuses(state):
     return {number: state.status(number) for number in sorted(state.logged)}
-
-
-class Cli:
-    """A verb as the CLI runs it on `self.ledger`: (exit code, stdout, stderr)."""
-
-    def run_verb(self, *argv, ledger=None):
-        out, err = io.StringIO(), io.StringIO()
-        code = decisions.main(["--no-input", argv[0], "--ledger", ledger or self.ledger]
-                              + list(argv[1:]), out=out, err=err)
-        return code, out.getvalue(), err.getvalue()
-
-    def lint(self, ledger=None):
-        return self.run_verb("render", "--check", ledger=ledger)
-
-    def release(self, *argv, ledger=None):
-        # s4f7 R1: the release asks agentik-spec's store first; a stub holds the ledger's
-        from tests.test_s4f7_release_guard import matching_store
-        matching_store(self, ledger or self.ledger)
-        return self.run_verb("release", *argv, ledger=ledger)
-
-    def file(self, prose_texts=None, schema=SCHEMA, source=SOURCE, where=None):
-        """FILE, written outside the ADR folder, with `prose_texts` {N: text}."""
-        where = where or os.path.join(self.tmp, "release.json")
-        data = {"schema": schema, "source": source,
-                "prose": {str(n): t for n, t in (prose_texts or {}).items()}}
-        with open(where, "w", encoding="utf-8") as handle:
-            json.dump(data, handle)
-        return where
-
-
-class Base(Cli, Mixed):
-    """a2's mixed folder: statements of every kind, beside ADRs in prose, each file's
-    status the fold's, so that its lint is clean."""
-
-    def setUp(self):
-        super().setUp()
-        state = self.state()
-        for number in state.logged:
-            path = os.path.join(self.folder, name(number))
-            with open(path, encoding="utf-8") as handle:
-                text = handle.read()
-            self.put(name(number), adr.with_status(text, state.status(number)))
-
-    def operations(self):
-        """The numbers of the ADRs with operations, by number."""
-        return sorted(n for n, parsed in self.state().adrs.items() if parsed.prose is None)
-
-    def all_texts(self):
-        return {number: text_of(number) for number in self.operations()}
 
 
 class R3Fold(Base):
@@ -323,19 +246,6 @@ class R1Archive(Cli, Full):
         self.assertIn("its text from its entry in archive/DECISIONS.md\n", out)
 
 
-class Rendered(Base):
-    """`Base` with a block file beside the ledger, and both rendered."""
-
-    def setUp(self):
-        super().setUp()
-        self.block = os.path.join(self.tmp, render.TARGET)
-        with open(self.block, "w", encoding="utf-8") as handle:
-            handle.write("# spoold\n\n%s\n%s\n" % (render.BEGIN, render.END))
-        code, out, err = self.run_verb("render")
-        self.assertEqual(code, 0, out + err)
-        self.assertEqual(self.lint()[0], 0)
-
-
 class R2Write(Rendered):
     """R2: the write, all or none, and the preview, which writes nothing."""
 
@@ -401,15 +311,6 @@ class R2Tree(Cli, Full):
         self.assertTrue(new.endswith("## Consequences\n"), new)  # s4f4 R2: one newline
         self.assertFalse(new.endswith("\n\n"), new)
         self.assertEqual(self.lint()[0], 0)
-
-
-def released_texts(case):
-    """{N: text} of every ADR of `case`'s folder with operations that was not imported."""
-    state = adrlog.fold(case.path("decisions"))
-    imported = {event["adr"] for _l, event in adrlog.adr_events(state.events)
-                if event["event"] == "import"}
-    return {n: text_of(n) for n, p in state.adrs.items() if p.prose is None
-            and n not in imported}
 
 
 def long_text(words):
@@ -510,22 +411,6 @@ class Line3(Cli, Hermetic):
         self.assertEqual(new_lines, lines)
         self.assertLessEqual(new_size, 3072)
         self.assertRegex(out, r"the ceiling for a repo's file is 3,072 B\n")
-
-
-class Released(Rendered):
-    """`Rendered`, released by the verb."""
-
-    def setUp(self):
-        super().setUp()
-        code, out, err = self.release(self.file(self.all_texts()))
-        self.assertEqual((code, err), (0, ""), out)
-        self.at = min(at for at, _e in self.state().released.values())
-
-    def refused(self, *argv):
-        before = tree(self.tmp)
-        code, out, err = self.run_verb(*argv)
-        self.assertEqual((code, out, tree(self.tmp)), (2, "", before), err)
-        return " ".join(err.split())
 
 
 class R5Statements(Released):

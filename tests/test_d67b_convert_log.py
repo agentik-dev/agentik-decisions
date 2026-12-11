@@ -9,11 +9,9 @@ import os
 from unittest import mock
 
 from decisions import adr, adrlog, format2
-from tests.test_d67a_coverage_draft import D2, D2_NAME, OWN, SENTENCE1, SENTENCE2, \
-    Base as D67aBase
+from tests.builders import CONVERT_SOURCE as SOURCE, D67bBase as Base
+from tests.builders import D2, D2_NAME, DATE, OWN, SENTENCE1, SENTENCE2
 
-DATE = "2026-12-09"
-SOURCE = "the owner's conversion"
 # ADR 9 accepted by hand with a statement it also retires, which I4 refuses
 OWN_RETIRED = OWN.replace("from `spoold.conf`.\n", "from `spoold.conf`.\n"
                           "- 9.2 `spoold` MUST log each limit it reads.\n- retires 9.1\n") % ""
@@ -39,56 +37,6 @@ D3 = ("---\nadr: 3\ntitle: Two principles\nstatus: proposed\narea: Build\ndate: 
       "\nTwo principles held once.\n\n## Decision\n\n## Consequences\n\n## Coverage\n"
       "- context: Two principles hold.\n- context: First, a job keeps its order.\n"
       "- context: Second, a failed job is retried once, as RULE7 (2) asks.\n")
-
-
-class Base(D67aBase):
-    """Fixture L imported and committed, and the hand conversion."""
-
-    def name_of(self, number):
-        return next(n for n in sorted(os.listdir(self.path("decisions")))
-                    if n.startswith("%04d-" % number))
-
-    def by_hand(self, number, draft=None, change=None, render=True):
-        """Convert imported ADR `number` by hand from its draft in `proposed/` (or `draft`,
-        written there first); the convert line appended, as `adrlog.record` writes it, or as
-        `change` makes it from that, then `render` unless `render` is false."""
-        name = self.name_of(number)
-        place = os.path.join("decisions", "proposed", name)
-        if draft is not None:
-            os.makedirs(self.path("decisions", "proposed"), exist_ok=True)
-            self.write(place, draft)
-        text = self.read(place).decode("utf-8")
-        text = adr.with_status(text, "accepted" if adr.parse(text).adds else "superseded")
-        self.write(os.path.join("decisions", name), text)
-        os.remove(self.path(place))
-        event = adrlog.record("convert", adr.parse(text), text, DATE, SOURCE)
-        if change is not None:
-            event = change(event)
-        adrlog.append(self.path("decisions", adrlog.LOG), event)
-        if render:
-            code, out, err = self.run_cli("render")
-            self.assertEqual(code, 0, out + err)
-        return event
-
-    def converted_2(self):
-        self.converted_setup()
-        self.write_d2()
-        return self.by_hand(2)
-
-    def append(self, event):
-        adrlog.append(self.path("decisions", adrlog.LOG), event)
-
-    def set_line(self, index, event):
-        """The log's line at `index`, from 0, set to `event`."""
-        lines = self.read("decisions", adrlog.LOG).decode("utf-8").splitlines()
-        lines[index] = adrlog.line(event)
-        with open(self.path("decisions", adrlog.LOG), "w", encoding="utf-8") as handle:
-            handle.write("\n".join(lines) + "\n")
-
-    def one_problem(self):
-        lines = self.check(1)
-        self.assertEqual(len(lines), 1, lines)
-        return lines[0]
 
 
 class Log(Base):

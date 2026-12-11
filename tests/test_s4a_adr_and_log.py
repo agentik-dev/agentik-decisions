@@ -10,8 +10,7 @@ import unittest
 
 from decisions import adr, adrlog
 from tests import test_d56_preferences_hierarchy as d56
-from tests.test_d67a_coverage_draft import D2, OWN
-from tests.test_d67b_convert_log import DATE, SOURCE, Base
+from tests.builders import CONVERT_SOURCE as SOURCE, D2, DATE, OWN, D67bBase as Base
 
 DOC = OWN % ""
 TEN = "0009-limits-as-set.md"

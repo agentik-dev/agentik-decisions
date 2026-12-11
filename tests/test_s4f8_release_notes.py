@@ -11,7 +11,7 @@ from unittest import mock
 
 from decisions import adrlog, common
 from tests.test_a2_prose_views import PROSE, Ledger
-from tests.test_b2_release import SOURCE, Cli, text_of
+from tests.builders import RELEASE_SOURCE as SOURCE, Cli, text_of
 from tests.test_d48_format2_writes import on_day
 from tests.test_d67b_convert_log import D3
 from tests.test_s4f7_release_guard import Guard, listed, matching_store, snapshot, stub, \

@@ -6,73 +6,13 @@ test runs the real command. The project is the made-up print daemon `spoold`; ev
 is made under a temp dir."""
 
 import hashlib
-import json
 import os
-import shutil
-import tempfile
 import types
 from unittest import mock
 
-from decisions import adrlog, common, format2, release
-from tests.test_b1_statements_export import Full
-from tests.test_b2_release import Cli, released_texts
+from decisions import adrlog, common, release
+from tests.builders import SPEC, Cli, Full, id_key, listed, matching_store, released_texts, stub
 from tests.test_d48_format2_writes import on_day
-
-SPEC = "agentik.spec.statements/1"
-
-
-def clean_path():
-    """The test process's PATH without any folder that holds an `agentik`, so that only a
-    stub can answer to that name."""
-    return os.pathsep.join(
-        part for part in os.environ.get("PATH", "").split(os.pathsep)
-        if part and not os.path.exists(os.path.join(part, "agentik")))
-
-
-def stub(case, answer=None, code=0, sleep=0, present=True):
-    """A folder first on PATH for the rest of `case`, holding a stub `agentik` that records
-    its arguments in `argv`, waits `sleep` seconds, prints `answer` (a JSON value, or a
-    string as it is) and exits `code`; with `present` false the folder holds no stub."""
-    where = tempfile.mkdtemp(prefix="s4f7-bin-")
-    case.addCleanup(lambda: shutil.rmtree(where, ignore_errors=True))
-    if present:
-        said = answer if isinstance(answer, str) else json.dumps(answer)
-        with open(os.path.join(where, "out"), "w", encoding="utf-8") as handle:
-            handle.write(said + "\n")
-        script = os.path.join(where, "agentik")
-        with open(script, "w", encoding="utf-8") as handle:
-            handle.write("#!/bin/sh\nprintf '%%s\\n' \"$*\" >> '%s/argv'\n%s/bin/cat '%s/out'\n"
-                         "exit %d\n" % (where, "/bin/sleep %d\n" % sleep if sleep else "",
-                                        where, code))
-        os.chmod(script, 0o755)
-    patch = mock.patch.dict(os.environ, {"PATH": where + os.pathsep + clean_path()})
-    patch.start()                  # enterContext is 3.11; the floor is 3.9
-    case.addCleanup(patch.stop)
-    return where
-
-
-def id_key(ident):
-    return tuple(int(part) for part in ident.split("."))
-
-
-def listed(ledger, drop=(), change=(), more=()):
-    """agentik-spec's answer for the statements in force in `ledger`, without the ids of
-    `drop`, with other text for those of `change`, and with the (id, text) pairs of `more`;
-    a ledger whose lint fails lists none."""
-    try:
-        live = adrlog.fold(format2.folder_of(ledger)).live
-    except Exception:              # a refusal test's ledger; the verb refuses before the store
-        live = {}
-    rows = [{"id": ident, "text": live[ident][0] + (" Or not." if ident in change else "")}
-            for ident in sorted(live, key=id_key) if ident not in drop]
-    rows += [{"id": ident, "text": text} for ident, text in more]
-    return {"schema": SPEC, "ok": True, "statements": rows}
-
-
-def matching_store(case, ledger):
-    """The fixture of a test that releases: a stub whose store holds each statement in force
-    in `ledger` with the ledger's text."""
-    return stub(case, listed(ledger))
 
 
 def snapshot(top):

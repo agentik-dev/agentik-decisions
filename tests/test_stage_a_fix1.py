@@ -18,8 +18,7 @@ from tests.test_d46_adr_log import name, prose
 from tests.test_d48_format2_writes import Base as WritesBase, git
 from tests.test_d64_migrate_plan import E1, E3, E6
 from tests.test_d65_migrate_import import Base as ImportBase
-from tests.test_d67a_coverage_draft import FRONT, SENTENCE1, SENTENCE2
-from tests.test_d67c_convert import Base as ConvertBase
+from tests.builders import FRONT, SENTENCE1, SENTENCE2, D67cBase as ConvertBase
 
 PROSE_DRAFT = FRONT + (
     "## Decision\n"

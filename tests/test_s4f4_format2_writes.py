@@ -14,8 +14,7 @@ import tempfile
 
 from decisions import adr, adrlog, render
 from tests.hermetic import REPO
-from tests.test_b2_release import Cli, released_texts
-from tests.test_b1_statements_export import Full
+from tests.builders import Cli, Full, released_texts
 from tests.test_d48_format2_writes import DRAFTS, Base
 
 GATES = os.path.join(".claude", "edit-gates")

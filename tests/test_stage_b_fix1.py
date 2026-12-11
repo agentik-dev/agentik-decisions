@@ -13,8 +13,7 @@ import sys
 from unittest import mock
 
 from decisions import adr, adrlog, format2
-from tests.test_b1_statements_export import Full, tree
-from tests.test_b2_release import Cli, released_texts, text_of
+from tests.builders import Cli, Full, released_texts, text_of, tree
 from tests.hermetic import REPO
 from tests.test_d48_format2_writes import on_day
 

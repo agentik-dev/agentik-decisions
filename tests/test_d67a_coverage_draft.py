@@ -9,54 +9,13 @@ import time
 
 from decisions import adr, cli
 from tests.test_d64_migrate_plan import E2, LEDGER, git
-from tests.test_d65_migrate_import import Base as D65Base
+from tests.builders import SENTENCE1, SENTENCE2, FRONT, D2_NAME, D2, OWN, D67aBase as Base
 
-# ADR 2's statement 2.0, as d64's fixture writes entry 2, cut by `ledger.sentences`
-SENTENCE1 = ("The daemon keeps three limits: (1) at most ten jobs queued; (2) at most one "
-             "printer per job; (3) no job older than a day.")
-SENTENCE2 = "Each limit is a setting."
-TAIL = "(2026-01-03; the owner; amended 2026-02-01, the review; amended 2026-03-01, the owner)"
-FRONT = ("---\nadr: 2\ntitle: Three limits\nstatus: proposed\narea: Build\ndate: 2026-01-03\n"
-         "source: the owner; amended 2026-02-01, the review; amended 2026-03-01, the owner\n"
-         "---\n# ADR 2: Three limits\n\n## Context\n%s\n\n" % TAIL)
-D2_NAME = "0002-three-limits.md"
-D2 = FRONT + (
-    "## Decision\n"
-    "- 2.1 `spoold` MUST queue at most ten jobs, as `queue_max` sets.\n"
-    "- 2.2 `spoold` MUST give a job at most one printer, as `printers_max` sets.\n"
-    "- 2.3 `spoold` MUST drop a job older than a day, as `age_max` sets.\n\n"
-    "## Consequences\n\n"
-    "## Coverage\n"
-    "- 2.1 to 2.3: %s\n"
-    "- dropped (restates the settings file): %s\n" % (SENTENCE1, SENTENCE2))
 # What `convert 2 --draft` writes: propose's placeholder line and one `?` row a sentence
 PLACEHOLDER = ("Replace this line with one line a statement, `- 2.1 sentence` holding one "
                "RFC 2119 keyword, or `- retires A.B`.")
 SKELETON = FRONT + ("## Decision\n%s\n\n## Consequences\n\n## Coverage\n- ?: %s\n- ?: %s\n"
                     % (PLACEHOLDER, SENTENCE1, SENTENCE2))
-OWN = ("---\nadr: 9\ntitle: Limits as set\nstatus: proposed\narea: Build\ndate: 2026-12-01\n"
-       "---\n# ADR 9: Limits as set\n\n## Context\nThe limits move to a file.\n\n"
-       "## Decision\n- 9.1 `spoold` MUST read its limits from `spoold.conf`.\n\n"
-       "## Consequences\n%s")
-
-
-class Base(D65Base):
-    """Fixture L imported, with a CLAUDE.md block, and committed; D2 and its writer."""
-
-    D2, D2_NAME = D2, D2_NAME
-
-    def converted_setup(self):
-        """Fixture L imported and committed, so a linked worktree holds the import."""
-        self.build(claude=True)
-        self.imported()
-        git(self.repo, "add", "DECISIONS.md", "CLAUDE.md", "decisions")
-        git(self.repo, "commit", "-q", "-m", "import")
-
-    def write_d2(self, text=None):
-        """Draft D2, or `text`, at `decisions/proposed/0002-three-limits.md`."""
-        os.makedirs(self.path("decisions", "proposed"), exist_ok=True)
-        self.write(os.path.join("decisions", "proposed", D2_NAME), D2 if text is None else text)
-        return self.path("decisions", "proposed", D2_NAME)
 
 
 class Coverage(Base):

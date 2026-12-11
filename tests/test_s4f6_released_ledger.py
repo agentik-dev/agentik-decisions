@@ -7,8 +7,7 @@ the made-up print daemon `spoold`; every folder is made under a temp dir."""
 import os
 
 from decisions import format2
-from tests.test_b1_statements_export import tree
-from tests.test_b2_release import SOURCE, Released, Rendered
+from tests.builders import RELEASE_SOURCE as SOURCE, Released, Rendered, tree
 
 TITLE, AREA = "Refused jobs", "Queue"
 PROSE = "`spoold` logs each refused job, with its reason."
