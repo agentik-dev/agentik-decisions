@@ -14,7 +14,7 @@ from . import adr
 
 __all__ = ["Unreadable", "State", "LOG", "EVENTS", "MILESTONE_EVENTS", "MIGRATE", "CONVERT",
            "ORDER", "read", "line", "append", "record", "fold", "resolve", "check_accept",
-           "lint", "adr_events", "converted", "rebuilt", "before", "superseded_by",
+           "lint", "adr_events", "converted", "superseded_by",
            "in_prose", "RELEASE", "RELEASED", "released", "prose_text_refusals"]
 
 LOG = "log.jsonl"
@@ -318,9 +318,8 @@ class State:
     `adrs` {N: Adr} of every ADR file directly in the folder; `events` the log's events in
     file order, milestone lines among them, and `logged` {N: [(line, event)]} of the ADR
     events; `live` {id: (sentence, N, area)} of the statements in force; `removed` {id:
-    (kind, adding_id_or_None, removing_N)}; `reworded` {old_id: {new_id}}. d62 R2:
-    `milestones` {M: (title, (line, open event), (line, accept event))}, the first line of
-    each kind, None where no line of that kind names M. d67b R6: `converted` {N: line} of
+    (kind, adding_id_or_None, removing_N)}; `reworded` {old_id: {new_id}}. c1 R4: a
+    milestone line is read past. d67b R6: `converted` {N: line} of
     each ADR's convert line in force. a1 R4: `superseded_by` {N: M} of `superseded_by`.
     b2 R3: `released` {N: (line, event)} of `released`."""
 
@@ -333,16 +332,6 @@ class State:
         self.superseded_by = superseded_by(adrs, events)
         for number, event in adr_events(events):
             self.logged.setdefault(event["adr"], []).append((number, event))
-        found = {}
-        for number, event in enumerate(events, 1):
-            if event["event"] in MILESTONE_EVENTS:
-                kinds = found.setdefault(event["milestone"], {})
-                kinds.setdefault(event["event"], (number, event))
-        self.milestones = {}
-        for number, kinds in found.items():
-            opened = kinds.get("milestone-open")
-            self.milestones[number] = (opened[1]["title"] if opened else None, opened,
-                                       kinds.get("milestone-accept"))
 
     def status(self, number):
         """`rejected` from a reject line; `superseded` when ADR `number` added a statement
@@ -454,25 +443,6 @@ def _fold(adrs, events):
                 (by,) if by is not None else adrs[number].adds)
     live = {ident: value for ident, value in added.items() if ident not in removed}
     return State(adrs, events, live, removed, reworded)
-
-
-def rebuilt(parsed):
-    """m1 R1: the imported ADR that the converted file `parsed` was: its one statement `N.0`,
-    the coverage rows' texts joined by one blank, as `convert` checks them."""
-    sentence = " ".join(row.text for row in parsed.coverage)
-    return adr.Adr(parsed.keys, parsed.sections,
-                   [adr.Operation("adds", "%d.0" % parsed.number, (), sentence, 0)])
-
-
-def before(state, count):
-    """m1 R1: the fold of the first `count` lines of `state`'s log. An ADR whose convert
-    line comes later holds `N.0`, rebuilt from its coverage rows, not its statements now.
-    c5 R1: the log is read by its order of record: an import line is the migrate line's,
-    which is the log's first, so each import line counts wherever it stands."""
-    adrs = {number: rebuilt(parsed) if state.converted.get(number, 0) > count else parsed
-            for number, parsed in state.adrs.items()}
-    return _fold(adrs, state.events[:count] + [event for event in state.events[count:]
-                                               if event["event"] == "import"])
 
 
 def resolve(ident, state):
@@ -602,8 +572,7 @@ def lint(folder):
     a line for each file and a file for each line, named `NNNN-slug.md`; I3 a number names
     one file across the folder and `proposed/`, a statement is added once; I4 a statement
     is removed at most once, by another ADR, after the accept line of the ADR that added it;
-    d62 R3: a milestone is opened once and accepted once, after a line that opens it, with a
-    `log` below the accept line's number. b2 R3: an ADR's digest in force may be that of its
+    c1 R4: a milestone line is read and never checked against another. b2 R3: an ADR's digest in force may be that of its
     one release line, from which its earlier lines are read no more. A `status:` line is checked against the fold once the log and the files agree, and
     `proposed` outside `proposed/` is a problem."""
     blanks = []
@@ -635,7 +604,6 @@ def lint(folder):
     problems += _numbers(folder, numbered, owners, adrs)
     state = _fold(adrs, events)
     problems += _removals(adrs, events)
-    problems += _milestones(events)
     problems += _supersedes_lines(events)
     problems += _archive(folder, events)
     for number, parsed in sorted(adrs.items()):
@@ -945,34 +913,6 @@ def _removals(adrs, events):
         problems.append("ADR %d: its line %s:%d comes before ADR %d's %s line %s:%d, yet "
                         "it removes %s" % (number, LOG, accepted[number], owner, kind, LOG,
                                            before, ", ".join(olds)))
-    return problems
-
-
-def _milestones(events):
-    """d62 R3: a milestone opened twice or accepted twice, each at the later line; an accept
-    line whose milestone no earlier line opens (r1 N3); an accept line whose `log` is not
-    below its own line number."""
-    problems, first, opened = [], {}, set()
-    for number, event in enumerate(events, 1):
-        kind = event["event"]
-        if kind not in MILESTONE_EVENTS:
-            continue
-        milestone = event["milestone"]
-        verb = "opened" if kind == "milestone-open" else "accepted"
-        earlier = first.setdefault((kind, milestone), number)
-        if earlier != number:
-            problems.append("%s:%d: milestone %d is %s again; its first %s line is line %d"
-                            % (LOG, number, milestone, verb, kind, earlier))
-        if kind != "milestone-accept":
-            opened.add(milestone)
-            continue
-        if milestone not in opened:
-            problems.append("%s:%d: milestone %d is accepted, and no earlier line opens it"
-                            % (LOG, number, milestone))
-        if event["log"] >= number:
-            problems.append("%s:%d: the milestone-accept line names log %d, which is not "
-                            "below its own line number %d" % (LOG, number, event["log"],
-                                                              number))
     return problems
 
 

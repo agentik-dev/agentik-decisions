@@ -64,7 +64,7 @@ import os
 import re
 import subprocess
 
-from . import adrlog, common, format2, render, trace
+from . import adrlog, common, format2, render
 from .common import Refusal, git_top, keeps_crlf, on_disk, read_text
 from .ledger import (EVERY_SESSION, IN_FORCE, IN_FORCE_CAP, TREE_SESSION, amended, display,
                      final_parenthetical, format_of, is_tree, load)
@@ -145,14 +145,37 @@ def cites_pattern2(aliases, tag="adr"):
                          either(WORDS2), tagged), re.IGNORECASE)
 
 
+# c1 R3: (key, default) of each tag name a ledger's front matter may set; the name that
+# cites an ADR is the first. A name matches TAG_NAME
+TAG_KEYS = (("tag-adr", "adr"), ("tag-reverses", "reverses-adr"),
+            ("tag-milestone", "milestone"), ("tag-pending", "pending"), ("tag-manual", "manual"))
+TAG_NAME = re.compile(r"[a-z][a-z0-9-]*\Z")
+
+
 def adr_tag(text, folder):
-    """c7 r1 B3: the name of the tag that cites an ADR as `trace` reads it from the ledger
-    `text`: its `tag-adr` key, `adr` by default; None when trace refuses the front matter,
-    since trace then reads no tag."""
-    try:
-        return trace.settings(text, folder).tags["adr"]
-    except Refusal:
+    """c7 r1 B3: the name of the tag that cites an ADR, read from the ledger `text`: its
+    `tag-adr` key, `adr` by default. c1 R3: read here, as trace read it at 0.50.0; None
+    for a front matter trace refused there: a `features` value of another form, a tag name
+    that does not match TAG_NAME, two keys that name one tag, or a pending or manual name
+    that starts with an adr, reverses or milestone name and `-`."""
+    raw = format2.front_value(text, "features")
+    if raw is not None:
+        parts = raw.split(", ")
+        if not raw or any(not part or part != part.strip() or "," in part
+                          or os.path.isabs(part) for part in parts):
+            return None
+        folders = [os.path.normpath(os.path.join(folder, part)) for part in parts]
+        if len(set(folders)) != len(folders):
+            return None
+    names = []
+    for key, default in TAG_KEYS:
+        value = format2.front_value(text, key)
+        names.append(default if value is None else value)
+    if not all(TAG_NAME.match(name) for name in names) or len(set(names)) != len(names):
         return None
+    if any(bare.startswith(prefix + "-") for bare in names[3:] for prefix in names[:3]):
+        return None
+    return names[0]
 
 
 def cited_numbers(text, pattern, tokens=SPAN_TOKEN):

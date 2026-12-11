@@ -9,10 +9,11 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 
 import decisions
-from decisions import adr, adrlog, format2
+from decisions import adr, adrlog, common, format2
 from tests.test_a2_prose_views import Ledger
 from tests.test_d46_adr_log import SOUND, make, name, prose
 from tests.test_d64_migrate_plan import git
@@ -27,6 +28,8 @@ TAGS = {"tag-adr": "adr", "tag-reverses": "reverses-adr", "tag-milestone": "mile
 SOURCE = "the owner"
 FEATURE = "@milestone-0\nFeature: Limits\n\n  Scenario: A job waits\n    Then the job waits\n"
 LIVE = re.compile(r"^- ([0-9]+\.[0-9]+) (.*)$")
+# c1 R4: the digest the pin's `milestone accept` wrote over FEATURE
+MILESTONE_DIGEST = "sha256:5eb61bd430212ed4f8e4a0126f5ae87148af61905d97a106675a70863b7a6325"
 
 FORMAT1 = "# Decisions\n\n## In force\n"
 
@@ -141,6 +144,19 @@ class Full(Runs, D67bBase):
 
     VIEW = "DECISIONS.md"
 
+    def milestone_lines(self):
+        """c1 R4: milestone 0's open and accept lines, appended to the log."""
+        log = os.path.join(self.path("decisions"), adrlog.LOG)
+        day = common.today().isoformat()
+        commit = subprocess.run(["git", "-C", self.repo, "rev-parse", "HEAD"], check=True,
+                                capture_output=True, text=True).stdout.strip()
+        adrlog.append(log, {"event": "milestone-open", "milestone": 0, "date": day,
+                            "title": "First"})
+        adrlog.append(log, {"event": "milestone-accept", "milestone": 0, "date": day,
+                            "digest": MILESTONE_DIGEST, "source": SOURCE,
+                            "commits": {"features": commit}, "log": len(adrlog.read(log)),
+                            "proven": []})
+
     def setUp(self):
         super().setUp()
         self.converted_setup()
@@ -151,10 +167,9 @@ class Full(Runs, D67bBase):
         self.write("features/limits.feature", FEATURE)
         git(self.repo, "add", self.VIEW, "features")
         git(self.repo, "commit", "-q", "-m", "features")
-        for argv in (("open", "0", "--title", "First"),
-                     ("accept", "0", "--source", SOURCE, "--no-results")):
-            code, out, err = self.run_cli("milestone", *argv)
-            self.assertEqual(code, 0, out + err)
+        # c1 R4: no verb writes a milestone line; the two lines the pin's `milestone open`
+        # and `milestone accept --no-results` wrote here, the commit read from git
+        self.milestone_lines()
         self.write_d2()
         self.by_hand(2)
         a = self.a = format2.next_number(self.ledger)

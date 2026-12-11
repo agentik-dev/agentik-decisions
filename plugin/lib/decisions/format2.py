@@ -1037,41 +1037,12 @@ def _context(event, state):
 def cmd_log(args, path, out, err):
     """R9: the log's events, oldest first; those naming ADR N or a statement of it; statement
     N.K's adding and removing events, each with its ADR's context; an area's ADRs. d62 R7:
-    the milestone lines print in the first form alone. d63 R6: `--milestone M`, M's lines
-    and, once M is accepted, each statement in force then, proven or in force."""
+    the milestone lines print in the first form alone; c1 R4: `--milestone` left."""
     folder = folder_of(path)
     state = _read(folder, "log")
     target, area = args.target, args.area
     if target is not None and area is not None:
         raise Refusal("log: name N, N.K or --area, not two of them")
-    # d63 R6: a milestone's lines, and what was in force and proven at its acceptance
-    number = getattr(args, "milestone", None)
-    if number is not None:
-        if target is not None or area is not None:
-            raise Refusal("log: --milestone M takes no N, N.K or --area beside it")
-        _title, opened, accepted = state.milestones.get(number, (None, None, None))
-        if opened is None:
-            raise Refusal("log: no line of the log opens milestone %d" % number)
-        # m1 R3: a milestone accepted twice has no one fold; the lint's line names it
-        again = [problem for problem in adrlog._milestones(state.events)
-                 if ": milestone %d is accepted again; " % number in problem]
-        if again:
-            err.writelines("log: %s\n" % problem for problem in again)
-            return 1
-        lines = [event_line(e, state) for e in state.events
-                 if e["event"] in adrlog.MILESTONE_EVENTS and e["milestone"] == number]
-        if accepted is not None:
-            event = accepted[1]
-            # m1 R1: an ADR converted later holds its N.0 in this view
-            then = adrlog.before(state, event["log"])
-            proven = event.get("proven")
-            proven = {i for i in proven if isinstance(i, str)} if isinstance(proven, list) \
-                else set()
-            lines.append("in force at its acceptance:")
-            lines += ["%s   %s" % (ident, "proven" if ident in proven else "in force")
-                      for ident in sorted(then.live, key=ident_key)]
-        out.writelines(line + "\n" for line in lines)
-        return 0
     # d62 R2: `log N`, `log N.K` and `log --area` read the ADR events alone; s4f1 R2: by
     # date, then in file order within a date
     events = by_date(event for _line, event in adrlog.adr_events(state.events))

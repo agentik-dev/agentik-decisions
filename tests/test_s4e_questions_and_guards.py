@@ -485,8 +485,7 @@ class R7FormatTwo(d45.Base):
         "audit": [], "migrate": ["--plan"], "convert": ["1"], "log": ["1"],
         "propose": ["--title", "Spool", "--area", "Spool"],
         "accept": ["1", "--preview"], "reject": ["1", "--reason", "spoold keeps one queue"],
-        "prefer": ["retire", "P1", "--source", "chat"], "prefs": [], "trace": [],
-        "milestone": ["open", "1"]}
+        "prefer": ["retire", "P1", "--source", "chat"], "prefs": []}
 
     def test_r7_the_readme_source_names_each_verb_a_format_3_ledger_stops(self):
         """r1 N8: every verb that exits 2 over a format-3 ledger, past its usage check, and

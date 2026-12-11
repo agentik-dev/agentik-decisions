@@ -24,7 +24,7 @@ Agents draft questions; only the owner moves an entry into force.
 ## The ledger
 
 `DECISIONS.md` sits at the repository root.
-`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; `statements --export FILE` writes them to a new JSON file that another tool reads, its keys in `design/statements-export.md`; `release FILE` puts each ADR with operations in prose once, from a JSON file whose keys are in `design/release.md`; `propose`, `accept`, `reject`, `new`, `answer` write them; `ask` asks; `audit` reads them; `init` adds the block to a `CLAUDE.md` beside it that holds no markers; other verbs exit 2. `show --json` prints each ADR's status and whether it is in force; its keys are in `design/adrs-json.md`. Any other but `1` makes each verb that reads the ledger (`show`, `find`, `log`, `new`, `ask`, `answer`, `reply`, `render`, `init`, `migrate`, `convert`, `audit`, `propose`, `accept`, `reject`, `prefer`, `prefs`, `trace`, `milestone`) exit 2 and write nothing, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`. A ledger that cannot be opened or decoded makes `reply` exit 2 and write nothing too, and `render --into` refuses a `DECISIONS.md` of another format.
+`format: 2` with `decisions/` beside it makes the ledger a view of its ADR files: `render` writes it; `show`, `find`, `log` read them; `statements --export FILE` writes them to a new JSON file that another tool reads, its keys in `design/statements-export.md`; `release FILE` puts each ADR with operations in prose once, from a JSON file whose keys are in `design/release.md`; `propose`, `accept`, `reject`, `new`, `answer` write them; `ask` asks; `audit` reads them; `init` adds the block to a `CLAUDE.md` beside it that holds no markers; other verbs exit 2. `show --json` prints each ADR's status and whether it is in force; its keys are in `design/adrs-json.md`. Any other but `1` makes each verb that reads the ledger (`show`, `find`, `log`, `new`, `ask`, `answer`, `reply`, `render`, `init`, `migrate`, `convert`, `audit`, `propose`, `accept`, `reject`, `prefer`, `prefs`) exit 2 and write nothing, `doctor` fail and `questions` skip its dates: `format <value> is not read by agentik-decisions <version>`. A ledger that cannot be opened or decoded makes `reply` exit 2 and write nothing too, and `render --into` refuses a `DECISIONS.md` of another format.
 Front matter, a title and prose may come first; then three sections, in this order:
 
 ```
@@ -90,7 +90,7 @@ Development runs under the pyenv virtualenv `agentik-decisions` on Python 3.12, 
 | `analyze [churn] [REPO...] [--since Nd\|YYYY-MM-DD] [--until YYYY-MM-DD] [--json]` | churn from git, 14 days by default: the share of lines in charters, designs and the backlog, commits touching only those a landing, commits a charter, `NICE_TO_HAVE.md`'s rows filed and closed, the block's bytes; `not measured:` where it cannot; writes nothing |
 | `audit [REPO...] [--tree FILE] [--json]` | retire and rewrite candidates, every `Every session` entry first with its block bytes; writes nothing |
 | `audit --edits C [REPO]` | each commit after C that touches instruction text without an `instruct:` subject |
-| `--version` | `agentik-decisions 0.50.0`, the version `doctor` compares with the one on PATH |
+| `--version` | `agentik-decisions 0.51.0`, the version `doctor` compares with the one on PATH |
 
 Over a hand-kept `CLAUDE.md`, `init` and `render` say what its own lines load; `/decisions:audit-claude-md` audits them.
 
@@ -169,21 +169,9 @@ A session keeps `preferences/candidates.md` by hand, one line per preference inf
 
 First capture: `init` writes no preferences file, and the skill `/decisions:preferences`, which only a person starts by typing its name, builds the first one in about 15 minutes. It reads the ADRs and answered questions for choices between alternatives, then runs a survey of the axes left open, with no option marked as recommended. It runs each drafted paragraph through `prefer add --preview`, and the person confirms the draft once: keep, reword, too strong or drop. A kept or reworded paragraph is written with `prefer add`; a too strong one becomes a line of `preferences/candidates.md`.
 
-### Acceptance tests
-
-A test in a `.feature` file names the statements it proves with `@` names: `@adr-9.1` or `@adr-9` cites, `@reverses-adr-3.1` shows a removed statement gone, and `@milestone-2`, `@pending` and `@manual` mark the test. The ledger's front matter may name the folders read (`features: a, b`, default `features`) and rename each `@` name, as `trace --help` lists. `trace` prints each statement in force as `cited`, `pending` or `uncited`, the uncited ones of an ADR with `proof: none` apart, each removed statement with its reversing tests, and each stale test. `trace --milestone M` lists the tests marked `@milestone-M` and the statements they cite. `trace --lint [PATH]` prints each refused file and each `@` name that names no ADR or statement, or reverses one in force, as `path:line: sentence`, exit 1; a stale test is a warning. The tool reads only the keywords, names, `@` names and line numbers of a `.feature` file, and runs no test and no runner. `trace --results FILE...` reads the Cucumber JSON report of one run, which `godog` (`--godog.format=cucumber`), Cucumber.js (`--format json`) and `pytest-bdd` (`--cucumberjson`) write; godog writes each feature's `uri` relative to its working directory, so its runner changes to the repo root first and `trace --results` then matches `features/<name>.feature`. A statement then reads `proven` when a test that cites it passed and none failed, and `contradicted` when one failed, with `failed` after that test's place. The result of a `@pending` test is not read.
-
-```
-9.1   cited   features/diag.feature:7, :15
-no proof expected:
-4.1   uncited
-3.1   retired by ADR 9; reversed by features/diag.feature:15
-stale: features/dumps.feature:4 cites 3.1
-```
-
 ### Milestones
 
-`milestone open M --title T` logs milestone M in `decisions/log.jsonl`, then prints what is still due since the last milestone's acceptance: each statement added and each removed, as `trace` prints them, and each stale test. `milestone open M` prints that view again and writes nothing, and `milestone open M --skeleton` prints a `.feature` file with one tagged `Rule` for each statement still due. `trace --lint` also reports a `@milestone-M` that no line of the log opens. A log that holds a milestone line needs version 0.38.0 or later, since an older tool refuses the unknown event on every format-2 verb. `milestone accept M --source S --results FILE...` reads every folder of the `features` key and the Cucumber JSON reports of one run, then appends one line to `decisions/log.jsonl`. It prints each reason and writes nothing while a test of the milestone did not pass, unless it is `@pending`, while any test is stale, while a statement removed since the last acceptance has no reversing test that passed, or while a `.feature` file it read is modified or untracked in git. `--manual WHO` counts each `@manual` test as passed, and `--no-results` accepts on a person's word, with no report, once each reversing test exists and is not `@pending`. The line holds the date, the source, each folder's commit, one SHA-256 digest over the `.feature` files read, the log's length and the statements proven, and `log --milestone M` prints it with each statement in force at that point, as `proven` or `in force`.
+A log may hold `milestone-open` and `milestone-accept` lines, which an earlier version of the tool wrote. `log` prints them, the lint reads past them, and no verb writes one. Acceptance tests and milestones are agentik-spec's.
 
 ### Migration
 
@@ -391,7 +379,7 @@ Each README is rendered from its source, and the sidecar `design/readme/rendered
 
 ## Status
 
-Status: version `0.50.0`, rendered `2026-12-11`, `2500` unittest cases.
+Status: version `0.51.0`, rendered `2026-12-11`, `2296` unittest cases.
 
 | Surface | State |
 |---|---|

@@ -311,8 +311,9 @@ class F6Unchanged(Fixture):
 
     # sha256 of `outputs(...)` at the pin, on `Full`; s4f3 R4: `questions` there counts the
     # 2 answered lines the import kept in `decisions/archive/answered.md`, where the pin
-    # printed 0, and no other output differs
-    PIN_FULL = "32d41483d1431b52748f7dc566d5b01baac18f86adbf4253a0e2c13342a2e597"
+    # printed 0, and no other output differs. c1 R1: without `trace` and `milestone`, the
+    # code at 3b04904 run on this fixture, its milestone lines written by hand (c1 R4)
+    PIN_FULL = "3efc91745dfe30a61069daf31678f0d58160b8da8d213d3e98fc49eeb9e77726"
 
     def setUp(self):
         # s4f5 R2: the log's lines `Full` writes take one fixed day, so that `log`'s order
@@ -325,13 +326,12 @@ class F6Unchanged(Fixture):
         reads = [["show", str(n)] for n in (1, 2, self.a, self.b, self.c, self.d, self.e)]
         reads += [["find", "jobs"], ["find", "queue"], ["log"], ["log", "1"], ["log", "2"],
                   ["log", str(self.b)], ["log", str(self.e)], ["render", "--check"],
-                  ["render", "--lint"], ["trace"], ["trace", "--lint"],
-                  ["milestone", "0"], ["questions"]]
+                  ["render", "--lint"], ["questions"]]
         writes = [["render"], ["statements", "--export", "<top>/export.json"]]
         return outputs(LIB, self.ledger, self.repo, reads, writes)
 
     def test_f6_statements_of_every_kind(self):
-        self.assertEqual(self.full().count("(['"), 7 + 13 + 2)
+        self.assertEqual(self.full().count("(['"), 7 + 10 + 2)  # c1 R1: three reads leave
         self.assertEqual(digest_of(self.full()), self.PIN_FULL)
 
     # The same comparison on this repo's own `decisions/`, read from git at 20a72cb, was
