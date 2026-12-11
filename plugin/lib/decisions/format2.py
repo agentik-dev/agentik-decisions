@@ -405,8 +405,11 @@ AREA_LIMIT = 4096
 
 
 def imported_numbers(state):
-    """d66 R5: the numbers of the ADRs whose status is `imported`, in order."""
-    return [number for number in sorted(state.logged) if state.status(number) == "imported"]
+    """d66 R5: the numbers of the ADRs whose status is `imported`, in order. Stage B fix 1:
+    a released one is not among them, since its decision is in prose and it converts no
+    more."""
+    return [number for number in sorted(state.logged) if state.status(number) == "imported"
+            and number not in state.released]
 
 
 def imported_line(state):

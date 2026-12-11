@@ -353,3 +353,25 @@ class F6Unchanged(Fixture):
 
     def test_f6_this_repos_decisions(self):
         self.assertEqual(digest_of(self.own()), self.PIN_OWN)
+
+
+class F7Imported(Fixture):
+    """b2's leftover: `render --lint` and `doctor` count no released imported ADR as not
+    converted; before the release they count it."""
+
+    def test_f7_before_the_release(self):
+        code, out, _err = self.run_verb("render", "--lint")
+        self.assertEqual(code, 0)
+        self.assertIn("render: 3 imported ADRs are not converted: 1, 3, 4\n", out)
+        self.assertTrue(format2.doctor_line(self.ledger)[1].endswith(", 3 imported"))
+
+    def test_f7_after_the_release(self):
+        code, out, err = self.release(self.file(released_texts(self)))
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertEqual(adrlog.fold(self.path("decisions")).status(1), "imported")
+        code, out, _err = self.run_verb("render", "--lint")
+        self.assertEqual(code, 0)
+        self.assertNotIn("not converted", out)
+        state, said = format2.doctor_line(self.ledger)
+        self.assertEqual(state, "ok")
+        self.assertNotIn("imported", said)
