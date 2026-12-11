@@ -8,33 +8,25 @@ This ledger was released at `decisions/log.jsonl:10`; its statements are in agen
 
 ## In force
 
-### Acceptance
-
-#### ADR 2: What accept refuses
-
-`accept` refuses an ADR that removes a statement not in force, and a statement that holds no RFC 2119 keyword or more than one. An accepted ADR is frozen, so a bad line refused at acceptance does not have to be repaired by another ADR.
-
-### Acceptance tests
-
-#### ADR 4: The tool reads acceptance tests and never runs them
-
-The tool runs no test, step definition or runner. `trace` reads from a `.feature` file only its keywords, names, tags and line numbers, and the repo's own check runs the tests, so no runner, language or test failure enters a tool that every session starts.
-
 ### Ledger format
 
 #### ADR 1: A format-2 ledger is a generated live view
 
 A ledger opts into format 2 by the key `format: 2` in the front matter of its `DECISIONS.md`. In such a ledger each decision is one ADR file in `decisions/` with an append-only log, and `DECISIONS.md` is generated from them as the live view; the tool never reads it as a source. A ledger without the key stays in format 1, under the terms ADR 9 now sets.
 
-#### ADR 9: Format 1 changes for a bug fix or a prose import
+#### ADR 10: Statements and their proof belong to agentik-spec
 
-A verb's behaviour on a ledger without `format: 2` changes only to fix a bug that a test reproduces on the code before the fix, or so that `migrate` imports each entry as an ADR in prose. Other new behaviour on format 1 stays barred.
+This tool keeps choices in prose and nothing else. It writes no behaviour statement, reads no acceptance test and proves nothing. A draft whose decision holds a statement or an operation is refused by `accept`, `answer` and `reject`, and the refusal names `agentik spec propose`. The verbs `trace`, `milestone`, `convert`, `statements` and `release` and the flags `accept --except`, `new --statement`, `new --retires` and `log --milestone` are gone. The log of a ledger moved at stage B stays valid: its statement keys, `convert` lines and milestone lines are read past, never refused.
+
+#### ADR 12: Format 1 changes for fixes, imports and removals
+
+A verb's behaviour on a ledger without `format: 2` changes only to fix a bug that a test reproduces on the code before the fix, so that `migrate` imports each entry as an ADR in prose, or because the verb or flag leaves the tool for every ledger. Other new behaviour on format 1 stays barred.
 
 ### Lint
 
-#### ADR 7: The lint proves each ADR against the digest in force
+#### ADR 11: The digest lint after the move
 
-`render --check` fails when an ADR named in `decisions/log.jsonl` is missing or its file's SHA-256 differs from the digest of the newest log line that wrote the file: its `accept` or `reject` line, its `convert` line after an import, or its one `release` line.
+`render --check` fails when an ADR named in `decisions/log.jsonl` is missing or its file's SHA-256 differs from its digest in force. The digest in force is the one from its `release` line where it has one. Otherwise it is the one from its `convert` line after an import, and otherwise the one from its `accept`, `reject` or `import` line. Only a ledger moved at stage B holds `convert` and `release` lines, and no verb writes either one now. A release line's carried status is still checked against the status before it.
 
 ### Preferences
 

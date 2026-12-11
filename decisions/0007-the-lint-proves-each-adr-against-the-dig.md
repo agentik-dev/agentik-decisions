@@ -1,7 +1,7 @@
 ---
 adr: 7
 title: The lint proves each ADR against the digest in force
-status: accepted
+status: superseded
 area: Lint
 date: 2026-12-10
 source: 2026-12-09, the owner's yes to n263's rewording

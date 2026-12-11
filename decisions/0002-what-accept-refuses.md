@@ -1,7 +1,7 @@
 ---
 adr: 2
 title: What accept refuses
-status: accepted
+status: superseded
 area: Acceptance
 date: 2026-12-08
 source: 2026-12-08, the owner's acceptance of the first batch
