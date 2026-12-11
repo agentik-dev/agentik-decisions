@@ -5,9 +5,9 @@ project is the made-up print daemon `spoold`; every folder is made under a temp 
 
 from unittest import mock
 
-from decisions import adrlog, format2
+from decisions import adr, adrlog, format2
 from tests.test_b1_statements_export import Full, tree
-from tests.test_b2_release import Cli, released_texts
+from tests.test_b2_release import Cli, released_texts, text_of
 
 
 class Fixture(Cli, Full):
@@ -79,3 +79,51 @@ class F2Placeholder(Fixture):
                                wraps=adrlog.prose_text_refusals) as shared:
             self.refused("release", self.file(texts))
         self.assertIn(mock.call(first, format2.PLACEHOLDER % first), shared.call_args_list)
+
+
+class F3LineEnds(Fixture):
+    """B3: the release line's digest is the digest of the bytes written, whatever the
+    file's line ends; `render --check` exits 0 after the release."""
+
+    def ends(self, convert):
+        """ADR C's file with its line ends made by `convert`, its log digest to match."""
+        path = self.path("decisions", "%04d-job-logs.md" % self.c)
+        with open(path, "rb") as handle:
+            old = handle.read()
+        new = convert(old)
+        self.assertNotEqual(new, old)
+        with open(path, "wb") as handle:
+            handle.write(new)
+        log = self.path("decisions", adrlog.LOG)
+        with open(log, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(log, "w", encoding="utf-8") as handle:
+            handle.write(text.replace(adr.digest(old), adr.digest(new)))
+        self.assertEqual(self.lint()[0], 0)
+        return path
+
+    def released(self, path):
+        code, out, err = self.release(self.file(released_texts(self)))
+        self.assertEqual((code, err), (0, ""), out)
+        with open(path, "rb") as handle:
+            data = handle.read()
+        event = self.state().released[self.c][1]
+        self.assertEqual(event["digest"], adr.digest(data))
+        self.assertEqual(self.lint(), (0, self.lint()[1], ""))
+        return data
+
+    def state(self):
+        return adrlog.fold(self.path("decisions"))
+
+    def test_f3_a_crlf_file(self):
+        data = self.released(self.ends(lambda old: old.replace(b"\n", b"\r\n")))
+        self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
+        self.assertIn(b"\r\n## Decision\r\n%s\r\n" % text_of(self.c).encode("utf-8"), data)
+
+    def test_f3_a_file_of_mixed_line_ends(self):
+        def mixed(old):
+            head, tail = old.split(b"\n## Context", 1)
+            return head + b"\n## Context" + tail.replace(b"\n", b"\r\n")
+        data = self.released(self.ends(mixed))
+        self.assertTrue(data.startswith(b"---\n"))
+        self.assertIn(b"\r\n", data)

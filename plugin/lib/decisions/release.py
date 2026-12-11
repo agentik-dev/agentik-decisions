@@ -13,7 +13,7 @@ import os
 import re
 
 from . import adr, adrlog, format2, ledger, migrate
-from .common import Refusal, commit_texts, read_text
+from .common import Refusal, commit_texts, line_end, read_text
 
 __all__ = ["SCHEMA", "VERB", "load", "plan", "rewritten", "measured", "cmd_release",
            "released_at", "refuse_statements", "refuse_moved"]
@@ -152,7 +152,12 @@ def plan(folder, state, given, target):
             refusals += found
             continue
         text = normal(text)
-        new = rewritten(state_text(folder, number), text)
+        old = state_text(folder, number)
+        new = rewritten(old, text)
+        if line_end(old.encode("utf-8")) == "\r\n":
+            # stage B fix 1 (B3): as `commit_texts` writes it, every line end in CRLF where
+            # the file's first line ends so, so the line's digest is the written bytes'
+            new = re.sub(r"\r?\n", "\r\n", new)
         try:
             parsed_new = adr.parse(new)
         except adr.Malformed as exc:
