@@ -121,6 +121,31 @@ class R2Block(Mixed):
         self.assertIn("Spool", [area.name for area in view.areas])
 
 
+class R3ShowFind(Mixed):
+    """R3: `show N`, `show --area`, bare `show` and `find` read prose ADRs."""
+
+    def test_r3_show_n(self):
+        self.assertEqual(self.cli("show", "20"),
+                         "ADR 20: Spool files are kept (Transport; accepted)\n%s\n" % P20)
+        self.assertEqual(self.cli("show", "21"), "ADR 21: Sessions read the config file "
+                         "(Every session; superseded by ADR 22)\n%s\n" % P21)
+        self.assertEqual(self.cli("show", "24"),
+                         "ADR 24: Spool files are named (Spool; rejected)\n%s\n" % P24)
+
+    def test_r3_show_area(self):
+        self.assertEqual(self.cli("show", "--area", "spool"),
+                         "### Spool\n\n#### ADR 23: Spool files are numbered\n\n%s\n" % P23)
+        bare = self.cli("show")
+        self.assertIn("#### ADR 20: Spool files are kept\n\n%s\n" % P20, bare)
+        self.assertNotIn(P21, bare)
+
+    def test_r3_find(self):
+        self.assertEqual(self.cli("find", "reader"), "20 (Transport) Spool files are kept\n")
+        self.assertEqual(self.cli("find", "numbered"), "23 (Spool) Spool files are numbered\n")
+        found = self.cli("find", "spool.conf")
+        self.assertEqual(found, "6.1 (Every session) %s\n22 (Every session) Sessions read "
+                         "both config places\n" % S61)
+
 
 
 class Flow(Base):

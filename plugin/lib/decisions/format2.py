@@ -432,7 +432,8 @@ def _drafts(folder):
 def _pick_areas(state, asked, verb):
     """[area] of the live view that `asked` names: the one spelled exactly so; else each
     whose name folds to it, in the live view's order (review r1 F2); else a Refusal."""
-    names, wanted = [name for name, _ in areas(state)], asked.strip()
+    # a2 R3: an area of ADRs in prose alone among them
+    names, wanted = [each[0] for each in view_areas(state)], asked.strip()
     found = [name for name in names if name == wanted] or \
         [name for name in names if name.casefold() == wanted.casefold()]
     if not found:
@@ -460,14 +461,15 @@ def statement_lines(ident, sentence, state):
 
 def cmd_show(args, path, out, err):
     """R7: ADR N's statements and where each went, `--full` its other sections; an area of
-    the live view; bare, every area."""
+    the live view; bare, every area. a2 R3: an ADR in prose's decision, and the ADR that
+    supersedes it."""
     folder = folder_of(path)
     state = _read(folder, "show")
     if args.numbers and args.area is not None:
         raise Refusal("show: name ADR numbers or --area, not both")
     if args.full and not args.numbers:
         raise Refusal("show: --full goes with an ADR number")
-    found = dict(areas(state))
+    found = {each[0]: each for each in view_areas(state)}  # a2 R3: with ADRs in prose
     if args.area is not None:
         try:
             picked = _pick_areas(state, args.area, "show")
@@ -476,10 +478,10 @@ def cmd_show(args, path, out, err):
             _archive_utf8(folder, "show", (LEDGER_NAME,))
             out.write(legacy_area(folder, state, args.area, exc))
             return 0
-        out.write("\n".join(area_text(area, found[area]) for area in picked))
+        out.write("\n".join(area_part(*found[area]) for area in picked))
         return 0
     if not args.numbers:
-        out.write("\n".join(area_text(area, items) for area, items in areas(state)))
+        out.write("\n".join(area_part(*each) for each in found.values()))
         return 0
     drafts = _drafts(folder)
     lines = []
@@ -501,7 +503,12 @@ def cmd_show(args, path, out, err):
             lines += ["%s:%d (%s): %s" % (_from_top(folder, name), line, where_, text)
                       for name, line, where_, text in held_]
             continue
+        if status == "superseded" and number in state.superseded_by:
+            # a2 R3: an ADR in prose names the ADR that supersedes it
+            status = "superseded by ADR %d" % state.superseded_by[number]
         lines.append("ADR %d: %s (%s; %s)" % (number, parsed.title, parsed.area, status))
+        if parsed.prose:
+            lines.append(parsed.prose)  # a2 R3: an ADR in prose's decision
         for ident, sentence in parsed.adds.items():
             # s4f1 R2: a rejected or unlogged ADR's statements never in the in-force form
             lines += ["%s not in force: %s" % (ident, sentence)] if status in NEVER \
@@ -741,7 +748,8 @@ def _files(folder):
 
 def cmd_find(args, path, out, err):
     """R8: each statement in force holding the word, or whose ADR's title does, as
-    `N.K (area) sentence`; `--log` every line of the folder's files that holds it."""
+    `N.K (area) sentence`; `--log` every line of the folder's files that holds it. a2 R3:
+    each ADR in prose in force whose decision or title holds it, as `N (area) title`."""
     word = args.word.strip().lower()
     if not word:
         raise Refusal("find: name a word")
@@ -761,10 +769,17 @@ def cmd_find(args, path, out, err):
         return 0
     state = _read(folder, "find")
     _archive_utf8(folder, "find", (LEDGER_NAME,))
-    for ident in sorted(state.live, key=ident_key):
+    found = []
+    for ident in state.live:
         sentence, number, area = state.live[ident]
         if word in sentence.lower() or word in state.adrs[number].title.lower():
-            out.write("%s (%s) %s\n" % (ident, area, sentence))
+            found.append((ident_key(ident), "%s (%s) %s\n" % (ident, area, sentence)))
+    for number, parsed in adrlog.in_prose(state):
+        # a2 R3: an ADR in prose in force whose decision or title holds the word, `N (area)
+        # title`, before its number's statements
+        if word in parsed.prose.lower() or word in parsed.title.lower():
+            found.append(((number,), "%d (%s) %s\n" % (number, parsed.area, parsed.title)))
+    out.writelines(line for _key, line in sorted(found))
     out.writelines(legacy_found(folder, word))
     return 0
 
