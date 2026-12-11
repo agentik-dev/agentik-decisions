@@ -8,7 +8,7 @@ A read of the ledger: the one file it writes is FILE, made new.
 import json
 import os
 
-from . import adr, format2, trace
+from . import adr, audit, format2
 from .common import Refusal, read_text
 
 __all__ = ["SCHEMA", "cmd_statements", "exported"]
@@ -27,7 +27,7 @@ def exported(path, state):
         "schema": SCHEMA,
         # each tag's front-matter key and its name, the default where the key is absent
         "tags": {key: format2.front_value(text, key) or default
-                 for key, _role, default in trace.TAG_KEYS},
+                 for key, default in audit.TAG_KEYS},
         "next": format2.next_number(path),
         "adrs": [_adr(number, parsed, state) for number, parsed in sorted(state.adrs.items())],
         # each line whole, its keys in the order the file holds them
