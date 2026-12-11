@@ -64,6 +64,8 @@ tests/*: sibling                        # the tests import the package and name 
 tests/fixtures/sectioned/*: sibling     # a fixture ledger is a DECISIONS file
 tests/fixtures/backlog/marker/*: sibling  # a fixture names the ledger
 tests/fixtures/d51/*: sibling  # a refused render of README.md beside its source
+tests/fixtures/own-ledger/*: sibling  # this repo's ledger at 0.49.5, before its release
+tests/fixtures/own-ledger/decisions/*: sibling  # its ADRs and log, the same copy
 .hygiene-allow: sibling                 # this file names the plugin and respeak
 DECISIONS.md: sibling                   # the repo's ledger, named for the plugin
 decisions/*: sibling                    # the ADRs and the log, in a folder named for the plugin
