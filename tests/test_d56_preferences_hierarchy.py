@@ -11,7 +11,7 @@ from unittest import mock
 
 from decisions import adr, format2, preferences
 from tests.test_d45_format_guard import snapshot
-from tests.test_d46_adr_log import ADR9 as DESIGN_ADR9, PROSE9, in_prose, make, prose
+from tests.test_d46_adr_log import PROSE9, in_prose, make, prose
 from tests.test_d48_format2_writes import ADR3, ADR5, ADR9, ADR10, ADR12, FRONT, PROSE_ADR3, \
     PROSE_ADR5, PROSE_ADR9, TODAY, Base
 from tests.test_d50_preferences_log import P1_TEXT, P2_TEXT, STATE

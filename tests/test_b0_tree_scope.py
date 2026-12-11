@@ -7,7 +7,7 @@ import os
 import unittest
 
 from tests.test_d46_adr_log import prose
-from tests.test_d47_format2_reads import FIXTURE, Base
+from tests.test_d47_format2_reads import Base
 
 TREE = "Every session of the tree"
 P26 = "Each session of the tree names its spool files by number."
