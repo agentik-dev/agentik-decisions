@@ -344,8 +344,9 @@ class Check(Base):
 
     def test_r6_lint_warns_on_a_large_area(self):
         self.repo()
-        many = ["- 20.%d `spoold` MUST keep the spool file number %d under `spool_dir`, written "
-                "once and renamed into place, so a reader never sees half a job." % (k, k)
+        # c2 R1: ADR 20 in prose, a paragraph for each of its 39 sentences
+        many = ["`spoold` keeps the spool file number %d under `spool_dir`, written once and "
+                "renamed into place, so a reader never sees half a job.\n" % k
                 for k in range(1, 40)]
         self.add(20, make(20, many, title="Spool files"))
         code, out, err = self.run_cli("render", "--lint")
@@ -456,6 +457,9 @@ class Doctor(Base):
 
 TREE_ADR = make(2, ["- 2.1 Every session MUST use plain words."],
                 area="Every session of the tree", title="Plain words")
+# c2 R1: TREE_ADR in prose
+PROSE_TREE_ADR = prose(2, "Every session uses plain words.", area="Every session of the tree",
+                       title="Plain words")
 JOBS = "- 20.1 `spoold` MUST log each job to `jobs.log`."
 
 
@@ -497,7 +501,8 @@ class ReviewR1(Base):
     def tree_repo(self):
         folder = os.path.join(self.tmp, "suite")
         os.makedirs(folder)
-        repo = self.repo("suite-hq", folder=folder, adrs=FIXTURE + [(2, TREE_ADR)])
+        tree_adr = PROSE_TREE_ADR if in_prose(self) else TREE_ADR
+        repo = self.repo("suite-hq", folder=folder, adrs=self.fixture() + [(2, tree_adr)])
         return repo, os.path.join(folder, "CLAUDE.md")
 
     def test_f3_an_emptied_tree_area_still_renders(self):
