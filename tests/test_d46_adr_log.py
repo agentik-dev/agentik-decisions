@@ -7,7 +7,7 @@ import os
 import shutil
 import tempfile
 
-from decisions import adr, adrlog, vocab
+from decisions import adr, adrlog
 from tests.hermetic import Hermetic
 
 # The design's ADR 9 (d44 section 3), byte for byte.
@@ -173,47 +173,6 @@ class Parse(Hermetic):
     def test_r1_a_misplaced_section(self):
         text = ADR9.replace("## Context", "## Swap").replace("## Decision", "## Context")
         self.malformed_at(text.replace("## Swap", "## Decision"), 12)
-
-class Precise(Hermetic):
-    """Row 3 (K6)."""
-
-    def test_r3_refusals(self):
-        for sentence in ("`spoold` serves dumps.",
-                         "`spoold` MUST serve and MAY log.",
-                         "`spoold` MUST serve dumps, verified by a probe.",
-                         "`spoold` MUST serve dumps (Verified: by hand)."):
-            with self.subTest(sentence=sentence):
-                self.assertEqual(len(adr.precise(sentence)[0]), 1)
-
-    def test_r3_must_not_alone_passes(self):
-        self.assertEqual(adr.precise("`spoold` MUST NOT open `7070`."), ([], []))
-        self.assertEqual(adr.precise("`spoold` SHOULD NOT open `7070`."), ([], []))
-
-    def test_r3_set_aside_text_is_not_counted(self):
-        self.assertEqual(adr.precise('`spoold` MUST drop `X-MAY-Retry` and the word "SHOULD".'),
-                         ([], []))
-
-    def test_r3_a_retired_term(self):
-        path = os.path.join(os.environ["HOME"], "vocabulary.yaml")
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write('retired:\n  - phrase: "window"\n    severity: error\n'
-                         '    fix: "name the concrete phase"\n')
-        rules = vocab.load_vocabulary(path)
-        refusals = adr.precise("`spoold` MUST close the window.", rules)[0]
-        self.assertEqual(len(refusals), 1)
-        self.assertIn("window", refusals[0])
-        self.assertEqual(adr.precise("`spoold` MUST close `window`.", rules), ([], []))
-
-    def test_r3_warnings(self):
-        for sentence in ("Dumps MUST stay local.",
-                         "`spoold` MUST rotate logs after 2027-03-01.",
-                         "`spoold` MUST pass `test_dump_socket`.",
-                         "`spoold` MUST pass `TestDumpSocket`.",
-                         "`spoold` MUST serve dumps. It logs each one."):
-            with self.subTest(sentence=sentence):
-                refusals, warnings = adr.precise(sentence)
-                self.assertEqual((len(refusals), len(warnings)), (0, 1), warnings)
-
 
 class Digest(Hermetic):
     """Row 4."""
@@ -401,4 +360,4 @@ class ReviewOne(Folder):
         missing = os.path.join(self.tmp, "absent")
         self.assertEqual(adrlog.lint(missing), [])
         state = adrlog.fold(missing)
-        self.assertEqual((state.adrs, state.live, state.events), ({}, {}, []))
+        self.assertEqual((state.adrs, state.events), ({}, []))

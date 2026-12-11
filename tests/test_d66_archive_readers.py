@@ -29,7 +29,7 @@ N_AREA = REFUSED % "show: no area `nothing` is in force; the areas are Build"
 # c2 R1: fixture N's ADR 9 is in prose: its find line names the ADR, and doctor counts no
 # statement
 N_FIND_PROSE = "9 (Build) Limits as set\n"
-N_DOCTOR_PROSE = ("ok", "DECISIONS.md: format 2: 1 ADRs, 0 statements in force")
+N_DOCTOR_PROSE = ("ok", "DECISIONS.md: format 2: 1 ADRs")
 N_LINT = ("render: the block for CLAUDE.md is 324 B; it is loaded on every turn\n"
           "render: CLAUDE.md loads 254 B, comments aside and imports included; the ceiling "
           "for a repo's file is 3,072 B\n")

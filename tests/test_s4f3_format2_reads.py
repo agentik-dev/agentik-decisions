@@ -43,7 +43,7 @@ class R1AreaSize(Repo):
 
     def test_r1_a_long_adr_in_prose_is_warned(self):
         self.accepted(20, prose(20, LONG.strip(), area="Spool", title="Spool files are kept"))
-        size = len(format2.area_part("Spool", [], [(20, "Spool files are kept", LONG.strip())])
+        size = len(format2.area_part("Spool", [(20, "Spool files are kept", LONG.strip())])
                    .encode("utf-8"))
         self.assertGreater(size, format2.AREA_LIMIT)
         code, out, err = self.run_cli("render", "--lint")

@@ -6,6 +6,7 @@ each shape the live ledgers hold prints as at the pin. The project is the made-u
 daemon `spoold`; every folder is made under a temp dir."""
 
 import hashlib
+import inspect
 import io
 import json
 import os
@@ -13,7 +14,7 @@ import shutil
 import tempfile
 
 import decisions
-from decisions import adr, adrlog, render
+from decisions import adr, adrlog, audit, format2, plug, render
 from tests.hermetic import Hermetic
 
 DAY = "2027-04-01"
@@ -511,3 +512,58 @@ class R3Converted(Base):
         self.keys("convert", digest=adr.digest(body))
         self.assertEqual(self.statuses(), {5: "accepted"})
         self.assertEqual(adrlog.lint(self.folder), [])
+
+
+class R4Views(Base):
+    """R4: the views read ADRs in prose alone. The fold keeps no statement map, an accept
+    line carries no statement key, `doctor` counts ADRs, `describe`'s format note and
+    `audit` name no statement, and `adr` keeps no operation or coverage-row parser."""
+
+    SHAPE = "prose"
+
+    def test_r4_the_fold_keeps_no_statement_map(self):
+        state = adrlog.fold(self.folder)
+        for name in ("live", "removed", "reworded"):
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(state, name))
+
+    def test_r4_an_accept_line_carries_no_statement_key(self):
+        body = text(10, said(10))
+        event = adrlog.record("accept", adr.parse(body), body, DAY)
+        self.assertEqual(sorted(event), ["adr", "date", "digest", "event"])
+
+    def test_r4_check_accept_takes_no_rules(self):
+        self.assertEqual(list(inspect.signature(adrlog.check_accept).parameters),
+                         ["state", "parsed", "batch"])
+
+    def test_r4_the_view_parts_hold_no_statement(self):
+        for name in ("areas", "area_text", "statement_lines", "imported_numbers",
+                     "imported_line", "draft_problems", "ident_key"):
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(format2, name))
+        found = format2.view_areas(adrlog.fold(self.folder))
+        self.assertEqual({len(each) for each in found}, {2})
+
+    def test_r4_doctor_counts_adrs_alone(self):
+        state, detail = format2.doctor_line(self.ledger)
+        self.assertEqual((state, detail.split(": ", 1)[1]), ("ok", "format 2: %d ADRs"
+                                                            % len(adrlog.fold(self.folder).adrs)))
+
+    def test_r4_the_format_note_names_no_statement(self):
+        self.assertNotIn("statement", plug.SUMMARIES["format"])
+
+    def test_r4_audit_reads_no_statement_line(self):
+        for name in ("STATEMENT_LINE", "amended_times"):
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(audit, name))
+
+    def test_r4_adr_keeps_no_statement_parser(self):
+        for name in ("_operations", "_coverage", "_ident", "precise", "IDENT", "ADD", "RETIRE",
+                     "ROW", "Row", "Operation", "KINDS", "TARGETS", "IMPORTED"):
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(adr, name))
+        parsed = adr.parse(text(10, said(10), coverage=COVERAGE))
+        for name in ("adds", "removes", "operations", "coverage"):
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(parsed, name))
+        self.assertEqual(parsed.sections[adr.COVERAGE], COVERAGE.strip())

@@ -802,16 +802,16 @@ class Import:
                     ("title", "\ntitle: %s\n" % entry.title in built
                      and parsed.title == entry.title),
                     ("paragraph", "\n## Decision\n%s\n\n" % text in built
-                     and parsed.prose == text and not parsed.adds),
+                     and parsed.prose == text),
                     ("tail", "\n(%s)\n" % tail in built
                      and parsed.sections["Context"] == "(%s)" % tail),
                     ("area", parsed.area == entry.area)):
                 if not found:
                     fail("entry %d's %s is not found byte for byte in its ADR" % (number, part))
             want[number] = text
-        # a3 R1: one ADR in prose in force per entry in force, and no statement
+        # a3 R1: one ADR in prose in force per entry in force
         held = {n: parsed.prose for n, parsed in adrlog.in_prose(self.state)}
-        if held != want or self.state.live:
+        if held != want:
             extra = sorted(set(held) ^ set(want))
             fail("the ADRs in prose in force are not one per entry in force%s"
                  % (" (%s)" % ", ".join(map(str, extra)) if extra else ""))

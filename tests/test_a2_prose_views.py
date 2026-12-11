@@ -209,7 +209,7 @@ def unchanged_bytes(case):
                  ("log", "--area", "Queue")):
         said.append(case.cli(*argv))
     case.put("proposed/0016-draft.md", DRAFT)
-    said.append(format2.batch_text(format2.Batch(case.ledger, [16], "accept", None,
+    said.append(format2.batch_text(format2.Batch(case.ledger, [16], "accept",
                                                  "2027-03-02"), ()))
     return "\x00".join(said)
 

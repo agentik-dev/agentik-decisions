@@ -29,7 +29,6 @@ class R1Parse(Folder):
     def test_r1_prose_parses(self):
         parsed = adr.parse(prose(13, P13))
         self.assertEqual(parsed.prose, P13)
-        self.assertEqual((parsed.operations, parsed.adds, parsed.removes), ((), {}, {}))
 
     def test_r1_a_bullet_that_is_no_operation_is_prose(self):
         text = "- `spoold` keeps spool files.\n- 13 is a number, and 1.5 too."

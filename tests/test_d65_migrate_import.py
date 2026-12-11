@@ -210,7 +210,7 @@ class Files(Base):
         tail = E2[E2.rindex(" (") + 1:]
         self.assertEqual(parsed.sections["Context"], tail)
         paragraph = E2[len("2. **Three limits.** "):E2.rindex(" (")]
-        self.assertEqual((parsed.prose, parsed.adds), (paragraph, {}))
+        self.assertEqual(parsed.prose, paragraph)
         self.assertIn("\n## Decision\n%s\n" % paragraph, text)
         self.assertTrue(os.path.isfile(self.path("decisions", "0002-three-limits.md")))
 
@@ -223,8 +223,8 @@ class Files(Base):
         self.assertEqual(adr.parse(self.adr_file(10)).prose,
                          "The daemon keeps a **bold** word.")
         nine = adr.parse(self.adr_file(9))
-        self.assertEqual((nine.prose, nine.removes, nine.sections["Context"]),
-                         ("The daemon keeps this (replaces 3.1)", {},
+        self.assertEqual((nine.prose, nine.sections["Context"]),
+                         ("The daemon keeps this (replaces 3.1)",
                           "(2026-01-10; the owner)"))
 
     def test_r2_an_empty_source_is_left_out(self):
@@ -243,9 +243,9 @@ class Superseded(Base):
         self.build()
         self.imported_prose()
         six = adr.parse(self.adr_file(6))
-        self.assertEqual((six.status, six.area, six.title, six.date, six.adds,
+        self.assertEqual((six.status, six.area, six.title, six.date,
                           six.sections["Context"], six.sections["Decision"]),
-                         ("superseded", "Superseded", "Old queue", "2026-01-02", {}, E6, ""))
+                         ("superseded", "Superseded", "Old queue", "2026-01-02", E6, ""))
         names = sorted(n for n in os.listdir(self.path("decisions")) if n.endswith(".md"))
         self.assertEqual([int(n[:4]) for n in names], [1, 2, 3, 4, 6])
         for name in names:

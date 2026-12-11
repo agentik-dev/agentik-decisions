@@ -1,31 +1,26 @@
 """One ADR of format 2 (design d44 section 3): a file `decisions/NNNN-slug.md` with flat
 front matter, a `# ADR N: Title` heading and the sections `## Context`, `## Decision` and
-`## Consequences`, and a conversion draft's optional `## Coverage` after them (d67a R1).
-Each line of `## Decision` is one operation on statements `N.K`.
+`## Consequences`, and a converted ADR's optional `## Coverage` after them, kept as text
+(d67a R1). c3 R1: `## Decision` is prose.
 
 `parse` reads a file's text into an `Adr`, or raises `Malformed` naming the line. A pure
 library: it reads and writes no file.
 """
 
-import collections
 import datetime
 import hashlib
 import re
 
-from . import ledger, vocab
+from . import vocab
 
-__all__ = ["Adr", "Malformed", "Operation", "Row", "parse", "precise", "digest", "with_status",
-           "STATUSES", "REQUIRED", "SECTIONS", "PREFERENCE_KEYS", "PREFERENCE_ID",
-           "KINDS", "COVERAGE", "TARGETS"]
+__all__ = ["Adr", "Malformed", "parse", "digest", "with_status", "STATUSES", "REQUIRED",
+           "SECTIONS", "PREFERENCE_KEYS", "PREFERENCE_ID", "COVERAGE"]
 
 STATUSES = ("proposed", "accepted", "superseded", "rejected", "imported")
 REQUIRED = ("adr", "title", "status", "area", "date")
 SECTIONS = ("Context", "Decision", "Consequences")
-# d67a R1: the optional fourth section, after `## Consequences`, and its rows' kinds
+# d67a R1: the optional fourth section, after `## Consequences`
 COVERAGE = "Coverage"
-TARGETS = ("statements", "context", "preference", "dropped", "?")
-# The kind of each operation: a plain add, an add that removes, and the two removals.
-KINDS = ("adds", "rewords", "replaces", "retires", "unbuilt")
 
 FENCE = "---"
 # s4a R1: a UTF-8 byte-order mark, as `str` decoding with "utf-8" keeps it
@@ -36,30 +31,13 @@ NUMBER = re.compile(r"^[1-9][0-9]*$")
 DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 HEADING = re.compile(r"^## (.*?)\s*$")
 CODE_FENCE = re.compile(r"^\s*(```|~~~)")
-IDENT = re.compile(r"^([1-9][0-9]*)\.(0|[1-9][0-9]*)$")
-ADD = re.compile(r"^- ([0-9]+\.[0-9]+) (.+?)(?: \((rewords|replaces) ([^()]+)\))?$")
-RETIRE = re.compile(r"^- retires ([^ ()]+)( \(unbuilt\))?$")
-# d65 R3: an imported statement `N.0`, its sentence every byte after `- N.0 `
-IMPORTED = re.compile(r"^- ([0-9]+\.0) (.+)$")
 # a1 R1: a line in the form of an operation; a `## Decision` with none is prose
 OPERATION_FORM = re.compile(r"^- (?:[0-9]+\.[0-9]+ |retires )")
 # c3 R1: the refusal of a line in that form
 STATEMENT_REFUSAL = ("an ADR's `## Decision` is prose, and this line is a statement; write a "
                      "statement with `agentik spec propose`")
-# N3: a `(rewords` or `(replaces` parenthetical, any case, left in a sentence by `ADD`.
-STRAY = re.compile(r"\((?:rewords|replaces)\b", re.IGNORECASE)
 # R3: `MUST NOT` and `SHOULD NOT` are one keyword each, tried before `MUST` and `SHOULD`.
 KEYWORD = re.compile(r"\b(?:MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)\b")
-# s4a R2: `precise`'s keyword. `_MUST_` and `__MUST__` count, as `*MUST*` does; a keyword
-# joined by `-` to a word, as `MUST-NOT`, is not that keyword. `migrate` keeps `KEYWORD`.
-# r1 N2: underscores count in pairs alone, any number on each side, so `___MUST___` counts
-# and a one-sided `_MUST` or `MUST_` is no keyword
-PRECISE_KEYWORD = re.compile(r"(?<![\w-])(_*)(MUST\s+NOT|SHOULD\s+NOT|MUST|SHOULD|MAY)\1"
-                             r"(?![\w-])")
-# s4a R2: `verified-by` is the clause too
-VERIFIED = re.compile(r"\bverified(?:(?:\s+|-)by\b|\s*:)", re.IGNORECASE)
-TEST_SHAPED = re.compile(r"\b(?:Test[A-Z][A-Za-z0-9_]*|test_[A-Za-z0-9_]+)\b")
-A_DATE = re.compile(r"\b[0-9]{4}-[0-9]{2}-[0-9]{2}\b")
 # d56 R4: the two keys that name preferences, and the attribute each is read into
 PREFERENCE_KEYS = (("drawn-from", "drawn_from"), ("departs-from", "departs_from"))
 PREFERENCE = r"(?:(?:user|tree):)?P[1-9][0-9]*"
@@ -71,11 +49,6 @@ PROOFS = ("none",)
 # a1 R2: the ADRs in prose an ADR in prose supersedes, `N` or `N, M`
 SUPERSEDES = "supersedes"
 NUMBERS = re.compile(r"^[1-9][0-9]*(?:, [1-9][0-9]*)*\Z")
-# d67a R1: a coverage row `- <target>: <text>`, the text every byte after the `: `
-ROW = re.compile(r"^- (\?|context|preference|dropped \(([^)]+)\)|([0-9]+\.[0-9]+)"
-                 r"(?: to ([0-9]+\.[0-9]+))?): (.+)$")
-
-
 class Malformed(ValueError):
     """An ADR's text that breaks the format: `line` is 1-based, `path` set by a reader."""
 
@@ -89,28 +62,15 @@ class Malformed(ValueError):
         return Malformed(self.line, self.message, path)
 
 
-# kind: one of KINDS; adds: the identifier added, or None; removes: the identifiers
-# removed, in line order; sentence: the added statement's text, or None; line: 1-based.
-Operation = collections.namedtuple("Operation", "kind adds removes sentence line")
-# d67a R1: target: as written; kind: one of TARGETS; statements: the identifiers a
-# `statements` target names, a range in order; reason: a `dropped` row's, else None;
-# text: every byte after the target's `: `; line: 1-based.
-Row = collections.namedtuple("Row", "target kind statements reason text line")
-
-
 class Adr:
     """A parsed ADR: its front matter in file order (`keys`), the sections' text
-    (`sections`, outer blank lines dropped; `Coverage` where the file has one), its
-    `operations` and d67a's `coverage` rows in order, empty when the section is absent.
-    a1 R1: `prose`, the text of an ADR in prose's `## Decision`, None for an ADR with
-    operations."""
+    (`sections`, outer blank lines dropped; `Coverage` where the file has one). a1 R1:
+    `prose`, the text of its `## Decision`."""
 
-    def __init__(self, keys, sections, operations, coverage=(), prose=None):
+    def __init__(self, keys, sections, prose=None):
         self.keys = keys
         self.prose = prose
         self.sections = sections
-        self.operations = tuple(operations)
-        self.coverage = tuple(coverage)
         self.number = int(keys["adr"])
         self.title, self.status = keys["title"], keys["status"]
         self.area, self.date = keys["area"], keys["date"]
@@ -122,16 +82,6 @@ class Adr:
         # a1 R2: the numbers `supersedes` names, in file order; empty where it is absent
         self.supersedes = tuple(int(n) for n in keys[SUPERSEDES].split(", ")) \
             if SUPERSEDES in keys else ()
-
-    @property
-    def adds(self):
-        """`{identifier: sentence}` of the statements this ADR adds, in line order."""
-        return {op.adds: op.sentence for op in self.operations if op.adds}
-
-    @property
-    def removes(self):
-        """`{identifier: (kind, adding_identifier_or_None)}` of the statements removed."""
-        return {old: (op.kind, op.adds) for op in self.operations for old in op.removes}
 
     def __repr__(self):
         return "Adr(%d, %r)" % (self.number, self.title)
@@ -153,8 +103,7 @@ def parse(text):
                         "the heading must read %r, as the front matter says" % expected)
     sections, starts = _sections(lines, at + 1)
     _is_prose(lines, starts["Decision"])
-    coverage = _coverage(lines, starts[COVERAGE]) if COVERAGE in starts else ()
-    return Adr(keys, sections, (), coverage, sections["Decision"])
+    return Adr(keys, sections, sections["Decision"])
 
 
 def _is_prose(lines, span):
@@ -277,151 +226,9 @@ def _sections(lines, start):
     return sections, starts
 
 
-def _coverage(lines, span):
-    """d67a R1: the rows of `## Coverage`, its lines `span` = (first, end) indexes."""
-    rows = []
-    for index in range(*span):
-        raw = lines[index]
-        if not raw.strip():
-            continue
-        match = ROW.match(raw)
-        statements = ()
-        if match and match.group(3) and not match.group(4):
-            statements = (match.group(3),) if IDENT.match(match.group(3)) else ()
-        elif match and match.group(3):
-            first, last = IDENT.match(match.group(3)), IDENT.match(match.group(4))
-            if first and last and first.group(1) == last.group(1):
-                # r1 N5: each statement is a line, so a range ends at most at the count of
-                # the file's lines; the length test keeps `int` off a long run of digits
-                low, high = first.group(2), last.group(2)
-                if len(high) > len(str(len(lines))) or int(high) > len(lines):
-                    if len(high) > len(low) or (len(high) == len(low) and high > low):
-                        raise Malformed(index + 1, "the coverage row's range %s names more "
-                                        "statements than the file's %d lines can hold"
-                                        % (match.group(1), len(lines)))
-                elif len(high) > len(low) or (len(high) == len(low) and high > low):
-                    # s4a R7: the start compared by its length first, as the end is
-                    statements = tuple("%s.%d" % (first.group(1), k)
-                                       for k in range(int(low), int(high) + 1))
-        # r1 N9: a dropped row's reason holds at least one character that is no blank
-        if not match or (match.group(3) and not statements) or (
-                match.group(2) is not None and not match.group(2).strip(BLANKS)):
-            raise Malformed(index + 1, "not a coverage row: `- <target>: <text>`, the target "
-                            "N.K, N.K to N.M with M above K, context, preference, "
-                            "dropped (<reason>) or ?")
-        target = match.group(1)
-        kind = "statements" if statements else "dropped" if match.group(2) else target
-        rows.append(Row(target, kind, statements, match.group(2), match.group(5), index + 1))
-    return rows
-
-
-def _ident(raw, line, number=None):
-    """`raw` as a canonical identifier `N.K`; an added one (`number` given) must be
-    `number.K`. s4a R6: `IMPORTED` reads every `- N.0 text` line first, so an added `N.0`
-    reaches here from that line alone (d65 R3)."""
-    match = IDENT.match(raw.strip())
-    if not match:
-        raise Malformed(line, "%r is not a statement identifier N.K" % raw.strip())
-    if number is not None:
-        if int(match.group(1)) != number:
-            raise Malformed(line, "statement %s is not ADR %d's: an ADR adds %d.K only"
-                            % (raw, number, number))
-    return match.group(0)
-
-
-def _operations(number, lines, span):
-    """The operations of `## Decision`, its lines `span` = (first, end) indexes."""
-    found, added, removed = [], set(), set()
-    for index in range(*span):
-        raw = lines[index].rstrip()
-        if not raw.strip():
-            continue
-        line = index + 1
-        retire, add, whole = RETIRE.match(raw), ADD.match(raw), IMPORTED.match(raw)
-        if whole and not retire:
-            # d65 R3: no parenthetical is read from an imported statement's sentence
-            ident = _ident(whole.group(1), line, number)
-            op = Operation("adds", ident, (), whole.group(2), line)
-            added.add(ident)
-        elif retire:
-            kind = "unbuilt" if retire.group(2) else "retires"
-            op = Operation(kind, None, (_ident(retire.group(1), line),), None, line)
-        elif add:
-            ident, sentence, kind, olds = add.groups()
-            ident = _ident(ident, line, number)
-            if STRAY.search(sentence):
-                raise Malformed(line, "a `(rewords A.B)` or `(replaces A.B)` parenthetical "
-                                "is lower case, closes the line after a sentence, and is "
-                                "given once")
-            if ident in added:
-                raise Malformed(line, "statement %s is added twice" % ident)
-            added.add(ident)
-            removes = tuple(_ident(old, line) for old in olds.split(",")) if olds else ()
-            op = Operation(kind or "adds", ident, removes, sentence, line)
-        else:
-            raise Malformed(line, "not an operation: `- N.K sentence`, with `(rewords A.B)` "
-                            "or `(replaces A.B)` at its end, or `- retires A.B`, with "
-                            "`(unbuilt)` at its end")
-        for old in op.removes:
-            if old in removed:
-                raise Malformed(line, "statement %s is removed twice" % old)
-            removed.add(old)
-        found.append(op)
-    if any(op.adds and op.adds.endswith(".0") for op in found) and len(found) > 1:
-        # d65 R3: an imported ADR's one operation is its `N.0`
-        raise Malformed(span[0] + 1, "an ADR that adds %d.0 adds no other statement and "
-                        "removes none" % number)
-    return found
-
-
-def precise(sentence, rules=None):
-    """(refusals, warnings) of one statement's `sentence` (R3). Code spans and double-quoted
-    text are set aside first, s4a R2: each that opens and closes in order; `rules` is
-    `vocab.load_vocabulary`'s result. `parse` never runs it: a draft may be imprecise."""
-    bare = vocab.in_order_aside(sentence)
-    refusals, warnings = [], []
-    keywords = [" ".join(match.group(2).split())
-                for match in PRECISE_KEYWORD.finditer(bare)]
-    if not keywords:
-        refusals.append("no RFC 2119 keyword (MUST, MUST NOT, SHOULD, SHOULD NOT or MAY, "
-                        "in capitals)")
-    elif len(keywords) > 1:
-        refusals.append("%d RFC 2119 keywords (%s), where one is allowed"
-                        % (len(keywords), ", ".join(keywords)))
-    if VERIFIED.search(bare):
-        refusals.append("a `verified by` clause: the test names its statement, not the "
-                        "reverse")
-    refusals.extend("the retired term %r (%s)" % (term, fix)
-                    for term, fix in _retired(bare, rules or ()))
-    if not vocab.CODE_SPAN.search(sentence):
-        warnings.append("no code span naming an identifier")
-    for date in A_DATE.findall(bare):
-        warnings.append("the date %s: history belongs in `## Context`" % date)
-    for name in sorted(set(TEST_SHAPED.findall(sentence))):
-        warnings.append("%s is shaped like a test name" % name)
-    count = len(ledger.sentences(sentence))
-    if count > 1:
-        warnings.append("%d sentences, where a statement is one" % count)
-    return refusals, warnings
-
-
 def _set_aside(text):
     """`text` with its code spans, then its double-quoted text, each one space."""
     return vocab.QUOTED_SPAN.sub(" ", vocab.CODE_SPAN.sub(" ", text))
-
-
-def _retired(bare, rules):
-    """(term, fix) of each match of `rules` in `bare`, an exception in the sentence around
-    a match clearing it, as `vocab.check_new_question` scans a part."""
-    found = []
-    for pattern, _label, fix, exceptions in rules:
-        for match in pattern.finditer(bare):
-            if exceptions:
-                window = vocab._sentence_around(bare, match.start(), match.end())
-                if any(exception.search(window) for exception in exceptions):
-                    continue
-            found.append((match.group(0), fix))
-    return found
 
 
 def digest(text):

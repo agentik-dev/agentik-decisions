@@ -59,7 +59,7 @@ SUMMARIES = {
     "expire.days": "The age, in days, past which `expire` takes an S4 item on no open step out "
                    "of the list.",
     "format": "The ledger's format, from its front matter; format 2 keeps its decisions as ADRs "
-              "in decisions/ and has no cap on statements in force.",
+              "in decisions/.",
     "cap.in_force": "How many entries a ledger may hold in force before the lint refuses it.",
     "ceiling.global": "The bytes a user's global CLAUDE.md may load before `render --ceiling` "
                       "fails it.",

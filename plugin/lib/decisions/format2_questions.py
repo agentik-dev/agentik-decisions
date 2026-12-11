@@ -56,18 +56,12 @@ def _records(path, verb):
 
 
 def warn(err, verb, parsed, codes):
-    """R3: `adr.precise`'s warnings and the session codes of each statement, on `err`,
-    worded as `accept --preview` words them."""
+    """R3: the session codes of the draft's title, on `err`, worded as `accept --preview`
+    words them."""
     title = format2.session_codes(parsed.title, codes)
     if title:
         err.write("%s: warning: %s" % (verb, format2._warned(
             "ADR %d %s (%s)" % (parsed.number, parsed.title, parsed.area), title)))
-    for ident, sentence in parsed.adds.items():
-        notes = [format2.SHORT_WARNINGS.get(w, w) for w in adr.precise(sentence)[1]]
-        notes += format2.session_codes(sentence, codes)
-        if notes:
-            err.write("%s: warning: %s" % (verb, format2._warned("%s %s" % (ident, sentence),
-                                                                 notes)))
 
 
 def cmd_new(args, path, out, err):
@@ -167,7 +161,7 @@ def cmd_answer(args, path, out, err):
     source, area = _answer_args(args)
     number = args.number
     format2.main_tree_only(path, "answer")
-    rules, codes = format2.vocabulary(path)
+    codes = format2.vocabulary(path)
     folder = format2.folder_of(path)
     home, asked = _records(path, "answer")
     batch = left = answered = None
@@ -204,7 +198,7 @@ def cmd_answer(args, path, out, err):
         date = ask.today()
         if draft is not None and label == first:
             batch = _record(args, path, (asked, new_q), draft, label, source, date,
-                            (rules, codes), out, err)
+                            codes, out, err)
             if batch is None:
                 return 0
         else:
@@ -273,12 +267,11 @@ def _left(number, title, first, area, draft, block, line, date, no_entry, folder
                             [format2.PROSE_PLACEHOLDER])
 
 
-def _record(args, path, question, draft, label, source, date, vocabulary, out, err):
+def _record(args, path, question, draft, label, source, date, codes, out, err):
     """R4, recorded: draft N accepted as `accept` accepts it, with block N removed, by one
     `commit_texts`; the caller holds the write lock. The batch, or None after a preview."""
-    rules, codes = vocabulary
     number = args.number
-    batch = format2.Batch(path, [number], "answer", rules, date)
+    batch = format2.Batch(path, [number], "answer", date)
     if batch.refusals:
         raise Refusal("answer: %s Nothing written." % " ".join(batch.refusals))
     if args.preview:

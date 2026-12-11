@@ -50,13 +50,12 @@ class R1Import(Imported):
             self.assertIn("\n## Decision\n%s\n\n## Consequences\n" % text, built)
             self.assertNotIn("%d.0" % number, built)
             parsed = adr.parse(built)
-            self.assertEqual((parsed.prose, parsed.adds), (text, {}))
+            self.assertEqual(parsed.prose, text)
 
     def test_r1_a_superseded_line_has_no_decision_text(self):
         self.run_import()
         parsed = adr.parse(self.adr_file(6))
-        self.assertEqual((parsed.status, parsed.prose.strip(), parsed.adds),
-                         ("superseded", "", {}))
+        self.assertEqual((parsed.status, parsed.prose.strip()), ("superseded", ""))
 
     def test_r1_the_import_lines_carry_no_adds(self):
         self.run_import()

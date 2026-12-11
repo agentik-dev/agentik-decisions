@@ -229,18 +229,12 @@ def append(path, event):
 
 
 def record(kind, parsed, text, date, source=None):
-    """The `kind` event (`accept` or `reject`) of the ADR `parsed` from `text`. An accept
-    line lists the statements it adds and, under `retires`, every statement it removes,
-    whatever the kind: the kind is read from the file. A reject line lists neither. d67b
-    R6, r1 B2b: a convert line retires the ADR's own `N.0` alone, since a converted file
-    removes nothing. a1 R3: an accept line carries `supersedes` where the file has the key."""
+    """The `kind` event (`accept` or `reject`) of the ADR `parsed` from `text`. c3 R4: a
+    line carries no `adds` or `retires`, as a decision is prose. a1 R3: an accept line
+    carries `supersedes` where the file has the key."""
     if kind not in EVENTS:
         raise ValueError("the event %r is not one of %s" % (kind, ", ".join(EVENTS)))
     event = {"event": kind, "adr": parsed.number, "date": date, "digest": adr.digest(text)}
-    if kind in ("accept", "import", CONVERT):
-        event["adds"] = list(parsed.adds)
-        event["retires"] = ["%d.0" % parsed.number] if kind == CONVERT \
-            else list(parsed.removes)
     if kind == "accept" and parsed.supersedes:
         event[SUPERSEDES] = list(parsed.supersedes)
     if source is not None:
@@ -315,12 +309,10 @@ class State:
     events. c1 R4: a milestone line is read past. d67b R6: `converted` {N: line} of
     each ADR's convert line in force. a1 R4: `superseded_by` {N: M} of `superseded_by`.
     b2 R3: `released` {N: (line, event)} of `released`. c3 R3: the fold reads no
-    statement; `live`, `removed` and `reworded` stay empty until c3 R4 removes their
-    readers."""
+    statement."""
 
     def __init__(self, adrs, events):
         self.adrs, self.events = adrs, events
-        self.live, self.removed, self.reworded = {}, {}, {}
         self.logged = {}
         self.converted = converted(events)
         self.released = released(events)
@@ -398,10 +390,10 @@ def _fold(adrs, events):
     return State(adrs, events)
 
 
-def check_accept(state, parsed, rules=None, batch=()):
+def check_accept(state, parsed, batch=()):
     """Why ADR `parsed` cannot be accepted onto `state` (R8), one sentence each, empty when
     it can. An ADR the log names already, or whose number a file in the folder holds, logged
-    or not, gets that refusal alone. c3 R3: `rules` is unused, as a decision is prose.
+    or not, gets that refusal alone.
     Stage A fix 1 (N2): `batch` the numbers `accept` takes at once with it."""
     number = parsed.number
     if number in state.logged:

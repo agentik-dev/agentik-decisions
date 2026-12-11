@@ -7,7 +7,7 @@ import os
 import stat
 from unittest import mock
 
-from decisions import adr, adrlog, format2, preferences
+from decisions import adr, format2, preferences
 from decisions.ledger import display
 from tests.test_d45_format_guard import snapshot
 from tests.test_d46_adr_log import make
@@ -91,17 +91,6 @@ class R2Renumber(Base):
                 self.assertIn("`adr: %s`" % key, said)
                 self.assertIn("0005-draft.md", said)
                 self.assertIn("nothing written", said)
-
-    def test_r2_reject_takes_a_skeleton(self):
-        self.repo(drafts={3: ADR3})
-        self.ok("propose", "--title", "Spool limits", "--area", "Queue")
-        out = self.ok("reject", "4", "--reason", "abandoned")
-        self.assertIn("reject: ADR 4 Spool limits is rejected", out)
-        parsed = adr.parse(self.read(self.placed(4)))
-        self.assertEqual(parsed.status, "rejected")
-        self.assertEqual(parsed.operations, ())
-        self.assertEqual(adrlog.lint(self.decisions), [])
-        self.ok("render", "--check")
 
     def test_r2_non_utf8_draft(self):
         repo = self.repo(drafts={3: PROSE_ADR3})
