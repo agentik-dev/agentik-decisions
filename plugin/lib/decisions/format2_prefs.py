@@ -323,6 +323,10 @@ def cmd_prefer(args, path, out, err):
     out.write("prefer: %s %s, %s; %s %d B\n" % (event["id"], event["kind"],
                                                 _title(after, event["id"]), NAME,
                                                 os.path.getsize(target)))
+    # b3 R1: the seven targets, as `render` and `accept` list them
+    from .format2 import list_gates
+    from .render import gate_said
+    gate_said(out, "prefer", list_gates(path, err, "prefer", preferences=True))
     return _reversal(out, err, path, args)
 
 

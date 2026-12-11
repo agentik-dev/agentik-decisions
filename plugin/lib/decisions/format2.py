@@ -352,7 +352,7 @@ def _written(args, ledger, path, texts, prefs, out, err):
         out.write("render: %s is fresh\n" % display(prefs[0]))
     out.write(held_out.getvalue())
     if getattr(args, "scope", None) != "tree":
-        render.gate_said(out, "render", list_gates(path, err, "render"))  # d48 R8
+        render.gate_said(out, "render", list_gates(path, err, "render", preferences=True))
     return code
 
 
@@ -1016,22 +1016,47 @@ SKELETON = ("---\nadr: %d\ntitle: %s\nstatus: proposed\narea: %s\ndate: %s\n---\
             "# ADR %d: %s\n\n## Context\n\n## Decision\n%s\n\n## Consequences\n")
 
 
-def gate_targets(path):
+def gate_targets(path, verb=None):
     """R8: what a format-2 ledger's writes gate: the live view, the log, the answered
-    lines, the ADRs that left draft and the archive, the last two as patterns."""
+    lines, the ADRs that left draft and the archive, the last two as patterns. b3 R1: with
+    `verb`, also PREFERENCES.md and its log in the records folder, whether or not they
+    exist yet; none of the two where the records are unset or cannot be resolved."""
     folder = folder_of(path)
-    return [os.path.abspath(path), os.path.join(folder, adrlog.LOG),
-            os.path.join(folder, ANSWERED), os.path.join(folder, "[0-9]*.md"),
-            os.path.join(folder, ARCHIVE, "*")]
+    targets = [os.path.abspath(path), os.path.join(folder, adrlog.LOG),
+               os.path.join(folder, ANSWERED), os.path.join(folder, "[0-9]*.md"),
+               os.path.join(folder, ARCHIVE, "*")]
+    home = _preferences_home(path, verb) if verb else None
+    if home is not None:
+        from .format2_prefs import paths  # format2_prefs imports this module
+        targets.extend(paths(home))
+    return targets
 
 
-def list_gates(path, err, verb):
+def _preferences_home(path, verb):
+    """b3 R1: the folder of PREFERENCES.md, or None where the records are unset or their
+    key cannot be resolved; the verb's own read refuses that case, never the gate list."""
+    from .format2_prefs import home_of
+    try:
+        return home_of(path, verb)
+    except Refusal:
+        return None
+
+
+def list_gates(path, err, verb, preferences=False):
     """R8: [(target, list or None)] of `gate_targets`, each through `render.list_gate`, the
-    folder layer's relative to the ledger's folder."""
+    folder layer's relative to the ledger's folder. b3 R1: `preferences`, for `render`,
+    `accept` and `prefer`, adds the two preference files, the folder layer's relative to
+    the records folder."""
     from . import render
     base = os.path.dirname(os.path.abspath(path))
-    return [(target, render.list_gate(target, err, verb, base=base))
-            for target in gate_targets(path)]
+    listed = [(target, render.list_gate(target, err, verb, base=base))
+              for target in gate_targets(path)]
+    home = _preferences_home(path, verb) if preferences else None
+    if home is not None:
+        from .format2_prefs import paths  # format2_prefs imports this module
+        listed.extend((target, render.list_gate(target, err, verb, base=home))
+                      for target in paths(home))
+    return listed
 
 
 def next_number(path):
@@ -1506,7 +1531,7 @@ def cmd_accept(args, path, out, err):
         out.writelines(line + "\n" for line in lines)
     cut.say(out)
     from .render import gate_said
-    gate_said(out, "accept", list_gates(path, err, "accept"))
+    gate_said(out, "accept", list_gates(path, err, "accept", preferences=True))  # b3 R1
     return 0
 
 
