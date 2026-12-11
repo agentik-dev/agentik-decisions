@@ -14,6 +14,7 @@ import unittest
 from decisions import adrlog, format2
 from tests.test_a2_prose_views import P22, P25, PROSE, S61, S251, STATEMENTS, Ledger
 from tests.test_d46_adr_log import prose
+from tests.hermetic import OWN
 from tests.test_d48_format2_writes import FRONT, Base, git
 
 AREAS = "---\nformat: 2\nblock: areas\n---\n"
@@ -90,8 +91,7 @@ class Unchanged(Ledger):
         self.assertEqual(found, PIN_DIGEST)
 
     def test_unchanged_on_a_copy_of_this_repos_decisions(self):
-        here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                            "decisions")
+        here = os.path.join(OWN, "decisions")
         tmp = tempfile.mkdtemp(prefix="decisions-b0-")
         self.addCleanup(shutil.rmtree, tmp)
         copy = os.path.join(tmp, "decisions")

@@ -18,7 +18,7 @@ from tests.test_a2_prose_views import Mixed
 from tests.test_b1_statements_export import Full, tree
 from tests.test_d46_adr_log import make, name, prose
 from tests.test_d64_migrate_plan import git
-from tests.hermetic import REPO, Hermetic
+from tests.hermetic import OWN, REPO, Hermetic
 
 SCHEMA = "agentik.decisions.release/1"
 SOURCE = "the owner's batch"
@@ -474,15 +474,15 @@ class Line2(Cli, Full):
 
 
 class Line3(Cli, Hermetic):
-    """Line 3: a copy of this repo's `decisions/`, its live view and its block, released
+    """Line 3: a copy of this repo's `decisions/`, its live view and its block at 0.49.5, released
     with a text for each ADR."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="b2-own-")
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        shutil.copytree(os.path.join(REPO, "decisions"), os.path.join(self.tmp, "decisions"))
+        shutil.copytree(os.path.join(OWN, "decisions"), os.path.join(self.tmp, "decisions"))
         for each in ("DECISIONS.md", render.TARGET):
-            shutil.copyfile(os.path.join(REPO, each), os.path.join(self.tmp, each))
+            shutil.copyfile(os.path.join(OWN, each), os.path.join(self.tmp, each))
         self.ledger = os.path.join(self.tmp, "DECISIONS.md")
         self.block = os.path.join(self.tmp, render.TARGET)
         super().setUp()

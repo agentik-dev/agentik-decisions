@@ -24,6 +24,9 @@ import unittest
 from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# This repo's ledger as it stood at 0.49.5 (18592e9), before its own release: the tests
+# that run a verb on "this repo's ledger" read this copy, which no release changes.
+OWN = os.path.join(REPO, "tests", "fixtures", "own-ledger")
 LIVE = tuple(os.path.join(os.path.realpath(REPO), name)
              for name in ("DECISIONS.md", "OPEN-QUESTIONS.md", "CLAUDE.md"))
 SAMPLE = os.path.join(REPO, "tests", "fixtures", "sectioned", "DECISIONS.md")

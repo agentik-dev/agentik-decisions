@@ -17,7 +17,7 @@ from tests.test_a2_prose_views import Ledger
 from tests.test_d46_adr_log import SOUND, make, name, prose
 from tests.test_d64_migrate_plan import git
 from tests.test_d67b_convert_log import Base as D67bBase
-from tests.hermetic import REPO, Hermetic
+from tests.hermetic import OWN, REPO, Hermetic
 
 KEYS = ["schema", "tags", "next", "adrs", "log", "milestones", "in_force", "removed"]
 ADR_KEYS = ["adr", "title", "area", "date", "source", "status", "digest", "proof",
@@ -305,15 +305,15 @@ class R2Content(Full):
 
 
 class Own(Runs, Hermetic):
-    """Row 4: a copy of this repo's own `decisions/` and live view, made before `Hermetic`
+    """Row 4: a copy of this repo's own `decisions/` and live view at 0.49.5, made before `Hermetic`
     guards the checkout's files, exports; its statements in force are the view's."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="b1-own-")
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        shutil.copytree(os.path.join(REPO, "decisions"), os.path.join(self.tmp, "decisions"))
+        shutil.copytree(os.path.join(OWN, "decisions"), os.path.join(self.tmp, "decisions"))
         self.ledger = os.path.join(self.tmp, "DECISIONS.md")
-        shutil.copyfile(os.path.join(REPO, "DECISIONS.md"), self.ledger)
+        shutil.copyfile(os.path.join(OWN, "DECISIONS.md"), self.ledger)
         super().setUp()
 
     def test_r2_this_repos_ledger_exports_its_view(self):
