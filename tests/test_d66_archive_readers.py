@@ -10,6 +10,7 @@ import subprocess
 from unittest import mock
 
 from decisions import doctor, migrate
+from tests.test_d46_adr_log import in_prose
 from tests.test_d64_migrate_plan import E1, E5, LEDGER, QUESTIONS
 from tests.test_d65_migrate_import import DRAFT, REWORDS, Base as D65Base
 
@@ -18,13 +19,17 @@ NOTES = "\n### Notes\n\nA job once waited a day.\n"
 ARCHIVED = "decisions/archive/DECISIONS.md"
 ANSWERED = "decisions/archive/answered.md"
 STATEMENT = "- 9.1 `spoold` MUST read `spoold.conf`."
+# c2 R1: ADR 9's decision in prose, for a prose test on fixture N
+PROSE_STATEMENT = "`spoold` reads `spoold.conf`."
 # what the pin (81ec21c) prints on fixture N; d66 keeps each byte for byte
 REFUSED = "\u2717 show        refused\n              %s\n"
 N_SHOW_99 = REFUSED % "show: no ADR 99 is in decisions or its proposed/"
 # s4f1 R5: refusals quote a name in backticks
 N_AREA = REFUSED % "show: no area `nothing` is in force; the areas are Build"
-N_FIND = "9.1 (Build) `spoold` MUST read `spoold.conf`.\n"
-N_DOCTOR = ("ok", "DECISIONS.md: format 2: 1 ADRs, 1 statements in force")
+# c2 R1: fixture N's ADR 9 is in prose: its find line names the ADR, and doctor counts no
+# statement
+N_FIND_PROSE = "9 (Build) Limits as set\n"
+N_DOCTOR_PROSE = ("ok", "DECISIONS.md: format 2: 1 ADRs, 0 statements in force")
 N_LINT = ("render: the block for CLAUDE.md is 324 B; it is loaded on every turn\n"
           "render: CLAUDE.md loads 254 B, comments aside and imports included; the ceiling "
           "for a repo's file is 3,072 B\n")
@@ -45,7 +50,7 @@ class Base(D65Base):
                        capture_output=True)
         os.chdir(self.repo)
         self.ok("init", "--format", "2")
-        self.accept_draft(STATEMENT)
+        self.accept_draft(PROSE_STATEMENT if in_prose(self) else STATEMENT)
 
     def accept_draft(self, statement):
         draft = self.path("decisions", "proposed", "0009-limits-as-set.md")
@@ -198,7 +203,7 @@ class Find(Base):
 
     def test_r4_fixture_n_prints_as_at_the_pin(self):
         self.fixture_n()
-        self.assertEqual(self.ok("find", "spoold"), N_FIND)
+        self.assertEqual(self.ok("find", "spoold"), N_FIND_PROSE)
         self.assertEqual(self.ok("find", "printed"), "")
 
 
@@ -232,7 +237,7 @@ class Count(Base):
         self.fixture_n()
         # r1 N6: the pin's output byte for byte
         self.assertEqual(self.ok("render", "--lint"), N_LINT)
-        self.assertEqual(doctor.check_ledger(None, self.repo), N_DOCTOR)
+        self.assertEqual(doctor.check_ledger(None, self.repo), N_DOCTOR_PROSE)
 
     def test_r5_no_line_once_no_adr_is_imported(self):
         """r1 N6: the count's line is absent after the last imported ADR is converted."""
