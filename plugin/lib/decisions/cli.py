@@ -262,7 +262,8 @@ release FILE [--preview]
     imported ADR's from its archive entry, each coverage section removed, one release line
     each with the status it had, then DECISIONS.md and the block rendered; FILE's keys are in
     design/release.md; --preview prints each ADR and each block's bytes against its ceiling
-    and writes nothing; in the main working tree on the ledger's branch""",
+    and writes nothing; in the main working tree on the ledger's branch; both refuse unless
+    `agentik spec statements --json` lists each statement it removes, with the same text""",
     "doctor": """\
 doctor [--json]
     the interpreter, the tool, the plugin, the provider, the ledger and respeak""",
@@ -436,7 +437,10 @@ EXITS = {
                 ("2", "usage, a format-1 ledger, a lint problem, a FILE that cannot be read "
                       "or holds an unknown schema, an ADR with no text or a text accept "
                       "refuses, a ledger released already, a block past its ceiling, a "
-                      "linked worktree or another branch; nothing written")),
+                      "linked worktree or another branch, a statement it removes that "
+                      "agentik-spec's store lacks or holds with other text, `agentik spec "
+                      "statements --json` that cannot run, exits non-zero, times out or "
+                      "prints another answer; nothing written")),
     "init": (("0", "the answer"), ("2", "usage, a refusal")),
     "migrate": (("0", "`migrate --plan`: the plan; `migrate --import`: the import, written, "
                       "or with --preview printed"),

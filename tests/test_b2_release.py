@@ -72,6 +72,9 @@ class Cli:
         return self.run_verb("render", "--check", ledger=ledger)
 
     def release(self, *argv, ledger=None):
+        # s4f7 R1: the release asks agentik-spec's store first; a stub holds the ledger's
+        from tests.test_s4f7_release_guard import matching_store
+        matching_store(self, ledger or self.ledger)
         return self.run_verb("release", *argv, ledger=ledger)
 
     def file(self, prose_texts=None, schema=SCHEMA, source=SOURCE, where=None):
