@@ -150,8 +150,8 @@ class R3Readme(Base):
 
     def test_r3_the_readme_source_names_prose_supersedes_and_release(self):
         source = self.read(os.path.join(REPO, "design", "readme", "source.md"))
-        for word in ("`supersedes`", "`release FILE`", "design/release.md",
-                     "in prose", "`migrate`"):
+        for word in ("`supersedes: N`", "`release FILE`", "design/release.md",
+                     "in prose", "`migrate --import`"):
             self.assertIn(word, source)
 
 

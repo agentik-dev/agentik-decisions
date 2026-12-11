@@ -191,7 +191,7 @@ stale: features/dumps.feature:4 cites 3.1
 
 ### ADRs in prose
 
-An ADR's `## Decision` holds operations, its numbered statements, or prose: a decision in prose, with no statement. A ledger may hold both kinds side by side. An ADR in prose names the ADRs in prose it replaces in its front matter, as `supersedes: N` or `supersedes: N, M`; once it is accepted, each ADR it names is superseded. An ADR with operations holds no `supersedes` key; its statements reword, replace or retire statements instead. `migrate --import` (0.47.0) makes each entry in force of a format-1 ledger an ADR in prose, its paragraph verbatim as its `## Decision`. `release FILE` (0.49.0) puts each ADR with operations in prose, once per ledger: each text comes from FILE or, for an imported ADR, from its entry in the archived ledger. It removes each `## Coverage` section and appends one `release` line per ADR to `decisions/log.jsonl`. FILE's form, the release line and the refusals are in `design/release.md`.
+An ADR's `## Decision` holds operations, its numbered statements, or a decision in prose; a ledger may hold both kinds. An ADR in prose names the ADRs in prose it replaces as `supersedes: N` or `supersedes: N, M` in its front matter; once it is accepted, each is superseded. `migrate --import` (0.47.0) makes each entry in force of a format-1 ledger an ADR in prose. `release FILE` (0.49.0) puts each ADR with operations in prose, once per ledger, each text from FILE or the archived ledger, and logs one `release` line per ADR; see `design/release.md`.
 
 ### Examples
 
