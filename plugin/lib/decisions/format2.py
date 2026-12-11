@@ -327,6 +327,31 @@ def cmd_render(args, path, out, err):
         return _render(args, path, out, err)
 
 
+def draft_problems(path, folder):
+    """s4f3 R3: `accept --preview`'s check of each statement's text, `adr.precise`, on each
+    draft of `proposed/` that parses, as `render --lint` and `--check` read it: one finding
+    per refused statement, the draft's file and the refusal's words. A draft that does not
+    parse is the folder lint's (I3), and nothing is written."""
+    rules = vocabulary(path)[0]
+    place = os.path.join(folder, DRAFTS)
+    found = []
+    for name in sorted(os.listdir(place)) if os.path.isdir(place) else ():
+        draft = os.path.join(place, name)
+        if not adrlog.ADR_FILE.match(name) or not os.path.isfile(draft):
+            continue
+        try:
+            with open(draft, "rb") as handle:
+                parsed = adr.parse(handle.read().decode("utf-8"))
+        except (OSError, UnicodeDecodeError, adr.Malformed):
+            continue
+        for ident, sentence in parsed.adds.items():
+            refused = adr.precise(sentence, rules)[0]
+            if refused:
+                found.append("%s: Statement %s is refused: %s." % (
+                    _named(folder, draft), ident, "; ".join(refused)))
+    return found
+
+
 def file_bytes(path):
     """The bytes of the file at `path` as it is on disk, 0 when there is none."""
     try:
@@ -343,6 +368,7 @@ def _render(args, path, out, err):
     if args.check or args.lint:
         # d55 R5: I6 and the preferences log's events, beside the ledger's own problems
         problems += format2_prefs.problems(path, "render")
+        problems += draft_problems(path, folder)  # s4f3 R3
     if problems:
         out.writelines(problem + "\n" for problem in problems)
         return 1
