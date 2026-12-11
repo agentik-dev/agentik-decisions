@@ -311,9 +311,10 @@ def id_key(ident):
 
 
 def held(path, state, after):
-    """s4f7 R1, R2: None where agentik-spec's store holds each statement in force in
+    """s4f7 R1 to R3: None where agentik-spec's store holds each statement in force in
     `state` that `after` no longer holds, with the ledger's text; else a Refusal, nothing
-    written. The store is read by `agentik spec statements --json --repo TOP`; a release that removes no statement runs no command."""
+    written. The store is read by `agentik spec statements --json --repo TOP`, under the
+    tool's git timeout; a release that removes no statement runs no command."""
     leaving = sorted((ident for ident in state.live if ident not in after.live), key=id_key)
     if not leaving:
         return None
@@ -327,9 +328,12 @@ def held(path, state, after):
     found = shutil.which("agentik")
     if found is None:
         raise Refusal("%s: %s cannot run: agentik is not on PATH%s" % (VERB, said, after_said))
+    timeout = common.GIT_TIMEOUT
     try:
-        code, text, _err = common.bounded_err([found] + argv[1:], None,
+        code, text, _err = common.bounded_err([found] + argv[1:], timeout,
                                               stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise Refusal("%s: %s did not finish within %d s%s" % (VERB, said, timeout, after_said))
     except OSError as exc:
         raise Refusal("%s: %s cannot run (%s)%s"
                       % (VERB, said, exc.strerror or exc, after_said))

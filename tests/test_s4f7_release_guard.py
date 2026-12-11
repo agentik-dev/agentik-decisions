@@ -13,7 +13,7 @@ import tempfile
 import types
 from unittest import mock
 
-from decisions import adrlog, format2, release
+from decisions import adrlog, common, format2, release
 from tests.test_b1_statements_export import Full
 from tests.test_b2_release import Cli, released_texts
 from tests.test_d48_format2_writes import on_day
@@ -176,6 +176,14 @@ class R2Command(Guard):
         none = types.SimpleNamespace(live={})
         self.assertIsNone(release.held(self.ledger, none, none))
         self.assertFalse(os.path.exists(os.path.join(where, "argv")))
+
+
+class R3Wait(Guard):
+
+    def test_r3_a_command_past_the_timeout(self):
+        stub(self, listed(self.ledger), sleep=5)
+        with mock.patch.object(common, "GIT_TIMEOUT", 1):
+            self.refused("`agentik spec statements --json --repo ", "did not finish within 1 s")
 
 
 class Unchanged(Guard):
