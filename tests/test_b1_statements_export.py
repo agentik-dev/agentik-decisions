@@ -64,6 +64,11 @@ class R1Verb(Runs, Ledger):
     def setUp(self):
         super().setUp()
         os.makedirs(os.path.join(self.tmp, "out"))
+        # stage B fix 1 (B1): the export refuses a stale live view, so the view is rendered
+        with open(self.ledger, encoding="utf-8") as handle:
+            text = handle.read()
+        with open(self.ledger, "w", encoding="utf-8") as handle:
+            handle.write(format2.live_view(text, adrlog.fold(self.folder)))
 
     def refused(self, *argv, ledger=None):
         before = tree(self.tmp)

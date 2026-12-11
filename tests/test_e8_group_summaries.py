@@ -22,10 +22,11 @@ CUT_TAILS = ("CLAUDE", "OPEN-QUESTIONS", "NICE_TO_HAVE", "history/NICE-overflow"
 # The pin's pages (e73ff34, 0.46.5), the version replaced by VERSION: sha256 of stdout.
 # b1 R1: the pages once `statements` joins; each differs from the pin's (help ef4b6303,
 # describe 3a0c15c6) by the new verb's lines alone: its line in the verb list and in the adr
-# group, the count 28, and its entry in describe's verbs
+# group, the count 28, and its entry in describe's verbs. b2 R1: `release` joins the same way,
+# the count 29
 PIN_UNCHANGED = {
-    ("help",): "ceea31c8645bdbad834940a382c78fe656bc0452dd2d41d9c29243fcdd7c7501",
-    ("describe", "--json"): "88aa143faa45e63ca4794f31fa74ac45c13242838dd1f46e389707fbeb75f905",
+    ("help",): "a8b48575bae57f4609fbcfed1286024d30a16e8a2a37341e50757896ee37bec3",
+    ("describe", "--json"): "7d2265248da5b77d9b394d628b0c6a2cce7803fe786df153d627ec08a1ea4efd",
 }
 # The verb pages and `help all` are argparse's text, which differs between Python 3.9 and
 # 3.12; so the pin is held on their sources: sha256 of the repr of each table at e73ff34.
@@ -37,11 +38,16 @@ PIN_SOURCES = {
 }
 
 
+# b2 R1: the verbs that joined after the pin
+JOINED = ("statements", "release")
+
+
 def without_statements(table):
-    """b1 R1: a help table as it was before the verb `statements` joined it."""
+    """b1 R1: a help table as it was before the verb `statements` joined it; b2 R1: and
+    `release`."""
     if isinstance(table, dict):
-        return {key: value for key, value in table.items() if key != "statements"}
-    return tuple((name, tuple(verb for verb in verbs if verb != "statements"), summary)
+        return {key: value for key, value in table.items() if key not in JOINED}
+    return tuple((name, tuple(verb for verb in verbs if verb not in JOINED), summary)
                  for name, verbs, summary in table)
 
 
@@ -99,7 +105,7 @@ class GroupSummaries(Hermetic):
     def test_r1_the_group_pages_hold_every_verb(self):
         pages = self.pages()
         self.assertEqual(sorted(pages), sorted(parser_verbs()))
-        self.assertEqual(len(pages), 28)  # b1 R1: `statements` joins
+        self.assertEqual(len(pages), 29)  # b1 R1: `statements` joins; b2 R1: `release`
 
     def test_r1_no_summary_ends_inside_a_name_an_id_or_a_sentence(self):
         for verb, (_, summary) in self.pages().items():

@@ -13,7 +13,7 @@ place once, appends its `convert` line and renders, in one write (R5).
 
 import os
 
-from . import adr, adrlog, common, format2, ledger
+from . import adr, adrlog, common, format2, ledger, release
 from .common import Refusal, commit_texts
 from .ledger import display
 
@@ -48,6 +48,7 @@ def cmd_convert(args, path, out, err):
     """R2: `convert N --draft` writes the conversion draft of imported ADR N; it refuses,
     with nothing written, no ADR N, an ADR N that is not imported and a draft of N present.
     d67c: `--preview` and `--source` are `_convert`'s."""
+    release.refuse_convert(path, VERB)  # stage B fix 1 (B4): a released ledger takes no statement
     preview, source = getattr(args, "preview", False), getattr(args, "source", None)
     if not args.draft:
         return _convert(args.number, path, preview, source, out, err)

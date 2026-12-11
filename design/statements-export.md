@@ -48,7 +48,9 @@ A retirement, `retires[]`: `id` (string, the id retired) and `unbuilt` (boolean,
 
 ## A log line: `log[]`
 
-`line` (integer) is its 1-based position in the file. `event` (object) is the line whole, its keys in the order the line holds them: an ADR event (`accept`, `reject`, `import`, `convert`), a milestone line (`milestone-open`, `milestone-accept`) or the import's `migrate` line. A milestone accept line's `log` is a count of log lines, so the line at that position is the last its fold reads.
+`line` (integer) is its 1-based position in the file. `event` (object) is the line whole, its keys in the order the line holds them: an ADR event (`accept`, `reject`, `import`, `convert`, `release`), a milestone line (`milestone-open`, `milestone-accept`) or the import's `migrate` line. A milestone accept line's `log` is a count of log lines, so the line at that position is the last its fold reads.
+
+A ledger released by `agentik decisions release` holds one `release` line per ADR it put in prose: `adr`, `date`, `digest` (the ADR's digest in force from this line on), `status` (string, the status the fold read just before the release: `accepted`, `superseded`, `rejected` or `imported`; the ADR keeps it until an accepted ADR's `supersedes` names it) and `source`. From that line on the ADR adds no statement, so its statements are in neither `in_force` nor `removed`. `design/release.md` documents the line.
 
 ## A milestone: `milestones[]`
 

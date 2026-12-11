@@ -30,7 +30,7 @@ from .selector import cmd_ask
 from .common import VERSION, Refusal, records_reset
 from .doctor import cmd_doctor
 from .init import cmd_init
-from . import convert, export, format2, format2_ask, format2_prefs, format2_questions, migrate, milestone, trace
+from . import convert, export, format2, format2_ask, format2_prefs, format2_questions, migrate, milestone, release, trace
 from .ledger import FormatRefusal, display, format_guard, locate
 from .lookup import cmd_find, cmd_show
 from .plug import answer_failure, cmd_describe
@@ -255,6 +255,13 @@ statements --export FILE
     written to FILE as one JSON object, its keys in design/statements-export.md; FILE is
     new and outside decisions/; it refuses a ledger whose lint reports a problem; it runs
     in any checkout and writes nothing else""",
+    "release": """\
+release FILE [--preview]
+    a format-2 ledger's ADRs with operations put in prose: each decision from FILE, or an
+    imported ADR's from its archive entry, each coverage section removed, one release line
+    each with the status it had, then DECISIONS.md and the block rendered; FILE's keys are in
+    design/release.md; --preview prints each ADR and each block's bytes against its ceiling
+    and writes nothing; in the main working tree on the ledger's branch""",
     "doctor": """\
 doctor [--json]
     the interpreter, the tool, the plugin, the provider, the ledger and respeak""",
@@ -366,6 +373,7 @@ SUMMARY = {
     "milestone": "a format-2 ledger's milestone: its opening, what it owes, and its "
                  "acceptance",
     "statements": "a format-2 ledger's ADRs, log and statements written to one JSON file",
+    "release": "a format-2 ledger's ADRs with operations put in prose once, from one JSON file",
 }
 
 # ux13 R2: each verb's exit codes, the top help's at 7ca7b76, each code under a verb it
@@ -423,6 +431,11 @@ EXITS = {
                    ("2", "usage, a format-1 ledger, a lint problem, FILE that exists, FILE "
                          "inside decisions/, a FILE that cannot be written; nothing "
                          "written")),
+    "release": (("0", "the ADRs released, or with --preview printed"),
+                ("2", "usage, a format-1 ledger, a lint problem, a FILE that cannot be read "
+                      "or holds an unknown schema, an ADR with no text or a text accept "
+                      "refuses, a ledger released already, a block past its ceiling, a "
+                      "linked worktree or another branch; nothing written")),
     "init": (("0", "the answer"), ("2", "usage, a refusal")),
     "migrate": (("0", "`migrate --plan`: the plan; `migrate --import`: the import, written, "
                       "or with --preview printed"),
@@ -495,7 +508,7 @@ GROUPS = (
      "environment checks, suite metadata, and launcher install"),
     # e7 R1 (n286): format 2's verbs, so the groups hold every verb the parser adds
     ("adr", ("propose", "accept", "reject", "prefer", "prefs", "trace", "milestone",
-             "statements"),
+             "statements", "release"),
      "propose, accept and trace a format-2 ledger's ADRs and preferences"),
 )
 
@@ -997,6 +1010,15 @@ def build_parser(term_obj=None):
     stat.add_argument("--export", required=True, metavar="FILE",
                       help="the new file to write, outside decisions/")
 
+    # b2 R1: the release of a format-2 ledger's ADRs with operations into prose
+    freed = add_verb("release", parents=[ledger],
+                     help="release FILE [--preview]: a format-2 ledger's ADRs with operations "
+                     "put in prose once, from one JSON file")
+    freed.add_argument("file", metavar="FILE",
+                       help="the JSON file of texts, its keys in design/release.md")
+    freed.add_argument("--preview", action="store_true",
+                       help="print each ADR and each block's bytes; write nothing")
+
     mile = add_verb("milestone", parents=[ledger],
                     help="milestone open M [--title T | --skeleton] | milestone accept M "
                     "--source S (--results FILE... | --no-results) [--manual WHO]: a "
@@ -1438,6 +1460,9 @@ def dispatch2(args, path, out, err):
     if verb is None:
         raise Refusal("%s: %s is not built for a format-2 ledger in agentik-decisions %s"
                       % (display(path, os.getcwd()), args.verb, VERSION))
+    if args.verb == "new" and (getattr(args, "statements", None) or getattr(args, "retires",
+                                                                             None)):
+        release.refuse_statements(path, "new")  # b2 R5
     return verb(args, path, out, err)
 
 
@@ -1508,10 +1533,11 @@ VERBS2 = {"show": format2.cmd_show, "find": format2.cmd_find, "render": format2.
           "prefs": format2_prefs.cmd_prefs, "trace": trace.cmd_trace,
           "milestone": milestone.cmd_milestone, "convert": convert.cmd_convert,
           "statements": export.cmd_statements,  # b1 R1
+          "release": release.cmd_release,  # b2 R1
           "audit": cmd_audit}  # c7 R2: `audit` reads a format-2 ledger too
 # d53 R1: format 1's `answer` names where its entry lands, as argparse once required
 LANDS_REQUIRED = "one of the arguments --area --amends --no-entry is required"
 # d48: the verbs that write a format-2 ledger, in no help list as `log` is in none
-WRITES2 = ("propose", "accept", "reject")
+WRITES2 = ("propose", "accept", "reject", "release")
 # d55 R1: the preferences' verbs, refused on a format-1 ledger with `propose`'s sentence
 PREFS2 = ("prefer", "prefs")

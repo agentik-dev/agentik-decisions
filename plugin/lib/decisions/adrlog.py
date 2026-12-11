@@ -15,14 +15,18 @@ from . import adr
 __all__ = ["Unreadable", "State", "LOG", "EVENTS", "MILESTONE_EVENTS", "MIGRATE", "CONVERT",
            "ORDER", "read", "line", "append", "record", "fold", "resolve", "check_accept",
            "lint", "adr_events", "converted", "rebuilt", "before", "superseded_by",
-           "in_prose"]
+           "in_prose", "RELEASE", "RELEASED", "released", "prose_text_refusals"]
 
 LOG = "log.jsonl"
 # The events of an ADR; d62 R1: a milestone's two events, which no ADR's fold reads
-EVENTS = ("accept", "reject", "import", "convert")
+EVENTS = ("accept", "reject", "import", "convert", "release")
 # d67b R6: the line that rewrites an imported ADR in place, once, and removes its own N.0
 CONVERT = "convert"
 MILESTONE_EVENTS = ("milestone-open", "milestone-accept")
+# b2 R2: the line that puts an ADR in prose once and carries the status the fold read
+# before it; R3: its digest is the ADR's digest in force, and its status stands
+RELEASE = "release"
+RELEASED = ("accepted", "superseded", "rejected", "imported")
 # d65 R5: the import's one line, first in the log, which is no ADR event
 MIGRATE = "migrate"
 ARCHIVE = "archive"
@@ -36,8 +40,8 @@ CONTROL = re.compile("[\x00-\x1f\x7f\x85\u2028\u2029]")
 # R5: a line's keys in this order; s4a R5: any other key follows them in the order the
 # event holds it. d62 R1: a milestone
 # line's keys among them, which no ADR line holds
-ORDER = ("event", "adr", "milestone", "date", "digest", "title", "adds", "retires",
-         "supersedes", "source", "commits", "log")
+ORDER = ("event", "adr", "milestone", "date", "digest", "status", "title", "adds",
+         "retires", "supersedes", "source", "commits", "log")
 # a1 R3: the accept line's key that names the ADRs in prose an ADR in prose supersedes
 SUPERSEDES = adr.SUPERSEDES
 # R6: the ADR files of a folder, `[0-9]*.md` directly in it.
@@ -118,6 +122,15 @@ def _event(path, number, raw):
         value = event.get(key, [])
         if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
             raise Unreadable(path, number, "%s must be a list of statement identifiers" % key)
+    if event["event"] == RELEASE:
+        # b2 R2: a release line carries the status the fold read before it, and no
+        # statement key or supersedes
+        if event.get("status") not in RELEASED:
+            raise Unreadable(path, number, "a release line's status is one of %s, not %r"
+                             % (", ".join(RELEASED), event.get("status")))
+        held = [key for key in ("adds", "retires", SUPERSEDES) if key in event]
+        if held:
+            raise Unreadable(path, number, "a release line carries no %s" % " or ".join(held))
     value = event.get(SUPERSEDES, [1])
     if not isinstance(value, list) or not value or not all(
             _count(item) and item >= 1 for item in value):
@@ -255,13 +268,24 @@ def superseded_by(adrs, events):
     return found
 
 
+def released(events):
+    """b2 R3: {N: (line, event)} of each ADR N's first release line in `events`, the log's
+    in file order; `lint` names a second one."""
+    found = {}
+    for number, event in adr_events(events):
+        if event["event"] == RELEASE:
+            found.setdefault(event["adr"], (number, event))
+    return found
+
+
 def in_prose(state):
     """a2 R1: [(N, Adr)] of each ADR in prose in force in `state`, by number: one with a log
     line whose status is `accepted`. a3 R2: an ADR imported in prose is among them until it
-    is superseded; an ADR imported with `N.0` holds operations and never is."""
+    is superseded; an ADR imported with `N.0` holds operations and never is. b2 R3: an
+    imported ADR released in prose keeps the status `imported` and is among them."""
     return [(number, parsed) for number, parsed in sorted(state.adrs.items())
             if parsed.prose is not None and number in state.logged
-            and state.status(number) == "accepted"]
+            and state.status(number) in ("accepted", "imported")]
 
 
 def adr_events(events):
@@ -297,13 +321,15 @@ class State:
     (kind, adding_id_or_None, removing_N)}; `reworded` {old_id: {new_id}}. d62 R2:
     `milestones` {M: (title, (line, open event), (line, accept event))}, the first line of
     each kind, None where no line of that kind names M. d67b R6: `converted` {N: line} of
-    each ADR's convert line in force. a1 R4: `superseded_by` {N: M} of `superseded_by`."""
+    each ADR's convert line in force. a1 R4: `superseded_by` {N: M} of `superseded_by`.
+    b2 R3: `released` {N: (line, event)} of `released`."""
 
     def __init__(self, adrs, events, live, removed, reworded):
         self.adrs, self.events = adrs, events
         self.live, self.removed, self.reworded = live, removed, reworded
         self.logged = {}
         self.converted = converted(events)
+        self.released = released(events)
         self.superseded_by = superseded_by(adrs, events)
         for number, event in adr_events(events):
             self.logged.setdefault(event["adr"], []).append((number, event))
@@ -324,8 +350,14 @@ class State:
         file's among them, raises KeyError: no event decides its status. a1 R4: an ADR in
         prose that is not imported is `superseded` once an accepted ADR's accept line names
         it in `supersedes`, else `accepted`. a3 R2: so is an ADR imported in prose, one
-        whose decision is not empty."""
+        whose decision is not empty. b2 R3: a released ADR keeps the status its release
+        line carries until an accepted ADR's `supersedes` names it."""
         kinds = {event["event"] for _, event in self.logged[number]}
+        if number in self.released:
+            carried = self.released[number][1]["status"]
+            if carried != "rejected" and number in self.superseded_by:
+                return "superseded"
+            return carried
         if "reject" in kinds:
             return "rejected"
         if number in self.converted:
@@ -400,7 +432,7 @@ def _fold(adrs, events):
                       if n in adrs and ("accept" in kinds or "import" in kinds)
                       and "reject" not in kinds)
     added, removals = {}, {}
-    converts = converted(events)
+    converts, gone = converted(events), released(events)
     for number in accepted:
         parsed = adrs[number]
         for ident, sentence in parsed.adds.items():
@@ -409,8 +441,9 @@ def _fold(adrs, events):
             if number not in converts:
                 # d67b r1 B2b: a converted file removes nothing; `lint` names one that does
                 removals.setdefault(old, []).append((number, kind, by))
-        if number in converts:
-            # d67b R6: a conversion rewords N.0 as every statement its file adds
+        if number in converts and number not in gone:
+            # d67b R6: a conversion rewords N.0 as every statement its file adds; b2 R3: a
+            # released ADR's file adds none, and its N.0 leaves `removed`
             removals.setdefault("%d.0" % number, []).append((number, "rewords", None))
     removed, reworded = {}, {}
     for old, items in removals.items():
@@ -507,27 +540,44 @@ def check_accept(state, parsed, rules=None, batch=()):
     return refusals
 
 
+def prose_text_refusals(number, text):
+    """Stage B fix 1 (B2): why `text` cannot be ADR `number`'s decision in prose, as
+    `accept` refuses one: an empty text, propose's placeholder line, a line that starts
+    `#`. One sentence each; empty when it can. `release` runs this check on each text."""
+    return _text_refusals(number, text)[0]
+
+
+def _text_refusals(number, text):
+    """([sentence], whether it stands alone) of `prose_text_refusals`: an empty text and the
+    placeholder line are the one refusal `accept` gives."""
+    from .format2 import PLACEHOLDER
+    text = text.strip()
+    if not text:
+        return ["ADR %d's `## Decision` is empty." % number], True
+    hint = re.compile(r"^%s\Z" % re.escape(PLACEHOLDER).replace(r"%d", r"[1-9][0-9]*"))
+    if hint.match(text):
+        return ["ADR %d's `## Decision` is still propose's placeholder line; write the "
+                "decision in its place." % number], True
+    # stage A fix 1 (N1): a line starting `#` would render as a heading of `DECISIONS.md`
+    heading = next((raw.rstrip() for raw in text.splitlines() if raw.startswith("#")), None)
+    if heading is not None:
+        return ["ADR %d's `## Decision` holds the line `%s`, which starts `#`; the headings "
+                "of DECISIONS.md are its structure, so a decision in prose holds no heading "
+                "line." % (number, heading)], False
+    return [], False
+
+
 def _prose_refusals(state, parsed, batch=()):
     """a1 R3: why the ADR in prose `parsed` cannot be accepted onto `state`: an empty
     `## Decision`, or one that is still propose's placeholder line; each ADR its `supersedes`
     names that no file holds, that holds operations, that an accepted ADR, one of the same
     batch among them, supersedes already, or that is not in force. Stage A fix 1 (N2): an ADR
     of `batch`, the same batch, is not in force; (N1) a line that starts `#` is refused."""
-    from .format2 import PLACEHOLDER
-    number, text = parsed.number, parsed.prose.strip()
-    if not text:
-        return ["ADR %d's `## Decision` is empty." % number]
-    hint = re.compile(r"^%s\Z" % re.escape(PLACEHOLDER).replace(r"%d", r"[1-9][0-9]*"))
-    if hint.match(text):
-        return ["ADR %d's `## Decision` is still propose's placeholder line; write the "
-                "decision in its place." % number]
-    refusals, by = [], superseded_by(state.adrs, state.events)
-    # stage A fix 1 (N1): a line starting `#` would render as a heading of `DECISIONS.md`
-    heading = next((raw.rstrip() for raw in text.splitlines() if raw.startswith("#")), None)
-    if heading is not None:
-        refusals.append("ADR %d's `## Decision` holds the line `%s`, which starts `#`; the "
-                        "headings of DECISIONS.md are its structure, so a decision in prose "
-                        "holds no heading line." % (number, heading))
+    number = parsed.number
+    refusals, alone = _text_refusals(number, parsed.prose)
+    if alone:
+        return refusals
+    by = superseded_by(state.adrs, state.events)
     for old in parsed.supersedes:
         said = "ADR %d supersedes ADR %d, which" % (number, old)
         if old in batch:
@@ -540,7 +590,7 @@ def _prose_refusals(state, parsed, batch=()):
                             "alone." % said)
         elif old in by:
             refusals.append("%s ADR %d supersedes already." % (said, by[old]))
-        elif old not in state.logged or state.status(old) != "accepted":
+        elif old not in state.logged or state.status(old) not in ("accepted", "imported"):
             refusals.append("%s is not in force." % said)
     return refusals
 
@@ -553,7 +603,8 @@ def lint(folder):
     one file across the folder and `proposed/`, a statement is added once; I4 a statement
     is removed at most once, by another ADR, after the accept line of the ADR that added it;
     d62 R3: a milestone is opened once and accepted once, after a line that opens it, with a
-    `log` below the accept line's number. A `status:` line is checked against the fold once the log and the files agree, and
+    `log` below the accept line's number. b2 R3: an ADR's digest in force may be that of its
+    one release line, from which its earlier lines are read no more. A `status:` line is checked against the fold once the log and the files agree, and
     `proposed` outside `proposed/` is a problem."""
     blanks = []
     try:
@@ -615,10 +666,23 @@ def _against_the_log(adrs, texts, events, broken):
     problems, lines, named = [], {}, set()
     for number, event in adr_events(events):
         lines.setdefault(event["adr"], []).append(number)
-    converts = converted(events)
+    converts, gone = converted(events), released(events)
     for number, at in sorted(lines.items()):
-        # d67b R6: the digest in force is the import line's until its convert line
-        found, in_force = _convert_lines(number, at, events, converts)
+        # d67b R6: the digest in force is the import line's until its convert line; b2 R3:
+        # the release line's from it on
+        freed = [line for line in at if events[line - 1]["event"] == RELEASE]
+        rest = [line for line in at if line not in freed]
+        found, in_force = _convert_lines(number, rest, events, converts) if rest \
+            else ([], None)
+        if freed:
+            more = _release_lines(number, rest, freed)
+            carried, was = events[freed[0] - 1].get("status"), status_before(events, freed[0])
+            if was is not None and carried != was:
+                # stage B fix 1 (N3): the line carries the status the fold read before it
+                more.append("%s:%d: the release line of ADR %d carries the status %s, and "
+                            "the fold reads %s just before it" % (LOG, freed[0], number,
+                                                                  carried, was))
+            found, in_force = found + more, None if more else freed[0]
         problems += found
         # s4a R9: each of these problems opens `log.jsonl:L:`, L the line it names
         named.update(int(problem.split(":")[1]) for problem in found)
@@ -632,6 +696,10 @@ def _against_the_log(adrs, texts, events, broken):
         elif number in converts and "%d.0" % number in adrs[number].adds:
             problems.append("ADR %d: %s:%d converts it, and its file still adds %d.0"
                             % (number, LOG, converts[number], number))
+        if number in adrs and number in gone and adrs[number].prose is None:
+            # b2 R3: a release line puts the ADR's decision in prose
+            problems.append("ADR %d: %s:%d releases it, and its file holds operations"
+                            % (number, LOG, gone[number][0]))
         if number in adrs and number in converts and adrs[number].removes:
             # d67b r1 B2b: a converted file removes nothing; `_removals` passes over this
             problems.append("ADR %d: %s:%d converts it, and its file removes %s"
@@ -647,6 +715,9 @@ def _against_the_log(adrs, texts, events, broken):
             continue
         if at in named:
             # s4a R9: a line `_convert_lines` names gets that one problem
+            continue
+        if event["event"] == RELEASE or at < gone.get(event["adr"], (0,))[0]:
+            # b2 R3: the file is the release line's; a line before it is read no more
             continue
         parsed = adrs.get(event["adr"])
         if event["event"] == "accept" and parsed is not None and \
@@ -668,6 +739,59 @@ def _against_the_log(adrs, texts, events, broken):
 
 def _numbered(numbers):
     return ", ".join("ADR %d" % n for n in sorted(numbers)) if numbers else "none"
+
+
+def status_before(events, at):
+    """Stage B fix 1 (N3): the status of the ADR of release line `at` (1-based) as the fold
+    read it just before the release, from the log's lines before `at` alone, since the
+    file holds the release's text now; release lines are passed over, as the verb reads
+    every status before it writes the first. None where the lines cannot tell: an ADR
+    imported with no statement, whose file decides it."""
+    number, lines = events[at - 1]["adr"], []
+    for line_at, event in adr_events(events[:at - 1]):
+        if event["event"] != RELEASE:
+            lines.append((line_at, event))
+    own = [event for _at, event in lines if event["adr"] == number]
+    kinds = {event["event"] for event in own}
+    if "reject" in kinds:
+        return "rejected"
+    if not own:
+        return None
+    rejected = {event["adr"] for _at, event in lines if event["event"] == "reject"}
+    added, gone = set(), set()
+    for _at, event in lines:
+        if event["adr"] not in rejected and event["event"] in ("accept", "import", CONVERT):
+            added.update(event.get("adds", ()))
+            gone.update(event.get("retires", ()))
+    live = added - gone
+    adds = set(own[-1].get("adds", ()))
+    if number in converted(events[:at - 1]):
+        # d67b R6: accepted while one of its statements is in force
+        return "accepted" if adds & live else "superseded"
+    if "import" in kinds:
+        if adds != {"%d.0" % number}:
+            return None
+        return "imported" if adds & live else "superseded"
+    if not adds:
+        # a1 R4: an ADR in prose is superseded once an accept line names it
+        named = {old for _at, event in lines if event["event"] == "accept"
+                 and event["adr"] not in rejected for old in event.get(SUPERSEDES, ())}
+        return "superseded" if number in named else "accepted"
+    return "accepted" if adds & live else "superseded"
+
+
+def _release_lines(number, rest, freed):
+    """b2 R3: I1 for ADR `number`'s release lines `freed`, beside its other digest lines
+    `rest`: one release line, after a line that accepts, imports or rejects the ADR, and
+    no line of the ADR after it."""
+    problems = ["%s:%d: a second release line for ADR %d, whose first is line %d"
+                % (LOG, extra, number, freed[0]) for extra in freed[1:]]
+    if not rest or rest[0] > freed[0]:
+        problems.append("%s:%d: a release line for ADR %d, and no accept, import or reject "
+                        "line of ADR %d comes before it" % (LOG, freed[0], number, number))
+    problems += ["%s:%d: a line for ADR %d after its release line %d"
+                 % (LOG, extra, number, freed[0]) for extra in rest if extra > freed[0]]
+    return problems
 
 
 def _convert_lines(number, at, events, converts):

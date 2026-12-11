@@ -8,6 +8,7 @@ a ledger here: `render`, `show`, `find` and `log`, and (packet d48) `propose`, `
 folder and lints it.
 """
 
+import argparse
 import collections
 import datetime
 import difflib
@@ -249,6 +250,49 @@ def problems_of(path, folder, cwd=None):
     return problems
 
 
+def first_difference(old, new):
+    """The 1-based number of the first line of `old` that `new` does not hold in its
+    place; one past the last line where `old` ends first."""
+    olds, news = old.split("\n"), new.split("\n")
+    return next((n for n, (a, b) in enumerate(zip(olds, news), 1) if a != b),
+                min(len(olds), len(news)) + 1)
+
+
+def stale_of(path):
+    """Stage B fix 1 (B1): the first difference `render --check` reports under I5, as
+    `NAME differs from its render, first at line L`: the live view `DECISIONS.md` against its render, then the
+    block of the file beside the ledger that holds one. None where both are fresh. A file
+    that holds no block is no difference: `render --check` names it, and it holds no text
+    of the ledger. The caller has linted the folder."""
+    from . import render
+    text = read_text(path)
+    state = adrlog.fold(folder_of(path))
+    view = live_view(text, state)
+    if text != view:
+        return "%s differs from its render, first at line %d" % (
+            display(path), first_difference(text, view))
+    target = os.path.join(os.path.dirname(path), render.TARGET)
+    if not os.path.isfile(target) or not render.holds_markers(read_text(target)):
+        return None
+    said = io.StringIO()
+    args = argparse.Namespace(check=True, lint=False, into=None, scope=None, ceiling=False,
+                              draft=None, fold_tails=False, agents_md=False, ledger=path)
+    if not render.render_block(args, View(text, state), path, said, io.StringIO()):
+        return None
+    name, start, seen = None, None, 0
+    for line in said.getvalue().split("\n"):
+        if start is not None and line[:1] in ("-", "+"):
+            return "%s differs from its render, first at line %d" % (name,
+                                                                     max(start, 1) + seen)
+        if line.startswith("--- "):
+            name, start = line[4:].split("\t")[0], None
+        elif line.startswith("@@ ") and name is not None:
+            start, seen = int(line.split()[1][1:].split(",")[0]), 0
+        elif start is not None:
+            seen += 1
+    return said.getvalue().split("\n")[0]
+
+
 def cmd_render(args, path, out, err):
     """R5, R6: the lint, then `DECISIONS.md` from the ADR folder, then the block as format 1
     writes it. A plain run holds the write lock; `--check` and `--lint` write nothing."""
@@ -361,8 +405,11 @@ AREA_LIMIT = 4096
 
 
 def imported_numbers(state):
-    """d66 R5: the numbers of the ADRs whose status is `imported`, in order."""
-    return [number for number in sorted(state.logged) if state.status(number) == "imported"]
+    """d66 R5: the numbers of the ADRs whose status is `imported`, in order. Stage B fix 1:
+    a released one is not among them, since its decision is in prose and it converts no
+    more."""
+    return [number for number in sorted(state.logged) if state.status(number) == "imported"
+            and number not in state.released]
 
 
 def imported_line(state):
@@ -1396,6 +1443,14 @@ def named_twice(numbers):
             if numbers.count(n) > 1]
 
 
+def released_sentence(number, state):
+    """b2 R5: why draft `number`, which holds operations, cannot enter the released ledger
+    `state`: the sentence names its first release line and `agentik spec propose`."""
+    return ("ADR %d holds operations, and this ledger was released at %s:%d, so it holds no "
+            "statement; write the statement with `agentik spec propose`."
+            % (number, adrlog.LOG, min(at for at, _e in state.released.values())))
+
+
 class Batch:
     """R5: the drafts `numbers` checked in turn, each against the state the ones before it
     leave. `items` [(number, draft path, text, Adr)]; `before` and `after` the states;
@@ -1437,6 +1492,10 @@ class Batch:
             if parsed.number != number or not name.startswith("%04d-" % number):
                 self.refusals.append("The draft %s must hold ADR %d and be named "
                                      "%04d-<slug>.md." % (display(draft), number, number))
+                continue
+            if state.released and parsed.prose is None:
+                # b2 R5: a released ledger holds no statement; agentik-spec takes them
+                self.refusals.append(released_sentence(number, state))
                 continue
             # stage A fix 1 (N2): an ADR of this batch is not in force yet
             found = adrlog.check_accept(state, parsed, rules, batch=set(numbers))
@@ -1825,6 +1884,10 @@ def cmd_reject(args, path, out, err):
         if number in state.adrs:
             raise Refusal("reject: ADR %d's number is held already by a file in the folder. "
                           "Nothing written." % number)
+        if state.released and parsed.prose is None:
+            # stage B fix 1 (N5): a rejected file is in the folder, which a released ledger
+            # keeps free of statements, as `accept` refuses one
+            raise Refusal("reject: %s Nothing written." % released_sentence(number, state))
         moved = adr.with_status(text, "rejected")
         event = adrlog.record("reject", parsed, moved, today(), source=reason)
         after = adrlog._fold(_with(state.adrs, number, adr.parse(moved)),
