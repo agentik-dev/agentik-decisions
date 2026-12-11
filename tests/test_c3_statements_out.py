@@ -409,3 +409,105 @@ class R2Verbs(Base):
         self.assertEqual(code, 2)
         self.assertIn("log: `1.1` is no ADR number N", err)
 
+
+
+class R3Fold(Base):
+    """R3: `read` reads past `adds` and `retires` on any line; the lint checks no statement
+    key, no statement owner and no conversion draft; `State.status` reads the five steps:
+    released, rejected, an import with an empty decision superseded, prose superseded when
+    named, else accepted."""
+
+    SHAPE = "prose"
+
+    def rewrite(self, number, **keys):
+        """Set `keys` on ADR `number`'s last line of the log."""
+        path = os.path.join(self.folder, adrlog.LOG)
+        with open(path, encoding="utf-8") as handle:
+            events = [json.loads(raw) for raw in handle]
+        at = max(i for i, event in enumerate(events) if event.get("adr") == number)
+        events[at].update(keys)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("".join(json.dumps(event) + "\n" for event in events))
+
+    def test_r3_read_passes_a_statement_key_of_any_type(self):
+        self.rewrite(9, adds="9.1", retires=3)
+        events = adrlog.read(os.path.join(self.folder, adrlog.LOG))
+        self.assertEqual(events[-1]["adds"], "9.1")
+        self.assertEqual(adrlog.lint(self.folder), [])
+
+    def test_r3_the_lint_reads_past_a_lines_statement_keys(self):
+        self.rewrite(9, adds=["9.1"], retires=["6.1"])
+        self.assertEqual(adrlog.lint(self.folder), [])
+        self.assertEqual(verb(self.ledger, "render")[0], 0)
+        self.assertEqual(verb(self.ledger, "render", "--check")[0], 0)
+
+    def test_r3_a_release_line_with_statement_keys_is_read(self):
+        self.append(line("release", 9, FILE9, status="accepted", source=SOURCE, adds=[],
+                         retires=["9.0"]))
+        self.assertEqual(adrlog.lint(self.folder), [])
+        self.assertEqual(self.statuses()[9], "accepted")
+
+    def test_r3_a_release_line_still_carries_no_supersedes(self):
+        self.append(line("release", 9, FILE9, status="accepted", source=SOURCE,
+                         supersedes=[6]))
+        self.assertEqual(adrlog.lint(self.folder), [
+            "log.jsonl:6: a release line carries no supersedes"])
+
+    def test_r3_a_proposed_draft_shares_no_number_with_an_imported_adr(self):
+        body = FILE7.replace("status: superseded", "status: imported")
+        with open(os.path.join(self.folder, "0007-decision-7.md"), "w",
+                  encoding="utf-8") as handle:
+            handle.write(body)
+        self.append(line("release", 7, body, status="imported", source=SOURCE))
+        self.assertEqual(adrlog.lint(self.folder), [])
+        with open(os.path.join(self.folder, "proposed", "0007-decision-7.md"), "w",
+                  encoding="utf-8") as handle:
+            handle.write(text(7, said(7), status="proposed"))
+        self.assertEqual(adrlog.lint(self.folder), [
+            "ADR 7: one number names 0007-decision-7.md, proposed/0007-decision-7.md"])
+
+    def test_r3_the_fold_holds_no_statement(self):
+        state = adrlog.State({}, [])
+        self.assertEqual((state.adrs, state.logged), ({}, {}))
+        for name in ("resolve", "_follow", "_listed", "_ids", "_removals"):
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(adrlog, name))
+
+
+class R3Converted(Base):
+    """R3: a convert line after an import is the digest in force, whatever either line's
+    statement keys hold; an import with an empty decision is superseded, and one in prose
+    is accepted until named."""
+
+    SHAPE = "coverage"
+
+    def keys(self, kind, **keys):
+        path = os.path.join(self.folder, adrlog.LOG)
+        with open(path, encoding="utf-8") as handle:
+            events = [json.loads(raw) for raw in handle]
+        for event in events:
+            if event.get("event") == kind:
+                event.update(keys)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("".join(json.dumps(event) + "\n" for event in events))
+
+    def test_r3_the_convert_lines_retires_are_read_past(self):
+        self.keys("convert", retires=[])
+        self.assertEqual(adrlog.lint(self.folder), [])
+        self.assertEqual(self.statuses(), {5: "superseded"})
+
+    def test_r3_the_import_lines_adds_are_read_past(self):
+        self.keys("import", adds=["5.0", "5.1"])
+        self.assertEqual(adrlog.lint(self.folder), [])
+        self.edit(5, "Why the queue", "Why the spool")
+        self.assertEqual(adrlog.lint(self.folder), [
+            "ADR 5: its file differs from the digest logged at log.jsonl:3"])
+
+    def test_r3_a_converted_adr_in_prose_is_accepted(self):
+        body = text(5, said(5), coverage=COVERAGE)
+        with open(os.path.join(self.folder, "0005-decision-5.md"), "w",
+                  encoding="utf-8") as handle:
+            handle.write(body)
+        self.keys("convert", digest=adr.digest(body))
+        self.assertEqual(self.statuses(), {5: "accepted"})
+        self.assertEqual(adrlog.lint(self.folder), [])
