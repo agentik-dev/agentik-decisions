@@ -160,6 +160,19 @@ class Own(Json, Hermetic):
         self.assertEqual({each["status"] for each in data["adrs"]},
                          {"accepted", "superseded"})
 
+    def test_r3_own_audit(self):
+        code, out, err = self.run_cli("audit", "--json")
+        self.assertEqual((code, err), (0, ""), out)
+        data = json.loads(out)
+        self.assertEqual(data["in_force"], 7)
+        # each but ADR 9, which the decision of an ADR in force cites, is a P5 candidate
+        self.assertEqual(sorted(row["number"] for row in data["candidates"]),
+                         [1, 2, 4, 5, 6, 7])
+        code, out, err = self.run_cli("audit")
+        self.assertTrue(out.startswith("audit: DECISIONS.md: 7 of 25 ADRs in force, 0 under "
+                                       "Every session;"), out)
+        self.assertIn("\nOther ADRs in force:\n1 A format-2 ledger is a generated live view",
+                      out)
 
 
 AUDIT = """\

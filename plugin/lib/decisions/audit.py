@@ -64,7 +64,7 @@ import os
 import re
 import subprocess
 
-from . import common, format2, render, trace
+from . import adrlog, common, format2, render, trace
 from .common import Refusal, git_top, keeps_crlf, on_disk, read_text
 from .ledger import (EVERY_SESSION, IN_FORCE, IN_FORCE_CAP, TREE_SESSION, amended, display,
                      final_parenthetical, format_of, is_tree, load)
@@ -456,7 +456,9 @@ def lines_of(text, crlf, pattern):
 
 def audit2(path, repos, missing, verbs):
     """c7 R2 (n272): `audit`'s view of the format-2 ledger at `path`, in format 1's shape,
-    over the ADRs with a statement in force. P1 counts those ADRs against the cap; P2, a
+    over the ADRs in force. c0 R3: those with a statement in force and each ADR in prose in
+    force (`adrlog.in_prose`), a released ledger's among them. P1 counts those ADRs against
+    the cap; P2, a
     statement amended three or more times; P3, an ADR's context, or an imported ADR's
     tail, that says it moved; P4, an imported ADR's tail longer than its `N.0`; P5, an ADR
     that no statement of another ADR in force and no tracked text file of the tree outside
@@ -476,7 +478,9 @@ def audit2(path, repos, missing, verbs):
     statements = collections.defaultdict(list)
     for ident in sorted(state.live, key=format2.ident_key):
         statements[state.live[ident][1]].append(ident)
-    numbers = sorted(statements)
+    # c0 R3: an ADR in prose in force counts too, so a released ledger's ADRs are its rows
+    prose = {n: parsed.prose for n, parsed in adrlog.in_prose(state)}
+    numbers = sorted(set(statements) | set(prose))
     area = {n: (state.adrs[n].area or "").casefold() for n in numbers}
     every = {n for n in numbers if area[n] == EVERY_SESSION.casefold()}
     tree = {n for n in numbers if area[n] == TREE_SESSION.casefold()}
@@ -492,8 +496,9 @@ def audit2(path, repos, missing, verbs):
     pattern = cites_pattern2(aliases, tag)
     cited = set()
     for n in numbers:
-        for ident in statements[n]:
-            cited |= cited_numbers(state.live[ident][0], pattern, TOKEN2) - {n}
+        for text_ in [state.live[ident][0] for ident in statements[n]] + \
+                ([prose[n]] if n in prose else []):
+            cited |= cited_numbers(text_, pattern, TOKEN2) - {n}
     ere = "(%s)([[:space:]]|$)%s" % ("|".join(
         ERE_SPECIAL.sub(r"\\\1", a) for a in sorted(set(aliases) | set(WORDS2))),
         "|@%s-[0-9]" % ERE_SPECIAL.sub(r"\\\1", tag) if tag else "")
@@ -524,8 +529,8 @@ def audit2(path, repos, missing, verbs):
             marks.append(("P6", "gone: " + ", ".join(lost)))
         row = {"number": n, "title": parsed.title, "area": parsed.area,
                "every_session": n in every, "tree": n in tree,
-               "bytes": every_b[n] if n in every else tree_b.get(n, 0) if n in tree
-               else others_b[n],
+               "bytes": (every_b[n] or (on_disk(prose[n] + "\n", crlf) if n in prose else 0))
+               if n in every else tree_b.get(n, 0) if n in tree else others_b[n],
                "marks": [{"mark": m, "lead": False, "evidence": e} for m, e in marks]}
         if row["every_session"]:
             every_rows.append(row)
