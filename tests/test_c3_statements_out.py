@@ -317,3 +317,57 @@ class Unchanged(Hermetic):
                 self.assertEqual(prints(root, shape), PINS[shape])
                 self.assertEqual(verb(os.path.join(root, "DECISIONS.md"), "render",
                                       "--check")[0], 0)
+
+
+STATEMENT = "`spoold` MUST log each refused job."
+REFUSAL = ("an ADR's `## Decision` is prose, and this line is a statement; write a statement "
+           "with `agentik spec propose`")
+
+
+class R1Refusal(Base):
+    """R1: `adr.parse` refuses a `## Decision` that holds a line in the form of an
+    operation, naming `agentik spec propose`; `propose` and `answer`'s left draft write the
+    prose placeholder."""
+
+    SHAPE = "prose"
+
+    def refused(self, decision, at):
+        with self.assertRaises(adr.Malformed) as caught:
+            adr.parse(text(11, decision, status="proposed"))
+        self.assertEqual((caught.exception.line, caught.exception.message), (at, REFUSAL))
+
+    def test_r1_a_statement_is_refused(self):
+        self.refused(["- 11.1 " + STATEMENT], 14)
+
+    def test_r1_a_retires_line_is_refused(self):
+        self.refused(["- retires 9.1"], 14)
+
+    def test_r1_both_forms_are_refused_at_the_first_statement(self):
+        self.refused(["Prose first.", "- 11.1 " + STATEMENT], 15)
+
+    def test_r1_accept_refuses_a_draft_with_a_statement_once(self):
+        with open(os.path.join(self.folder, "proposed", "0011-decision-11.md"), "w",
+                  encoding="utf-8") as handle:
+            handle.write(text(11, ["- 11.1 " + STATEMENT], status="proposed"))
+        code, out, err = verb(self.ledger, "accept", "11", "--source", SOURCE)
+        self.assertNotEqual(code, 0)
+        self.assertEqual((out + err).count("agentik spec propose"), 1, out + err)
+        self.assertIn(REFUSAL, out + err)
+
+    def test_r1_propose_writes_the_prose_placeholder(self):
+        from decisions import format2
+        code, out, err = verb(self.ledger, "propose", "--title", "Refused jobs", "--area",
+                              "Queue")
+        self.assertEqual(code, 0, out + err)
+        with open(os.path.join(self.folder, "proposed", "0010-refused-jobs.md"),
+                  encoding="utf-8") as handle:
+            self.assertIn("\n## Decision\n%s\n" % format2.PROSE_PLACEHOLDER, handle.read())
+        self.assertNotIn("released", out)
+
+    def test_r1_the_left_draft_holds_the_prose_placeholder(self):
+        from decisions import format2, format2_questions
+        left = format2_questions.left_text(text(11, said(11), status="proposed"), 11, "Yes")
+        self.assertIn("\n## Decision\n%s\n" % format2.PROSE_PLACEHOLDER, left)
+        self.assertEqual(adr.parse(left).prose, format2.PROSE_PLACEHOLDER)
+        self.assertIn(format2_questions.DRAFTED % "Yes", left)
+        self.assertNotIn("operations", format2_questions.DRAFTED)

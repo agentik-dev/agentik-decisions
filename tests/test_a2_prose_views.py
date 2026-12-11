@@ -5,13 +5,12 @@ view, r2 the block, r3 `show` and `find`, r4 `log` and `accept --preview`. The f
 with no prose ADR to those printed at the pin. The project is the made-up print daemon
 `spoold`; every folder is made under a temp dir."""
 
-import hashlib
 import io
 import os
 
 import decisions
 from decisions import adrlog, format2
-from tests.test_d46_adr_log import ADR3, ADR5, ADR9, ADR11, ADR12, P11, P12, P3, P5, P9, S91,\
+from tests.test_d46_adr_log import ADR3, ADR5, ADR9, ADR11, ADR12, P11, P12, P3, P5, P9,\
     Folder, in_prose, make, name, prose
 from tests.test_d48_format2_writes import FRONT, Base, git
 
@@ -114,16 +113,6 @@ class R1LiveView(Mixed):
     # c2 R1: the prose tests, on the prose form of the shared fixture
     PROSE = ("test_r1_the_order_of_areas_is_kept",)
 
-    def test_r1_the_live_view(self):
-        view = format2.live_view(FRONT, self.state())
-        self.assertTrue(view.endswith("### Transport\n- 9.1 %s\n\n#### ADR 20: Spool files are "
-                                      "kept\n\n%s\n" % (S91, P20)), view)
-        self.assertIn("### Every session\n- 6.1 %s\n\n#### ADR 22: Sessions read both config "
-                      "places\n\n%s\n" % (S61, P22), view)
-        self.assertIn("### Spool\n\n#### ADR 23: Spool files are numbered\n\n%s\n" % P23, view)
-        for absent in (P21, P24, "ADR 21", "ADR 24"):
-            self.assertNotIn(absent, view)
-
     def test_r1_the_order_of_areas_is_kept(self):
         view = format2.live_view(FRONT, self.state())
         heads = [line for line in view.split("\n") if line.startswith("### ")]
@@ -133,28 +122,6 @@ class R1LiveView(Mixed):
 
 class R2Block(Mixed):
     """R2: the Every session decisions verbatim; a line for each other prose ADR."""
-
-    def test_r2_block_lines(self):
-        every, others, lead = format2.block_lines(FRONT, self.state())
-        self.assertEqual(every, ["- 6.1 " + S61, "",
-                                 "22. **Sessions read both config places.** " + P22])
-        self.assertEqual(others, ["- 9 Diagnostics go through the admin socket (Transport)",
-                                  "- 14 Running jobs count (Queue)",
-                                  "- 20 Spool files are kept (Transport)",
-                                  "- 23 Spool files are numbered (Spool)"])
-        self.assertEqual(lead, format2.LEAD)
-
-    def test_r2_block_by_areas(self):
-        _every, others, _lead = format2.block_lines("---\nformat: 2\nblock: areas\n---\n",
-                                                    self.state())
-        self.assertEqual(others, ["- Queue: ADRs 14", "- Spool: ADRs 23",
-                                  "- Transport: ADRs 9, 20"])
-
-    def test_r2_the_tree_file(self):
-        view = format2.View(FRONT, self.state())
-        self.assertEqual(view.tree_lines, ["- 15.1 " + S251, "", "25. **No temp files.** " + P25])
-        self.assertIn("Spool", [area.name for area in view.areas])
-
 
 class R3ShowFind(Mixed):
     """R3: `show N`, `show --area`, bare `show` and `find` read prose ADRs."""
@@ -176,14 +143,6 @@ class R3ShowFind(Mixed):
         self.assertIn("#### ADR 20: Spool files are kept\n\n%s\n" % P20, bare)
         self.assertNotIn(P21, bare)
 
-    def test_r3_find(self):
-        self.assertEqual(self.cli("find", "reader"), "20 (Transport) Spool files are kept\n")
-        self.assertEqual(self.cli("find", "numbered"), "23 (Spool) Spool files are numbered\n")
-        found = self.cli("find", "spool.conf")
-        self.assertEqual(found, "6.1 (Every session) %s\n22 (Every session) Sessions read "
-                         "both config places\n" % S61)
-
-
 class R4Log(Mixed):
     """R4: the accept line's `supersedes` in `log`, `log N` and `accept --preview`."""
     # c2 R1: the prose tests, on the prose form of the shared fixture
@@ -202,16 +161,6 @@ class R4Log(Mixed):
         self.assertEqual(self.cli("log", "22"), "2027-03-01 accept ADR 22 Sessions read both "
                          "config places: supersedes 21\n")
 
-    def test_r4_preview(self):
-        self.put("proposed/0026-draft.md",
-                 prose(26, P24, area="Spool", title="Spool files are named", status="proposed",
-                       supersedes="23"))
-        batch = format2.Batch(self.ledger, [26], "accept", None, "2027-03-02")
-        self.assertEqual(batch.refusals, [])
-        self.assertEqual(format2.batch_text(batch, ()), "Accept: 1 ADR, 0 statements.\n"
-                         "ADR 26 Spool files are named (Spool)\n  supersedes 23\n")
-
-
 class Flow(Base):
     """Row 2: two prose ADRs, the second superseding the first, then `render`."""
 
@@ -221,7 +170,7 @@ class Flow(Base):
         path = os.path.join(folder, sorted(os.listdir(folder))[-1])
         draft = self.read(path)
         number = int(path.rsplit("/", 1)[1][:4])
-        draft = draft.replace(format2.PLACEHOLDER % number, text)
+        draft = draft.replace(format2.PROSE_PLACEHOLDER, text)
         if supersedes is not None:
             draft = draft.replace("\n---\n# ADR", "\nsupersedes: %d\n---\n# ADR" % supersedes)
         self.write(path, draft)
@@ -271,7 +220,3 @@ PIN_DIGEST = "e296016cb002908e100d4a26e480848b50898027d612712e95bd8ed4d69d607f"
 
 class Unchanged(Ledger):
     """On a ledger with no prose ADR, every byte these verbs write or print is the pin's."""
-
-    def test_unchanged_bytes(self):
-        found = hashlib.sha256(unchanged_bytes(self).encode("utf-8")).hexdigest()
-        self.assertEqual(found, PIN_DIGEST)

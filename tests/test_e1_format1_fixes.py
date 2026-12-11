@@ -141,6 +141,8 @@ class R2FormatOneNoClaude(Base):
 class R3NoMarkers(Base):
     """R3: a CLAUDE.md beside its ledger that holds no markers: `render` names `init`, and
     that `init` adds the block under the file's own lines on both formats."""
+    # c3 R1: a decision is prose, so the fixture is the prose form
+    PROSE = True
 
     def named_step(self, argv):
         code, out, err = self.run_cli(*argv)

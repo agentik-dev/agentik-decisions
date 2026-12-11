@@ -121,17 +121,6 @@ class Base(D64Base):
 class Statements(Base):
     """R3: statement N.0."""
 
-    def test_r3_n0_adds_nothing_else(self):
-        head = "---\nadr: 4\ntitle: T\nstatus: imported\narea: A\ndate: 2026-01-01\n---\n" \
-               "# ADR 4: T\n\n## Context\n\n## Decision\n%s\n\n## Consequences\n"
-        for lines in (("- 4.0 One.", "- 4.1 `x` MUST hold."), ("- 4.0 One.", "- retires 2.0")):
-            with self.assertRaises(adr.Malformed) as caught:
-                adr.parse(head % "\n".join(lines))
-            self.assertIn("4.0 adds no other statement", str(caught.exception))
-        parsed = adr.parse(head % "- 4.0 One (rewords 2.1) and (replaces 3.1)")
-        self.assertEqual((parsed.adds, parsed.removes),
-                         ({"4.0": "One (rewords 2.1) and (replaces 3.1)"}, {}))
-
 class Verb(Base):
     """R1: the verb, where it runs and what it refuses."""
 
@@ -321,26 +310,6 @@ class Log(Base):
             edit()
             lines = self.check(1)
             self.assertEqual(len(lines), 1, (name, lines))
-
-    def test_r3_accept_refuses_n0_and_takes_a_rewording(self):
-        self.build(claude=True)
-        self.imported()
-        draft = self.path("decisions", "proposed", "0009-limits-as-set.md")
-        os.makedirs(os.path.dirname(draft))
-        with open(draft, "w", encoding="utf-8") as handle:
-            handle.write(DRAFT % "- 9.0 `spoold` MUST read `spoold.conf`.")
-        said = self.refused("accept", "9", "--source", "s")
-        self.assertIn("9.0", said)
-        with open(draft, "w", encoding="utf-8") as handle:
-            handle.write(DRAFT % REWORDS)
-        code, out, err = self.run_cli("accept", "9", "--source", "s")
-        self.assertEqual(code, 0, out + err)
-        state = adrlog.fold(self.path("decisions"))
-        self.assertIn("9.1", state.live)
-        self.assertNotIn("2.0", state.live)
-        self.assertIn("\nstatus: superseded\n", self.adr_file(2))
-        self.check()
-
 
     def append(self, parts, text):
         with open(self.path(*parts), "a", encoding="utf-8") as handle:

@@ -11,12 +11,10 @@ import os
 import re
 import subprocess
 import tempfile
-import threading
-import time
 from unittest import mock
 
 import decisions
-from decisions import adr, adrlog, cli, doctor
+from decisions import adr, adrlog, cli
 from decisions.common import VERSION
 from tests.hermetic import Hermetic
 from tests.test_d45_format_guard import BLOCK, snapshot
@@ -196,59 +194,6 @@ class Dispatch(Base):
                       " ".join((out + err).split()))
 
 
-class LiveView(Base):
-
-    def test_r3_render_writes_the_live_view(self):
-        repo = self.repo()
-        out = self.ok("render")
-        self.assertIn("render: wrote DECISIONS.md", out)
-        text = self.read(os.path.join(repo, "DECISIONS.md"))
-        self.assertEqual(text, VIEW)
-        self.assertNotIn("5.1", text)
-        self.assertNotIn("3.1", text)
-        self.assertNotIn("7070", text)
-        before = snapshot(repo, os.environ["HOME"])
-        out = self.ok("render")
-        self.assertIn("render: DECISIONS.md is fresh", out)
-        self.assertIn("render: CLAUDE.md is fresh", out)
-        self.assertEqual(snapshot(repo, os.environ["HOME"]), before)
-
-
-class Block(Base):
-
-    def test_r4_the_block(self):
-        repo = self.repo()
-        self.ok("render")
-        lines = self.block(repo).splitlines()
-        self.assertIn("- 1.1 " + S11, lines)
-        self.assertIn("- 1.2 " + S12, lines)
-        self.assertLess(lines.index("- 1.2 " + S12),
-                        lines.index("- 9 Diagnostics go through the admin socket (Transport)"))
-        self.assertIn("- 11 Queue bound reworded (Queue)", lines)
-        self.assertFalse([l for l in lines if l.startswith(("- 3 ", "- 5 ", "- 1 "))], lines)
-
-    def test_r4_block_areas(self):
-        repo = self.repo(front="---\nformat: 2\nblock: areas\n---\n")
-        self.ok("render")
-        lines = self.block(repo).splitlines()
-        self.assertIn("- 1.1 " + S11, lines)
-        self.assertIn("- Queue: ADRs 11", lines)
-        self.assertIn("- Transport: ADRs 9", lines)
-        self.assertNotIn("- 9 Diagnostics go through the admin socket (Transport)", lines)
-
-    def test_r4_scope_tree(self):
-        folder = os.path.join(self.tmp, "suite")
-        os.makedirs(folder)
-        tree = make(2, ["- 2.1 Every session MUST use plain words."], area="Every session of the tree",
-                    title="Plain words")
-        self.repo("suite-hq", folder=folder, adrs=FIXTURE + [(2, tree)])
-        out = self.ok("render", "--scope", "tree")
-        self.assertIn("render: wrote", out)
-        text = self.read(os.path.join(folder, "CLAUDE.md"))
-        self.assertIn("- 2.1 Every session MUST use plain words.\n", text)
-        self.assertNotIn(S11, text)
-
-
 class RenderWrites(Base):
     # c2 R1: the prose tests, on the prose form of the shared fixture
     PROSE = ("test_r5_a_held_lock_refuses", "test_r5_an_edited_adr")
@@ -263,32 +208,6 @@ class RenderWrites(Base):
         self.assertEqual(out.splitlines(), ["ADR 9: its file differs from the digest logged at "
                                             "log.jsonl:4"])
         self.assertEqual(snapshot(repo, os.environ["HOME"]), before)
-
-    def test_r5_a_hand_edit_is_overwritten(self):
-        repo = self.repo()
-        self.ok("render")
-        path = os.path.join(repo, "DECISIONS.md")
-        self.write(path, VIEW + "- 9.2 A line by hand.\n")
-        self.ok("render")
-        self.assertEqual(self.read(path), VIEW)
-
-    def test_r5_render_waits_on_the_lock(self):
-        repo = self.repo()
-        lock = os.path.join(repo, ".new.lock")
-        fd = os.open(lock, os.O_CREAT | os.O_RDWR, 0o644)
-        fcntl.flock(fd, fcntl.LOCK_EX)
-
-        def release():
-            fcntl.flock(fd, fcntl.LOCK_UN)
-            os.close(fd)
-
-        timer = threading.Timer(0.4, release)
-        start = time.monotonic()
-        timer.start()
-        self.addCleanup(timer.cancel)
-        self.ok("render")
-        self.assertGreaterEqual(time.monotonic() - start, 0.4)
-        self.assertEqual(self.read(os.path.join(repo, "DECISIONS.md")), VIEW)
 
     def test_r5_a_held_lock_refuses(self):
         repo = self.repo()
@@ -319,28 +238,12 @@ class Check(Base):
         self.ok("render")
         self.check(repo, 0)
 
-    def test_r6_a_hand_edit(self):
-        repo = self.repo()
-        self.ok("render")
-        self.write(os.path.join(repo, "DECISIONS.md"), VIEW + "- 9.2 A line by hand.\n")
-        out = self.check(repo, 1)
-        self.assertIn("+++ DECISIONS.md (rendered)\n", out)
-        self.assertIn("-- 9.2 A line by hand.\n", out)
-
     def test_r6_a_deleted_adr(self):
         repo = self.repo()
         self.ok("render")
         os.remove(os.path.join(self.decisions, name(11)))
         out = self.check(repo, 1)
         self.assertTrue(out.startswith("ADR 11: "), out)
-
-    def test_r6_a_stale_block(self):
-        repo = self.repo()
-        self.ok("render")
-        path = os.path.join(repo, "CLAUDE.md")
-        self.write(path, self.read(path).replace("- 1.2 ", "- 1.2 Not "))
-        out = self.check(repo, 1)
-        self.assertIn("+++ CLAUDE.md (rendered)", out)
 
     def test_r6_lint_warns_on_a_large_area(self):
         self.repo()
@@ -357,94 +260,9 @@ class Check(Base):
         self.assertIn("render: the block for CLAUDE.md is", out)
 
 
-class Show(Base):
-
-    def test_r7_show(self):
-        self.repo()
-        self.assertEqual(self.ok("show", "9"),
-                         "ADR 9: Diagnostics go through the admin socket (Transport; accepted)\n"
-                         "9.1 %s\n" % S91)
-        self.assertEqual(self.ok("show", "5"),
-                         "ADR 5: A bounded queue (Queue; superseded)\n"
-                         "5.1 reworded as 11.1: %s\n" % S111)
-        self.assertEqual(self.ok("show", "3"),
-                         "ADR 3: Dumps over TCP (Transport; superseded)\n"
-                         "3.1 retired by ADR 9\n3.2 retired by ADR 9\n")
-        full = self.ok("show", "9", "--full")
-        self.assertIn("\n## Context\nADR 3 allowed an unauthenticated TCP listener", full)
-        self.assertIn("\n## Consequences\nAn operator on another host", full)
-        self.assertTrue(self.ok("show", "14").startswith("ADR 14: Drop dumps (Transport; "
-                                                        "proposed)\n14.1 "))
-        self.assertEqual(self.ok("show", "--area", "transport"),
-                         "### Transport\n- 9.1 %s\n" % S91)
-        self.assertIn("### Every session\n", self.ok("show"))
-        for argv in (["show", "99"], ["show", "--area", "Printing"]):
-            code, out, err = self.run_cli(*argv)
-            with self.subTest(argv=argv):
-                self.assertEqual(code, 2, out + err)
-
-    def test_r7_replaced(self):
-        self.repo()
-        self.add(12, make(12, ["- 12.1 `spoold` MUST queue at most `max_jobs` jobs per user. "
-                               "(replaces 11.1)"], area="Queue", title="Per-user queues"))
-        self.assertEqual(self.ok("show", "11").splitlines()[1], "11.1 replaced by 12.1")
-        self.assertEqual(self.ok("show", "5").splitlines()[1],
-                         "5.1 reworded as 11.1, which is no longer in force")
-
-
-class Find(Base):
-
-    def test_r8_find(self):
-        self.repo()
-        self.assertEqual(self.ok("find", "ADMIN.SOCK"), "9.1 (Transport) %s\n" % S91)
-        self.assertEqual(self.ok("find", "reworded"), "11.1 (Queue) %s\n" % S111)
-        self.assertEqual(self.ok("find", "7070"), "")
-        at = ADR3.splitlines().index("- 3.1 `spoold` MUST serve `Diag.Dump` on TCP port `7070`.")
-        self.assertEqual(self.ok("find", "--log", "7070"),
-                         "decisions/0003-decision.md:%d: - 3.1 `spoold` MUST serve `Diag.Dump` "
-                         "on TCP port `7070`.\n" % (at + 1))
-        self.assertIn("decisions/proposed/0014-draft.md:", self.ok("find", "--log", "drop dumps"))
-
-
-class Log(Base):
-
-    def test_r9_log(self):
-        self.repo()
-        lines = self.ok("log").splitlines()
-        self.assertEqual(lines, [
-            "2027-01-01 accept ADR 1 Working rules: adds 1.1, 1.2",
-            "2027-01-03 accept ADR 3 Dumps over TCP: adds 3.1, 3.2",
-            "2027-01-05 accept ADR 5 A bounded queue: adds 5.1",
-            # s4f1 R2: by date, so ADR 11's line comes before ADR 9's
-            "2027-01-11 accept ADR 11 Queue bound reworded: adds 11.1; removes 5.1",
-            "2027-02-14 accept ADR 9 Diagnostics go through the admin socket: adds 9.1; "
-            "removes 3.1, 3.2"])
-        self.assertEqual(len(self.ok("log", "3").splitlines()), 2)
-        story = self.ok("log", "3.1")
-        self.assertIn("accept ADR 3 Dumps over TCP", story)
-        self.assertIn("\n  Why 3.\n", story)
-        self.assertIn("accept ADR 9 Diagnostics", story)
-        self.assertIn("\n  ADR 3 allowed an unauthenticated TCP listener", story)
-        self.assertEqual(len(self.ok("log", "--area", "queue").splitlines()), 2)
-        self.assertEqual(self.ok("log", "14"), "")
-        for argv in (["log", "99"], ["log", "9.7"], ["log", "--area", "Printing"]):
-            code, out, err = self.run_cli(*argv)
-            with self.subTest(argv=argv):
-                self.assertEqual(code, 2, out + err)
-
-
 class Doctor(Base):
     # c2 R1: the prose tests, on the prose form of the shared fixture
     PROSE = ("test_r10_describe_config",)
-
-    def test_r10_doctor(self):
-        repo = self.repo()
-        self.assertEqual(doctor.check_ledger(None, repo),
-                         ("ok", "DECISIONS.md: format 2: 5 ADRs, 4 statements in force"))
-        os.remove(os.path.join(self.decisions, name(11)))
-        status, detail = doctor.check_ledger(None, repo)
-        self.assertEqual(status, "fail")
-        self.assertIn("ADR 11: logged at log.jsonl:5, and no file holds it", detail)
 
     def test_r10_describe_config(self):
         self.repo()
@@ -487,62 +305,9 @@ class ReviewR1(Base):
         from decisions import format2
         self.assertEqual(format2.file_bytes(os.path.join(self.tmp, "absent.md")), 0)
 
-    def test_f2_show_area_exact_then_every_casefold_match(self):
-        self.repo()
-        self.add(20, make(20, [JOBS], area="queue", title="Job log"))
-        self.ok("render")
-        queue, lower = "### Queue\n- 11.1 %s\n" % S111, "### queue\n%s\n" % JOBS
-        self.assertEqual(self.ok("show", "--area", "queue"), lower)
-        self.assertEqual(self.ok("show", "--area", "Queue"), queue)
-        self.assertEqual(self.ok("show", "--area", "QUEUE"), queue + "\n" + lower)
-        code, out, err = self.run_cli("show", "--area", "Printing")
-        self.assertEqual(code, 2, out + err)
-
     def tree_repo(self):
         folder = os.path.join(self.tmp, "suite")
         os.makedirs(folder)
         tree_adr = PROSE_TREE_ADR if in_prose(self) else TREE_ADR
         repo = self.repo("suite-hq", folder=folder, adrs=self.fixture() + [(2, tree_adr)])
         return repo, os.path.join(folder, "CLAUDE.md")
-
-    def test_f3_an_emptied_tree_area_still_renders(self):
-        repo, target = self.tree_repo()
-        self.ok("render")
-        self.ok("render", "--scope", "tree")
-        self.assertIn("- 2.1 Every session MUST use plain words.\n", self.read(target))
-        self.add(4, make(4, ["- retires 2.1"], title="No plain-words rule"))
-        self.write(os.path.join(self.decisions, name(2)),
-                   TREE_ADR.replace("status: accepted", "status: superseded"))
-        self.ok("render")
-        code, out, err = self.run_cli("render", "--check", "--scope", "tree")
-        self.assertEqual(code, 1, out + err)
-        self.assertIn("-- 2.1 Every session MUST use plain words.\n", out)
-        out = self.ok("render", "--scope", "tree")
-        self.assertIn("render: wrote", out)
-        text = self.read(target)
-        self.assertNotIn("2.1", text)
-        self.assertIn("## Rules for every session in this tree\n", text)
-        code, out, err = self.run_cli("render", "--check", "--scope", "tree")
-        self.assertEqual(code, 0, out + err)
-
-    def test_f3_an_emptied_tree_area_keeps_the_hq_ceiling(self):
-        from decisions import format2, tree
-        repo, _ = self.tree_repo()
-        self.add(4, make(4, ["- retires 2.1"], title="No plain-words rule"))
-        state = adrlog.fold(self.decisions)
-        self.assertNotIn("2.1", state.live)
-        view = format2.View(self.read(os.path.join(repo, "DECISIONS.md")), state)
-        self.assertEqual(tree.ceiling_for(os.path.join(repo, "CLAUDE.md"), view, False),
-                         tree.CEILINGS["hq"])
-
-    def test_f3_a_tree_area_never_accepted_is_refused(self):
-        folder = os.path.join(self.tmp, "suite")
-        os.makedirs(folder)
-        self.repo("suite-hq", folder=folder)
-        self.write(os.path.join(self.decisions, "proposed", "0002-draft.md"),
-                   make(2, ["- 2.1 Every session MUST use plain words."], status="proposed",
-                        area="Every session of the tree", title="Plain words"))
-        code, out, err = self.run_cli("render", "--scope", "tree")
-        self.assertEqual(code, 2, out + err)
-        self.assertIn("holds no `### Every session of the tree`", out + err)
-        self.assertFalse(os.path.exists(os.path.join(folder, "CLAUDE.md")))

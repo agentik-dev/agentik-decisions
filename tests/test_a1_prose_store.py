@@ -38,28 +38,6 @@ class R1Parse(Folder):
     def test_r1_an_empty_decision_is_prose(self):
         self.assertEqual(adr.parse(make(13, [])).prose, "")
 
-    def test_r1_operations_parse_as_today(self):
-        parsed = adr.parse(ADR3)
-        self.assertIsNone(parsed.prose)
-        self.assertEqual(list(parsed.adds), ["3.1", "3.2"])
-
-    def test_r1_both_forms_are_malformed_at_the_first_operation(self):
-        # line 14 is the first line of `## Decision`
-        for decision, line in (
-                (["Prose first.", "- 14.1 `spoold` MUST stop."], 15),
-                (["- 14.1 `spoold` MUST stop.", "Prose after."], 14),
-                (["Prose first.", "", "- retires 3.1"], 16),
-                (["Prose first.", "- 14.0 an imported sentence"], 15)):
-            with self.subTest(decision=decision):
-                message = self.malformed(make(14, decision), line)
-                self.assertIn(MIXED, message)
-                self.assertNotIn("agentik spec", message)
-
-    def test_r1_a_broken_operation_is_refused_as_today(self):
-        message = self.malformed(make(14, ["- retires 3.1 now"]), 14)
-        self.assertIn("not an operation", message)
-
-
 class R2Supersedes(Folder):
     """R2: the front-matter key `supersedes`."""
 
@@ -75,13 +53,6 @@ class R2Supersedes(Folder):
                     adr.parse(prose(20, P20, supersedes=value))
                 self.assertEqual(caught.exception.line, 7, str(caught.exception))
                 self.assertIn("supersedes", caught.exception.message)
-
-    def test_r2_an_adr_with_operations_holds_no_supersedes(self):
-        with self.assertRaises(adr.Malformed) as caught:
-            adr.parse(make(20, ["- 20.1 `spoold` MUST stop."], supersedes="12"))
-        self.assertEqual(caught.exception.line, 7, str(caught.exception))
-        self.assertIn("prose", caught.exception.message)
-
 
 class Ledger(Folder):
     """A folder of ADR 3 (operations), prose ADRs 13 and 15, 15 superseded by prose 16, and a
@@ -113,32 +84,9 @@ class R3Accept(Ledger):
             with self.subTest(text=text):
                 self.assertEqual(self.refusals(text), [])
 
-    def test_r3_one_refusal_each(self):
-        placeholder = format2.PLACEHOLDER % 20
-        for text, words in (
-                (make(20, []), "ADR 20's `## Decision` is empty"),
-                (prose(20, placeholder), "still propose's placeholder"),
-                (prose(20, P20, supersedes="40"), "ADR 40, which no file of the folder"),
-                (prose(20, P20, supersedes="3"), "ADR 3, which holds operations"),
-                (prose(20, P20, supersedes="15"), "ADR 15, which ADR 16 supersedes"),
-                (prose(20, P20, supersedes="17"), "ADR 17, which is not in force")):
-            with self.subTest(words=words):
-                refusals = self.refusals(text)
-                self.assertEqual(len(refusals), 1, refusals)
-                self.assertIn(words, refusals[0])
-                self.assertNotIn("adds no statement", refusals[0])
-
     def test_r3_a_placeholder_of_another_number(self):
         refusals = self.refusals(prose(20, format2.PLACEHOLDER % 7))
         self.assertEqual(len(refusals), 1, refusals)
-
-    def test_r3_the_accept_line_carries_supersedes(self):
-        line = adrlog.line(adrlog.record("accept", adr.parse(prose(20, P20, supersedes="13, 15")),
-                                         prose(20, P20, supersedes="13, 15"), "2027-03-01", "s"))
-        self.assertIn('"adds":[],"retires":[],"supersedes":[13,15],"source":"s"}', line)
-        plain = adrlog.record("accept", adr.parse(prose(20, P20)), prose(20, P20), "2027-03-01")
-        self.assertNotIn("supersedes", plain)
-
 
 class R4InForce(Ledger):
     """R4: a prose ADR is superseded when an accepted ADR's accept line names it."""
@@ -154,13 +102,6 @@ class R4InForce(Ledger):
         self.assertEqual([state.status(n) for n in (3, 13, 15, 16, 17)],
                          ["accepted", "accepted", "superseded", "accepted", "rejected"])
         self.assertEqual(adrlog.lint(self.folder), [])
-
-    def test_r4_an_adr_with_operations_keeps_todays_rule(self):
-        event = adrlog.record("accept", adr.parse(prose(20, P20)), prose(20, P20), "2027-03-01")
-        event["supersedes"] = [3]
-        self.put(name(20), prose(20, P20))
-        adrlog.append(os.path.join(self.folder, adrlog.LOG), event)
-        self.assertEqual(adrlog.fold(self.folder).status(3), "accepted")
 
     def test_r4_an_imported_adr_with_no_statement_stays_superseded(self):
         # the file `migrate` writes for a superseded entry: an empty decision, an import line
@@ -220,7 +161,7 @@ class Flow(Base):
         path = os.path.join(folder, sorted(os.listdir(folder))[-1])
         draft = self.read(path)
         number = adr._front_matter(draft.splitlines())[0]["adr"]
-        draft = draft.replace(format2.PLACEHOLDER % int(number), text)
+        draft = draft.replace(format2.PROSE_PLACEHOLDER, text)
         if supersedes is not None:
             draft = draft.replace("\n---\n# ADR", "\nsupersedes: %s\n---\n# ADR" % supersedes)
         self.write(path, draft)
@@ -250,11 +191,3 @@ class Flow(Base):
         said = self.refused(self.repo_, "accept", str(second), str(third), "--source", "s")
         self.assertIn("ADR %d supersedes ADR %d, which ADR %d supersedes already"
                       % (third, first, second), said)
-
-    def test_r3_cut_accepts_a_batch_with_a_prose_adr(self):
-        first = self.proposed("Spool files are kept", P13)
-        self.draft(5, make(5, ["- 5.1 `spoold` MUST keep at most `max_jobs` jobs queued."],
-                           status="proposed", area="Queue"))
-        out = self.ok("accept", "5", str(first), "--except", "5.1", "--source", "the owner")
-        self.assertIn("Recorded: ADR %d." % first, out)
-        self.assertIn("Not accepted: ADR 5", out)

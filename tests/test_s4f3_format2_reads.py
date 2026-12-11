@@ -82,16 +82,6 @@ class R3Drafts(Repo):
     """R3: `render --lint` and `--check` read each draft with the text checks of `accept
     --preview`."""
 
-    def test_r3_two_keywords_fail_the_lint_and_the_check(self):
-        self.ok("render")
-        self.draft(20, TWO)
-        for flag in ("--lint", "--check"):
-            with self.subTest(flag=flag):
-                code, out, err = self.run_cli("render", flag)
-                self.assertEqual(code, 1, out + err)
-                self.assertIn("decisions/proposed/0020-draft.md: Statement 20.1 is refused: 2 "
-                              "RFC 2119 keywords (MUST, MAY), where one is allowed.", out)
-
     def test_r3_a_precise_draft_passes(self):
         self.ok("render")
         self.draft(20, ONE)

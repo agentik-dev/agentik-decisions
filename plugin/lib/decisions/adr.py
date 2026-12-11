@@ -43,6 +43,9 @@ RETIRE = re.compile(r"^- retires ([^ ()]+)( \(unbuilt\))?$")
 IMPORTED = re.compile(r"^- ([0-9]+\.0) (.+)$")
 # a1 R1: a line in the form of an operation; a `## Decision` with none is prose
 OPERATION_FORM = re.compile(r"^- (?:[0-9]+\.[0-9]+ |retires )")
+# c3 R1: the refusal of a line in that form
+STATEMENT_REFUSAL = ("an ADR's `## Decision` is prose, and this line is a statement; write a "
+                     "statement with `agentik spec propose`")
 # N3: a `(rewords` or `(replaces` parenthetical, any case, left in a sentence by `ADD`.
 STRAY = re.compile(r"\((?:rewords|replaces)\b", re.IGNORECASE)
 # R3: `MUST NOT` and `SHOULD NOT` are one keyword each, tried before `MUST` and `SHOULD`.
@@ -149,31 +152,19 @@ def parse(text):
         raise Malformed(at + 1 if at is not None else len(lines),
                         "the heading must read %r, as the front matter says" % expected)
     sections, starts = _sections(lines, at + 1)
-    if _is_prose(lines, starts["Decision"]):
-        operations, prose = (), sections["Decision"]
-    elif SUPERSEDES in keys:
-        raise Malformed(lines_of[SUPERSEDES], "an ADR with operations holds no supersedes "
-                        "key; an ADR in prose supersedes an ADR in prose")
-    else:
-        operations, prose = _operations(int(keys["adr"]), lines, starts["Decision"]), None
+    _is_prose(lines, starts["Decision"])
     coverage = _coverage(lines, starts[COVERAGE]) if COVERAGE in starts else ()
-    return Adr(keys, sections, operations, coverage, prose)
+    return Adr(keys, sections, (), coverage, sections["Decision"])
 
 
 def _is_prose(lines, span):
     """a1 R1: True when no line of `## Decision`, its lines `span`, is in the form of an
-    operation; `Malformed` at the first such line when another non-blank line is not."""
-    first, other = None, False
+    operation. c3 R1: `Malformed` at the first such line, since a decision is prose and a
+    statement is agentik-spec's."""
     for index in range(*span):
-        raw = lines[index].rstrip()
-        if OPERATION_FORM.match(raw):
-            first = index if first is None else first
-        elif raw.strip():
-            other = True
-    if first is not None and other:
-        raise Malformed(first + 1, "an ADR's decision is all operations or all prose, and "
-                        "this `## Decision` holds both")
-    return first is None
+        if OPERATION_FORM.match(lines[index].rstrip()):
+            raise Malformed(index + 1, STATEMENT_REFUSAL)
+    return True
 
 
 def _front_matter(lines):

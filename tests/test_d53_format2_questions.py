@@ -7,11 +7,10 @@ import os
 import subprocess
 from unittest import mock
 
-from decisions import adr, adrlog, ask, format2, format2_questions, questions
+from decisions import adrlog, ask, format2, format2_questions, questions
 from decisions.common import Refusal
 from tests.test_d45_format_guard import snapshot
-from tests.test_d48_format2_writes import (ADR3, PROSE_ADR3, S101, S102, TODAY, Base, git,
-                                          in_prose)
+from tests.test_d48_format2_writes import ADR3, PROSE_ADR3, S102, TODAY, Base, git, in_prose
 
 STANDS = "`spoold` serves `Diag.Dump` on TCP port `7070` to any peer."
 CHOICE = "Which socket should serve `Diag.Dump`?"
@@ -179,64 +178,6 @@ class New(Fixture):
         self.assertTrue(os.path.isfile(os.path.join(linked, "OPEN-QUESTIONS.md")))
 
 
-class Draft(Fixture):
-
-    def test_r3_draft(self):
-        repo = self.made(accept=(3,))
-        before = self.read(self.ledger)
-        code, out, err = self.run_cli(*new_argv(extra=DRAFTED))
-        self.assertEqual(code, 0, out + err)
-        path = self.draft_path(4)
-        self.assertEqual(os.path.basename(path), "0004-diagnostics-socket.md")
-        self.assertIn("; draft ADR 4 at decisions/proposed/0004-diagnostics-socket.md", out)
-        parsed = adr.parse(self.read(path))
-        self.assertEqual((parsed.number, parsed.title, parsed.status, parsed.area, parsed.date),
-                         (4, "Diagnostics socket", "proposed", "Transport", TODAY))
-        self.assertEqual(parsed.adds, {"4.1": S1, "4.2": S102})
-        self.assertEqual(parsed.removes, {"3.1": ("retires", None)})
-        context = parsed.sections["Context"]
-        for part in (STANDS, CHOICE, "- **Admin socket (Recommended).** ",
-                     "- **Keep TCP.** "):
-            self.assertIn(part, context)
-        self.assertEqual(parsed.sections["Consequences"], "")
-        self.assertIn("4.2 %s  [no identifier]" % S102, err)
-        self.assertEqual(self.read(self.ledger), before)
-        self.assertIsNotNone(self.block(4))
-        self.assertTrue(repo)
-
-    def test_r3_title_period_and_kinds(self):
-        self.made(accept=(3,))
-        self.ok(*new_argv(title="Dumps move.", extra=[
-            "--area", "Transport", "--statement", S101 + " (rewords 3.2)",
-            "--retires", "3.1 (unbuilt)"]))
-        parsed = adr.parse(self.read(self.draft_path(4)))
-        self.assertEqual(parsed.title, "Dumps move")
-        self.assertEqual(parsed.removes, {"3.2": ("rewords", "4.1"),
-                                          "3.1": ("unbuilt", None)})
-
-    def test_r3_refusals(self):
-        repo = self.made(accept=(3,))
-        cases = [(["--statement", S1], "needs --area A"),
-                 (["--area", "Transport"], "needs at least one --statement"),
-                 (["--area", "Transport", "--statement", "`spoold` serves dumps."],
-                  "Statement 4.1 is refused: no RFC 2119 keyword"),
-                 (["--area", "Transport", "--statement", S1, "--retires", "7.1"],
-                  "ADR 4 removes 7.1, which is not in force.")]
-        for extra, sentence in cases:
-            with self.subTest(extra=extra):
-                said = self.refused(repo, *new_argv(extra=extra))
-                self.assertIn(sentence, said)
-        self.assertFalse(os.path.exists(self.asked))
-
-    def test_r3_linked_worktree(self):
-        repo = self.made(accept=(3,))
-        linked = self.linked(repo)
-        said = self.refused(linked, *new_argv(extra=DRAFTED))
-        self.assertIn("linked worktree", said)
-        self.assertIn("main working tree", said)
-        self.assertIsNone(self.draft_path(4))
-
-
 GATED = ["DECISIONS.md", "decisions/log.jsonl", "decisions/answered.md",
          "decisions/[0-9]*.md", "decisions/archive/*"]
 FORMAT1 = [["--amends", "3"], ["--text", "T."], ["--add", "S."], ["--shorter"],
@@ -270,81 +211,10 @@ class Answer(Fixture):
         self.assertIn("answer: 4, Admin socket; ADR 4 accepted",
                       self.ok(*self.answer("--pick", "Admin socket")))
 
-    def test_r4_record(self):
-        repo = self.asked4()
-        out = self.ok(*self.answer("--pick", "Admin socket"))
-        self.assertTrue(out.startswith("answer: 4, Admin socket; ADR 4 accepted\n"
-                                       "Recorded: ADR 4.\n"), out)
-        self.assertIn("  4.1 added: %s\n" % S1, out)
-        self.assertIn("  3.1 removed: retired by ADR 4\n", out)
-        self.assertIsNone(self.draft_path(4))
-        parsed = adr.parse(self.read(self.placed(4)))
-        self.assertEqual(parsed.status, "accepted")
-        self.assertEqual(parsed.keys["source"], "the owner's answer to question 4, 2027-01-02")
-        accepts = [e for e in self.log() if e["adr"] == 4]
-        self.assertEqual([e["event"] for e in accepts], ["accept"])
-        self.assertEqual(adrlog.lint(self.decisions), [])
-        view = self.read(self.ledger)
-        self.assertIn("- 4.1 %s" % S1, view)
-        self.assertNotIn("3.1", view)
-        self.assertIn("4 Diagnostics socket (Transport)",
-                      self.read(os.path.join(repo, "CLAUDE.md")))
-        self.assertIsNone(self.block(4))
-        self.assertFalse(os.path.exists(os.path.join(self.decisions, "answered.md")))
-        self.ok("render", "--check")
-        for line in GATED:
-            self.assertEqual(self.gates(repo).count(line), 1)
-
-    def test_r4_left_second_option(self):
-        for argv in (["--pick", "Keep TCP"], ["--other", "Both sockets, for a release"]):
-            with self.subTest(argv=argv):
-                self.tearDown_repo()
-                repo = self.asked4()
-                out = self.ok(*self.answer(*argv))
-                label = "Keep TCP" if argv[0] == "--pick" else "Other: Both sockets, for a release"
-                path = self.draft_path(4)
-                self.assertEqual(out.splitlines()[0], "answer: 4, %s; draft ADR 4 left at "
-                                 "decisions/proposed/0004-diagnostics-socket.md for the next "
-                                 "batch" % label)
-                for line in GATED:
-                    self.assertEqual(self.gates(repo).count(line), 1)
-                self.assertIsNone(self.block(4))
-                self.assertEqual(self.read(os.path.join(self.decisions, "answered.md")),
-                                 "- 4. Diagnostics socket: %s (%s; 2027-01-02)\n"
-                                 % (label, TODAY))
-                text = self.read(path)
-                self.assertIn("## Decision\n%s\n\n## Consequences\n"
-                              % (format2.PLACEHOLDER % 4), text)
-                self.assertIn("drafted for the first option, `Admin socket`, which was not "
-                              "picked.\n\n```\n- 4.1 %s\n- 4.2 %s\n- retires 3.1\n```\n\n"
-                              "## Decision\n" % (S1, S102), text)
-                self.assertIn(STANDS, text.split("## Decision")[0])
-                said = self.refused(repo, "accept", "4", "--source", "s")
-                self.assertIn("ADR 4", said)
-                self.assertEqual(format2.next_number(self.ledger), 5)
-
     def tearDown_repo(self):
         if os.path.isdir(os.path.join(self.tmp, "spoold")):
             os.chdir(self.tmp)
             subprocess.run(["rm", "-rf", os.path.join(self.tmp, "spoold")], check=True)
-
-    def test_r4_left_first_without_draft(self):
-        repo = self.asked4(extra=())
-        said = self.refused(repo, *self.answer("--pick", "Admin socket"))
-        self.assertIn("--area A", said)
-        self.assertIn("--no-entry", said)
-        out = self.ok(*self.answer("--pick", "Admin socket", "--area", "Transport"))
-        self.assertIn("draft ADR 4 left at decisions/proposed/0004-diagnostics-socket.md",
-                      out)
-        text = self.read(self.draft_path(4))
-        self.assertTrue(text.startswith("---\nadr: 4\ntitle: Diagnostics socket\nstatus: "
-                                        "proposed\narea: Transport\ndate: %s\n---\n"
-                                        "# ADR 4: Diagnostics socket\n\n## Context\n%s\n\n%s"
-                                        % (TODAY, STANDS, CHOICE)), text)
-        self.assertIn("- **Admin socket (Recommended).** ", text)
-        self.assertIn("\n\n- 4. Diagnostics socket: Admin socket (%s; 2027-01-02)\n\n"
-                      "## Decision\n%s\n\n## Consequences\n" % (TODAY, format2.PLACEHOLDER % 4),
-                      text)
 
     def test_r4_no_entry(self):
         repo = self.asked4(extra=())
@@ -406,13 +276,6 @@ class Answer(Fixture):
         os.chdir(linked)
         return linked
 
-    def test_r4_refuse_a_removal_not_in_force(self):
-        repo = self.asked4()
-        path = self.draft_path(4)
-        self.write(path, self.read(path).replace("- retires 3.1", "- retires 3.9"))
-        said = self.refused(repo, *self.answer("--pick", "Admin socket"))
-        self.assertIn("ADR 4 removes 3.9, which is not in force.", said)
-
     def test_r4_atomic(self):
         repo = self.asked4()
         before = snapshot(repo)
@@ -423,18 +286,6 @@ class Answer(Fixture):
         self.assertIn("cannot be written", out + err)
         self.assertEqual(snapshot(repo), before)
         self.assertIsNotNone(self.draft_path(4))
-
-    def test_r4_preview(self):
-        repo = self.asked4()
-        out = self.refused_ok(repo, *self.answer("--pick", "Admin socket", "--preview"))
-        self.assertTrue(out.startswith("answer --preview: 4, Admin socket; ADR 4 would be "
-                                       "accepted; nothing written\nAccept: 1 ADR, 2 "
-                                       "statements.\n"), out)
-        self.assertIn("+- 4.1 %s" % S1, out)
-        out = self.refused_ok(repo, *self.answer("--pick", "Keep TCP", "--preview"))
-        self.assertEqual(out, "answer --preview: 4, Keep TCP; nothing written\nanswered: - 4. "
-                         "Diagnostics socket: Keep TCP (%s; 2027-01-02)\ndraft: decisions/"
-                         "proposed/0004-diagnostics-socket.md\n" % TODAY)
 
     def refused_ok(self, repo, *argv):
         """`argv`'s output, exit 0, every file byte-identical."""

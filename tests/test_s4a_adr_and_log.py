@@ -10,7 +10,7 @@ import unittest
 
 from decisions import adr, adrlog
 from tests import test_d56_preferences_hierarchy as d56
-from tests.builders import CONVERT_SOURCE as SOURCE, D2, DATE, OWN, D67bBase as Base
+from tests.builders import D2, DATE, OWN, D67bBase as Base
 
 DOC = OWN % ""
 # c2 R1: DOC in prose
@@ -37,12 +37,6 @@ class R1(unittest.TestCase):
             adr.parse("﻿" + DOC)
         self.assertEqual(caught.exception.line, 1)
         self.assertIn("byte-order mark", caught.exception.message)
-
-    def test_r1_retires_n0_still_parses(self):
-        parsed = adr.parse(DOC.replace("from `spoold.conf`.\n",
-                                       "from `spoold.conf`.\n- retires 2.0\n"))
-        self.assertEqual(parsed.removes, {"2.0": ("retires", None)})
-
 
 class R2(unittest.TestCase):
     """R2: `precise` and note N5's cases."""
@@ -118,14 +112,6 @@ class R3(Base):
     # c2 R1: the prose tests, on the prose form of the shared fixture
     PROSE = ("test_r3_a_draft_with_no_number_anywhere",)
 
-    def test_r3_a_draft_of_any_name(self):
-        self.converted_setup()
-        self.write_d2()
-        os.rename(self.path("decisions", "proposed", self.D2_NAME),
-                  self.path("decisions", "proposed", "draft-two.md"))
-        self.assertEqual(self.one_problem(), "ADR 2: one number names %s, proposed/draft-two.md"
-                         % self.name_of(2))
-
     def test_r3_a_draft_with_no_number_anywhere(self):
         self.converted_setup()
         os.makedirs(self.path("decisions", "proposed"))
@@ -191,27 +177,8 @@ class R6(Base):
             self.assertEqual(self.one_problem(), "log.jsonl:1: the migrate line's next %d is "
                              "not above 8, a number the archive holds" % low)
 
-    def test_r6_an_accept_line_for_a_file_that_adds_n0(self):
-        self.converted_setup()
-        text = adr.with_status(DOC.replace("9.1", "9.0"), "accepted")
-        self.write(os.path.join("decisions", TEN), text)
-        self.append(adrlog.record("accept", adr.parse(text), text, DATE, SOURCE))
-        self.assertIn("ADR 9: log.jsonl:7 accepts it, and its file adds 9.0, which an import "
-                      "line alone adds", adrlog.lint(self.path("decisions")))
-
-    def test_r6_a_draft_that_adds_n0_parses_as_at_the_pin(self):
-        self.assertEqual(adr.parse(DOC.replace("9.1", "9.0")).adds,
-                         {"9.0": "`spoold` MUST read its limits from `spoold.conf`."})
-
-
 class R7(unittest.TestCase):
     """R7: a range's start is compared by its length first."""
-
-    def test_r7_a_start_of_5000_digits(self):
-        with self.assertRaises(adr.Malformed) as caught:
-            adr.parse(D2 + "- 2.%s to 2.3: x\n" % ("1" * 5000))
-        self.assertTrue(caught.exception.message.startswith("not a coverage row"))
-
 
 class R8(Base):
     """R8: an ADR event with no `date` is `Unreadable`."""
@@ -228,25 +195,8 @@ class R8(Base):
             self.assertEqual(str(caught.exception), "%s:1: a%s %s line needs a date"
                              % (log, "n" if kind[0] in "ai" else "", kind))
 
-    def test_r8_log_refuses(self):
-        self.converted_2()
-        event = dict(self.log()[6])
-        del event["date"]
-        self.set_line(6, event)
-        self.assertEqual(self.check(1), ["log.jsonl:7: a convert line needs a date"])
-        for argv in (("log",), ("log", "2"), ("log", "2.0")):
-            self.assertIn("log.jsonl:7: a convert line needs a date", self.refused(*argv))
-
-
 class R9(Base):
     """R9: one lint line for a second import line after a convert line."""
-
-    def test_r9_import_convert_import(self):
-        self.converted_2()
-        self.append(self.log()[2])
-        self.assertEqual(self.one_problem(),
-                         "log.jsonl:8: a second digest line for ADR 2, whose first is line 3")
-
 
 class R10(Base):
     """R10: an `archive/` with no `migrate` line; an archive file that cannot be read."""

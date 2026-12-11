@@ -171,6 +171,8 @@ THIRTEEN = "# Design axes\n\nToo many.\n\n" + "".join(axis(n) for n in range(1, 
 
 
 class Prefs(Fixture):
+    # c3 R1: a decision is prose, so the fixture is the prose form
+    PROSE = True
 
     def place(self, ledger, text):
         """`text` written as `preferences/axes.md` beside `ledger`; its path."""

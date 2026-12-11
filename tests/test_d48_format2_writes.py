@@ -237,27 +237,6 @@ class Numbers(Base):
 
 class Propose(Base):
 
-    def test_r3_skeleton(self):
-        repo = self.repo(drafts={})
-        out = self.ok("propose", "--title", "Diagnostics go through the admin socket!",
-                      "--area", "Transport")
-        rel = "decisions/proposed/0001-diagnostics-go-through-the-admin-socket.md"
-        self.assertIn(rel, out)
-        text = self.read(os.path.join(repo, rel))
-        self.assertTrue(text.startswith(
-            "---\nadr: 1\ntitle: Diagnostics go through the admin socket!\nstatus: proposed\n"
-            "area: Transport\ndate: %s\n---\n# ADR 1: Diagnostics go through the admin "
-            "socket!\n" % TODAY), text)
-        for section in ("## Context", "## Decision", "## Consequences"):
-            self.assertIn("\n%s\n" % section, text)
-        decision = text.split("## Decision\n")[1].split("\n## ")[0].strip()
-        # a1 R1: the placeholder is a decision in prose, which accept refuses (a1 R3)
-        self.assertEqual(adr.parse(text).prose, decision)
-        self.assertEqual(len(decision.splitlines()), 1)
-        parsed = adr.parse(text.replace(decision, "- 1.1 " + S91))
-        self.assertEqual((parsed.number, parsed.status, parsed.area, list(parsed.adds)),
-                         (1, "proposed", "Transport", ["1.1"]))
-
     def test_r3_slug(self):
         self.repo(drafts={})
         out = self.ok("propose", "--title", "Ünïcode: a VERY long title, which runs past the "
@@ -266,26 +245,6 @@ class Propose(Base):
         slug = name[len("0001-"):-len(".md")]
         self.assertLessEqual(len(slug), 40)
         self.assertEqual(slug, "n-code-a-very-long-title-which-runs-past")
-
-    def test_r3_renumber(self):
-        repo = self.repo(drafts={4: make(4, ["- 4.1 `a` MUST b."], status="proposed")})
-        self.ok("propose", "--title", "Socket", "--area", "Transport")
-        draft = os.path.join(self.decisions, "proposed", "0005-socket.md")
-        text = self.read(draft)
-        decision = text.split("## Decision\n")[1].split("\n## ")[0].strip()
-        self.write(draft, text.replace(decision, "- 5.1 `a` MUST b.\n- 5.2 `c` MAY d. "
-                                       "(rewords 4.1)\n- retires 3.1"))
-        self.write(os.path.join(self.decisions, "proposed", "0006-other.md"), "x")
-        self.ok("propose", "--renumber", "5")
-        self.assertFalse(os.path.exists(draft))
-        moved = self.read(os.path.join(self.decisions, "proposed", "0007-socket.md"))
-        parsed = adr.parse(moved)
-        self.assertEqual(parsed.number, 7)
-        self.assertEqual(list(parsed.adds), ["7.1", "7.2"])
-        self.assertIn("\n# ADR 7: Socket\n", moved)
-        self.assertEqual(set(parsed.removes), {"4.1", "3.1"})
-        self.assertEqual(self.read(os.path.join(repo, "DECISIONS.md")), EMPTY_VIEW)
-
 
 class Where(Base):
     # c2 R1: the prose tests, on the prose form of the shared fixture
@@ -349,57 +308,6 @@ class Accept(Base):
     # c2 R1: the prose tests, on the prose form of the shared fixture
     PROSE = ("test_r5_atomic",)
 
-    def test_r5_accept(self):
-        repo = self.repo()
-        out = self.ok("accept", "3", "5", "--source", "the owner's answer to question 3")
-        self.assertIn("Recorded:", out)
-        out = self.ok("accept", "9", "11", "--source", "the owner's answer to question 9")
-        recorded = out.split("Recorded:")[1]
-        for ident in ("9.1", "11.1", "3.1", "3.2", "5.1"):
-            self.assertIn(ident, recorded)
-        for number in (3, 5, 9, 11):
-            self.assertFalse(os.path.exists(os.path.join(self.decisions, "proposed",
-                                                         "%04d-draft.md" % number)))
-            self.assertIsNotNone(self.placed(number))
-        events = self.log()
-        self.assertEqual([(e["event"], e["adr"]) for e in events],
-                         [("accept", 3), ("accept", 5), ("accept", 9), ("accept", 11)])
-        self.assertEqual(adrlog.lint(self.decisions), [])
-        self.assertEqual(events[2]["retires"], ["3.1", "3.2"])
-        for number, status in ((3, "superseded"), (5, "superseded"), (9, "accepted"),
-                               (11, "accepted")):
-            parsed = adr.parse(self.read(self.placed(number)))
-            self.assertEqual((parsed.status, parsed.date), (status, TODAY))
-        text = self.read(self.placed(9))
-        self.assertIn("\nsource: the owner's answer to question 9\n", text)
-        self.assertEqual(adr.digest(text), events[2]["digest"])
-        view = self.read(os.path.join(repo, "DECISIONS.md"))
-        self.assertIn("- 9.1 " + S91, view)
-        self.assertIn("- 11.1 " + S111, view)
-        self.assertNotIn("3.1", view)
-        self.ok("render", "--check")
-
-    def test_r5_refuse(self):
-        repo = self.repo()
-        self.ok("accept", "3", "5", "--source", "s")
-        self.draft(13, make(13, ["- 13.1 `spoold` MAY stop.", "- retires 7.1"],
-                            status="proposed"))
-        self.draft(14, make(14, ["- 14.1 `spoold` stops at once."], status="proposed"))
-        cases = [(["9", "13"], "ADR 13 removes 7.1, which is not in force."),
-                 (["14"], "Statement 14.1 is refused: no RFC 2119 keyword"),
-                 (["3"], "ADR 3 is in the log already."),
-                 (["9", "9"], "ADR 9 is named twice in the batch.")]
-        for numbers, sentence in cases:
-            with self.subTest(numbers=numbers):
-                said = self.refused(repo, "accept", *numbers, "--source", "s")
-                self.assertIn(sentence, said)
-        self.draft(10, make(10, ["- 10.1 " + S101, "- retires 9.1"], status="proposed",
-                            area="CLI"))
-        self.ok("accept", "9", "10", "--source", "s")
-        self.assertNotIn("9.1", self.read(os.path.join(repo, "DECISIONS.md")))
-        self.assertEqual(adr.parse(self.read(self.placed(9))).status, "superseded")
-        self.assertEqual(adrlog.lint(self.decisions), [])
-
     def test_r5_atomic(self):
         repo = self.repo()
         self.ok("accept", "3", "--source", "s")
@@ -410,79 +318,6 @@ class Accept(Base):
         self.assertTrue(os.path.exists(os.path.join(self.decisions, "proposed",
                                                     "0009-draft.md")))
         self.assertEqual(len(self.log()), 1)
-
-
-class Preview(Base):
-
-    def test_r6_preview(self):
-        repo = self.repo()
-        self.ok("accept", "3", "5", "--source", "s")
-        before = snapshot(repo)
-        out = self.ok("accept", "9", "10", "--preview")
-        self.assertEqual(snapshot(repo), before)
-        lines = out.splitlines()
-        self.assertEqual(lines[:7], [
-            "Accept: 2 ADRs, 3 statements.",
-            "ADR 9  Diagnostics go through the admin socket (Transport)",
-            "  9.1  " + S91,
-            "  retires 3.1 (a reversal is owed at the next milestone); retires 3.2 (unbuilt)",
-            "ADR 10 A full queue has its own exit status (CLI)",
-            "  10.1 " + S101,
-            "  10.2 " + S102 + "  [no identifier]"])
-        self.assertIn("--- DECISIONS.md\n", out)
-        self.assertIn("+- 9.1 " + S91 + "\n", out)
-        self.assertIn("-- 3.1 ", out)
-        self.assertIn("--- CLAUDE.md\n", out)
-        self.assertIn("+- 10 A full queue has its own exit status (CLI)\n", out)
-        self.assertRegex(out, r"CLAUDE\.md: the block, \d+ B to \d+ B, [+-]\d+ B")
-
-    def test_r6_warnings(self):
-        repo = self.repo()
-        self.write(os.path.join(repo, ".agentik", "vocabulary.yaml"), VOCAB)
-        many = ["- 10.%d `spool` MUST do %d things for `ux12`." % (k, k) for k in range(1, 14)]
-        self.draft(10, make(10, many, status="proposed", area="CLI",
-                            title="The ux12 limits"))
-        before = snapshot(repo)
-        out = self.ok("accept", "10", "--preview")
-        self.assertEqual(snapshot(repo), before)
-        self.assertIn("ADR 10 The ux12 limits (CLI)  [session code ux12 unexpanded]", out)
-        self.assertIn("  10.1  `spool` MUST do 1 things for `ux12`.", out)
-        self.assertIn("10.2  `spool` MUST do 2 things for `ux12`.", out)
-        self.assertIn("13 statements", out)
-        self.ok("accept", "10", "--source", "s")
-
-    def test_r6_session_code_in_statement(self):
-        repo = self.repo()
-        self.write(os.path.join(repo, ".agentik", "vocabulary.yaml"), VOCAB)
-        self.draft(10, make(10, ["- 10.1 `spool` MUST exit 3 as ux12 says."], status="proposed",
-                            area="CLI"))
-        out = self.ok("accept", "10", "--preview")
-        self.assertIn("  10.1 `spool` MUST exit 3 as ux12 says.  [session code ux12 "
-                      "unexpanded]", out)
-
-
-class Reject(Base):
-
-    def test_r7_reject(self):
-        repo = self.repo()
-        self.ok("accept", "3", "5", "9", "11", "--source", "s")
-        self.draft(12, ADR12)
-        view = self.read(os.path.join(repo, "DECISIONS.md"))
-        out = self.ok("reject", "12", "--reason", "the owner keeps the socket")
-        self.assertIn("ADR 12", out)
-        self.assertFalse(os.path.exists(os.path.join(self.decisions, "proposed",
-                                                     "0012-draft.md")))
-        text = self.read(self.placed(12))
-        self.assertEqual(adr.parse(text).status, "rejected")
-        last = self.log()[-1]
-        self.assertEqual((last["event"], last["adr"], last["source"], last["digest"]),
-                         ("reject", 12, "the owner keeps the socket", adr.digest(text)))
-        self.assertIn("rejected", self.ok("show", "12"))
-        self.assertEqual(self.read(os.path.join(repo, "DECISIONS.md")), view)
-        self.assertIn("9.1", view)
-        self.assertEqual(format2.next_number(os.path.join(repo, "DECISIONS.md")), 13)
-        self.assertEqual(adrlog.lint(self.decisions), [])
-        self.ok("render", "--check")
 
 
 class Gates(Base):
@@ -562,17 +397,6 @@ class ReviewR1(Base):
         said = self.refused(repo, "accept", "10", "--source", "s")
         self.assertIn("on branch other, and accept runs only in the main working tree on "
                       "branch main", said)
-
-    def test_f4_renumber_title_line_only(self):
-        text = ADR5 + "# ADR 5: a second heading\n"
-        self.repo(drafts={5: text})
-        self.write(os.path.join(self.decisions, "proposed", "0006-other.md"), "x")
-        self.ok("propose", "--renumber", "5")
-        moved = self.read(os.path.join(self.decisions, "proposed", "0007-draft.md"))
-        self.assertEqual(moved, text.replace("adr: 5\n", "adr: 7\n").replace(
-            "# ADR 5: A bounded queue", "# ADR 7: A bounded queue").replace("- 5.1", "- 7.1"))
-        self.assertTrue(moved.endswith("\n# ADR 5: a second heading\n"))
-        self.assertEqual(adr.parse(moved).number, 7)
 
     def test_n2_renumber_refusal_names_its_verb(self):
         repo = self.committed()

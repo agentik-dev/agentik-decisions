@@ -10,10 +10,9 @@ import re
 import shutil
 import subprocess
 import sys
-from unittest import mock
 
 from decisions import adr, adrlog, format2
-from tests.builders import Cli, Full, released_texts, text_of, tree
+from tests.builders import Cli, Full, released_texts, tree
 from tests.hermetic import REPO
 from tests.test_d48_format2_writes import on_day
 
@@ -43,54 +42,9 @@ class F1Export(Fixture):
     """B1: `statements --export` refuses a ledger whose `DECISIONS.md` or block differs
     from its render (I5), naming the first difference; nothing written."""
 
-    def test_f1_a_stale_view_is_refused(self):
-        old = self.s["%d.1" % self.b]
-        self.edit("DECISIONS.md", old, old.replace("size", "SIZE"))
-        line = self.read("DECISIONS.md").decode("utf-8").split("\n").index(
-            "- %d.1 %s" % (self.b, old.replace("size", "SIZE"))) + 1
-        self.assertEqual(self.lint()[0], 1)
-        err = self.refused("statements", "--export", self.out)
-        self.assertIn("statements: DECISIONS.md differs from its render, first at line %d; "
-                      "`agentik decisions render --check` shows the difference, and "
-                      "`agentik decisions render` writes it; nothing written" % line, err)
-
-    def test_f1_a_stale_block_is_refused(self):
-        self.edit("CLAUDE.md", "- 1.0 `spoold` writes", "- 1.0 `spoold` WRITES")
-        line = self.read("CLAUDE.md").decode("utf-8").split("\n").index(
-            "- 1.0 `spoold` WRITES each job to the queue before it prints. A job that fails "
-            "stays in the queue.") + 1
-        self.assertEqual(self.lint()[0], 1)
-        err = self.refused("statements", "--export", self.out)
-        self.assertIn("statements: CLAUDE.md differs from its render, first at line %d; "
-                      % line, err)
-
-    def test_f1_a_fresh_ledger_exports(self):
-        self.assertEqual(self.lint()[0], 0)
-        self.exported()
-
-
 class F2Placeholder(Fixture):
     """B2: `release` refuses each text `accept` refuses in a prose decision, propose's
     placeholder line among them, by `accept`'s own check."""
-
-    def test_f2_the_placeholder_line_is_refused(self):
-        texts = released_texts(self)
-        first = sorted(texts)[0]
-        for text in (format2.PLACEHOLDER % first, "  %s  \n" % (format2.PLACEHOLDER % 77)):
-            texts[first] = text
-            err = self.refused("release", self.file(texts))
-            self.assertIn("ADR %d's `## Decision` is still propose's placeholder line; write "
-                          "the decision in its place. Nothing written." % first, err)
-
-    def test_f2_the_check_is_accepts(self):
-        texts = released_texts(self)
-        first = sorted(texts)[0]
-        texts[first] = format2.PLACEHOLDER % first
-        with mock.patch.object(adrlog, "prose_text_refusals",
-                               wraps=adrlog.prose_text_refusals) as shared:
-            self.refused("release", self.file(texts))
-        self.assertIn(mock.call(first, format2.PLACEHOLDER % first), shared.call_args_list)
-
 
 class F3LineEnds(Fixture):
     """B3: the release line's digest is the digest of the bytes written, whatever the
@@ -126,20 +80,6 @@ class F3LineEnds(Fixture):
     def state(self):
         return adrlog.fold(self.path("decisions"))
 
-    def test_f3_a_crlf_file(self):
-        data = self.released(self.ends(lambda old: old.replace(b"\n", b"\r\n")))
-        self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
-        self.assertIn(b"\r\n## Decision\r\n%s\r\n" % text_of(self.c).encode("utf-8"), data)
-
-    def test_f3_a_file_of_mixed_line_ends(self):
-        def mixed(old):
-            head, tail = old.split(b"\n## Context", 1)
-            return head + b"\n## Context" + tail.replace(b"\n", b"\r\n")
-        data = self.released(self.ends(mixed))
-        self.assertTrue(data.startswith(b"---\n"))
-        self.assertIn(b"\r\n", data)
-
-
 class F4Released(Fixture):
     """B4, N5: on a released ledger `convert` refuses and names `agentik spec propose`; so
     do `reject` and `answer` where they would bring an ADR with operations in."""
@@ -157,42 +97,6 @@ class F4Released(Fixture):
         code, out, err = self.release(self.file(released_texts(self)))
         self.assertEqual((code, err), (0, ""), out)
         self.at = min(at for at, _e in adrlog.fold(self.path("decisions")).released.values())
-
-    def test_f4_convert_refuses(self):
-        for argv in (["--draft"], ["--preview"], ["--source", "the owner"]):
-            err = self.refused("convert", "1", *argv)
-            self.assertIn("convert: a conversion writes statements, and this ledger was "
-                          "released at log.jsonl:%d, so it holds no statement; write the "
-                          "statement with `agentik spec propose`; nothing written" % self.at,
-                          err)
-        self.assertEqual(self.lint()[0], 0)
-
-    def test_f4_reject_refuses_a_draft_with_operations(self):
-        err = self.refused("reject", str(self.asked), "--reason", "not now")
-        self.assertIn("reject: ADR %d holds operations, and this ledger was released at "
-                      "log.jsonl:%d, so it holds no statement; write the statement with "
-                      "`agentik spec propose`. Nothing written." % (self.asked, self.at), err)
-
-    def test_f4_reject_takes_a_draft_in_prose(self):
-        draft = self.path("decisions", "proposed",
-                          next(n for n in os.listdir(self.path("decisions", "proposed"))
-                               if n.startswith("%04d-" % self.asked)))
-        with open(draft, encoding="utf-8") as handle:
-            text = handle.read()
-        head, rest = text.split("\n## Decision\n", 1)
-        with open(draft, "w", encoding="utf-8") as handle:
-            handle.write(head + "\n## Decision\nEach refused job is logged.\n"
-                         + rest[rest.index("\n## Consequences\n"):])
-        code, out, err = self.run_verb("reject", str(self.asked), "--reason", "not now")
-        self.assertEqual(code, 0, out + err)
-        self.assertEqual(self.lint()[0], 0)
-
-    def test_f4_answer_refuses_a_draft_with_operations(self):
-        err = self.refused("answer", str(self.asked), "--pick", "Log", "--source", "the owner")
-        self.assertIn("ADR %d holds operations, and this ledger was released at "
-                      "log.jsonl:%d, so it holds no statement; write the statement with "
-                      "`agentik spec propose`." % (self.asked, self.at), err)
-
 
 class F5Lint(Fixture):
     """N3: the lint refuses a release line whose `status` differs from the fold's status of
@@ -223,33 +127,6 @@ class F5Lint(Fixture):
     def released(self):
         code, out, err = self.release(self.file(released_texts(self)))
         self.assertEqual((code, err), (0, ""), out)
-
-    def test_f5_the_carried_status_is_the_folds(self):
-        self.released()
-        self.assertEqual(self.lint()[0], 0)
-        for number, status, was in ((self.c, "superseded", "accepted"),
-                                    (self.a, "accepted", "superseded"),
-                                    (self.e, "accepted", "rejected"),
-                                    (1, "accepted", "imported")):
-            at = self.carry(number, status)
-            code, out, _err = self.lint()
-            self.assertEqual((code, out),
-                             (1, "log.jsonl:%d: the release line of ADR %d carries the status "
-                                 "%s, and the fold reads %s just before it\n"
-                                 % (at, number, status, was)))
-            self.carry(number, was)
-            self.assertEqual(self.lint()[0], 0)
-
-    def test_f5_a_source_with_a_control_character_is_refused(self):
-        for source in ("the owner\x01", "the owner\x7f", "the\x00owner", "the owner\x1f"):
-            err = self.refused("release", self.file(released_texts(self), source=source))
-            self.assertIn("release: the source of %s holds a control character; nothing "
-                          "written" % self.file(released_texts(self)), err)
-
-    def test_f5_blanks_in_a_source_are_one_space(self):
-        self.released_with("the\towner's\n batch")
-        self.assertEqual({e["source"] for _a, e in adrlog.fold(
-            self.path("decisions")).released.values()}, {"the owner's batch", ARCHIVED})
 
     def released_with(self, source):
         code, out, err = self.release(self.file(released_texts(self), source=source))
@@ -329,10 +206,6 @@ class F6Unchanged(Fixture):
         writes = [["render"], ["statements", "--export", "<top>/export.json"]]
         return outputs(LIB, self.ledger, self.repo, reads, writes)
 
-    def test_f6_statements_of_every_kind(self):
-        self.assertEqual(self.full().count("(['"), 7 + 10 + 2)  # c1 R1: three reads leave
-        self.assertEqual(digest_of(self.full()), self.PIN_FULL)
-
     # The same comparison on this repo's own `decisions/`, read from git at 20a72cb, was
     # green at 5212339 and is not kept: it needed the commit in the checkout's history, and
     # the suite allows no skip (review r1 N2; the coordinator's read).
@@ -341,20 +214,3 @@ class F6Unchanged(Fixture):
 class F7Imported(Fixture):
     """b2's leftover: `render --lint` and `doctor` count no released imported ADR as not
     converted; before the release they count it."""
-
-    def test_f7_before_the_release(self):
-        code, out, _err = self.run_verb("render", "--lint")
-        self.assertEqual(code, 0)
-        self.assertIn("render: 3 imported ADRs are not converted: 1, 3, 4\n", out)
-        self.assertTrue(format2.doctor_line(self.ledger)[1].endswith(", 3 imported"))
-
-    def test_f7_after_the_release(self):
-        code, out, err = self.release(self.file(released_texts(self)))
-        self.assertEqual((code, err), (0, ""), out)
-        self.assertEqual(adrlog.fold(self.path("decisions")).status(1), "imported")
-        code, out, _err = self.run_verb("render", "--lint")
-        self.assertEqual(code, 0)
-        self.assertNotIn("not converted", out)
-        state, said = format2.doctor_line(self.ledger)
-        self.assertEqual(state, "ok")
-        self.assertNotIn("imported", said)

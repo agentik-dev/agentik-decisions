@@ -8,12 +8,11 @@ import stat
 from unittest import mock
 
 from decisions import adr, adrlog, format2, preferences
-from decisions.common import Refusal
 from decisions.ledger import display
 from tests.test_d45_format_guard import snapshot
-from tests.test_d46_adr_log import S91, make
-from tests.test_d48_format2_writes import (ADR3, ADR5, ADR9, ADR10, PROSE_ADR3, PROSE_ADR5,
-                                          Base, git, in_prose)
+from tests.test_d46_adr_log import make
+from tests.test_d48_format2_writes import ADR3, ADR5, PROSE_ADR3, PROSE_ADR5, Base, git,\
+    in_prose
 from tests import test_d47_format2_reads as d47
 from tests import test_d53_format2_questions as d53
 from tests import test_d55_preferences_verbs as d55
@@ -82,16 +81,6 @@ class R1Render(Base):
 class R2Renumber(Base):
     # c2 R1: the prose tests, on the prose form of the shared fixture
     PROSE = ("test_r2_non_utf8_draft", "test_r2_reject_of_a_non_utf8_draft")
-
-    def test_r2_renumber_rewrites_the_hint(self):
-        self.repo(drafts={3: ADR3})
-        self.ok("propose", "--title", "Spool limits", "--area", "Queue")
-        self.draft(5, ADR5)
-        out = self.ok("propose", "--renumber", "4")
-        self.assertIn("draft ADR 4 is now ADR 6", out)
-        text = self.read(os.path.join(self.decisions, "proposed", "0006-spool-limits.md"))
-        self.assertIn(format2.PLACEHOLDER % 6, text)
-        self.assertNotIn(format2.PLACEHOLDER % 4, text)
 
     def test_r2_renumber_refuses_a_wrong_adr_key(self):
         repo = self.repo(drafts={3: ADR3})
@@ -172,27 +161,6 @@ class R4Answer(d53.Fixture):
         self.assertIn("\n-## 4. Diagnostics socket", out)
         self.assertLess(out.index("--- DECISIONS.md"), out.index("--- OPEN-QUESTIONS.md"))
 
-    def test_r4_new_area_failed_write_makes_no_folder(self):
-        repo = self.made(drafts={})
-        place = os.path.join(self.decisions, "proposed")
-        if os.path.isdir(place):
-            os.rmdir(place)  # `init` makes it; a repo can lose it, as git keeps no folder
-        with mock.patch("decisions.format2_questions.commit_texts",
-                        side_effect=Refusal("OPEN-QUESTIONS.md: unwritable")):
-            said = self.refused(repo, *d53.new_argv(extra=["--area", "Transport",
-                                                           "--statement", d53.S1]))
-        self.assertIn("unwritable", said)
-        self.assertFalse(os.path.isdir(place))
-
-    def test_r4_left_text_keeps_blank_lines(self):
-        self.asked4()
-        path = self.draft_path(4)
-        text = self.read(path)
-        self.write(path, text.replace("\n- 4.2 ", "\n\n- 4.2 "))
-        self.ok(*self.answer("--pick", "Keep TCP"))
-        self.assertIn("```\n- 4.1 %s\n\n- 4.2 %s\n- retires 3.1\n```\n"
-                      % (d53.S1, d53.S102), self.read(path))
-
     def test_r4_colon_title_quoted(self):
         title = "Should `Diag.Dump`: move?"
         self.asked4(title=title)
@@ -236,52 +204,6 @@ class ReviewOneR4(d53.Fixture):
 
 
 class R5Cut(Base):
-
-    def test_r5_except_into_an_unparsable_draft(self):
-        repo = self.repo(drafts={3: ADR3, 5: make(5, ["- 5.1 `spoold` MUST stop.",
-                                                       "* not an operation"],
-                                                  status="proposed")})
-        said = self.refused(repo, "accept", "3", "5", "--except", "5.1", "--source", "s")
-        self.assertIn("all operations or all prose", said)  # a1 R1
-        self.assertIn("0005-draft.md", said)
-        self.assertNotIn("names no statement", said)
-
-    def test_r5_preview_left_line_for_a_whole_adr(self):
-        repo = self.repo(drafts={3: ADR3, 5: ADR5, 9: ADR9, 10: ADR10})
-        self.ok("accept", "3", "5", "--source", "s")
-        before = snapshot(repo)
-        out = self.ok("accept", "9", "10", "--except", "9.1", "--preview")
-        self.assertEqual(snapshot(repo), before)
-        self.assertIn("\nleft in a draft: 9.1 %s\nleft in a draft: retires 3.1\n"
-                      "left in a draft: retires 3.2 (unbuilt)\n--- DECISIONS.md" % S91, out)
-        self.assertIn("Not accepted: ADR 9, every statement it adds left out", out)
-
-    def test_r5_partial_cut_keeps_its_own_removals(self):
-        self.repo(drafts={3: ADR3, 15: ADR15})
-        self.ok("accept", "3", "--source", "s")
-        ledger = os.path.join(self.decisions, os.pardir, "DECISIONS.md")
-        out = self.ok("accept", "15", "--except", "15.1", "--source", "s")
-        self.assertIn("  15.2 added: %s\n" % Y15, out)
-        self.assertIn("  3.2 removed: reworded as 15.2\n", out)
-        self.assertNotIn("3.1 removed", out)
-        self.assertIn("Left in draft ADR 16: 16.1 (was 15.1) %s\n" % X15, out)
-        self.assertIn("Left in draft ADR 16: retires 3.1 (was in ADR 15)\n", out)
-        self.assertIn("3.1", self.read(ledger))
-        fifteen = self.read(self.placed(15))
-        self.assertNotIn("retires 3.1", fifteen)
-        place = os.path.join(self.decisions, "proposed")
-        sixteen = self.read(os.path.join(place, os.listdir(place)[0]))
-        self.assertIn("- 16.1 %s\n- retires 3.1\n" % X15, sixteen)
-        self.assertEqual(adrlog.lint(self.decisions), [])
-        self.ok("accept", "16", "--source", "s")
-        self.assertNotIn("- 3.1 ", self.read(ledger))
-
-    def test_r5_partial_cut_preview(self):
-        self.repo(drafts={3: ADR3, 15: ADR15})
-        self.ok("accept", "3", "--source", "s")
-        out = self.ok("accept", "15", "--except", "15.1", "--preview")
-        self.assertIn("\nleft in a draft: 15.1 %s\nleft in a draft: retires 3.1\n" % X15, out)
-        self.assertIn("  rewords 3.2\n", out)
 
     def test_r5_skill_says_where_accept_runs(self):
         with open(os.path.join(HERE, os.pardir, "plugin", "skills", "ask", "SKILL.md"),

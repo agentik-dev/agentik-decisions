@@ -12,7 +12,7 @@ import unittest
 from decisions import preferences
 from tests.test_d45_format_guard import snapshot
 from tests.test_d48_format2_writes import git
-from tests.test_d53_format2_questions import S1, Fixture as Questions, new_argv
+from tests.test_d53_format2_questions import Fixture as Questions
 from tests.test_d56_preferences_hierarchy import Fixture
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -280,36 +280,6 @@ class Lines(Fixture):
 class Sources(Questions):
     """Step 1's sources, where a format-2 ledger keeps them: d53's question 4 on `spoold`,
     whose recommended option is `Admin socket`."""
-
-    def test_b1_the_answers_file_the_page_names_holds_the_answer(self):
-        repo = self.made(accept=(3,))
-        self.ok(*new_argv(extra=["--area", "Transport", "--statement", S1, "--retires", "3.1"]))
-        # the person takes the option that is not recommended
-        self.ok("answer", "4", "--pick", "Keep TCP", "--source", "2027-01-02")
-        self.assertNotIn("OPEN-QUESTIONS.md", read(PAGE), "the page names the question file")
-        named = re.findall(r"`([^`]+)`", source(2))
-        self.assertEqual(named, ["decisions/answered.md", "decisions/proposed/"], source(2))
-        self.assertIn("4. Diagnostics socket: Keep TCP", self.read(os.path.join(repo, named[0])))
-        drafts = os.listdir(os.path.join(repo, named[1]))
-        self.assertEqual([n for n in drafts if n.startswith("0004-")],
-                         ["0004-diagnostics-socket.md"], drafts)
-
-    def test_b2_the_adr_folder_the_page_names_keeps_a_retired_adr(self):
-        repo = self.made(accept=(3,))
-        self.ok(*new_argv(extra=["--area", "Transport", "--statement", S1,
-                                 "--retires", "3.1", "--retires", "3.2"]))
-        # ADR 4 retires each statement of ADR 3
-        self.ok("answer", "4", "--pick", "Admin socket", "--source", "2027-01-02")
-        view = self.read(os.path.join(repo, "DECISIONS.md"))
-        self.assertNotIn("## Superseded", view)
-        self.assertNotIn("3.1", view)
-        self.assertNotIn("## Superseded", read(PAGE), "the page names a format-1 section")
-        named = re.findall(r"`([^`]+)`", source(1))
-        self.assertEqual(named, ["decisions/"], source(1))
-        files = sorted(n[:5] for n in os.listdir(os.path.join(repo, named[0]))
-                       if re.match(r"\d{4}-", n))
-        self.assertEqual(files, ["0003-", "0004-"])
-
 
 class FirstCapture(Questions):
     """The usual start: a format-2 repo made by `init --format 2`, with no preference in the

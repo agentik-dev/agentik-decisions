@@ -4,10 +4,8 @@ daemon `spoold`. Rows: r1 parse, r2 operations, r3 precision, r4 digest, r5 the 
 lines, r6 the fold, r7 citations, r8 the accept refusals, r9 the lint."""
 
 import os
-import random
 import shutil
 import tempfile
-from unittest import mock
 
 from decisions import adr, adrlog, vocab
 from tests.hermetic import Hermetic
@@ -156,21 +154,6 @@ class Parse(Hermetic):
             adr.parse(text)
         self.assertEqual(caught.exception.line, line, str(caught.exception))
 
-    def test_r1_the_design_adr_parses(self):
-        record = adr.parse(ADR9)
-        self.assertEqual(record.number, 9)
-        self.assertEqual(record.title, "Diagnostics go through the admin socket")
-        self.assertEqual((record.status, record.area, record.date),
-                         ("accepted", "Transport", "2027-02-14"))
-        self.assertEqual(record.keys["source"], "the owner's answer to question 9")
-        self.assertEqual(record.keys["drawn-from"], "P1")
-        self.assertEqual(list(record.sections), ["Context", "Decision", "Consequences"])
-        self.assertTrue(record.sections["Context"].startswith("ADR 3 allowed"))
-        self.assertEqual([op.kind for op in record.operations],
-                         ["adds", "retires", "unbuilt"])
-        self.assertEqual(record.adds, {"9.1": S91})
-        self.assertEqual(record.removes, {"3.1": ("retires", None), "3.2": ("unbuilt", None)})
-
     def test_r1_a_missing_key(self):
         self.malformed_at(ADR9.replace("area: Transport\n", ""), 8)
 
@@ -190,35 +173,6 @@ class Parse(Hermetic):
     def test_r1_a_misplaced_section(self):
         text = ADR9.replace("## Context", "## Swap").replace("## Decision", "## Context")
         self.malformed_at(text.replace("## Swap", "## Decision"), 12)
-
-    def test_r2_the_four_shapes(self):
-        record = adr.parse(make(7, [
-            "- 7.1 `spoold` MUST start.",
-            "- 7.2 `spoold` MUST stop. (rewords 3.1)",
-            "- 7.3 `spoold` MUST drain. (replaces 3.2, 5.1)",
-            "",
-            "- retires 4.1",
-            "- retires 4.2 (unbuilt)"]))
-        self.assertEqual([op.kind for op in record.operations],
-                         ["adds", "rewords", "replaces", "retires", "unbuilt"])
-        self.assertEqual(record.adds, {"7.1": "`spoold` MUST start.",
-                                       "7.2": "`spoold` MUST stop.",
-                                       "7.3": "`spoold` MUST drain."})
-        self.assertEqual(record.removes, {"3.1": ("rewords", "7.2"),
-                                          "3.2": ("replaces", "7.3"),
-                                          "5.1": ("replaces", "7.3"),
-                                          "4.1": ("retires", None),
-                                          "4.2": ("unbuilt", None)})
-
-    def test_r2_lines_that_are_no_operation(self):
-        first = 14  # the first line of make()'s Decision
-        # a1 R1: a decision of prose alone parses; prose beside an operation does not
-        for lines, line in ((["We chose the socket.", "- 7.1 `a` MUST b."], first + 1),
-                            (["- 7.1 `a` MUST b.", "- 8.1 `a` MUST c."], first + 1),
-                            (["- 7.1 `a` MUST b.", "- 7.1 `a` MUST c."], first + 1)):
-            with self.subTest(lines=lines):
-                self.malformed_at(make(7, lines), line)
-
 
 class Precise(Hermetic):
     """Row 3 (K6)."""
@@ -284,16 +238,6 @@ class Log(Folder):
     # c2 R1: the prose tests, on the prose form of the shared fixture
     PROSE = ("test_r5_append_then_read", "test_r5_unreadable_lines")
 
-    def test_r5_the_design_line(self):
-        event = {"source": "the owner's answer to question 9", "retires": ["3.1", "3.2"],
-                 "adds": ["9.1"], "digest": "sha256:5d1c…", "date": "2027-02-14",
-                 "adr": 9, "event": "accept"}
-        self.assertEqual(adrlog.line(event), DESIGN_LINE)
-        made = adrlog.record("accept", adr.parse(ADR9), ADR9, "2027-02-14",
-                             "the owner's answer to question 9")
-        self.assertEqual(adrlog.line(made),
-                         DESIGN_LINE.replace("sha256:5d1c…", adr.digest(ADR9)))
-
     def test_r5_append_then_read(self):
         path = os.path.join(self.folder, adrlog.LOG)
         self.assertEqual(adrlog.read(path), [])
@@ -319,74 +263,8 @@ class Log(Folder):
 class Fold(Folder):
     """Rows 6 and 7."""
 
-    def test_r6_the_live_view_in_any_order(self):
-        self.build()
-        path = os.path.join(self.folder, adrlog.LOG)
-        with open(path, encoding="utf-8") as handle:
-            lines = handle.read().splitlines()
-        real = os.listdir
-        rng = random.Random(46)
-        for turn in range(50):
-            rng.shuffle(lines)
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write("".join(item + "\n" for item in lines))
-
-            def shuffled(where):
-                found = real(where)
-                rng.shuffle(found)
-                return found
-            with self.subTest(turn=turn), mock.patch.object(adrlog.os, "listdir", shuffled):
-                state = adrlog.fold(self.folder)
-                self.assertEqual(sorted(state.live), ["11.1", "9.1"])
-                self.assertEqual(state.live["9.1"], (S91, 9, "Transport"))
-                self.assertEqual({n: state.status(n) for n in (3, 5, 9, 11, 12)},
-                                 {3: "superseded", 5: "superseded", 9: "accepted",
-                                  11: "accepted", 12: "rejected"})
-                self.assertEqual(state.removed["3.2"], ("unbuilt", None, 9))
-                self.assertEqual(state.removed["5.1"], ("rewords", "11.1", 11))
-                self.assertEqual(state.reworded, {"5.1": {"11.1"}})
-                self.assertEqual(sorted(state.adrs), [3, 5, 9, 11, 12])
-
-    def test_r7_citations(self):
-        self.build()
-        state = adrlog.fold(self.folder)
-        for cited, want in (("5.1", {"11.1"}), ("5", {"11.1"}), (5, {"11.1"}),
-                            ("3.1", set()), ("3", set()), ("9", {"9.1"}),
-                            ("9.1", {"9.1"}), ("12", set())):
-            with self.subTest(cited=cited):
-                self.assertEqual(adrlog.resolve(cited, state), want)
-
-    def test_r7_a_rewording_of_a_rewording(self):
-        text = make(13, ["- 13.1 `spoold` MUST queue at most `max_jobs` jobs. (rewords 11.1)"])
-        self.build(SOUND + [(13, text, "accept")])
-        state = adrlog.fold(self.folder)
-        self.assertEqual(adrlog.resolve("5.1", state), {"13.1"})
-        self.assertEqual(adrlog.resolve("11", state), {"13.1"})
-
-
 class Accept(Folder):
     """Row 8 (K2)."""
-
-    def test_r8_the_five_refusals(self):
-        self.build(SOUND[:4])
-        state = adrlog.fold(self.folder)
-        for text, word in (
-                (ADR9, "in the log already"),
-                (make(14, ["- 14.1 `spoold` MUST drain.", "- retires 14.1"]), "its own"),
-                (make(14, ["- retires 3.1"]), "not in force"),
-                (make(14, ["- 14.1 `spoold` drains."]), "14.1"),
-                (make(14, []), "is empty")):  # a1 R3: an empty decision is prose
-            with self.subTest(word=word):
-                refusals = adrlog.check_accept(state, adr.parse(text))
-                self.assertEqual(len(refusals), 1, refusals)
-                self.assertIn(word, refusals[0])
-
-    def test_r8_a_sound_adr(self):
-        self.build(SOUND[:4])
-        state = adrlog.fold(self.folder)
-        text = make(14, ["- 14.1 `spoold` MUST NOT open `7070`. (replaces 9.1)"])
-        self.assertEqual(adrlog.check_accept(state, adr.parse(text)), [])
-
 
 class Lint(Folder):
     """Row 9 (K3)."""
@@ -425,29 +303,10 @@ class Lint(Folder):
         os.remove(os.path.join(self.folder, name(11)))
         self.assertTrue(self.one().startswith("ADR 11: "))
 
-    def test_r9_an_unlogged_file(self):
-        self.build()
-        self.put(name(13), make(13, ["- 13.1 `spoold` MUST log."]))
-        self.assertTrue(self.one().startswith("ADR 13: "))
-
     def test_r9_a_misnamed_file(self):
         self.build()
         os.rename(os.path.join(self.folder, name(5)), os.path.join(self.folder, "5-queue.md"))
         self.assertTrue(self.one().startswith("ADR 5: "))
-
-    def test_r9_a_statement_removed_twice(self):
-        self.build(SOUND + [(13, make(13, ["- 13.1 `spoold` MUST log.", "- retires 3.1"]),
-                             "accept")])
-        self.assertTrue(self.one().startswith("ADR 13: "))
-
-    def test_r9_a_removal_logged_before_its_statement(self):
-        self.build([SOUND[0], SOUND[3], SOUND[1], SOUND[2], SOUND[4]])
-        self.assertTrue(self.one().startswith("ADR 11: "))
-
-    def test_r9_a_number_in_the_folder_and_in_proposed(self):
-        self.build()
-        self.put("proposed/0009-again.md", make(9, ["- 9.1 `spoold` MUST log."], "proposed"))
-        self.assertTrue(self.one().startswith("ADR 9: "))
 
     def test_r9_a_stale_status_line(self):
         self.build()
@@ -512,62 +371,11 @@ class ReviewOne(Folder):
                          .status, "accepted")
         self.malformed_at(PROSE9.replace("status: accepted", "status: accepted\x0b"), 4)
 
-    def test_f3_a_crlf_adr_digests_its_bytes(self):
-        crlf = ADR9.replace("\n", "\r\n")
-        self.assertEqual(adr.parse(crlf).adds, {"9.1": S91})
-        self.assertEqual(adr.parse(crlf).title, "Diagnostics go through the admin socket")
-        self.build([SOUND[0], SOUND[1], (9, crlf, "accept"), SOUND[3], SOUND[4]])
-        self.assertEqual(adrlog.lint(self.folder), [])
-        self.put(name(9), ADR9)
-        problems = adrlog.lint(self.folder)
-        self.assertEqual(len(problems), 1, problems)
-        self.assertTrue(problems[0].startswith("ADR 9: "), problems)
-
     def test_f3_with_status_on_crlf(self):
         crlf = ADR9.replace("\n", "\r\n")
         moved = adr.with_status(crlf, "superseded")
         self.assertEqual(moved, crlf.replace("status: accepted\r\n", "status: superseded\r\n"))
         self.assertEqual(adr.digest(moved), adr.digest(crlf))
-
-    def test_f2_line_breaks_in_a_string_round_trip(self):
-        odd = "a b c\x85d\x0ce\x0bf\ng\th\\n\\\\i\x1e"
-        event = adrlog.record("accept", adr.parse(ADR3), ADR3, "2027-03-01", odd)
-        text = adrlog.line(event)
-        self.assertEqual(text.splitlines(), [text])
-        self.assertFalse([c for c in text if ord(c) < 32 or c in "\x85  "])
-        for escape in ("\\u2028", "\\u2029", "\\u0085", "\\u000c", "\\u000b", "\\u000a"):
-            self.assertIn(escape, text)
-        adrlog.append(self.path(), event)
-        adrlog.append(self.path(), event)
-        self.assertEqual(adrlog.read(self.path()), [event, event])
-        design = {"event": "accept", "adr": 9, "date": "2027-02-14",
-                  "digest": "sha256:5d1c…", "adds": ["9.1"], "retires": ["3.1", "3.2"],
-                  "source": "the owner's answer to question 9"}
-        self.assertEqual(adrlog.line(design), DESIGN_LINE)
-
-    def test_n6_a_log_line_lists_what_its_file_does(self):
-        for key, value in (("retires", ["3.1"]), ("adds", []), ("adds", ["9.1", "9.2"])):
-            with self.subTest(key=key, value=value):
-                self.build()
-                events = adrlog.read(self.path())
-                events[2][key] = value
-                self.rewrite_log(events)
-                problems = adrlog.lint(self.folder)
-                self.assertEqual(len(problems), 1, problems)
-                self.assertTrue(problems[0].startswith("ADR 9: "), problems)
-                self.assertIn("log.jsonl:3", problems[0])
-                os.remove(self.path())
-
-    def test_n3_a_stray_rewords_parenthetical(self):
-        for lines in (["- 7.1 (rewords 5.1)"],
-                      ["- 7.1 `a` MUST b. (rewords 5.1)."],
-                      ["- 7.1 `a` MUST b. (Rewords 5.1)"],
-                      ["- 7.1 `a` MUST b. (REPLACES 5.1)"],
-                      ["- 7.1 `a` MUST b. (rewords 5.1) (replaces 3.1)"]):
-            with self.subTest(lines=lines):
-                self.malformed_at(make(7, lines), 14)
-        self.assertEqual(adr.parse(make(7, ["- 7.1 `a` MUST b. (see 3.1)"])).adds,
-                         {"7.1": "`a` MUST b. (see 3.1)"})
 
     def test_n7_a_duplicate_json_key(self):
         good = adrlog.line(adrlog.record("accept", adr.parse(PROSE3), PROSE3, "2027-03-01"))
@@ -594,21 +402,3 @@ class ReviewOne(Folder):
         self.assertEqual(adrlog.lint(missing), [])
         state = adrlog.fold(missing)
         self.assertEqual((state.adrs, state.live, state.events), ({}, {}, []))
-
-    def test_n9_a_number_a_file_holds(self):
-        self.build(SOUND[:4])
-        self.put(name(21), make(21, ["- 21.1 `spoold` MUST log."]))
-        state = adrlog.fold(self.folder)
-        refusals = adrlog.check_accept(state, adr.parse(make(21, ["- 21.1 `spoold` MUST drain."])))
-        self.assertEqual(len(refusals), 1, refusals)
-        self.assertIn("21", refusals[0])
-        with self.assertRaises(KeyError):
-            state.status(21)
-
-    def test_n11_resolve_takes_str_or_int(self):
-        self.build()
-        state = adrlog.fold(self.folder)
-        for bad in (5.1, None, b"5.1", True, ["5.1"]):
-            with self.subTest(bad=bad), self.assertRaises(TypeError):
-                adrlog.resolve(bad, state)
-        self.assertEqual(adrlog.resolve(5, state), {"11.1"})

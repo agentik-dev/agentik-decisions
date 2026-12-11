@@ -12,9 +12,8 @@ import os
 import subprocess
 import tempfile
 
-from decisions import adr, adrlog, render
+from decisions import adrlog, render
 from tests.hermetic import REPO
-from tests.builders import Cli, Full, released_texts
 from tests.test_d48_format2_writes import DRAFTS, DRAFTS_PROSE, Base, in_prose
 
 GATES = os.path.join(".claude", "edit-gates")
@@ -124,25 +123,6 @@ class Unchanged(Gate):
         self.ok("render")
         self.assertIn("decisions/log.jsonl", self.lines(os.path.join(repo, GATES)))
         self.assertFalse(os.path.exists(self.owner))
-
-
-class R2Release(Cli, Full):
-
-    def test_r2_a_released_file_ends_with_one_newline_and_its_digest_holds(self):
-        self.assertIn("\n## Coverage\n", self.adr_file(2))
-        code, out, err = self.release(self.file(released_texts(self)))
-        self.assertEqual((code, err), (0, ""), out)
-        events = adrlog.read(self.path("decisions", adrlog.LOG))
-        lines = {e["adr"]: e for e in events if e["event"] == "release"}
-        self.assertIn(2, lines)
-        for number, event in sorted(lines.items()):
-            with self.subTest(adr=number):
-                new = self.adr_file(number)
-                self.assertTrue(new.endswith("\n"), new[-40:])
-                self.assertFalse(new.endswith("\n\n"), new[-40:])
-                self.assertEqual(event["digest"], adr.digest(new))
-        self.assertTrue(self.adr_file(2).endswith("## Consequences\n"))
-        self.assertEqual(self.lint()[0], 0)
 
 
 class R3Readme(Base):

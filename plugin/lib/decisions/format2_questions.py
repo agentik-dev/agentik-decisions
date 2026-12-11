@@ -139,13 +139,13 @@ def cmd_new(args, path, out, err):
 FORMAT1_FLAGS = (("amends", "--amends"), ("text", "--text"), ("add", "--add"),
                  ("shorter", "--shorter"), ("title", "--title"), ("move_to", "--move-to"),
                  ("every_turn", "--every-turn"), ("into", "--into"))
-DRAFTED = "These operations were drafted for the first option, `%s`, which was not picked."
+DRAFTED = "This decision was drafted for the first option, `%s`, which was not picked."
 
 
 def left_text(text, number, first):
-    """R4: draft `number`'s `text` with its `## Decision` operations moved, verbatim and in
-    a code fence under one sentence naming `first`, to the end of `## Context`, and
-    `format2.PLACEHOLDER` as its decision; every other byte kept."""
+    """R4: draft `number`'s `text` with its `## Decision` moved, verbatim and in a code
+    fence under one sentence naming `first`, to the end of `## Context`, and c3 R1
+    `format2.PROSE_PLACEHOLDER` as its decision; every other byte kept."""
     lines = adr._lines(text)
     fenced, at = False, {}
     for index, line in enumerate(lines):
@@ -164,7 +164,7 @@ def left_text(text, number, first):
         operations.pop()
     head = "".join(lines[:start]).rstrip()
     return "%s\n\n%s\n\n```\n%s\n```\n\n## Decision\n%s\n\n%s" % (
-        head, DRAFTED % first, "\n".join(operations), format2.PLACEHOLDER % number,
+        head, DRAFTED % first, "\n".join(operations), format2.PROSE_PLACEHOLDER,
         "".join(lines[stop:]))
 
 
@@ -314,13 +314,13 @@ def _left(number, title, first, area, draft, block, line, date, no_entry, folder
     context += "\n\n" + line
     try:
         # review r1 F3: as `new` parses its draft; a context that opens a code fence hides
-        # `## Decision` for good, so the skeleton is read with a statement in place
+        # `## Decision` for good
         adr.parse(draft_text(number, title, area, date, context,
-                             ["- %d.1 `x` MUST hold." % number]))
+                             [format2.PROSE_PLACEHOLDER]))
     except adr.Malformed as exc:
         raise Refusal("answer: draft ADR %d: %s. Nothing written." % (number, exc))
     return path, draft_text(number, title, area, date, context,
-                            [format2.PLACEHOLDER % number])
+                            [format2.PROSE_PLACEHOLDER])
 
 
 def _record(args, path, question, draft, label, source, date, vocabulary, out, err):
