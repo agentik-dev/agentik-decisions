@@ -257,7 +257,8 @@ def superseded_by(adrs, events):
 
 def in_prose(state):
     """a2 R1: [(N, Adr)] of each ADR in prose in force in `state`, by number: one with a log
-    line whose status is `accepted`. An imported ADR, superseded or not, is not among them."""
+    line whose status is `accepted`. a3 R2: an ADR imported in prose is among them until it
+    is superseded; an ADR imported with `N.0` holds operations and never is."""
     return [(number, parsed) for number, parsed in sorted(state.adrs.items())
             if parsed.prose is not None and number in state.logged
             and state.status(number) == "accepted"]
