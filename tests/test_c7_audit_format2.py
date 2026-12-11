@@ -13,8 +13,8 @@ from decisions import format2, render
 from decisions.common import read_text
 from decisions.ledger import TREE_SESSION
 from tests.test_d45_format_guard import snapshot
-from tests.test_d46_adr_log import ADR9, make
-from tests.test_d47_format2_reads import FRONT, S11, S12, Base
+from tests.test_d46_adr_log import ADR9, PROSE9, in_prose, make, prose
+from tests.test_d47_format2_reads import FRONT, P1, S11, S12, Base
 from tests.test_plugin import PLUGIN
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -71,10 +71,54 @@ FIXTURE = [
 ]
 
 
+# c2 R1: the fixture in prose for a prose test: each sentence without its RFC keyword, the
+# reword chain 2.1 to 6.1 as ADRs 3, 4 and 6 each superseding the one before, and ADR 7
+# imported with its sentence as its decision, with no `7.0`
+P70 = "`spoold` logs each dump."
+P81 = ("`spoold` serves `Diag.Dump` as ADR 7 logs it, per `docs/gone.md`; "
+       "`agentik decisions log` shows its history and `decisions nosuch` is no verb.")
+P101 = "A helper never pushes."
+
+
+def native_prose(number, text, title, area, context=None, **keys):
+    made = prose(number, text, area=area, title=title, **keys)
+    return made.replace("Why %d.\n" % number, context + "\n") if context else made
+
+
+def imported_prose(number, sentence, tail, title, area="Transport"):
+    """`imported` in prose: the sentence is the decision's paragraph."""
+    return imported(number, sentence, tail, title, area).replace(
+        "- %d.0 %s" % (number, sentence), sentence)
+
+
+PROSE_FIXTURE = [
+    (1, native_prose(1, P1, "Working rules", "Every session")),
+    (2, native_prose(2, "`spoold` keeps at most `max_jobs` jobs.", "A bounded queue", "Queue",
+                     status="superseded")),
+    (3, native_prose(3, "`spoold` keeps `max_jobs` jobs.", "Bound one", "Queue",
+                     status="superseded", supersedes="2")),
+    (4, native_prose(4, "`spoold` holds `max_jobs` jobs.", "Bound two", "Queue",
+                     status="superseded", supersedes="3")),
+    (6, native_prose(6, "`spoold` holds no more than `max_jobs` jobs.", "Queue bound held",
+                     "Queue", supersedes="4")),
+    (8, native_prose(8, P81, "Diagnostics over the admin socket", "Transport",
+                     "Moved here from the queue design. It was long.")),
+    (9, PROSE9),
+    (10, native_prose(10, P101, "Tree rules", TREE_SESSION)),
+]
+PROSE_IMPORTS = ((7, imported_prose(7, P70, TAIL7, "Dump logging")),)
+
+
 class R2Base(Base):
 
-    def build(self, adrs=FIXTURE, imports=((7, imported(7, S70, TAIL7, "Dump logging")),),
-              cites=True):
+    def build(self, adrs=None, imports=None, cites=True):
+        """c2 R1: `adrs` and `imports` default to the fixture, in prose for a prose test."""
+        prose_form = in_prose(self)
+        if adrs is None:
+            adrs = PROSE_FIXTURE if prose_form else FIXTURE
+        if imports is None:
+            imports = PROSE_IMPORTS if prose_form else (
+                (7, imported(7, S70, TAIL7, "Dump logging")),)
         repo = self.repo(adrs=adrs)
         for number, text in imports:
             self.add(number, text, event="import")
@@ -174,7 +218,6 @@ class R2Audit(R2Base):
              "test_r2_p3_moved",
              "test_r2_p5_not_run_when_no_repo_is_read",
              "test_r2_p5_nothing_cites_it",
-             "test_r2_p6_gone",
              "test_r2_p7_not_run",
              "test_r2_p8_a_lead",
              "test_r2_the_json_is_format_1s_shape",
@@ -201,7 +244,8 @@ class R2Audit(R2Base):
         self.assertEqual(view["in_force"], 6)
         self.assertEqual(view["every_session"], 1)
         self.assertEqual(view["tree_session"], 1)
-        self.assertEqual(sorted(c["number"] for c in view["candidates"]), [6, 7, 8])
+        # c2 R1: ADR 6 in prose has no statement amended 3 times (P2), so it is no candidate
+        self.assertEqual(sorted(c["number"] for c in view["candidates"]), [7, 8])
 
     def test_r2_p1_at_the_cap(self):
         adrs = [(n, native(n, ["- %d.1 `spoold` MUST do thing %d." % (n, n)],
@@ -296,7 +340,8 @@ class R2Audit(R2Base):
         plain = os.path.join(self.tmp, "plain")
         os.mkdir(plain)
         view = self.view(plain)
-        self.assertEqual(view["not_detected"], ["P5", "P7"])
+        # c2 R1: ADR 7 in prose has no `7.0`, so P4 is not run either
+        self.assertEqual(view["not_detected"], ["P4", "P5", "P7"])
         self.assertIn("\nnot run: P5 (an ADR nothing cites): no repo of the tree was read\n",
                       self.ok("audit", plain))
 
