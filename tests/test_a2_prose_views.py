@@ -102,7 +102,8 @@ class R2Block(Mixed):
 
     def test_r2_block_lines(self):
         every, others, lead = format2.block_lines(FRONT, self.state())
-        self.assertEqual(every, ["- 6.1 " + S61, "", P22])
+        self.assertEqual(every, ["- 6.1 " + S61, "",
+                                 "22. **Sessions read both config places.** " + P22])
         self.assertEqual(others, ["- 9 Diagnostics go through the admin socket (Transport)",
                                   "- 14 Running jobs count (Queue)",
                                   "- 20 Spool files are kept (Transport)",
@@ -117,7 +118,7 @@ class R2Block(Mixed):
 
     def test_r2_the_tree_file(self):
         view = format2.View(FRONT, self.state())
-        self.assertEqual(view.tree_lines, ["- 15.1 " + S251, "", P25])
+        self.assertEqual(view.tree_lines, ["- 15.1 " + S251, "", "25. **No temp files.** " + P25])
         self.assertIn("Spool", [area.name for area in view.areas])
 
 
