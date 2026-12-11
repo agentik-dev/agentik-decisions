@@ -8,6 +8,8 @@ the made-up print daemon `spoold`; every folder is made under a temp dir."""
 import io
 import json
 import os
+import shutil
+import tempfile
 
 import decisions
 from decisions import adr, adrlog, release, render
@@ -15,6 +17,7 @@ from tests.test_a2_prose_views import Mixed
 from tests.test_b1_statements_export import Full, tree
 from tests.test_d46_adr_log import name, prose
 from tests.test_d64_migrate_plan import git
+from tests.hermetic import REPO, Hermetic
 
 SCHEMA = "agentik.decisions.release/1"
 SOURCE = "the owner's batch"
@@ -402,3 +405,103 @@ def released_texts(case):
                 if event["event"] == "import"}
     return {n: text_of(n) for n, p in state.adrs.items() if p.prose is None
             and n not in imported}
+
+
+def long_text(words):
+    return "`spoold` keeps " + "each job and " * words + "its log."
+
+
+class R4Ceiling(Rendered):
+    """R4: a block or the tree's file the release would take past its ceiling refuses the
+    release, which names the file, its bytes and its ceiling."""
+
+    def refused(self, texts):
+        where = self.file(texts)
+        before = tree(self.tmp)
+        code, out, err = self.release(where)
+        self.assertEqual((code, out, tree(self.tmp)), (2, "", before), err)
+        return " ".join(err.split())
+
+    def test_r4_a_block_past_its_ceiling(self):
+        err = self.refused(dict(self.all_texts(), **{"6": long_text(400)}))
+        self.assertRegex(err, r"release: \S*%s would load [0-9,]+ B after the release, past "
+                         r"the ceiling of 4,096 B for an hq's file; nothing written"
+                         % render.TARGET)
+
+    def test_r4_the_trees_file_past_its_ceiling(self):
+        err = self.refused(dict(self.all_texts(), **{"15": long_text(200)}))
+        self.assertRegex(err, r"would load [0-9,]+ B after the release, past the ceiling of "
+                         r"2,048 B for a tree's file; nothing written")
+        self.assertNotIn("4,096", err)
+
+    def test_r4_the_preview_says_by_how_much(self):
+        code, out, err = self.release(self.file(dict(self.all_texts(),
+                                                     **{"6": long_text(400)})), "--preview")
+        self.assertEqual((code, err), (0, ""), out)
+        self.assertRegex(out, r"the ceiling for an hq's file is 4,096 B; over by [0-9,]+ B\n")
+
+
+class Line2(Cli, Full):
+    """Line 2: b1's fixture exported, then released: the export's ADRs and `show N` agree
+    on number, title, area and status; no statement is in force; the superseded ADR stays
+    superseded; `render --check` exits 0."""
+
+    def test_line2_export_then_release(self):
+        target = os.path.join(self.tmp, "export.json")
+        code, out, err = self.run_verb("statements", "--export", target)
+        self.assertEqual((code, err), (0, ""), out)
+        exported = json.loads(read(target))["adrs"]
+        code, out, err = self.release(self.file(released_texts(self)))
+        self.assertEqual((code, err), (0, ""), out)
+        state = adrlog.fold(self.path("decisions"))
+        self.assertEqual(state.live, {})
+        self.assertEqual(state.status(self.a), "superseded")
+        for each in exported:
+            code, out, err = self.run_verb("show", str(each["adr"]))
+            self.assertEqual((code, err), (0, ""), out)
+            status = each["status"] if each["superseded_by"] is None else \
+                "superseded by ADR %d" % each["superseded_by"]
+            self.assertEqual(out.splitlines()[0], "ADR %d: %s (%s; %s)" % (
+                each["adr"], each["title"], each["area"], status))
+            self.assertEqual(state.status(each["adr"]), each["status"])
+        code, out, err = self.lint()
+        self.assertEqual((code, err), (0, ""), out)
+
+
+class Line3(Cli, Hermetic):
+    """Line 3: a copy of this repo's `decisions/`, its live view and its block, released
+    with a text for each ADR."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="b2-own-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        shutil.copytree(os.path.join(REPO, "decisions"), os.path.join(self.tmp, "decisions"))
+        for each in ("DECISIONS.md", render.TARGET):
+            shutil.copyfile(os.path.join(REPO, each), os.path.join(self.tmp, each))
+        self.ledger = os.path.join(self.tmp, "DECISIONS.md")
+        self.block = os.path.join(self.tmp, render.TARGET)
+        super().setUp()
+
+    def listed(self):
+        """The lines of the block's list of ADRs in force, and its bytes."""
+        text = read(self.block)
+        inside = text.split(render.BEGIN, 1)[1].split(render.END, 1)[0]
+        return [line for line in inside.splitlines() if line.startswith("- ")], \
+            len(text.encode("utf-8"))
+
+    def test_line3_this_repos_ledger_released(self):
+        self.assertEqual(self.lint()[0], 0)
+        lines, size = self.listed()
+        self.assertTrue(lines)
+        state = adrlog.fold(os.path.join(self.tmp, "decisions"))
+        code, out, err = self.release(self.file({n: text_of(n) for n in state.adrs}))
+        self.assertEqual((code, err), (0, ""), out)
+        after = adrlog.fold(os.path.join(self.tmp, "decisions"))
+        self.assertEqual(statuses(after), statuses(state))
+        self.assertEqual(after.live, {})
+        code, out, err = self.lint()
+        self.assertEqual((code, err), (0, ""), out)
+        new_lines, new_size = self.listed()
+        self.assertEqual(new_lines, lines)
+        self.assertLessEqual(new_size, 3072)
+        self.assertRegex(out, r"the ceiling for a repo's file is 3,072 B\n")

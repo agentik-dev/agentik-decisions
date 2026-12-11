@@ -210,10 +210,30 @@ def measured(path, text, before, after):
 
 
 def size_line(dest, before, after, figure, kind, _tree=False):
-    """R2: one file's bytes before and after the release beside its ceiling."""
-    return ("%s: %s loads %s B now and %s B after the release; the ceiling for %s is %s B\n"
+    """R2: one file's bytes before and after the release beside its ceiling; R4: and by how
+    much it would pass it."""
+    return ("%s: %s loads %s B now and %s B after the release; the ceiling for %s is %s B%s\n"
             % (VERB, format2.display(dest), "{:,}".format(before), "{:,}".format(after), kind,
-               "{:,}".format(figure)))
+               "{:,}".format(figure), "; over by {:,} B".format(after - figure)
+               if passes(before, after, figure) else ""))
+
+
+def passes(before, after, figure):
+    """R4: True when the release takes a file past its ceiling: it loads more than the
+    ceiling after the release, and more than it loads now."""
+    return after > figure and after > before
+
+
+def over(sizes):
+    """R4: a Refusal naming each file the release would take past its ceiling, its bytes
+    and its ceiling; None when there is none."""
+    found = ["%s would load %s B after the release, past the ceiling of %s B for %s"
+             % (format2.display(dest), "{:,}".format(after), "{:,}".format(figure), kind)
+             for dest, before, after, figure, kind, _tree in sizes
+             if passes(before, after, figure)]
+    if found:
+        return Refusal("%s: %s; nothing written" % (VERB, "; ".join(found)))
+    return None
 
 
 def cmd_release(args, path, out, err):
@@ -252,6 +272,9 @@ def _release(args, path, out, err):
         out.writelines(size_line(*each) for each in sizes)
         out.write("%s: --preview wrote nothing\n" % VERB)
         return 0
+    refused = over(sizes)
+    if refused is not None:
+        raise refused
     names = {parsed.number: name for name, _data, parsed in adrlog._files(folder)}
     texts = [(os.path.join(folder, names[number]), new) for number, _s, _t, _o, new in items]
     texts.append(format2._log_text(folder, events))
