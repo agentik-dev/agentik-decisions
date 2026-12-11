@@ -12,7 +12,6 @@ import os
 import shutil
 import subprocess
 import tempfile
-import types
 from collections import Counter
 from unittest import mock
 
@@ -95,15 +94,6 @@ def snapshot(top):
     return found
 
 
-def fixed(day):
-    """`datetime.date` with today `day`, the date the tool takes in place of its clock."""
-    class Fixed(DATE):
-        @classmethod
-        def today(cls):
-            return day
-    return Fixed
-
-
 class Fixture(Hermetic):
 
     def setUp(self):
@@ -111,8 +101,7 @@ class Fixture(Hermetic):
         super().setUp()
         TODAY = DATE.today()       # s4e R5: once a test
         NICE = nice()
-        patch = mock.patch("decisions.expire.datetime",
-                           types.SimpleNamespace(date=fixed(TODAY)))
+        patch = mock.patch("decisions.common.today", return_value=TODAY)   # s4f5 R1
         patch.start()                  # enterContext is 3.11; the floor is 3.9
         self.addCleanup(patch.stop)
         self.fresh()
@@ -383,14 +372,6 @@ def structural(line):
     return (not line.strip() or line.startswith((b"#", b"| id |", b"|---", b"Items moved")))
 
 
-class Later(datetime.date):
-    """`datetime.date` with today one day on."""
-
-    @classmethod
-    def today(cls):
-        return TODAY + datetime.timedelta(days=1)
-
-
 class ExpireFold(Fixture):
     """The refuter's reproductions (round 1), each a case: one read under the lock,
     bytes cut at a newline alone, two replaces with no rollback, a rerun that never
@@ -460,7 +441,8 @@ class ExpireFold(Fixture):
     def test_f1_a_rerun_on_a_later_day_appends_nothing_twice(self):
         nice, archive = self.read(self.nice), self.read(self.archive)
         self.write_failing(2, Stopped())
-        with mock.patch("decisions.expire.datetime", types.SimpleNamespace(date=Later)):
+        later = TODAY + datetime.timedelta(days=1)
+        with mock.patch("decisions.common.today", return_value=later):
             self.assertEqual(self.run_cli(self.repo, "--write")[0], 0)
         self.assertIn(nl_lines(NICE.encode())[10], self.whole(nice, archive))
 

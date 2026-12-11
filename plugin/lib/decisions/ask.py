@@ -22,12 +22,11 @@ empty, holding `(Recommended)` or labelled "Other", an empty effect, a sixth
 open question, or a title the ledger's lint cannot take, writes nothing.
 """
 
-import datetime
 import os
 import re
 
 from .common import Refusal, commit_texts, held, read_text, records_of
-from . import vocab
+from . import common, vocab
 from .ledger import (LEGACY, NAME as LEDGER, PROPOSED, SUPERSEDED, bold_title, check_entry,
                      display, parse, section_of)
 from .questions import (ANSWERED, ANSWERED_LINE, DECIDED, LABELS, OPEN_CAP, OPTIONS_MAX,
@@ -64,7 +63,8 @@ SENTENCE = re.compile(r"^(.+?(?:[!?]|(?<!\be\.g)(?<!\bi\.e)(?<!\betc)(?<!\bvs)\.
 
 
 def today():
-    return datetime.date.today().isoformat()
+    """Today's date as YYYY-MM-DD, read through `common.today` at call time (s4f5 R1)."""
+    return common.today().isoformat()
 
 
 def clean(text):

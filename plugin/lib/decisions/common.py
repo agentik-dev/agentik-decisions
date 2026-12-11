@@ -2,6 +2,7 @@
 all-or-nothing write and the lock."""
 
 import contextlib
+import datetime
 import fcntl
 import json
 import os
@@ -15,8 +16,14 @@ import time
 
 __all__ = ["Refusal", "bounded", "bounded_err", "git_top", "read_text", "write_text", "commit_texts", "held",
            "keeps_crlf", "disk_text", "on_disk", "records_of", "records_answer", "records_repo", "records_reset",
-           "records_prime", "git_memo", "read_only",
+           "records_prime", "git_memo", "read_only", "today",
            "RECORDS_KEY", "GIT_TIMEOUT", "VERSION"]
+
+def today():
+    """Today's date, a `datetime.date`: the one read of the clock's date in this tool.
+    s4f5 R1: each verb looks it up here at call time, so one patch reaches every verb."""
+    return datetime.date.today()
+
 
 # This package's version, one with the three manifests; `agentik-decisions --version`
 # prints it and `doctor` compares the tool on PATH with it.

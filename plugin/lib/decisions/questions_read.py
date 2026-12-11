@@ -19,7 +19,7 @@ import json
 import os
 import re
 
-from . import answer, ledger, questions
+from . import answer, common, ledger, questions
 from .common import Refusal, git_top, records_of, records_prime, records_repo
 from .common import _shown as shown
 
@@ -37,7 +37,8 @@ STAMP = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
 
 
 def today():
-    return datetime.date.today().isoformat()
+    """Today's date as YYYY-MM-DD, read through `common.today` at call time (s4f5 R1)."""
+    return common.today().isoformat()
 
 
 def proposed_dates(path):

@@ -462,7 +462,7 @@ def cmd_expire(args, out, err):
     days, write = args.days, getattr(args, "write", False)
     if days < 1:
         raise Refusal("expire: --days %d is under 1" % days)
-    today = datetime.date.today()
+    today = common.today()
     views, skipped = [], []
     for repo in repos:
         v = expiring(repo, ordered, days, today, write)
