@@ -81,6 +81,7 @@ class R2Marker(Repo):
 class R3Drafts(Repo):
     """R3: `render --lint` and `--check` read each draft with the text checks of `accept
     --preview`."""
+
     def test_r3_two_keywords_fail_the_lint_and_the_check(self):
         self.ok("render")
         self.draft(20, TWO)
