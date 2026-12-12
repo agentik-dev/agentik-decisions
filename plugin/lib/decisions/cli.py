@@ -954,6 +954,9 @@ def build_parser(term_obj=None):
                            "working directory's git top, whose git top is the home, or under "
                            "the folder its clone's agentik.records names")
     rows.add_argument("--json", action="store_true")
+    rows.add_argument("--closed", action="store_true",
+                      help="with --json alone: each closed row's repo, done date and sha, and "
+                           "statements, read from its folder with no git read")
     rows.add_argument("--handbacks", action="store_true",
                       help="each built or to-rule row's record: its first table's lines and its "
                            "findings' titles, at most 1,536 bytes a row; no --json")

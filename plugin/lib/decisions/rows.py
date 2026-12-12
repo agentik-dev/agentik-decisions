@@ -1285,8 +1285,17 @@ def trains_of(groups):
     return trains
 
 
-def flags_refused(words, as_json, handbacks, lines_only):
-    """bs1b H4: `--handbacks` and `--lines`, one a call, with no `--json` and no `check`."""
+def flags_refused(words, as_json, handbacks, lines_only, closed=False):
+    """bs1b H4: `--handbacks` and `--lines`, one a call, with no `--json` and no `check`;
+    st1 R4: `--closed` with `--json` alone."""
+    if closed and (handbacks or lines_only):
+        raise RowsRefusal("usage", "rows: --closed goes with --json, not --handbacks or --lines",
+                          "run rows --json --closed apart")
+    if closed and words and words[0] == "check":
+        raise RowsRefusal("usage", "rows check takes no --closed",
+                          "run rows --json --closed apart")
+    if closed and not as_json:
+        raise RowsRefusal("usage", "rows: --closed goes with --json", "run rows --json --closed")
     if handbacks and lines_only:
         raise RowsRefusal("usage", "rows: --handbacks or --lines, one a call",
                           "run rows once with each")
@@ -1296,6 +1305,20 @@ def flags_refused(words, as_json, handbacks, lines_only):
     if (handbacks or lines_only) and words and words[0] == "check":
         raise RowsRefusal("usage", "rows check takes no --handbacks or --lines",
                           "run rows check and rows --handbacks or --lines apart")
+
+
+def error_of(exc):
+    """R6's error object of a refusal under `--json`."""
+    return {"schema": SCHEMA, "ok": False, "error": {
+        "code": exc.code, "message": str(exc), "remedy": exc.remedy}}
+
+
+def closed_of(row):
+    """st1 R4: a closed row as `--closed` lists it, from its folder alone."""
+    done = row["rec"]["done"]
+    return {"row": row["row"], "repo": row["repo"],
+            "done": {"date": done["date"], "sha": done["sha"]},
+            "statements": row["rec"]["statements"]}
 
 
 def skipped_lines(skipped):
@@ -1333,20 +1356,26 @@ def cmd_rows(args, out, err):
     words = list(getattr(args, "words", None) or [])
     handbacks = bool(getattr(args, "handbacks", False))
     lines_only = bool(getattr(args, "lines", False))
+    closed = bool(getattr(args, "closed", False))
     if words and words[0] == "close":
+        if closed:
+            exc = RowsRefusal("usage", "rows close takes no --closed", "leave out --closed")
+            if not getattr(args, "json", False):
+                raise exc
+            _term_of(args, out, err).json(error_of(exc))
+            return 2
         if handbacks or lines_only:
             raise Refusal("rows close takes no --handbacks or --lines")
         return cmd_close(args, words[1:], out, err)
     t = _term_of(args, out, err)
     as_json = bool(getattr(args, "json", False))
     try:
-        flags_refused(words, as_json, handbacks, lines_only)
+        flags_refused(words, as_json, handbacks, lines_only, closed)
         check, root, home, opened, shut, skipped, asks = read(args)
     except RowsRefusal as exc:
         if not as_json:
             raise
-        t.json({"schema": SCHEMA, "ok": False, "error": {
-            "code": exc.code, "message": str(exc), "remedy": exc.remedy}})
+        t.json(error_of(exc))
         return 2
     except Refusal as exc:
         if not as_json:
@@ -1385,6 +1414,8 @@ def cmd_rows(args, out, err):
         else:
             got["trains"] = [train for _path, train in trains]
             got["asks"] = asks
+            if closed:
+                got["closed"] = [closed_of(r) for r in shut]
         t.out.write(json.dumps(got, ensure_ascii=False, indent=2))
         return 1 if check and reds else 0
     lines = []
