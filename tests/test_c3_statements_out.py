@@ -605,7 +605,11 @@ KEPT = (
     ("format2.py", "RELEASED_HEAD = (", "released ledger's head line (R4 keeps it)"),
     ("format2.py", "\"and `agentik spec statements` prints them.\")", "RELEASED_HEAD"),
     ("format2.py", "PLACEHOLDER = (\"Replace this line with one line a statement", "old drafts' refusal"),
-    ("format2.py", "\"holds no statement.\")", "PROSE_PLACEHOLDER, old drafts' refusal"))
+    ("format2.py", "\"holds no statement.\")", "PROSE_PLACEHOLDER, old drafts' refusal"),
+    ("rows.py", "STATEMENTS = \"statements\"", "st1: a build row's item and key, data only"),
+    ("cli.py", "--json --closed adds each closed row", "st1 R5: the rows help"),
+    ("cli.py", "row.md's item `statements`", "st1 R5: the rows help"),
+    ("cli.py", "\"statements, read from its folder", "st1 R4: the --closed flag's help"))
 
 
 class Row3(Hermetic):

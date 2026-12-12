@@ -88,13 +88,15 @@ GATE_LAND = re.compile(r"^Gate-Land: [0-9a-f]{7,64}$")
 # review 1 C1: a commit whose paths all lie here is a record's, and keeps the word
 HISTORY = "history/"
 UNREADABLE = "unreadable"
-# R6: a row's keys, in this order; rw2b R8 adds `cut`, op3a A4 `asks`, st1 R2 `statements`.
+# st1: row.md's item and a row's key, `<repo>/<N.K>` tokens, data for the spec tool alone
+STATEMENTS = "statements"
+# R6: a row's keys, in this order; rw2b R8 adds `cut`, op3a A4 `asks`, st1 R2 STATEMENTS.
 KEYS = ("row", "repo", "level", "from", "depends_on", "waits", "state", "stale", "branch",
         "worktree", "tip", "dirty", "past", "record", "head", "gate", "ruling", "owed", "next",
-        "cut", "asks", "statements")
+        "cut", "asks", STATEMENTS)
 # op3a A1, A2: the asks' folder beside DIR, an ask's file name, and the skipped group of an
 # ask that is not text.
-# st1 R1: a token of the `statements` item, `<repo>/<N.K>`, the repo as NAME reads it
+# st1 R1: a token of the STATEMENTS item, `<repo>/<N.K>`, the repo as NAME reads it
 STATEMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[0-9]+\.[0-9]+\Z")
 SESSIONS = "sessions"
 ASK_NAME = re.compile(r"^DESK-.*\.md\Z", re.DOTALL)
@@ -285,8 +287,8 @@ def owed_of(text):
     return boxes
 
 
-def statements_of(value):
-    """st1 R1: (read, refused) tokens of the `statements` item, each in the cell's order and
+def tokens_of(value):
+    """st1 R1: (read, refused) tokens of the STATEMENTS item, each in the cell's order and
     a repeat kept; an empty cell and `none` hold none."""
     if not value.strip() or value.strip().lower() == "none":
         return [], []
@@ -317,8 +319,9 @@ def records(folder):
     builds.sort(key=lambda b: b["n"])
     reviews.sort(key=lambda r: r["n"])
     boxes = owed_of(text)
-    statements, refused = statements_of(cells.get("statements", ""))
-    return {"cells": cells, "statements": statements, "refused_statements": refused, "builds": builds, "reviews": reviews, "owed": len(boxes),
+    read, refused = tokens_of(cells.get(STATEMENTS, ""))
+    return {"cells": cells, STATEMENTS: read, "refused": refused, "builds": builds,
+            "reviews": reviews, "owed": len(boxes),
             "owed_first": boxes[0] if boxes else None,
             "merge": os.path.isfile(os.path.join(folder, MERGE)),
             "done": done_of(cells.get("done", "")), "depends_on": names_of(cells.get("depends_on", ""))}
@@ -878,9 +881,8 @@ def level_red(row, repos):
 
 
 def unread_of(rec):
-    """st1 R3: one contradiction a token of the `statements` item that is not read."""
-    return ["statements cell: `%s` is not <repo>/<N.K>" % token
-            for token in rec["refused_statements"]]
+    """st1 R3: one contradiction a token of the STATEMENTS item that is not read."""
+    return ["%s cell: `%s` is not <repo>/<N.K>" % (STATEMENTS, token) for token in rec["refused"]]
 
 
 def stale_of(row, git, repos):
@@ -990,7 +992,7 @@ def shown(row):
             "dirty": row["dirty"], "past": row["past"], "record": row["record"],
             "head": row["head"], "gate": row["gate"], "ruling": row["ruling"],
             "owed": row["rec"]["owed"], "next": {"text": row["next"][0], "command": command},
-            "cut": row["cut"], "asks": row["asks"], "statements": row["rec"]["statements"]}
+            "cut": row["cut"], "asks": row["asks"], STATEMENTS: row["rec"][STATEMENTS]}
 
 
 def line_of(row):
@@ -1319,7 +1321,7 @@ def closed_of(row):
     done = row["rec"]["done"]
     return {"row": row["row"], "repo": row["repo"],
             "done": {"date": done["date"], "sha": done["sha"]},
-            "statements": row["rec"]["statements"]}
+            STATEMENTS: row["rec"][STATEMENTS]}
 
 
 def skipped_lines(skipped):
