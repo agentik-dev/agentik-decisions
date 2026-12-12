@@ -4,6 +4,7 @@ folder beside DIR (op3a); `rows check` holds every row's records against git; `r
 writes a pushed row's `done` cell and its done line.
 
     decisions rows [check] [--json] [--root DIR] [REPO...]
+    decisions rows --json --closed [--root DIR] [REPO...]
     decisions rows --handbacks | --lines [--root DIR] [REPO...]
     decisions rows close ROW [--withdrawn WHY] [--root DIR] [--repo DIR] [--dry-run] [-y]
 
