@@ -36,7 +36,7 @@ PIN_UNCHANGED = {
 # ledger's lines with no number. c1 R1: each table without `trace` and `milestone`, and
 # `log` without --milestone
 PIN_SOURCES = {
-    "DETAIL": "25134ff9b73ea223d7a0f40556a86debcdd36f006af2acb39722c55daf387a20",
+    "DETAIL": "f598859e7785741dd14c8b68ea33d27c73abf5696b3518f4513dcae969386007",
     "EXITS": "03a66c2733e89458577d5928f5f30f3d00c16675680e76e90721b485fb26e8f9",
     "GROUPS": "52ff3568b0b90892472d79f931686ff6218f8d7ea11663c68574517e2df3ca57",
 }
