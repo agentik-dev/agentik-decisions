@@ -876,8 +876,14 @@ def level_red(row, repos):
     return "level %s differs from %s's %s" % (level, m.group(0), found)
 
 
+def unread_of(rec):
+    """st1 R3: one contradiction a token of the `statements` item that is not read."""
+    return ["statements cell: `%s` is not <repo>/<N.K>" % token
+            for token in rec["refused_statements"]]
+
+
 def stale_of(row, git, repos):
-    """R7's contradictions of an open row, in order."""
+    """R7's contradictions of an open row, in order; st1 R3's last."""
     out, rec, branch = [], row["rec"], row["branch"]
     if row["tip"] is None and not row["landing"]:
         if rec["builds"]:
@@ -893,7 +899,7 @@ def stale_of(row, git, repos):
     red = level_red(row, repos)
     if red:
         out.append(red)
-    return out
+    return out + unread_of(rec)
 
 
 def row_of(name, folder, rec):
@@ -1113,6 +1119,7 @@ def read_rows(args):
             red = done_red(repos.git(row["path"]), sha, row["path"] == home)
             if red:
                 row["stale"].append("done " + red[len("stale: "):])
+        row["stale"].extend(unread_of(row["rec"]))
     # review 1 Q1: an unreadable ask's name joins the skipped groups only past `known`
     return check, root, home, opened, shut, skipped_of(skipped + unread), None if check else asks
 
