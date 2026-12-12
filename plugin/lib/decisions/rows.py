@@ -94,10 +94,10 @@ STATEMENTS = "statements"
 KEYS = ("row", "repo", "level", "from", "depends_on", "waits", "state", "stale", "branch",
         "worktree", "tip", "dirty", "past", "record", "head", "gate", "ruling", "owed", "next",
         "cut", "asks", STATEMENTS)
-# op3a A1, A2: the asks' folder beside DIR, an ask's file name, and the skipped group of an
-# ask that is not text.
 # st1 R1: a token of the STATEMENTS item, `<repo>/<N.K>`, the repo as NAME reads it
 STATEMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[0-9]+\.[0-9]+\Z")
+# op3a A1, A2: the asks' folder beside DIR, an ask's file name, and the skipped group of an
+# ask that is not text.
 SESSIONS = "sessions"
 ASK_NAME = re.compile(r"^DESK-.*\.md\Z", re.DOTALL)
 UNREADABLE_ASK = "unreadable ask"
