@@ -87,10 +87,10 @@ GATE_LAND = re.compile(r"^Gate-Land: [0-9a-f]{7,64}$")
 # review 1 C1: a commit whose paths all lie here is a record's, and keeps the word
 HISTORY = "history/"
 UNREADABLE = "unreadable"
-# R6: a row's keys, in this order; rw2b R8 adds `cut`, op3a A4 `asks`.
+# R6: a row's keys, in this order; rw2b R8 adds `cut`, op3a A4 `asks`, st1 R2 `statements`.
 KEYS = ("row", "repo", "level", "from", "depends_on", "waits", "state", "stale", "branch",
         "worktree", "tip", "dirty", "past", "record", "head", "gate", "ruling", "owed", "next",
-        "cut", "asks")
+        "cut", "asks", "statements")
 # op3a A1, A2: the asks' folder beside DIR, an ask's file name, and the skipped group of an
 # ask that is not text.
 # st1 R1: a token of the `statements` item, `<repo>/<N.K>`, the repo as NAME reads it
@@ -983,7 +983,7 @@ def shown(row):
             "dirty": row["dirty"], "past": row["past"], "record": row["record"],
             "head": row["head"], "gate": row["gate"], "ruling": row["ruling"],
             "owed": row["rec"]["owed"], "next": {"text": row["next"][0], "command": command},
-            "cut": row["cut"], "asks": row["asks"]}
+            "cut": row["cut"], "asks": row["asks"], "statements": row["rec"]["statements"]}
 
 
 def line_of(row):

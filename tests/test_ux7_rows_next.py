@@ -7,7 +7,7 @@ from tests.test_rw2b_close import Depot
 # R3: main's keys at the pin, 002fda3, written out rather than read from the module.
 MAIN_KEYS = ("row", "repo", "level", "from", "depends_on", "waits", "state", "stale", "branch",
              "worktree", "tip", "dirty", "past", "record", "head", "gate", "ruling", "owed",
-             "next", "cut", "asks")
+             "next", "cut", "asks", "statements")
 
 
 class Next(Depot):
