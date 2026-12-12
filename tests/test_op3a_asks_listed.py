@@ -238,8 +238,8 @@ class Fixed(Asks):
 class Keys(Asks):
 
     def test_keys_hold_asks_last(self):
-        self.assertEqual(len(KEYS), 21)
-        self.assertEqual(KEYS[-1], "asks")
+        self.assertEqual(len(KEYS), 22)
+        self.assertEqual(KEYS[-2], "asks")
         self.row("p3-basket")
         self.assertEqual(tuple(self.got()["rows"][0]), KEYS)
 

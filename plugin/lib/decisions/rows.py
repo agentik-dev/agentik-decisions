@@ -4,6 +4,7 @@ folder beside DIR (op3a); `rows check` holds every row's records against git; `r
 writes a pushed row's `done` cell and its done line.
 
     decisions rows [check] [--json] [--root DIR] [REPO...]
+    decisions rows --json --closed [--root DIR] [REPO...]
     decisions rows --handbacks | --lines [--root DIR] [REPO...]
     decisions rows close ROW [--withdrawn WHY] [--root DIR] [--repo DIR] [--dry-run] [-y]
 
@@ -87,10 +88,14 @@ GATE_LAND = re.compile(r"^Gate-Land: [0-9a-f]{7,64}$")
 # review 1 C1: a commit whose paths all lie here is a record's, and keeps the word
 HISTORY = "history/"
 UNREADABLE = "unreadable"
-# R6: a row's keys, in this order; rw2b R8 adds `cut`, op3a A4 `asks`.
+# st1: row.md's item and a row's key, `<repo>/<N.K>` tokens, data for the spec tool alone
+STATEMENTS = "statements"
+# R6: a row's keys, in this order; rw2b R8 adds `cut`, op3a A4 `asks`, st1 R2 STATEMENTS.
 KEYS = ("row", "repo", "level", "from", "depends_on", "waits", "state", "stale", "branch",
         "worktree", "tip", "dirty", "past", "record", "head", "gate", "ruling", "owed", "next",
-        "cut", "asks")
+        "cut", "asks", STATEMENTS)
+# st1 R1: a token of the STATEMENTS item, `<repo>/<N.K>`, the repo as NAME reads it
+STATEMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[0-9]+\.[0-9]+\Z")
 # op3a A1, A2: the asks' folder beside DIR, an ask's file name, and the skipped group of an
 # ask that is not text.
 SESSIONS = "sessions"
@@ -282,6 +287,16 @@ def owed_of(text):
     return boxes
 
 
+def tokens_of(value):
+    """st1 R1: (read, refused) tokens of the STATEMENTS item, each in the cell's order and
+    a repeat kept; an empty cell and `none` hold none."""
+    if not value.strip() or value.strip().lower() == "none":
+        return [], []
+    tokens = [token.strip() for token in value.split(",")]
+    return ([t for t in tokens if STATEMENT.match(t)],
+            [t for t in tokens if not STATEMENT.match(t)])
+
+
 def records(folder):
     """The row's records: row.md's cells, its builds and reviews by number, merge.txt."""
     text = read_text(os.path.join(folder, ROW))
@@ -304,7 +319,9 @@ def records(folder):
     builds.sort(key=lambda b: b["n"])
     reviews.sort(key=lambda r: r["n"])
     boxes = owed_of(text)
-    return {"cells": cells, "builds": builds, "reviews": reviews, "owed": len(boxes),
+    read, refused = tokens_of(cells.get(STATEMENTS, ""))
+    return {"cells": cells, STATEMENTS: read, "refused": refused, "builds": builds,
+            "reviews": reviews, "owed": len(boxes),
             "owed_first": boxes[0] if boxes else None,
             "merge": os.path.isfile(os.path.join(folder, MERGE)),
             "done": done_of(cells.get("done", "")), "depends_on": names_of(cells.get("depends_on", ""))}
@@ -863,8 +880,13 @@ def level_red(row, repos):
     return "level %s differs from %s's %s" % (level, m.group(0), found)
 
 
+def unread_of(rec):
+    """st1 R3: one contradiction a token of the STATEMENTS item that is not read."""
+    return ["%s cell: `%s` is not <repo>/<N.K>" % (STATEMENTS, token) for token in rec["refused"]]
+
+
 def stale_of(row, git, repos):
-    """R7's contradictions of an open row, in order."""
+    """R7's contradictions of an open row, in order; st1 R3's last."""
     out, rec, branch = [], row["rec"], row["branch"]
     if row["tip"] is None and not row["landing"]:
         if rec["builds"]:
@@ -880,7 +902,7 @@ def stale_of(row, git, repos):
     red = level_red(row, repos)
     if red:
         out.append(red)
-    return out
+    return out + unread_of(rec)
 
 
 def row_of(name, folder, rec):
@@ -970,7 +992,7 @@ def shown(row):
             "dirty": row["dirty"], "past": row["past"], "record": row["record"],
             "head": row["head"], "gate": row["gate"], "ruling": row["ruling"],
             "owed": row["rec"]["owed"], "next": {"text": row["next"][0], "command": command},
-            "cut": row["cut"], "asks": row["asks"]}
+            "cut": row["cut"], "asks": row["asks"], STATEMENTS: row["rec"][STATEMENTS]}
 
 
 def line_of(row):
@@ -1100,6 +1122,7 @@ def read_rows(args):
             red = done_red(repos.git(row["path"]), sha, row["path"] == home)
             if red:
                 row["stale"].append("done " + red[len("stale: "):])
+        row["stale"].extend(unread_of(row["rec"]))
     # review 1 Q1: an unreadable ask's name joins the skipped groups only past `known`
     return check, root, home, opened, shut, skipped_of(skipped + unread), None if check else asks
 
@@ -1265,8 +1288,17 @@ def trains_of(groups):
     return trains
 
 
-def flags_refused(words, as_json, handbacks, lines_only):
-    """bs1b H4: `--handbacks` and `--lines`, one a call, with no `--json` and no `check`."""
+def flags_refused(words, as_json, handbacks, lines_only, closed=False):
+    """bs1b H4: `--handbacks` and `--lines`, one a call, with no `--json` and no `check`;
+    st1 R4: `--closed` with `--json` alone."""
+    if closed and (handbacks or lines_only):
+        raise RowsRefusal("usage", "rows: --closed goes with --json, not --handbacks or --lines",
+                          "run rows --json --closed apart")
+    if closed and words and words[0] == "check":
+        raise RowsRefusal("usage", "rows check takes no --closed",
+                          "run rows --json --closed apart")
+    if closed and not as_json:
+        raise RowsRefusal("usage", "rows: --closed goes with --json", "run rows --json --closed")
     if handbacks and lines_only:
         raise RowsRefusal("usage", "rows: --handbacks or --lines, one a call",
                           "run rows once with each")
@@ -1276,6 +1308,20 @@ def flags_refused(words, as_json, handbacks, lines_only):
     if (handbacks or lines_only) and words and words[0] == "check":
         raise RowsRefusal("usage", "rows check takes no --handbacks or --lines",
                           "run rows check and rows --handbacks or --lines apart")
+
+
+def error_of(exc):
+    """R6's error object of a refusal under `--json`."""
+    return {"schema": SCHEMA, "ok": False, "error": {
+        "code": exc.code, "message": str(exc), "remedy": exc.remedy}}
+
+
+def closed_of(row):
+    """st1 R4: a closed row as `--closed` lists it, from its folder alone."""
+    done = row["rec"]["done"]
+    return {"row": row["row"], "repo": row["repo"],
+            "done": {"date": done["date"], "sha": done["sha"]},
+            STATEMENTS: row["rec"][STATEMENTS]}
 
 
 def skipped_lines(skipped):
@@ -1313,20 +1359,26 @@ def cmd_rows(args, out, err):
     words = list(getattr(args, "words", None) or [])
     handbacks = bool(getattr(args, "handbacks", False))
     lines_only = bool(getattr(args, "lines", False))
+    closed = bool(getattr(args, "closed", False))
     if words and words[0] == "close":
+        if closed:
+            exc = RowsRefusal("usage", "rows close takes no --closed", "leave out --closed")
+            if not getattr(args, "json", False):
+                raise exc
+            _term_of(args, out, err).json(error_of(exc))
+            return 2
         if handbacks or lines_only:
             raise Refusal("rows close takes no --handbacks or --lines")
         return cmd_close(args, words[1:], out, err)
     t = _term_of(args, out, err)
     as_json = bool(getattr(args, "json", False))
     try:
-        flags_refused(words, as_json, handbacks, lines_only)
+        flags_refused(words, as_json, handbacks, lines_only, closed)
         check, root, home, opened, shut, skipped, asks = read(args)
     except RowsRefusal as exc:
         if not as_json:
             raise
-        t.json({"schema": SCHEMA, "ok": False, "error": {
-            "code": exc.code, "message": str(exc), "remedy": exc.remedy}})
+        t.json(error_of(exc))
         return 2
     except Refusal as exc:
         if not as_json:
@@ -1365,6 +1417,8 @@ def cmd_rows(args, out, err):
         else:
             got["trains"] = [train for _path, train in trains]
             got["asks"] = asks
+            if closed:
+                got["closed"] = [closed_of(r) for r in shut]
         t.out.write(json.dumps(got, ensure_ascii=False, indent=2))
         return 1 if check and reds else 0
     lines = []
