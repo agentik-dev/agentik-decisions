@@ -93,6 +93,8 @@ KEYS = ("row", "repo", "level", "from", "depends_on", "waits", "state", "stale",
         "cut", "asks")
 # op3a A1, A2: the asks' folder beside DIR, an ask's file name, and the skipped group of an
 # ask that is not text.
+# st1 R1: a token of the `statements` item, `<repo>/<N.K>`, the repo as NAME reads it
+STATEMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[0-9]+\.[0-9]+\Z")
 SESSIONS = "sessions"
 ASK_NAME = re.compile(r"^DESK-.*\.md\Z", re.DOTALL)
 UNREADABLE_ASK = "unreadable ask"
@@ -282,6 +284,16 @@ def owed_of(text):
     return boxes
 
 
+def statements_of(value):
+    """st1 R1: (read, refused) tokens of the `statements` item, each in the cell's order and
+    a repeat kept; an empty cell and `none` hold none."""
+    if not value.strip() or value.strip().lower() == "none":
+        return [], []
+    tokens = [token.strip() for token in value.split(",")]
+    return ([t for t in tokens if STATEMENT.match(t)],
+            [t for t in tokens if not STATEMENT.match(t)])
+
+
 def records(folder):
     """The row's records: row.md's cells, its builds and reviews by number, merge.txt."""
     text = read_text(os.path.join(folder, ROW))
@@ -304,7 +316,8 @@ def records(folder):
     builds.sort(key=lambda b: b["n"])
     reviews.sort(key=lambda r: r["n"])
     boxes = owed_of(text)
-    return {"cells": cells, "builds": builds, "reviews": reviews, "owed": len(boxes),
+    statements, refused = statements_of(cells.get("statements", ""))
+    return {"cells": cells, "statements": statements, "refused_statements": refused, "builds": builds, "reviews": reviews, "owed": len(boxes),
             "owed_first": boxes[0] if boxes else None,
             "merge": os.path.isfile(os.path.join(folder, MERGE)),
             "done": done_of(cells.get("done", "")), "depends_on": names_of(cells.get("depends_on", ""))}
